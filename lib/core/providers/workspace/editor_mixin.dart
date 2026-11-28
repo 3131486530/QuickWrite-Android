@@ -956,7 +956,7 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     // 搜索正文文件（章节）
     for (final chapter in _chapters) {
       try {
-        final content = await readChapterContent(chapter);
+        final content = await _chapterTextForSearch(chapter);
         final result = _matchGlobalSearchContent(
           content: content,
           keywords: keywords,
@@ -1034,6 +1034,24 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       totalMatches: matchLines.fold<int>(0, (sum, m) => sum + m.matchCount),
       matchLines: matchLines,
     );
+  }
+
+  /// 取章节全文供全文搜索使用
+  ///
+  /// 已打开的标签页文本可能比磁盘更新（自动保存有节流窗口），优先采用；
+  /// 未打开或尚未载入完成时走带缓存的磁盘读取，避免每次改关键词都重复 IO。
+  Future<String> _chapterTextForSearch(ChapterModel chapter) async {
+    for (final tab in _openedTabs) {
+      if (tab.type != EditorTabType.chapter || tab.id != chapter.uuid) continue;
+      final controller = tab.textController;
+      if (controller != null &&
+          !tab.isContentLoading &&
+          tab.loadErrorMessage == null) {
+        return controller.text;
+      }
+      break;
+    }
+    return readChapterContentForSearch(chapter);
   }
 
   /// 点击全文搜索结果，打开对应文件并定位

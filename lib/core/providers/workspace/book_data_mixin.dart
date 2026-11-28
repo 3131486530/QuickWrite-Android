@@ -56,6 +56,9 @@ mixin BookDataMixin on WorkspaceStateBase {
         .bookUuidEqualTo(_currentBook!.uuid)
         .sortByOrderIndex()
         .findAll();
+    // 章节列表重载意味着可能出现外部改动（云同步、导入、恢复、删除），
+    // 搜索缓存一律作废，宁可重新读盘也不返回过期文本
+    _clearSearchTextCache();
   }
 
   /// 加载当前书籍的分卷列表
@@ -164,6 +167,59 @@ mixin BookDataMixin on WorkspaceStateBase {
     }
   }
 
+  // ================= 全文搜索文本缓存 =================
+
+  /// 全文搜索用的章节文本缓存（按章节 uuid 索引，插入顺序即最近使用顺序）
+  ///
+  /// 全文搜索每次关键词变化都要重扫全书，同一批章节文件会被反复读取与解码；
+  /// 缓存后连续输入、切换大小写敏感等操作不再重复磁盘 IO。
+  /// 内容变化由保存、删除、章节列表重载三条路径同步失效，避免返回过期文本。
+  final Map<String, String> _searchTextCache = <String, String>{};
+  static const int _searchTextCacheMaxEntries = 96;
+  static const int _searchTextCacheMaxChars = 8 * 1024 * 1024;
+  int _searchTextCacheChars = 0;
+
+  /// 读取供全文搜索使用的章节文本（命中缓存则跳过磁盘读取）
+  Future<String> readChapterContentForSearch(ChapterModel chapter) async {
+    final String? cached = _searchTextCache.remove(chapter.uuid);
+    if (cached != null) {
+      // 命中后重新插到末尾，维持最近使用顺序
+      _searchTextCache[chapter.uuid] = cached;
+      return cached;
+    }
+    final String content = await readChapterContent(chapter);
+    _putSearchTextCache(chapter.uuid, content);
+    return content;
+  }
+
+  /// 写入搜索文本缓存，并按条目数/总字符数淘汰最久未使用的条目
+  void _putSearchTextCache(String uuid, String content) {
+    final String? previous = _searchTextCache.remove(uuid);
+    if (previous != null) _searchTextCacheChars -= previous.length;
+    // 单章内容就超过上限时不入缓存，避免一条挤掉全部
+    if (content.length > _searchTextCacheMaxChars) return;
+    _searchTextCache[uuid] = content;
+    _searchTextCacheChars += content.length;
+    while (_searchTextCache.length > _searchTextCacheMaxEntries ||
+        (_searchTextCacheChars > _searchTextCacheMaxChars && _searchTextCache.length > 1)) {
+      final String oldestKey = _searchTextCache.keys.first;
+      final String removed = _searchTextCache.remove(oldestKey)!;
+      _searchTextCacheChars -= removed.length;
+    }
+  }
+
+  /// 移除指定章节的搜索文本缓存
+  void _removeSearchTextCache(String uuid) {
+    final String? removed = _searchTextCache.remove(uuid);
+    if (removed != null) _searchTextCacheChars -= removed.length;
+  }
+
+  /// 清空搜索文本缓存（切换书籍、重载章节列表时调用）
+  void _clearSearchTextCache() {
+    _searchTextCache.clear();
+    _searchTextCacheChars = 0;
+  }
+
   /// 保存章节内容到文件
   /// [chapter] 章节模型
   /// [content] 章节内容
@@ -221,6 +277,10 @@ mixin BookDataMixin on WorkspaceStateBase {
 
       // 保存当前章节的光标位置到缓存（用于下次打开时恢复）
       await saveChapterCursorPositionIfAny(chapter.uuid);
+
+      // 磁盘内容已刷新，搜索缓存同步为新内容（放在章节列表重载之后，
+      // 避免刚写入的条目被重载时的整体作废清掉）
+      _putSearchTextCache(chapter.uuid, content);
 
       return true;
     } catch (e) {
