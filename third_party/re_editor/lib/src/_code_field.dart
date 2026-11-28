@@ -508,8 +508,11 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   void _syncFindMatchSelections() {
     final List<CodeLineSelection> normal = <CodeLineSelection>[];
     CodeLineSelection? current;
+    // 查找结果按文档顺序排列，用一个共享的行定位器把全部偏移一次换算到行号，
+    // 整体只需从头到尾扫一遍行，避免每个匹配都重新扫描全文（匹配数×行数）。
+    final _LineOffsetLocator locator = _LineOffsetLocator(_codes);
     for (int i = 0; i < _findMatches.length; i++) {
-      final CodeLineSelection? selection = _toCodeLineSelection(_findMatches[i]);
+      final CodeLineSelection? selection = _toCodeLineSelection(_findMatches[i], locator);
       if (selection == null) {
         continue;
       }
@@ -525,12 +528,12 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
         : <CodeLineSelection>[current];
   }
 
-  CodeLineSelection? _toCodeLineSelection(TextSelection selection) {
+  CodeLineSelection? _toCodeLineSelection(TextSelection selection, _LineOffsetLocator locator) {
     if (!selection.isValid) {
       return null;
     }
-    final CodeLinePosition? start = _locateOffset(selection.start);
-    final CodeLinePosition? end = _locateOffset(selection.end);
+    final CodeLinePosition? start = locator.locate(selection.start);
+    final CodeLinePosition? end = locator.locate(selection.end);
     if (start == null || end == null) {
       return null;
     }
@@ -539,25 +542,6 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
       baseOffset: start.offset,
       extentIndex: end.index,
       extentOffset: end.offset,
-    );
-  }
-
-  CodeLinePosition? _locateOffset(int offset) {
-    int consumed = 0;
-    for (int i = 0; i < _codes.lineCount; i++) {
-      final int length = _codes[i].text.length;
-      if (offset <= consumed + length) {
-        return CodeLinePosition(index: i, offset: offset - consumed);
-      }
-      consumed += length + 1;
-    }
-    if (_codes.lineCount == 0) {
-      return null;
-    }
-    final CodeLine last = _codes[_codes.lineCount - 1];
-    return CodeLinePosition(
-      index: _codes.lineCount - 1,
-      offset: last.text.length,
     );
   }
 
@@ -2557,4 +2541,47 @@ class _CodeFieldFloatingCursorPainter extends _CodeFieldExtraPainter {
     canvas.drawRRect(RRect.fromRectXY(Rect.fromLTWH(offset.dx - _width / 2, offset.dy, _width, _height), _width / 2, _width / 2), _paint);
   }
 
+}
+
+/// 文本偏移量 → 行号/行内偏移的增量定位器
+///
+/// 按调用顺序推进内部游标，对升序偏移序列只需整体扫一遍行；
+/// 遇到回退的偏移量时自动重置游标，乱序输入也能返回正确结果。
+class _LineOffsetLocator {
+  _LineOffsetLocator(this._codes) : _lineCount = _codes.lineCount;
+
+  final CodeLines _codes;
+  final int _lineCount;
+
+  int _index = 0;
+  int _lineStart = 0;
+  int _lineLength = -1;
+
+  CodeLinePosition? locate(int offset) {
+    if (_lineCount == 0) {
+      return null;
+    }
+    // 偏移回退（非升序调用）时重置游标从头推进
+    if (offset < _lineStart) {
+      _index = 0;
+      _lineStart = 0;
+      _lineLength = -1;
+    }
+    while (true) {
+      if (_lineLength < 0) {
+        _lineLength = _codes[_index].text.length;
+      }
+      final int lineEnd = _lineStart + _lineLength;
+      if (offset <= lineEnd || _index >= _lineCount - 1) {
+        final int inLine = offset - _lineStart;
+        return CodeLinePosition(
+          index: _index,
+          offset: inLine < 0 ? 0 : (inLine > _lineLength ? _lineLength : inLine),
+        );
+      }
+      _lineStart = lineEnd + 1;
+      _index++;
+      _lineLength = -1;
+    }
+  }
 }
