@@ -52,6 +52,45 @@ class BookExportService {
   static final BookExportService instance = BookExportService._internal();
   BookExportService._internal();
 
+  /// 章节预读并发度：单章文件较小，串行读盘是长书导出等待的主要来源
+  static const int _exportReadConcurrency = 4;
+
+  /// 预读缓存的总字符上限，超出后不再缓存（超大书籍降级为按需读盘）
+  static const int _exportPrefetchMaxChars = 8 * 1024 * 1024;
+
+  /// 单次导出会话内的章节内容缓存（key 为章节相对路径，与读取时使用的路径一致）
+  final Map<String, String> _prefetchedChapterText = <String, String>{};
+
+  /// 导出前批量并发预读章节内容
+  ///
+  /// 以固定并发度分批读取，后续按顺序串行拼接时不再逐章等待磁盘 IO。
+  /// 超过字符上限后停止预读，由 [_readChapterContent] 按需读盘。
+  Future<void> _prefetchChapterTexts(
+    String bookFolderPath,
+    List<ChapterModel> chapters,
+  ) async {
+    _prefetchedChapterText.clear();
+    if (chapters.isEmpty) return;
+
+    var cachedChars = 0;
+    for (var start = 0; start < chapters.length; start += _exportReadConcurrency) {
+      if (cachedChars >= _exportPrefetchMaxChars) break;
+      final end = start + _exportReadConcurrency < chapters.length
+          ? start + _exportReadConcurrency
+          : chapters.length;
+      final batch = await Future.wait([
+        for (var i = start; i < end; i++)
+          _readChapterContent(bookFolderPath, chapters[i].filePath),
+      ]);
+      for (var i = 0; i < batch.length; i++) {
+        final key = chapters[start + i].filePath;
+        if (key.isEmpty) continue;
+        cachedChars += batch[i].length;
+        _prefetchedChapterText[key] = batch[i];
+      }
+    }
+  }
+
   /// 导出单本书籍
   ///
   /// [book] 要导出的书籍模型
@@ -110,6 +149,9 @@ class BookExportService {
       final worksPath = await AppPaths.instance.getBooksPath();
       final bookFolderPath = '$worksPath${Platform.pathSeparator}${book.title}';
 
+      // 预读章节内容，避免拼接阶段逐章串行等待磁盘 IO
+      await _prefetchChapterTexts(bookFolderPath, chapters);
+
       final extension = format == ExportFormat.txt ? '.txt' : '.docx';
 
       if (mergeIntoOneFile) {
@@ -147,6 +189,9 @@ class BookExportService {
         success: false,
         errorMessage: '导出失败: $e',
       );
+    } finally {
+      // 导出结束即释放预读缓存，避免长期占用内存
+      _prefetchedChapterText.clear();
     }
   }
 
@@ -543,6 +588,9 @@ class BookExportService {
   Future<String> _readChapterContent(String bookFolderPath, String relativePath) async {
     if (relativePath.isEmpty) return '';
 
+    final cached = _prefetchedChapterText[relativePath];
+    if (cached != null) return cached;
+
     final fullPath = p.join(bookFolderPath, 'chapters', relativePathToPlatform(relativePath));
     final file = File(fullPath);
 
@@ -608,6 +656,9 @@ class BookExportService {
       final worksPath = await AppPaths.instance.getBooksPath();
       final bookFolderPath = '$worksPath${Platform.pathSeparator}$bookTitle';
 
+      // 预读章节内容，避免拼接阶段逐章串行等待磁盘 IO
+      await _prefetchChapterTexts(bookFolderPath, chapters);
+
       final extension = format == ExportFormat.txt ? '.txt' : '.docx';
 
       // 查询分卷映射（volumeUuid -> volumeName）
@@ -670,6 +721,9 @@ class BookExportService {
         success: false,
         errorMessage: '导出失败: $e',
       );
+    } finally {
+      // 导出结束即释放预读缓存，避免长期占用内存
+      _prefetchedChapterText.clear();
     }
   }
 
