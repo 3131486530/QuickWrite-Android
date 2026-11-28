@@ -2563,9 +2563,6 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
         .toList();
     if (modifiedTabs.isEmpty) return;
 
-    // 是否有章节内容被写入，用于在循环结束后统一刷新一次章节列表
-    bool chaptersSaved = false;
-
     // 标题被改动后标签栏需要同步新标题，此时不能只走轻量通知
     bool titleChanged = false;
 
@@ -2586,7 +2583,6 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
                 : null,
           );
           if (success) {
-            chaptersSaved = true;
             tab.isModified = false;
           }
         } catch (e) {
@@ -2626,10 +2622,13 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       }
     }
 
-    // 章节内容已落盘，统一刷新一次章节列表（自动保存只查一次库）
-    if (chaptersSaved) {
-      await _loadChapters();
-    }
+    // 章节内容已落盘后不再整表重查章节列表：
+    //
+    // 保存用的 chapter 就是 _chapters 中的同一个模型实例，字数与修改时间
+    // 在 saveChapterContent 里已就地更新，章节集合本身没有增删，
+    // 因此无需重新查库；同时避免了整表重查所附带的搜索文本缓存整体作废，
+    // 否则持续输入时每秒都会清空一次全书搜索缓存，下次搜索全部重新读盘。
+    // （写入的正是该章最新内容，缓存条目已由 saveChapterContent 同步更新。）
 
     // 自动保存是高频路径（持续输入时每秒一次）：
     // 常态只有「未保存 → 已保存」标记与章节字数变化，

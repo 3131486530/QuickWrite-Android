@@ -220,6 +220,28 @@ mixin BookDataMixin on WorkspaceStateBase {
     _searchTextCacheChars = 0;
   }
 
+  /// 内容写盘时转为后台 isolate 做 UTF-8 编码的字符数阈值
+  ///
+  /// [File.writeAsString] 的 String→UTF-8 编码发生在调用方 isolate，
+  /// 数万字以上的超长章节一次编码会占用主线程数毫秒到十几毫秒，
+  /// 与自动保存的帧调度叠加时表现为偶发掉帧；编码本身是纯计算，
+  /// 转后台 isolate 后主线程只承担一次字节缓冲复制。
+  /// 阈值以下同步编码更快，避免每次保存都付 isolate 启动与消息往返的成本。
+  static const int _backgroundEncodeThreshold = 60000;
+
+  /// 把文本内容写入文件，超长内容在后台 isolate 完成 UTF-8 编码
+  ///
+  /// 写入结果与 [File.writeAsString]（默认 UTF-8、无 BOM）逐字节一致；
+  /// 后台编码分支使用 [File.writeAsBytes] 并强制刷盘，保证保存后立即落盘。
+  Future<void> _writeContentToFile(File file, String content) async {
+    if (content.length < _backgroundEncodeThreshold) {
+      await file.writeAsString(content);
+      return;
+    }
+    final Uint8List bytes = await compute(_encodeUtf8ForIsolate, content);
+    await file.writeAsBytes(bytes, flush: true);
+  }
+
   /// 保存章节内容到文件
   /// [chapter] 章节模型
   /// [content] 章节内容
@@ -243,8 +265,8 @@ mixin BookDataMixin on WorkspaceStateBase {
         await parentDir.create(recursive: true);
       }
 
-      // 写入文件
-      await file.writeAsString(content);
+      // 写入文件（超长内容在后台 isolate 完成 UTF-8 编码，避免主线程卡顿）
+      await _writeContentToFile(file, content);
 
       // 计算字数（调用方已统计过时直接复用，避免同一份长文本被扫描两次）
       final wordCount = knownWordCount ?? WordCountUtils.countWords(content);
@@ -1487,8 +1509,8 @@ mixin BookDataMixin on WorkspaceStateBase {
         await parentDir.create(recursive: true);
       }
 
-      // 写入文件
-      await file.writeAsString(content);
+      // 写入文件（超长大纲同样在后台 isolate 编码，避免主线程掉帧）
+      await _writeContentToFile(file, content);
 
       // 计算字数
       final wordCount = WordCountUtils.countWords(content);
@@ -2409,3 +2431,9 @@ mixin BookDataMixin on WorkspaceStateBase {
     return itemsToMove.length;
   }
 }
+
+/// [BookDataMixin._writeContentToFile] 的 isolate 入口
+///
+/// 只做纯计算：把文本编码为 UTF-8 字节，返回可跨 isolate 传输的
+/// [Uint8List]（不持有任何 Flutter 或 Isar 对象）。
+Uint8List _encodeUtf8ForIsolate(String content) => utf8.encode(content);
