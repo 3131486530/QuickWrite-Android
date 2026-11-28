@@ -115,6 +115,10 @@ jobs:
       - name: Fetch packages
         run: flutter pub get
 
+      # 打包前先跑单元测试：断言失败就不出包，避免把错误逻辑打进 apk
+      - name: Run unit tests
+        run: flutter test --reporter expanded
+
       - name: Build release APK (debug signed)
         # 只打 arm64，与正式包保持一致；versionCode 用 pubspec 基数 + 运行号，
         # 保证每次递增，能直接覆盖安装上一次的测试包。
