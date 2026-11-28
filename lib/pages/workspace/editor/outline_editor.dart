@@ -2486,33 +2486,33 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 计算当前大纲的主题数（所有节点数量）和总字数（所有节点纯文本字数总和），
   /// 通过回调通知外部更新状态栏显示。
   void _notifyStatsChanged() {
-    widget.onStatsChanged?.call(_countNodes(), _computeWordCount());
+    final stats = _computeStats();
+    widget.onStatsChanged?.call(stats.nodeCount, stats.wordCount);
   }
 
-  /// 计算大纲所有节点的总数（包含根节点及其所有子孙节点）
-  int _countNodes() {
-    int count = 0;
-    void walk(OutlineNode node) {
-      count++;
-      for (final child in node.children) {
-        walk(child);
-      }
-    }
-
-    for (final root in _roots) {
-      walk(root);
-    }
-    return count;
-  }
-
-  /// 计算大纲所有节点的总字数
+  /// 一次遍历同时统计主题数与总字数
   ///
-  /// 遍历所有节点的纯文本（node.text，不含样式序列化标记符号），
-  /// 使用字数统计工具计算每个节点的字数并累加。
-  int _computeWordCount() {
-    int wordCount = 0;
+  /// 原先主题数与总字数各走一整棵树（两次遍历），且每次都对所有节点文本
+  /// 重新做字数扫描；改为单次遍历，并按节点 id 缓存"文本快照 → 字数"，
+  /// 文本对象未变（同一 String 实例）时直接复用缓存，只有被编辑的节点
+  /// 需要重新计数。缓存每一轮整体重建，节点删除后不会残留。
+  ({int nodeCount, int wordCount}) _computeStats() {
+    var nodeCount = 0;
+    var wordCount = 0;
+    final Map<String, ({String text, int count})> nextCache =
+        <String, ({String text, int count})>{};
+
     void walk(OutlineNode node) {
-      wordCount += WordCountUtils.countWords(node.text);
+      nodeCount++;
+      final cached = _wordCountCache[node.id];
+      final int nodeWords;
+      if (cached != null && identical(cached.text, node.text)) {
+        nodeWords = cached.count;
+      } else {
+        nodeWords = WordCountUtils.countWords(node.text);
+      }
+      nextCache[node.id] = (text: node.text, count: nodeWords);
+      wordCount += nodeWords;
       for (final child in node.children) {
         walk(child);
       }
@@ -2521,8 +2521,16 @@ class OutlineEditorState extends State<OutlineEditor>
     for (final root in _roots) {
       walk(root);
     }
-    return wordCount;
+
+    _wordCountCache
+      ..clear()
+      ..addAll(nextCache);
+    return (nodeCount: nodeCount, wordCount: wordCount);
   }
+
+  /// 节点字数缓存（节点 id → 上次统计所用文本快照与字数）
+  final Map<String, ({String text, int count})> _wordCountCache =
+      <String, ({String text, int count})>{};
 
   /// 结束批量操作并通知内容变化
   ///
