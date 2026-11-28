@@ -533,7 +533,7 @@ class _EditorContainerState extends State<EditorContainer> {
   ///
   /// 复用底部状态栏点击字数所用的同一统计弹窗，统计当前标签页正文的详细字数。
   /// 设定项标签页使用大纲编辑器，没有文本控制器，需从其节点树导出纯文本统计。
-  void _showWordCountStatsDialog(WorkspaceProvider provider) {
+  Future<void> _showWordCountStatsDialog(WorkspaceProvider provider) async {
     final tab = provider.currentTab;
     if (tab == null) return;
 
@@ -548,8 +548,14 @@ class _EditorContainerState extends State<EditorContainer> {
       text = controller.text;
     }
 
-    final result = WordCountUtils.countWordsDetail(text);
-    showWordCountDialog(context: context, result: result, chapterTitle: tab.title);
+    // 长章节在后台 isolate 统计，避免点击字数浮窗后界面卡顿
+    final result = await WordCountUtils.countWordsDetailAsync(text);
+    if (!mounted) return;
+    await showWordCountDialog(
+      context: context,
+      result: result,
+      chapterTitle: tab.title,
+    );
   }
 
   /// 构建编辑器内容区域

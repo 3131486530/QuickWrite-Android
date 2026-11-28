@@ -918,7 +918,10 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   ///
   /// 小说标签页取文本控制器内容，设定项标签页没有控制器，
   /// 需从大纲节点树导出纯文本，否则点击字数不会弹出统计。
-  void _showWordCountDialog(BuildContext context, WorkspaceProvider provider) {
+  Future<void> _showWordCountDialog(
+    BuildContext context,
+    WorkspaceProvider provider,
+  ) async {
     final currentTab = provider.currentTab;
     if (currentTab == null) return;
 
@@ -933,10 +936,15 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
       text = controller.text;
     }
 
-    // 获取详细字数统计
-    final result = WordCountUtils.countWordsDetail(text);
+    // 获取详细字数统计（长章节在后台 isolate 计算，避免点击后界面卡顿）
+    final result = await WordCountUtils.countWordsDetailAsync(text);
+    if (!mounted) return;
 
-    showWordCountDialog(context: context, result: result, chapterTitle: currentTab.title);
+    await showWordCountDialog(
+      context: context,
+      result: result,
+      chapterTitle: currentTab.title,
+    );
   }
 
   /// 离开前确认未保存内容并保存光标与会话；返回 false 表示取消

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show compute;
+
 /// 字数统计工具类
 ///
 /// - 字数 = 字符数（不含空格）
@@ -56,6 +58,22 @@ class WordCountUtils {
     0x3000, // IDEOGRAPHIC SPACE
     0xFEFF, // ZERO WIDTH NO-BREAK SPACE
   };
+
+  /// 长文本转后台 isolate 统计的阈值（字符数）
+  ///
+  /// 短文本直接同步计算更快：isolate 的创建与消息往返开销
+  /// 在几万字以下反而超过正则本身的耗时。
+  static const int _isolateThreshold = 20000;
+
+  /// 统计详细字数（长文本转到后台 isolate）
+  ///
+  /// 字数详情要对整章跑多个正则与一次空白替换，数万字的章节同步执行
+  /// 会让点击后的界面明显停顿；超过阈值时放到后台 isolate，
+  /// 统计结果与 [countWordsDetail] 完全一致。
+  static Future<WordCountResult> countWordsDetailAsync(String text) async {
+    if (text.length < _isolateThreshold) return countWordsDetail(text);
+    return compute(countWordsDetailForIsolate, text);
+  }
 
   /// 格式化字数为易读字符串（带"字"/"万字"后缀）
   ///
@@ -182,3 +200,9 @@ class WordCountResult {
     required this.charactersWithoutSpaces,
   });
 }
+
+/// [WordCountUtils.countWordsDetail] 的 isolate 入口
+///
+/// `compute` 只接受顶层或静态函数，这里做一层转发。
+WordCountResult countWordsDetailForIsolate(String text) =>
+    WordCountUtils.countWordsDetail(text);
