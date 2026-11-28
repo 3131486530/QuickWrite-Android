@@ -31,6 +31,14 @@ class _SearchPanelState extends State<SearchPanel> {
   /// 防抖定时器
   Timer? _debounceTimer;
 
+  /// 行内高亮区间缓存
+  ///
+  /// 搜索结果列表每次通知都会重建可见项，同一行文本与关键词的组合会被反复计算
+  /// （小写化 + 多次 indexOf + 排序）。行文本本身很短，缓存命中率高，
+  /// 这里按「行文本 + 关键词列表」做键缓存区间，超过上限时整体清空重来。
+  final Map<String, List<({int start, int end})>> _highlightRangeCache = {};
+  static const int _highlightRangeCacheLimit = 512;
+
   @override
   void initState() {
     super.initState();
@@ -274,8 +282,10 @@ class _SearchPanelState extends State<SearchPanel> {
   Widget _buildSearchResults(BuildContext context) {
     final provider = context.watch<WorkspaceProvider>();
 
-    // 搜索中
-    if (provider.isGlobalSearching) {
+    // 尚未产生任何命中时才独占展示加载态；
+    // 已经分批拿到结果时继续展示列表，仅在列表尾部提示仍在搜索，
+    // 避免长书搜索长时间只剩一个转圈
+    if (provider.isGlobalSearching && provider.globalSearchResults.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -328,13 +338,42 @@ class _SearchPanelState extends State<SearchPanel> {
     // 解析多关键词一次，复用给下游高亮逻辑
     final keywords = SearchQueryParser.parse(provider.globalSearchQuery);
 
+    final bool searching = provider.isGlobalSearching;
+    final int resultCount = provider.globalSearchResults.length;
+
     return ListView.builder(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      itemCount: provider.globalSearchResults.length,
+      // 搜索进行中时末尾多一行进度提示
+      itemCount: resultCount + (searching ? 1 : 0),
       itemBuilder: (context, index) {
+        if (index >= resultCount) {
+          return _buildSearchingMoreIndicator(context, colorScheme);
+        }
         final result = provider.globalSearchResults[index];
         return _buildFileResultItem(context, result, keywords, colorScheme, provider);
       },
+    );
+  }
+
+  /// 搜索结果列表尾部的「仍在搜索」提示
+  Widget _buildSearchingMoreIndicator(BuildContext context, ColorScheme colorScheme) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(strokeWidth: 1.6, color: colorScheme.primary),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            '正在搜索更多章节...',
+            style: context.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant),
+          ),
+        ],
+      ),
     );
   }
 
@@ -491,21 +530,7 @@ class _SearchPanelState extends State<SearchPanel> {
       );
     }
 
-    final sourceText = text.toLowerCase();
-
-    // 收集所有关键词的命中区间（以小写比较，区间端点基于原始索引）
-    final matches = <({int start, int end})>[];
-    for (final keyword in keywords) {
-      final k = keyword.toLowerCase();
-      if (k.isEmpty) continue;
-      int searchStart = 0;
-      while (true) {
-        final index = sourceText.indexOf(k, searchStart);
-        if (index == -1) break;
-        matches.add((start: index, end: index + k.length));
-        searchStart = index + k.length;
-      }
-    }
+    final matches = _highlightRangesOf(text, keywords);
 
     // 无命中时直接返回普通文本
     if (matches.isEmpty) {
@@ -519,14 +544,8 @@ class _SearchPanelState extends State<SearchPanel> {
       );
     }
 
-    // 起始位置升序排序，起始相同时较长的区间优先，确保包含关系下保留更完整的高亮
-    matches.sort((a, b) {
-      final cmp = a.start.compareTo(b.start);
-      if (cmp != 0) return cmp;
-      return b.end.compareTo(a.end);
-    });
-
-    // 顺序遍历，跳过与前一段重叠的区间，拼装 TextSpan
+    // matches 已在 _highlightRangesOf 内排序并去重叠（只读视图，不可原地排序）
+    // 顺序遍历，拼装 TextSpan
     final spans = <TextSpan>[];
     int cursor = 0;
     for (final m in matches) {
@@ -561,5 +580,68 @@ class _SearchPanelState extends State<SearchPanel> {
         children: spans,
       ),
     );
+  }
+
+  /// 计算关键词在文本中的命中区间（已排序、已去重叠）
+  ///
+  /// 结果按起始位置升序，起始相同时较长的区间优先；供 span 拼装直接使用。
+  List<({int start, int end})> _highlightRangesOf(
+    String text,
+    List<String> keywords,
+  ) {
+    final String cacheKey = '$text\u0000${keywords.join('\u0001')}';
+    final cached = _highlightRangeCache[cacheKey];
+    if (cached != null) return cached;
+
+    final sourceText = text.toLowerCase();
+
+    // 收集所有关键词的命中区间（以小写比较，区间端点基于原始索引）
+    final matches = <({int start, int end})>[];
+    for (final keyword in keywords) {
+      final k = keyword.toLowerCase();
+      if (k.isEmpty) continue;
+      int searchStart = 0;
+      while (true) {
+        final index = sourceText.indexOf(k, searchStart);
+        if (index == -1) break;
+        matches.add((start: index, end: index + k.length));
+        searchStart = index + k.length;
+      }
+    }
+
+    if (matches.isEmpty) {
+      _cacheHighlightRanges(cacheKey, const []);
+      return const [];
+    }
+
+    // 起始位置升序排序，起始相同时较长的区间优先，确保包含关系下保留更完整的高亮
+    matches.sort((a, b) {
+      final cmp = a.start.compareTo(b.start);
+      if (cmp != 0) return cmp;
+      return b.end.compareTo(a.end);
+    });
+
+    // 顺序遍历，跳过与前一段重叠的区间
+    final merged = <({int start, int end})>[];
+    int cursor = 0;
+    for (final m in matches) {
+      if (m.start < cursor) continue;
+      merged.add(m);
+      cursor = m.end;
+    }
+
+    final result = List<({int start, int end})>.unmodifiable(merged);
+    _cacheHighlightRanges(cacheKey, result);
+    return result;
+  }
+
+  void _cacheHighlightRanges(
+    String key,
+    List<({int start, int end})> ranges,
+  ) {
+    if (_highlightRangeCache.length >= _highlightRangeCacheLimit) {
+      _highlightRangeCache.clear();
+    }
+    _highlightRangeCache[key] = ranges;
   }
 }

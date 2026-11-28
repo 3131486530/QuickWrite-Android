@@ -815,6 +815,9 @@ class CloudSyncService extends ChangeNotifier {
 
   /// 更新自动同步间隔
   Future<void> setSyncIntervalMinutes(int value) async {
+    // 负数会落进 isRealtimeSync 的 <= 0 判定，被当成实时同步高频请求，
+    // 坚果云按 30 分钟窗口限制请求次数，这里直接拒绝非法值
+    if (value < SyncConfigStore.realtimeSyncIntervalMinutes) return;
     if (_config.syncIntervalMinutes == value) return;
     _config.syncIntervalMinutes = value;
     await _config.saveConfig();

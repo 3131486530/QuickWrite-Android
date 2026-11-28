@@ -149,27 +149,33 @@ class SyncConfigStore {
               json.decode(await configFile.readAsString())
                   as Map<String, dynamic>;
           storageKind = RemoteStorageKind.fromId(
-            jsonMap['storageKind'] as String?,
+            _readConfigString(jsonMap, 'storageKind'),
           );
-          serverUrl = jsonMap['serverUrl'] as String? ?? '';
-          username = jsonMap['username'] as String? ?? '';
-          s3Region = jsonMap['s3Region'] as String? ?? kS3DefaultRegion;
-          s3Bucket = jsonMap['s3Bucket'] as String? ?? '';
-          s3PathStyle = jsonMap['s3PathStyle'] as bool? ?? false;
-          allowInsecureHttp = jsonMap['allowInsecureHttp'] as bool? ?? false;
+          serverUrl = _readConfigString(jsonMap, 'serverUrl') ?? '';
+          username = _readConfigString(jsonMap, 'username') ?? '';
+          s3Region = _readConfigString(jsonMap, 's3Region') ?? kS3DefaultRegion;
+          s3Bucket = _readConfigString(jsonMap, 's3Bucket') ?? '';
+          s3PathStyle = _readConfigBool(jsonMap, 's3PathStyle') ?? false;
+          allowInsecureHttp = _readConfigBool(jsonMap, 'allowInsecureHttp') ?? false;
           ignoreCertificateErrors =
-              jsonMap['ignoreCertificateErrors'] as bool? ?? false;
-          remoteDir = jsonMap['remoteDir'] as String? ?? defaultRemoteDir;
-          isConnected = jsonMap['isConnected'] as bool? ?? false;
-          lastSyncTime = jsonMap['lastSyncTime'] != null
-              ? DateTime.tryParse(jsonMap['lastSyncTime'] as String)
-              : null;
-          autoSyncEnabled = jsonMap['autoSyncEnabled'] as bool? ?? false;
+              _readConfigBool(jsonMap, 'ignoreCertificateErrors') ?? false;
+          remoteDir = _readConfigString(jsonMap, 'remoteDir') ?? defaultRemoteDir;
+          isConnected = _readConfigBool(jsonMap, 'isConnected') ?? false;
+          final String? rawLastSyncTime =
+              _readConfigString(jsonMap, 'lastSyncTime');
+          lastSyncTime = rawLastSyncTime == null
+              ? null
+              : DateTime.tryParse(rawLastSyncTime);
+          autoSyncEnabled = _readConfigBool(jsonMap, 'autoSyncEnabled') ?? false;
+          final int rawInterval =
+              _readConfigInt(jsonMap, 'syncIntervalMinutes') ??
+                  defaultSyncIntervalMinutes;
+          // 负数间隔没有意义，且 isRealtimeSync 用 <= 0 判定，
+          // 脏数据会让同步被误判为实时模式而高频请求，坚果云配额很快耗尽
           syncIntervalMinutes =
-              jsonMap['syncIntervalMinutes'] as int? ??
-              defaultSyncIntervalMinutes;
-          syncOnStartup = jsonMap['syncOnStartup'] as bool? ?? false;
-          syncOnExit = jsonMap['syncOnExit'] as bool? ?? false;
+              rawInterval < 0 ? defaultSyncIntervalMinutes : rawInterval;
+          syncOnStartup = _readConfigBool(jsonMap, 'syncOnStartup') ?? false;
+          syncOnExit = _readConfigBool(jsonMap, 'syncOnExit') ?? false;
         } catch (e) {
           debugPrint('读取云同步配置失败: $e');
         }
@@ -320,4 +326,30 @@ class SyncConfigStore {
 
     return uri.replace(host: host, path: path).toString();
   }
+}
+
+
+// ================= 配置字段读取辅助 =================
+//
+// 配置 JSON 可能被外部改写（手工编辑、同步冲突副本、旧版本不兼容字段），
+// 单个字段类型异常时若直接使用 `as String?` 会抛 TypeError，
+// 导致外层 catch 丢弃整份配置——用户的服务器地址、账号等连接信息会整体"消失"。
+// 这里逐字段做类型校验，脏字段只回落默认值，其余字段照常生效。
+
+String? _readConfigString(Map<String, dynamic> map, String key) {
+  final Object? value = map[key];
+  return value is String ? value : null;
+}
+
+bool? _readConfigBool(Map<String, dynamic> map, String key) {
+  final Object? value = map[key];
+  return value is bool ? value : null;
+}
+
+int? _readConfigInt(Map<String, dynamic> map, String key) {
+  final Object? value = map[key];
+  if (value is int) return value;
+  // 兼容被写成字符串的数字（旧版本或手工编辑常见）
+  if (value is String) return int.tryParse(value.trim());
+  return null;
 }
