@@ -656,7 +656,8 @@ class EditorTab {
     final String? base = _wordCountBaseText;
 
     // 文本未变（重复触发）时直接复用上次结果
-    if (base != null && identical(base, text)) return;
+    // 不能用 identical 判定：同一内容可能是不同实例，会白跑一遍前后缀扫描
+    if (base != null && base.length == text.length && base == text) return;
 
     if (base != null) {
       final int oldLen = base.length;
@@ -676,12 +677,10 @@ class EditorTab {
         suffix++;
       }
 
-      final int removed = WordCountUtils.countWords(
-        base.substring(prefix, oldLen - suffix),
-      );
-      final int added = WordCountUtils.countWords(
-        text.substring(prefix, newLen - suffix),
-      );
+      // 按码元区间统计变化片段，不用 substring：文首编辑时变化片段接近全文，
+      // substring 会复制整章文本，比全量统计更重
+      final int removed = WordCountUtils.countWordsRange(base, prefix, oldLen - suffix);
+      final int added = WordCountUtils.countWordsRange(text, prefix, newLen - suffix);
       wordCount = _wordCountBaseValue - removed + added;
       _wordCountBaseText = text;
       _wordCountBaseValue = wordCount;
@@ -691,6 +690,16 @@ class EditorTab {
     wordCount = WordCountUtils.countWords(text);
     _wordCountBaseText = text;
     _wordCountBaseValue = wordCount;
+  }
+
+  /// 清空字数统计基线
+  ///
+  /// 基线是「上一份文本 + 该文本的字数」这一对快照，两者必须成对更新。
+  /// 文本被程序化整体替换（备份恢复、内容重载等）后调用本方法丢弃快照，
+  /// 下一次 [updateWordCount] 会退化为全量统计，避免基线指向已不存在的文本。
+  void resetWordCountBaseline() {
+    _wordCountBaseText = null;
+    _wordCountBaseValue = 0;
   }
 
   /// 更新选中字数统计（防抖）

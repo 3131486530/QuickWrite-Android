@@ -16,10 +16,19 @@ class WordCountUtils {
   /// 长章节（数万字）下每次按键都产生一次大对象分配与全量正则扫描，
   /// 直接表现为输入时的 GC 抖动与偶发掉帧。单次遍历无额外内存分配，
   /// 判定语义与 `RegExp(r'\s')` 保持一致（ASCII 空白 + Unicode 空白）。
-  static int countWords(String text) {
-    if (text.isEmpty) return 0;
+  static int countWords(String text) => countWordsRange(text, 0, text.length);
+
+  /// 统计文本 [start, end) 码元区间内的字数
+  ///
+  /// 增量字数统计（比较新旧文本公共前缀/后缀后只统计变化片段）专用：
+  /// 直接按区间遍历，避免 `text.substring(start, end)` 复制片段。
+  /// Dart 的 substring 会为结果分配新字符串，在文首编辑时变化片段接近全文，
+  /// 等于又复制了一遍整章文本，比全量统计更重；区间遍历无任何分配。
+  /// 结果与 `countWords(text.substring(start, end))` 逐字等价。
+  static int countWordsRange(String text, int start, int end) {
+    if (end <= start) return 0;
     var count = 0;
-    for (var i = 0; i < text.length; i++) {
+    for (var i = start; i < end; i++) {
       if (!_isWhitespaceCodeUnit(text.codeUnitAt(i))) count++;
     }
     return count;

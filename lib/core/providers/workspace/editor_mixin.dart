@@ -2700,6 +2700,8 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
 
     // 章节类型：通过文本控制器恢复
     if (tab.type == EditorTabType.chapter && tab.textController != null) {
+      // 整篇替换前丢弃旧字数基线，避免沿用上一份文本的快照
+      tab.resetWordCountBaseline();
       // 程序化改写全文，不产生编辑事件
       NovelEditorState.runSilently(() {
         tab.textController!.text = content;
@@ -2751,6 +2753,8 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     if (chapterIndex != -1) {
       final chapterTab = _openedTabs[chapterIndex];
       if (chapterTab.textController != null) {
+        // 整篇替换前丢弃旧字数基线，避免沿用上一份文本的快照
+        chapterTab.resetWordCountBaseline();
         // 程序化改写全文，不产生编辑事件
         NovelEditorState.runSilently(() {
           chapterTab.textController!.text = content;

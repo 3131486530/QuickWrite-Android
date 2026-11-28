@@ -463,6 +463,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
     if (formattedText == currentText) return;
 
     // 程序化改写全文，不产生编辑事件
+    currentTab.resetWordCountBaseline();
     NovelEditorState.runSilently(() {
       textController.text = formattedText;
       textController.selection = CodeLineSelectionUtils.collapsedSelection(formattedText, 0);

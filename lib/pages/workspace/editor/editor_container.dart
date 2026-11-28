@@ -210,6 +210,8 @@ class _EditorContainerState extends State<EditorContainer> {
       
       // 更新控制器内容（如果标签页还是当前的）
       if (mounted && tab.textController != null) {
+        // 整篇替换前丢弃旧字数基线，避免沿用上一份文本的快照
+        tab.resetWordCountBaseline();
         // 程序化载入内容，不产生编辑事件
         NovelEditorState.runSilently(() {
           tab.textController!.text = content;

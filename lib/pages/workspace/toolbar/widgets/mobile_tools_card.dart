@@ -530,6 +530,7 @@ void _formatCurrentParagraph(WorkspaceProvider provider) {
   if (formattedText == currentText) return;
 
   // 程序化改写全文，不产生编辑事件
+  tab.resetWordCountBaseline();
   NovelEditorState.runSilently(() {
     controller.text = formattedText;
     controller.selection = CodeLineSelectionUtils.collapsedSelection(formattedText, 0);
