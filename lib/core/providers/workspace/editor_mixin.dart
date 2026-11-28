@@ -2384,15 +2384,10 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       if (!titleUpdated) return false;
 
       final content = tab.textController!.text;
-      // 编辑器文本与待保存内容一致时，字数统计已由编辑事件算好，
-      // 直接复用避免保存路径再整章扫描一次
-      final success = await saveChapterContent(
-        chapter,
-        content,
-        knownWordCount: identical(content, tab.textController!.text)
-            ? tab.wordCount
-            : null,
-      );
+      // 字数交给保存路径按本次写入的文本统计：tab.wordCount 由编辑事件回写，
+      // 程序化改写（替换、恢复、撤销栈操作）后可能与文本不同步，
+      // 沿用旧值会把错误字数写库并带偏书籍总字数
+      final success = await saveChapterContent(chapter, content);
 
       if (success) {
         tab.isModified = false;
@@ -2464,13 +2459,12 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
           if (!titleUpdated) continue;
 
           final content = tab.textController!.text;
+          // 同自动保存：字数以本次写入文本的统计结果为准，
+          // 不复用可能滞后于文本的 tab.wordCount
           final success = await saveChapterContent(
             chapter,
             content,
             reloadChapters: false,
-            knownWordCount: identical(content, tab.textController!.text)
-                ? tab.wordCount
-                : null,
           );
 
           if (success) {
@@ -2574,13 +2568,14 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
           if (chapter.title != tab.title) titleChanged = true;
           await _updateChapterTitle(chapter, tab.title);
           final content = tab.textController!.text;
+          // 不传 knownWordCount：tab.wordCount 依赖编辑事件回写，
+          // 查找替换、程序化改写等路径未必同步刷新，一旦沿用就会把滞后字数
+          // 写进数据库并连带把书籍总字数带偏。保存路径按本次写入的文本统计
+          // 一次（单遍扫描，几万字约 1ms 量级），以正确性优先。
           final success = await saveChapterContent(
             chapter,
             content,
             reloadChapters: false,
-            knownWordCount: identical(content, tab.textController!.text)
-                ? tab.wordCount
-                : null,
           );
           if (success) {
             tab.isModified = false;
