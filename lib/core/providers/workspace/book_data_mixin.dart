@@ -229,11 +229,52 @@ mixin BookDataMixin on WorkspaceStateBase {
   /// 阈值以下同步编码更快，避免每次保存都付 isolate 启动与消息往返的成本。
   static const int _backgroundEncodeThreshold = 60000;
 
+  /// 已确认存在的父目录路径集合
+  ///
+  /// 自动保存时每秒都会写一次章节文件，旧实现在每次写入前都做一次
+  /// `parent.exists()` 系统调用。图书目录结构在写作过程中几乎不变，
+  /// 记下确认过的目录即可省掉高频路径上的 stat；一旦写入失败（目录被外部
+  /// 删除，如云同步、恢复、回收站清理），会剔除该路径并重建目录后重试一次，
+  /// 保证缓存不会把新内容写丢。
+  final Set<String> _confirmedParentDirs = <String>{};
+
+  /// 目录缓存的条目上限
+  ///
+  /// 长篇作品加上多本书会累积大量路径字符串，超过上限时整体作废；
+  /// 重建成本只是每个目录一次 stat，不影响正确性。
+  static const int _confirmedParentDirsMaxEntries = 256;
+
+  /// 确保文件的父目录存在（带路径缓存，命中时零 IO）
+  Future<void> _ensureParentDir(File file) async {
+    final parentDir = file.parent;
+    if (_confirmedParentDirs.contains(parentDir.path)) return;
+    if (!await parentDir.exists()) {
+      await parentDir.create(recursive: true);
+    }
+    if (_confirmedParentDirs.length >= _confirmedParentDirsMaxEntries) {
+      _confirmedParentDirs.clear();
+    }
+    _confirmedParentDirs.add(parentDir.path);
+  }
+
   /// 把文本内容写入文件，超长内容在后台 isolate 完成 UTF-8 编码
   ///
   /// 写入结果与 [File.writeAsString]（默认 UTF-8、无 BOM）逐字节一致；
   /// 后台编码分支使用 [File.writeAsBytes] 并强制刷盘，保证保存后立即落盘。
+  /// 父目录可能在写入前被外部删除，此时作废目录缓存、重建目录后重试一次。
   Future<void> _writeContentToFile(File file, String content) async {
+    await _ensureParentDir(file);
+    try {
+      await _writeContentOnce(file, content);
+    } on FileSystemException {
+      _confirmedParentDirs.remove(file.parent.path);
+      await _ensureParentDir(file);
+      await _writeContentOnce(file, content);
+    }
+  }
+
+  /// 单次写入（已完成父目录检查，不含重试逻辑）
+  Future<void> _writeContentOnce(File file, String content) async {
     if (content.length < _backgroundEncodeThreshold) {
       await file.writeAsString(content);
       return;
@@ -259,13 +300,7 @@ mixin BookDataMixin on WorkspaceStateBase {
       final filePath = getChapterFilePath(chapter);
       final file = File(filePath);
 
-      // 确保父目录存在
-      final parentDir = file.parent;
-      if (!await parentDir.exists()) {
-        await parentDir.create(recursive: true);
-      }
-
-      // 写入文件（超长内容在后台 isolate 完成 UTF-8 编码，避免主线程卡顿）
+      // 写入文件（父目录检查已带缓存，超长内容在后台 isolate 完成 UTF-8 编码）
       await _writeContentToFile(file, content);
 
       // 计算字数（调用方已统计过时直接复用，避免同一份长文本被扫描两次）
@@ -1503,13 +1538,7 @@ mixin BookDataMixin on WorkspaceStateBase {
       final filePath = getSettingItemFilePath(item);
       final file = File(filePath);
 
-      // 确保父目录存在
-      final parentDir = file.parent;
-      if (!await parentDir.exists()) {
-        await parentDir.create(recursive: true);
-      }
-
-      // 写入文件（超长大纲同样在后台 isolate 编码，避免主线程掉帧）
+      // 写入文件（父目录检查已带缓存，超长大纲同样在后台 isolate 编码）
       await _writeContentToFile(file, content);
 
       // 计算字数
