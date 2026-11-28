@@ -117,7 +117,12 @@ abstract class WorkspaceStateBase extends ChangeNotifier {
   ///
   /// 由 [BookDataMixin] 实现，供 [EditorMixin] 在保存标签页时调用。
   /// 返回是否保存成功。
-  Future<bool> saveChapterContent(ChapterModel chapter, String content);
+  Future<bool> saveChapterContent(
+    ChapterModel chapter,
+    String content, {
+    bool reloadChapters = true,
+    int? knownWordCount,
+  });
 
   /// 读取章节文件内容
   ///

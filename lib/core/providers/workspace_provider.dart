@@ -574,6 +574,14 @@ class EditorTab {
   /// 选区字数统计防抖定时器（拖动选区时高频触发，合并计算避免阻塞 UI）
   Timer? _selectedWordCountTimer;
 
+  /// 上次整章字数统计所依据的文本快照与结果
+  ///
+  /// 每次按键都会统计整章字数，长章节下是 O(全文) 的重复扫描。
+  /// 记下上次统计的文本与结果后，只需比较新旧文本的公共前缀/后缀，
+  /// 对变化片段单独计数再加减，结果与全量统计完全一致。
+  String? _wordCountBaseText;
+  int _wordCountBaseValue = 0;
+
   /// 备份文件路径（仅备份预览类型使用）
   /// 同时也作为备份预览标签页的唯一标识依据
   final String? backupFilePath;
@@ -633,10 +641,53 @@ class EditorTab {
       (type == EditorTabType.backupPreview && originalIsSetting);
 
   /// 更新字数统计
+  ///
+  /// 与上次统计的文本比较公共前缀与公共后缀，只对中间变化片段重新计数，
+  /// 长章节连续输入时由 O(全文) 降为 O(变化量 + 前后缀比较)。
+  /// 结果与 `WordCountUtils.countWords(全文)` 逐字等价。
   void updateWordCount() {
-    if (textController != null) {
-      wordCount = WordCountUtils.countWords(textController!.text);
+    final controller = textController;
+    if (controller == null) return;
+
+    final String text = controller.text;
+    final String? base = _wordCountBaseText;
+
+    // 文本未变（重复触发）时直接复用上次结果
+    if (base != null && identical(base, text)) return;
+
+    if (base != null) {
+      final int oldLen = base.length;
+      final int newLen = text.length;
+      final int minLen = oldLen < newLen ? oldLen : newLen;
+
+      int prefix = 0;
+      while (prefix < minLen && base.codeUnitAt(prefix) == text.codeUnitAt(prefix)) {
+        prefix++;
+      }
+
+      // 公共后缀不与公共前缀重叠
+      int suffix = 0;
+      final int maxSuffix = minLen - prefix;
+      while (suffix < maxSuffix &&
+          base.codeUnitAt(oldLen - 1 - suffix) == text.codeUnitAt(newLen - 1 - suffix)) {
+        suffix++;
+      }
+
+      final int removed = WordCountUtils.countWords(
+        base.substring(prefix, oldLen - suffix),
+      );
+      final int added = WordCountUtils.countWords(
+        text.substring(prefix, newLen - suffix),
+      );
+      wordCount = _wordCountBaseValue - removed + added;
+      _wordCountBaseText = text;
+      _wordCountBaseValue = wordCount;
+      return;
     }
+
+    wordCount = WordCountUtils.countWords(text);
+    _wordCountBaseText = text;
+    _wordCountBaseValue = wordCount;
   }
 
   /// 更新选中字数统计（防抖）

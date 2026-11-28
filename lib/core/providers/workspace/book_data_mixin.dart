@@ -167,12 +167,15 @@ mixin BookDataMixin on WorkspaceStateBase {
   /// 保存章节内容到文件
   /// [chapter] 章节模型
   /// [content] 章节内容
+  /// [knownWordCount] 调用方已统计好的字数（内容与编辑器文本一致时传入，
+  /// 免去保存路径上重复的整章扫描）
   /// 返回是否保存成功
   @override
   Future<bool> saveChapterContent(
     ChapterModel chapter,
     String content, {
     bool reloadChapters = true,
+    int? knownWordCount,
   }) async {
     try {
       final filePath = getChapterFilePath(chapter);
@@ -187,8 +190,8 @@ mixin BookDataMixin on WorkspaceStateBase {
       // 写入文件
       await file.writeAsString(content);
 
-      // 计算字数
-      final wordCount = WordCountUtils.countWords(content);
+      // 计算字数（调用方已统计过时直接复用，避免同一份长文本被扫描两次）
+      final wordCount = knownWordCount ?? WordCountUtils.countWords(content);
 
       // 更新数据库中的字数和修改时间
       final previousWordCount = chapter.wordCount;

@@ -82,6 +82,14 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
   /// 才能依据全文搜索记录的偏移量定位匹配位置，此表用于在加载完成时唤醒等待方。
   final Map<String, Completer<void>> _contentLoadWaiters = {};
 
+  /// 等待内容就绪后再定位的搜索跳转
+  ///
+  /// 打开搜索结果时，若标签页内容尚未读取完成（超长章节读取或编辑器未挂载），
+  /// 偏移量定位会落空，表现为点击结果"没反应"。这里记下待定位项，
+  /// 在内容就绪回调中补做一次，标签页关闭时清理。
+  final Map<String, ({GlobalSearchResult result, GlobalSearchMatchLine line})>
+      _pendingSearchLocates = {};
+
   // ================= 多标签页状态 =================
 
   /// 当前选中的标签页索引
@@ -1068,7 +1076,18 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       await _openSearchResultTab(tab);
     }
 
-    _locateSearchMatchInTab(result, matchLine);
+    if (!_locateSearchMatchInTab(result, matchLine)) {
+      // 内容还没就绪，登记补偿定位，避免点击后面板毫无反应
+      _pendingSearchLocates[result.targetUuid] = (
+        result: result,
+        line: matchLine,
+      );
+      // 标签页内容加载完成时未必还会再触发通知（例如早已加载完的标签页），
+      // 这里补几次延时重试兜底
+      unawaited(_schedulePendingLocateRetry(result.targetUuid));
+    } else {
+      _pendingSearchLocates.remove(result.targetUuid);
+    }
     notifyListeners();
   }
 
@@ -1093,14 +1112,14 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
   ///
   /// 章节标签页通过文本控制器设置选区，大纲标签页通过大纲编辑器设置选区，
   /// 两者使用相同的全局偏移量（所有文本行以换行拼接后的位置）。
-  void _locateSearchMatchInTab(
+  bool _locateSearchMatchInTab(
       GlobalSearchResult result, GlobalSearchMatchLine matchLine) {
     final tab =
         _openedTabs.where((t) => t.id == result.targetUuid).firstOrNull;
-    if (tab == null) return;
+    if (tab == null) return false;
 
     final text = _searchableTextOf(tab);
-    if (text == null) return;
+    if (text == null || text.isEmpty) return false;
 
     final keywords = SearchQueryParser.parse(_globalSearchQuery);
     final sourceText = _globalSearchCaseSensitive ? text : text.toLowerCase();
@@ -1114,7 +1133,7 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       start: lineStart,
       caseSensitive: _globalSearchCaseSensitive,
     );
-    if (match == null || match.start >= lineEnd) return;
+    if (match == null || match.start >= lineEnd) return false;
 
     // 按编辑器类型写入选区
     final controller = tab.textController;
@@ -1134,6 +1153,7 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
 
     // 通知编辑器滚动到新选区位置（编辑器尚未挂载时延后至挂载完成）
     _scrollToSelectionWhenReady(tab, 10);
+    return true;
   }
 
   /// 取标签页编辑器可搜索的完整文本
@@ -1649,12 +1669,37 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     return spans;
   }
 
+  /// 对待定位的搜索跳转做若干次延时重试
+  ///
+  /// 超长章节的内容读取耗时不确定，内容就绪通知也可能在登记之前就已经发出，
+  /// 因此延时重试几次，任一时刻定位成功即结束。
+  Future<void> _schedulePendingLocateRetry(String tabId) async {
+    for (final int delayMs in const [300, 800, 2000]) {
+      await Future<void>.delayed(Duration(milliseconds: delayMs));
+      final pending = _pendingSearchLocates[tabId];
+      if (pending == null) return;
+      if (_locateSearchMatchInTab(pending.result, pending.line)) {
+        _pendingSearchLocates.remove(tabId);
+        notifyListeners();
+        return;
+      }
+    }
+  }
+
   /// 通知指定标签页的内容已加载完成
   ///
   /// 由编辑器完成异步内容读取后调用，用于唤醒等待该标签页内容就绪的调用方
   /// （如全文搜索跳转）。
   void notifyTabContentLoaded(String tabId) {
     _contentLoadWaiters.remove(tabId)?.complete();
+
+    // 打开结果时内容未就绪的跳转在此补做定位
+    final pending = _pendingSearchLocates[tabId];
+    if (pending == null) return;
+    if (_locateSearchMatchInTab(pending.result, pending.line)) {
+      _pendingSearchLocates.remove(tabId);
+      notifyListeners();
+    }
   }
 
   // ================= 编辑操作 =================
@@ -1865,6 +1910,9 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
 
     // 释放标签页资源
     _disposeTabResources(tab);
+
+    // 标签页已关闭，其待定位的搜索跳转没有意义，避免残留到下次打开同一文件
+    _pendingSearchLocates.remove(tabId);
 
     // 调整当前选中的标签页索引
     if (_openedTabs.isEmpty) {
@@ -2318,7 +2366,15 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       if (!titleUpdated) return false;
 
       final content = tab.textController!.text;
-      final success = await saveChapterContent(chapter, content);
+      // 编辑器文本与待保存内容一致时，字数统计已由编辑事件算好，
+      // 直接复用避免保存路径再整章扫描一次
+      final success = await saveChapterContent(
+        chapter,
+        content,
+        knownWordCount: identical(content, tab.textController!.text)
+            ? tab.wordCount
+            : null,
+      );
 
       if (success) {
         tab.isModified = false;
@@ -2394,6 +2450,9 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
             chapter,
             content,
             reloadChapters: false,
+            knownWordCount: identical(content, tab.textController!.text)
+                ? tab.wordCount
+                : null,
           );
 
           if (success) {
@@ -2504,6 +2563,9 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
             chapter,
             content,
             reloadChapters: false,
+            knownWordCount: identical(content, tab.textController!.text)
+                ? tab.wordCount
+                : null,
           );
           if (success) {
             chaptersSaved = true;
