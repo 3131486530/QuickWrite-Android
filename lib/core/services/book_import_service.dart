@@ -72,6 +72,11 @@ class BookImportService {
   
   /// 文本解析器
   final TextParser _parser = TextParser();
+
+  /// 单个导入文件的大小上限（64MB）
+  ///
+  /// 章节解析需要完整文本，超出该上限时直接拒绝，避免整文件读入内存导致 OOM。
+  static const int maxImportFileBytes = 64 * 1024 * 1024;
   
   /// 导入单本书籍
   /// 
@@ -109,11 +114,19 @@ class BookImportService {
       
       onProgress?.call(0, 100, '正在读取文件...');
       
-      // 2. 读取文件内容
-      final bytes = await file.readAsBytes();
+      // 2. 校验文件大小，避免大文件整读导致内存溢出
+      final sizeError = await _checkFileSize(file);
+      if (sizeError != null) {
+        return ImportResult(
+          success: false,
+          errorMessage: sizeError,
+        );
+      }
+
+      // 3. 读取文件内容：txt 走流式解码，docx 需要整包解析
       final content = extension == 'docx'
-          ? _decodeDocxBytes(bytes)
-          : _decodeTxtBytes(bytes);
+          ? _decodeDocxBytes(await file.readAsBytes())
+          : await _readTxtFileStreaming(file, onProgress: onProgress);
       
       if (content.isEmpty) {
         return ImportResult(
@@ -124,7 +137,7 @@ class BookImportService {
       
       onProgress?.call(10, 100, '正在解析文本...');
       
-      // 3. 解析文本内容
+      // 4. 解析文本内容
       final parseResult = _parser.parse(content);
       
       if (parseResult.chapters.isEmpty) {
@@ -220,6 +233,100 @@ class BookImportService {
     }
   }
   
+  /// 校验导入文件大小，超限时返回错误提示
+  Future<String?> _checkFileSize(File file) async {
+    int length = 0;
+    try {
+      length = await file.length();
+    } catch (e) {
+      debugPrint('读取文件大小失败: $e');
+      return null;
+    }
+    if (length > maxImportFileBytes) {
+      final double sizeMb = length / (1024 * 1024);
+      final int limitMb = maxImportFileBytes ~/ (1024 * 1024);
+      return '文件过大（${sizeMb.toStringAsFixed(1)} MB），单个文件不能超过 $limitMb MB，请拆分后再导入';
+    }
+    return null;
+  }
+
+  /// 读取文件头部字节，用于探测编码
+  Future<Uint8List> _readHeadBytes(File file, int maxBytes) async {
+    final raf = await file.open();
+    try {
+      final int length = await raf.length();
+      final int size = length < maxBytes ? length : maxBytes;
+      if (size <= 0) {
+        return Uint8List(0);
+      }
+      return await raf.read(size);
+    } finally {
+      await raf.close();
+    }
+  }
+
+  /// 头部字节能否按 UTF-8 正常解码（出现替换字符即视为不兼容）
+  bool _isUtf8Compatible(Uint8List head) {
+    if (head.isEmpty) {
+      return true;
+    }
+    // 头部可能正好截断在多字节字符中间，最多回退 3 个字节再判定
+    for (int cut = 0; cut <= 3 && cut < head.length; cut++) {
+      final Uint8List probe = cut == 0
+          ? head
+          : Uint8List.sublistView(head, 0, head.length - cut);
+      try {
+        utf8.decode(probe);
+        return true;
+      } catch (_) {
+        continue;
+      }
+    }
+    return false;
+  }
+
+  /// 流式读取 txt 内容
+  ///
+  /// UTF-8 文件按块解码，避免一次性持有整份字节；编码探测不通过或流式
+  /// 结果出现乱码时，回退到多编码整读逻辑 [_decodeTxtBytes]
+  Future<String> _readTxtFileStreaming(
+    File file, {
+    ProgressCallback? onProgress,
+  }) async {
+    final int total = await file.length();
+    final Uint8List head = await _readHeadBytes(file, 4096);
+
+    if (_isUtf8Compatible(head)) {
+      final buffer = StringBuffer();
+      int readBytes = 0;
+      String? streamError;
+      try {
+        final stream = file.openRead().map((chunk) {
+          readBytes += chunk.length;
+          return chunk;
+        }).transform(utf8.decoder);
+        await for (final chunk in stream) {
+          buffer.write(chunk);
+          if (onProgress != null && total > 0) {
+            final int percent = (readBytes * 10 ~/ total).clamp(0, 10).toInt();
+            onProgress(percent, 100, '正在读取文件...');
+          }
+        }
+      } catch (e) {
+        streamError = e.toString();
+        debugPrint('流式读取 txt 失败，回退整读: $e');
+      }
+      if (streamError == null) {
+        final String content = buffer.toString();
+        if (!_hasGarbledText(content)) {
+          return content;
+        }
+      }
+    }
+
+    return _decodeTxtBytes(await file.readAsBytes());
+  }
+
   /// 解码 txt 文件字节内容
   ///
   /// 依次尝试 UTF-8、GBK、GB2312，检测到乱码时继续尝试下一种编码，
@@ -439,6 +546,11 @@ class BookImportService {
         final bytes = await fileInfo.readBytes();
         if (bytes == null) {
           debugPrint('跳过无法读取的文件: ${fileInfo.fileName}');
+          continue;
+        }
+
+        if (bytes.length > maxImportFileBytes) {
+          debugPrint('跳过过大的章节文件: ${fileInfo.fileName}');
           continue;
         }
 
