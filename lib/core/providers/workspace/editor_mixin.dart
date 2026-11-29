@@ -2636,7 +2636,7 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     if (titleChanged) notifyListeners();
   }
 
-  /// 立即执行自动保存（用于窗口关闭前等场景）
+  /// 立即执行自动保存（用于窗口关闭前、应用切到后台等可能被系统回收的场景）
   ///
   /// 取消防抖定时器，直接执行保存
   Future<void> flushAutoSave() async {

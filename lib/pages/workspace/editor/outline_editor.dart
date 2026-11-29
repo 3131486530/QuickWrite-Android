@@ -585,6 +585,17 @@ class OutlineEditorState extends State<OutlineEditor>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    // 切到后台时进程可能被系统直接回收：待写的最后编辑节点与防抖中的正文都要立即落盘
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      if (_lastEditedKeySaveTimer != null) {
+        _lastEditedKeySaveTimer!.cancel();
+        _lastEditedKeySaveTimer = null;
+        _saveLastEditedKey();
+      }
+      if (mounted) {
+        unawaited(context.read<WorkspaceProvider>().flushAutoSave());
+      }
+    }
     // 应用从后台恢复时开启滚动保护，防止 TextField 自动滚动到光标位置
     if (state == AppLifecycleState.resumed) {
       _scrollGuard.protect(const Duration(milliseconds: 300));

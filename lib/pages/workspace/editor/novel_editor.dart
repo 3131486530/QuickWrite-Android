@@ -564,6 +564,12 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    // 切到后台时进程可能被系统直接回收，1 秒防抖窗口内的正文会丢失，此处强制落盘
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      if (mounted) {
+        unawaited(context.read<WorkspaceProvider>().flushAutoSave());
+      }
+    }
     // 开启滚动保护，防止应用从后台恢复时编辑器自动滚动到光标位置
     if (state == AppLifecycleState.resumed) {
       _scrollGuard.protect(const Duration(milliseconds: 300));
