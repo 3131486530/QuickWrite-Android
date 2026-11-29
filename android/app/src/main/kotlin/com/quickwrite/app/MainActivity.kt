@@ -61,7 +61,7 @@ class MainActivity : FlutterActivity() {
                     // 跳转到系统的「安装未知应用」授权页面
                     "openInstallPermissionSettings" -> result.success(openInstallPermissionSettings())
                     // 拉起系统安装程序安装指定路径的安装包
-                    "installApk" -> result.success(installApk(call.argument("path")))
+                    "installApk" -> installApkAsync(call.argument("path"), result)
                     // 读取剪贴板中的 HTML 富文本
                     "readClipboardHtml" -> result.success(readClipboardHtml())
                     // 以 HTML 富文本写入剪贴板
@@ -140,22 +140,64 @@ class MainActivity : FlutterActivity() {
      *
      * 安装包位于应用外部存储私有目录，需通过 FileProvider 转换为 content:// 地址传递给安装程序。
      */
-    private fun installApk(path: String?): Boolean {
-        if (path.isNullOrEmpty() || !canInstallPackages()) return false
+    private fun installApkAsync(path: String?, result: MethodChannel.Result) {
+        if (path.isNullOrEmpty() || !canInstallPackages()) {
+            result.success(false)
+            return
+        }
 
-        val file = File(path)
-        if (!file.exists()) return false
+        val source = File(path)
+        if (!source.exists()) {
+            result.success(false)
+            return
+        }
+
+        // 转换 content:// 地址涉及可能的大文件复制，放到后台线程避免阻塞界面
+        thread {
+            val uri = shareableApkUri(source)
+            runOnUiThread {
+                if (uri == null) {
+                    result.success(false)
+                    return@runOnUiThread
+                }
+                val launched = try {
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(intent)
+                    true
+                } catch (e: Exception) {
+                    false
+                }
+                result.success(launched)
+            }
+        }
+    }
+
+    /**
+     * 转换为可交给安装程序的 content:// 地址。
+     *
+     * 安装包不在 FileProvider 配置的目录范围内时（例如落在公共下载目录），
+     * 先复制到应用缓存目录再共享，避免直接抛 IllegalArgumentException。
+     */
+    private fun shareableApkUri(file: File): Uri? {
+        try {
+            return FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        } catch (e: IllegalArgumentException) {
+            // 目录不在共享范围，继续走缓存复制的兜底分支
+        }
 
         return try {
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val shareDir = File(cacheDir, "apk_share")
+            if (!shareDir.exists() && !shareDir.mkdirs()) return null
+            val target = File(shareDir, file.name)
+            file.inputStream().use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
             }
-            startActivity(intent)
-            true
+            FileProvider.getUriForFile(this, "$packageName.fileprovider", target)
         } catch (e: Exception) {
-            false
+            null
         }
     }
 
