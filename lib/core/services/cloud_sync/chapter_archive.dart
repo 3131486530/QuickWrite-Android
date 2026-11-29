@@ -233,9 +233,23 @@ class ChapterArchiveContent {
 /// 解包归档字节
 ///
 /// 返回清单与各章节正文，供调用方校验后再写入本地
-ChapterArchiveContent unpackArchive(Uint8List bytes) {
-  final archive = ZipDecoder().decodeBytes(bytes);
+ChapterArchiveContent unpackArchive(Uint8List bytes) =>
+    _contentFromArchive(ZipDecoder().decodeBytes(bytes));
 
+/// 解包归档文件
+///
+/// 以文件流方式读取归档，避免整包字节与解包结果同时驻留内存
+ChapterArchiveContent unpackArchiveFile(File file) {
+  final input = InputFileStream(file.path);
+  try {
+    return _contentFromArchive(ZipDecoder().decodeBuffer(input));
+  } finally {
+    input.close();
+  }
+}
+
+/// 从已解析的归档中提取清单与章节正文
+ChapterArchiveContent _contentFromArchive(Archive archive) {
   // 读取清单
   final manifestFile = archive.findFile(kArchiveManifestFileName);
   if (manifestFile == null) {

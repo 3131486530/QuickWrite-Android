@@ -296,10 +296,26 @@ class SyncTransfer {
   ///
   /// 校验在写入本地之前完成，任一章节损坏都不会改动本地文件
   Future<ChapterArchiveContent> _fetchArchiveContent(String key) async {
-    final bytes = await _storage.downloadBytes(_storage.remotePathOf(key));
-    final content = unpackArchive(bytes);
-    verifyArchiveContent(content);
-    return content;
+    final remotePath = _storage.remotePathOf(key);
+    final tempDir = await Directory.systemTemp.createTemp('qw_sync_fetch_');
+    final archiveFile =
+        File('${tempDir.path}${Platform.pathSeparator}fetch.zip');
+
+    try {
+      // 先落盘再以文件流解包，避免整包字节与解包结果同时驻留内存
+      await _storage.downloadFile(remotePath, archiveFile.path);
+      final content = unpackArchiveFile(archiveFile);
+      verifyArchiveContent(content);
+      return content;
+    } finally {
+      try {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      } catch (_) {
+        // 临时文件清理失败不影响下载结果
+      }
+    }
   }
 
   /// 将归档包中的章节写入本地
