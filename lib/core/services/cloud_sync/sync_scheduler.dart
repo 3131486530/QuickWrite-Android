@@ -5,8 +5,7 @@ import 'package:flutter/foundation.dart';
 /// 云同步调度器
 ///
 /// 负责挑选自动同步的执行时机，真正的同步动作由上层通过 [onTrigger] 提供：
-/// - 本地内容变化后按同步间隔模式触发：实时模式下几乎立即同步，定时模式下静置一段时间
-/// - 按设定的时间间隔周期性触发（实时模式不使用周期定时器）
+/// - 按设定的时间间隔周期性触发（实时同步已下线，本地保存不再驱动同步）
 /// - 服务端限流（坚果云等按请求计费的网盘）后进入冷却期，冷却期内不再发起任何自动同步
 ///
 /// 该类只关心「什么时候同步」，不关心「怎么同步」，
@@ -16,17 +15,6 @@ class SyncScheduler {
     required Future<void> Function() onTrigger,
     this.onCooldownChanged,
   }) : _onTrigger = onTrigger;
-
-  /// 定时模式下，本地内容变化后需要静置的时长
-  ///
-  /// 编辑过程中会持续保存，等待内容稳定后再同步可以避免无谓的传输
-  static const Duration debounceDuration = Duration(seconds: 60);
-
-  /// 实时模式下，本地内容变化后需要静置的时长
-  ///
-  /// 保存动作本身已经是防抖后的结果（停止输入才会保存），
-  /// 这里只留极短的合并窗口，用于吸收连续触发的多次保存
-  static const Duration realtimeDebounceDuration = Duration(seconds: 1);
 
   /// 限流后的冷却时长阶梯
   ///
@@ -86,26 +74,14 @@ class SyncScheduler {
 
   /// 通知本地内容发生了变化
   ///
-  /// 每次调用都会重新计时：实时模式下等待 [realtimeDebounceDuration] 后同步，
-  /// 定时模式下等待 [debounceDuration]，只有内容停止变化达到设定时长后才会触发
-  void notifyLocalChange() {
-    // 冷却期内没必要等待防抖，等冷却结束后统一补一次即可
-    if (_isCoolingDown) {
-      _skippedDuringCooldown = true;
-      debugPrint('同步冷却中，本次保存留待冷却结束后推送');
-      return;
-    }
-    _debounceTimer?.cancel();
-    _debounceTimer = Timer(
-      _realtime ? realtimeDebounceDuration : debounceDuration,
-      () => _trigger(_realtime ? '保存后实时同步' : '本地内容变化'),
-    );
-  }
+  /// 实时同步已下线，本地保存不再触发同步，此方法保留为空实现以兼容既有调用点；
+  /// 自动同步只由周期定时器、启动/退出同步与手动同步驱动
+  void notifyLocalChange() {}
 
   /// 设置周期性同步的间隔
   ///
-  /// [interval] 为 null 或 [realtime] 为 true 时不启动周期定时器：
-  /// 实时同步完全由保存动作驱动，再叠加周期同步只会重复消耗请求配额
+  /// 实时同步已下线，[realtime] 参数仅为兼容既有调用方保留；
+  /// [interval] 为 null 时不启动周期定时器
   void applyInterval(Duration? interval, {bool realtime = false}) {
     _realtime = realtime;
     _interval = interval;

@@ -183,13 +183,13 @@ class CloudSyncService extends ChangeNotifier {
   /// 避免用户把「限流退避」误认为同步故障
   Duration? get syncCooldownRemaining => _scheduler.cooldownRemaining;
 
-  /// 实时同步当前是否生效
+  /// 自动同步当前是否生效
   ///
-  /// 实时同步依赖已连接云服务且开启自动同步，否则同步不会执行。
+  /// 实时同步已下线，本地保存不再触发同步，因此这里只表示
+  /// 「已连接云服务且开启自动同步」，界面据此决定是否展示同步状态。
   /// 子窗口以主窗口推送的判定结果为准
   bool get isRealtimeSyncActive =>
-      _mirroredRealtimeActive ??
-      (isConnected && autoSyncEnabled && isRealtimeSync);
+      _mirroredRealtimeActive ?? (isConnected && autoSyncEnabled);
 
   /// 用于多窗口广播的同步状态快照
   ///
@@ -729,7 +729,7 @@ class CloudSyncService extends ChangeNotifier {
 
   /// 按当前设置配置自动同步的调度方式
   ///
-  /// 实时模式不启动周期定时器，同步完全由保存动作驱动
+  /// 实时同步已下线，自动同步只由周期定时器驱动
   void _applySchedulerSettings() {
     if (!_canAutoSync) {
       _scheduler.applyInterval(null);
@@ -815,9 +815,9 @@ class CloudSyncService extends ChangeNotifier {
 
   /// 更新自动同步间隔
   Future<void> setSyncIntervalMinutes(int value) async {
-    // 负数会落进 isRealtimeSync 的 <= 0 判定，被当成实时同步高频请求，
-    // 坚果云按 30 分钟窗口限制请求次数，这里直接拒绝非法值
-    if (value < SyncConfigStore.realtimeSyncIntervalMinutes) return;
+    // 间隔必须为正数：0 曾表示实时同步（已下线），与负数一样直接拒绝，
+    // 避免被当成高频同步把坚果云的请求配额打满
+    if (value <= 0) return;
     if (_config.syncIntervalMinutes == value) return;
     _config.syncIntervalMinutes = value;
     await _config.saveConfig();

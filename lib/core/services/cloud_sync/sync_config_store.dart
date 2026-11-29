@@ -39,11 +39,6 @@ class SyncConfigStore {
   /// 默认自动同步间隔（分钟）
   static const int defaultSyncIntervalMinutes = 30;
 
-  /// 表示「实时同步」的间隔取值
-  ///
-  /// 间隔为 0 时不启动周期性定时器，改为在每次本地保存后立即同步
-  static const int realtimeSyncIntervalMinutes = 0;
-
   // ================= 状态属性 =================
 
   /// 存储平台（WebDAV / S3）
@@ -92,7 +87,10 @@ class SyncConfigStore {
   bool syncOnExit = false;
 
   /// 是否启用实时同步
-  bool get isRealtimeSync => syncIntervalMinutes <= realtimeSyncIntervalMinutes;
+  ///
+  /// 实时同步已下线：本地保存不再驱动同步，只按周期定时器执行。
+  /// 为兼容既有调用方保留该判定，恒为 false
+  bool get isRealtimeSync => false;
 
   /// WebDAV 登录密码（仅保存在内存与系统安全存储中）
   String _password = '';
@@ -171,10 +169,10 @@ class SyncConfigStore {
           final int rawInterval =
               _readConfigInt(jsonMap, 'syncIntervalMinutes') ??
                   defaultSyncIntervalMinutes;
-          // 负数间隔没有意义，且 isRealtimeSync 用 <= 0 判定，
-          // 脏数据会让同步被误判为实时模式而高频请求，坚果云配额很快耗尽
+          // 实时同步下线后 0 不再有意义（旧配置里 0 表示实时同步），
+          // 连同负数一起归一化为默认间隔，避免脏数据让同步退化为高频请求
           syncIntervalMinutes =
-              rawInterval < 0 ? defaultSyncIntervalMinutes : rawInterval;
+              rawInterval <= 0 ? defaultSyncIntervalMinutes : rawInterval;
           syncOnStartup = _readConfigBool(jsonMap, 'syncOnStartup') ?? false;
           syncOnExit = _readConfigBool(jsonMap, 'syncOnExit') ?? false;
         } catch (e) {

@@ -77,10 +77,10 @@ class CloudSyncProvider extends ChangeNotifier {
   /// 是否启用自动同步
   bool get autoSyncEnabled => _service.autoSyncEnabled;
 
-  /// 自动同步间隔（分钟），0 表示实时同步
+  /// 自动同步间隔（分钟，恒为正数）
   int get syncIntervalMinutes => _service.syncIntervalMinutes;
 
-  /// 是否启用实时同步
+  /// 是否启用实时同步（已下线，恒为 false）
   bool get isRealtimeSync => _service.isRealtimeSync;
 
   /// 应用启动时自动同步
