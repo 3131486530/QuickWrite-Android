@@ -253,13 +253,25 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun writeUri(f: File, u: Uri, r: MethodChannel.Result) {
-        try {
-            val o = contentResolver.openOutputStream(u)
-            if (o == null) throw IOException()
-            o.use { out -> FileInputStream(f).use { it.copyTo(out) } }
-            r.success(u.toString())
-        } catch (e: Exception) {
-            r.error("write_failed", e.message, null)
+        // 导出包可能有几十兆，拷贝必须放在工作线程，
+        // 否则会在回调线程上把界面卡住甚至触发 ANR
+        thread {
+            var failure: Exception? = null
+            try {
+                val o = contentResolver.openOutputStream(u)
+                if (o == null) throw IOException()
+                o.use { out -> FileInputStream(f).use { it.copyTo(out) } }
+            } catch (e: Exception) {
+                failure = e
+            }
+            val error = failure
+            runOnUiThread {
+                if (error == null) {
+                    r.success(u.toString())
+                } else {
+                    r.error("write_failed", error.message, null)
+                }
+            }
         }
     }
 
