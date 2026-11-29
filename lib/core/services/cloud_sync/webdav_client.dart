@@ -515,7 +515,7 @@ class WebDavClient implements RemoteStorage {
     if (DateTime.now().difference(_listCacheAt!) >= _listCacheTtl) return null;
     final dirKey = _keyOfRemotePath(remotePath);
     if (dirKey != null &&
-        dirKey.split('/').any(_internalDirNames.contains)) {
+        dirKey.split('/').any((seg) => _internalDirNames.contains(seg))) {
       return null;
     }
     final prefix = (dirKey == null || dirKey.isEmpty) ? '' : '$dirKey/';
@@ -651,12 +651,14 @@ class WebDavClient implements RemoteStorage {
       final status = e.response?.statusCode;
       if (status != 409 && status != 404) rethrow;
       resetDirectoryCache();
-      response = await _uploadFileOnce(
+      final retry = await _uploadFileOnce(
         file,
         length,
         remotePath,
         ensureParent: true,
       );
+      _patchCacheAfterUpload(remotePath, retry, length);
+      return;
     }
     _patchCacheAfterUpload(remotePath, response, length);
   }
@@ -699,7 +701,9 @@ class WebDavClient implements RemoteStorage {
       if (status != 404 && status != 409) rethrow;
       resetDirectoryCache();
       await _ensureParentDirectory(remotePath);
-      response = await _putBytes(bytes, remotePath);
+      final retry = await _putBytes(bytes, remotePath);
+      _patchCacheAfterUpload(remotePath, retry, bytes.length);
+      return;
     }
     _patchCacheAfterUpload(remotePath, response, bytes.length);
   }
