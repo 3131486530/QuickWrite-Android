@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_result.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
-import 'package:quick_write/core/services/cloud_sync/s3_client.dart';
+
 import 'package:quick_write/core/services/cloud_sync/sync_config_store.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_engine.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
@@ -266,20 +266,11 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 存储平台类型
   RemoteStorageKind get storageKind => _config.storageKind;
 
-  /// 服务器地址（WebDAV）或服务端点（S3）
+  /// 服务器地址（WebDAV）
   String get serverUrl => _config.serverUrl;
 
-  /// 登录账号（WebDAV）或 Access Key（S3）
+  /// 登录账号（WebDAV）
   String get username => _config.username;
-
-  /// S3 区域
-  String get s3Region => _config.s3Region;
-
-  /// S3 存储桶
-  String get s3Bucket => _config.s3Bucket;
-
-  /// S3 是否使用路径风格访问
-  bool get s3PathStyle => _config.s3PathStyle;
 
   /// WebDAV 是否允许 http:// 明文连接
   bool get allowInsecureHttp => _config.allowInsecureHttp;
@@ -430,22 +421,11 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     // 持久化连接配置
     _config.storageKind = config.kind;
     _config.remoteDir = SyncConfigStore.normalizeRemoteDir(config.remoteDir);
-    if (config.kind == RemoteStorageKind.s3) {
-      _config.serverUrl = config.endpoint.trim();
-      _config.username = config.account.trim();
-      _config.s3Region = config.region.trim().isEmpty
-          ? kS3DefaultRegion
-          : config.region.trim();
-      _config.s3Bucket = config.bucket.trim();
-      _config.s3PathStyle = config.pathStyle;
-      await _config.saveS3SecretKey(config.secret);
-    } else {
-      _config.serverUrl = config.endpoint.trim();
-      _config.username = config.account.trim();
-      _config.allowInsecureHttp = config.allowInsecureHttp;
-      _config.ignoreCertificateErrors = config.ignoreCertificateErrors;
-      await _config.savePassword(config.secret);
-    }
+    _config.serverUrl = config.endpoint.trim();
+    _config.username = config.account.trim();
+    _config.allowInsecureHttp = config.allowInsecureHttp;
+    _config.ignoreCertificateErrors = config.ignoreCertificateErrors;
+    await _config.savePassword(config.secret);
     _config.isConnected = true;
     await _config.saveConfig();
 
@@ -900,47 +880,25 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   // ================= 工具方法 =================
 
   /// 判断本机保存的连接配置是否完整
-  bool get _hasCompleteCredentials {
-    switch (_config.storageKind) {
-      case RemoteStorageKind.webDav:
-        return WebDavClient.isValidServerUrl(
-              SyncConfigStore.normalizeServerUrl(_config.serverUrl),
-            ) &&
-            _config.username.isNotEmpty &&
-            _config.password.isNotEmpty;
-      case RemoteStorageKind.s3:
-        return S3Client.isValidEndpoint(_config.serverUrl) &&
-            _config.s3Bucket.isNotEmpty &&
-            _config.username.isNotEmpty &&
-            _config.s3SecretKey.isNotEmpty;
-    }
-  }
+  bool get _hasCompleteCredentials =>
+      WebDavClient.isValidServerUrl(
+        SyncConfigStore.normalizeServerUrl(_config.serverUrl),
+      ) &&
+      _config.username.isNotEmpty &&
+      _config.password.isNotEmpty;
 
   /// 按连接参数创建远端客户端
   RemoteStorage _createClient(CloudConnectionConfig config) {
     final remoteDir = SyncConfigStore.normalizeRemoteDir(config.remoteDir);
-    switch (config.kind) {
-      case RemoteStorageKind.webDav:
-        return WebDavClient(
-          // 统一补齐协议并去掉末尾斜杠，用户手工粘贴的地址也能正常使用
-          serverUrl: SyncConfigStore.normalizeServerUrl(config.endpoint),
-          username: config.account.trim(),
-          password: config.secret,
-          remoteDir: remoteDir,
-          allowInsecureHttp: config.allowInsecureHttp,
-          ignoreCertificateErrors: config.ignoreCertificateErrors,
-        );
-      case RemoteStorageKind.s3:
-        return S3Client(
-          endpoint: config.endpoint,
-          bucket: config.bucket.trim(),
-          region: config.region,
-          accessKey: config.account.trim(),
-          secretKey: config.secret,
-          remoteDir: remoteDir,
-          pathStyle: config.pathStyle,
-        );
-    }
+    return WebDavClient(
+      // 统一补齐协议并去掉末尾斜杠，用户手工粘贴的地址也能正常使用
+      serverUrl: SyncConfigStore.normalizeServerUrl(config.endpoint),
+      username: config.account.trim(),
+      password: config.secret,
+      remoteDir: remoteDir,
+      allowInsecureHttp: config.allowInsecureHttp,
+      ignoreCertificateErrors: config.ignoreCertificateErrors,
+    );
   }
 
   /// 创建或重建底层客户端与同步引擎
@@ -1056,28 +1014,17 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// 参数合法时返回 null，否则返回对应的错误提示
   String? _validateConnection(CloudConnectionConfig config) {
-    switch (config.kind) {
-      case RemoteStorageKind.webDav:
-        if (config.endpoint.trim().isEmpty) return '请填写服务器地址';
-        if (!WebDavClient.isValidServerUrl(
-          SyncConfigStore.normalizeServerUrl(config.endpoint),
-          allowHttp: config.allowInsecureHttp,
-        )) {
-          return config.allowInsecureHttp
-              ? '服务器地址无效，请填写以 http:// 或 https:// 开头的完整地址'
-              : '服务器地址无效，请填写以 https:// 开头的完整地址（内网 http 服务请先开启「允许 HTTP 连接」）';
-        }
-        if (config.account.trim().isEmpty) return '请填写账号';
-        if (config.secret.isEmpty) return '请填写密码';
-      case RemoteStorageKind.s3:
-        if (config.endpoint.trim().isEmpty) return '请填写服务端点';
-        if (!S3Client.isValidEndpoint(config.endpoint)) {
-          return '服务端点无效，请填写以 https:// 开头的完整地址（本地服务可使用 http://）';
-        }
-        if (config.bucket.trim().isEmpty) return '请填写存储桶名称';
-        if (config.account.trim().isEmpty) return '请填写 Access Key';
-        if (config.secret.isEmpty) return '请填写 Secret Key';
+    if (config.endpoint.trim().isEmpty) return '请填写服务器地址';
+    if (!WebDavClient.isValidServerUrl(
+      SyncConfigStore.normalizeServerUrl(config.endpoint),
+      allowHttp: config.allowInsecureHttp,
+    )) {
+      return config.allowInsecureHttp
+          ? '服务器地址无效，请填写以 http:// 或 https:// 开头的完整地址'
+          : '服务器地址无效，请填写以 https:// 开头的完整地址（内网 http 服务请先开启「允许 HTTP 连接」）';
     }
+    if (config.account.trim().isEmpty) return '请填写账号';
+    if (config.secret.isEmpty) return '请填写密码';
     return null;
   }
 }

@@ -9,10 +9,7 @@ import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 /// 具体协议由该枚举区分，界面据此展示不同的连接参数
 enum RemoteStorageKind {
   /// WebDAV 协议的网盘（坚果云、Nextcloud 等）
-  webDav('webdav', 'WebDAV'),
-
-  /// S3 协议的对象存储（AWS S3、Cloudflare R2、MinIO 等）
-  s3('s3', 'S3');
+  webDav('webdav', 'WebDAV');
 
   const RemoteStorageKind(this.id, this.label);
 
@@ -48,34 +45,22 @@ bool isJianguoyunHost(String url) {
 
 /// 云同步连接配置
 ///
-/// 同时承载 WebDAV 与 S3 两种协议的连接参数，字段按语义复用：
-/// [endpoint] 在 WebDAV 下是服务器地址、在 S3 下是服务端点；
-/// [account] 在 WebDAV 下是登录账号、在 S3 下是 Access Key；
-/// [secret] 在 WebDAV 下是登录密码、在 S3 下是 Secret Key
+/// [endpoint] 是服务器地址、[account] 是登录账号、[secret] 是登录密码
 class CloudConnectionConfig {
   /// 存储平台
   final RemoteStorageKind kind;
 
-  /// 服务地址（WebDAV 服务器地址 / S3 服务端点）
+  /// 服务地址（WebDAV 服务器地址）
   final String endpoint;
 
-  /// 账号（WebDAV 账号 / S3 Access Key）
+  /// 账号（WebDAV 账号）
   final String account;
 
-  /// 密钥（WebDAV 密码 / S3 Secret Key）
+  /// 密钥（WebDAV 密码）
   final String secret;
 
-  /// 远端目录（S3 下作为对象键前缀）
+  /// 远端目录
   final String remoteDir;
-
-  /// S3 区域
-  final String region;
-
-  /// S3 存储桶
-  final String bucket;
-
-  /// S3 是否使用路径风格访问（MinIO 等自建服务通常需要）
-  final bool pathStyle;
 
   /// WebDAV 是否允许 http:// 明文连接
   ///
@@ -94,9 +79,6 @@ class CloudConnectionConfig {
     required this.account,
     required this.secret,
     required this.remoteDir,
-    this.region = 'cn-east-1',
-    this.bucket = '',
-    this.pathStyle = false,
     this.allowInsecureHttp = false,
     this.ignoreCertificateErrors = false,
   });
@@ -105,19 +87,16 @@ class CloudConnectionConfig {
   ///
   /// 仅坚果云需要：归档包用一次请求传输上百章，可成数量级地节省请求配额。
   /// 其他平台没有请求次数限制，逐章上传可以让每次同步只传输改动的章节
-  bool get packsChapters =>
-      kind == RemoteStorageKind.webDav && isJianguoyunHost(endpoint);
+  bool get packsChapters => isJianguoyunHost(endpoint);
 
   /// 平台识别结果的可读名称，用于界面提示当前采用的传输策略
-  String get platformLabel {
-    if (kind == RemoteStorageKind.s3) return 'S3 对象存储';
-    return isJianguoyunHost(endpoint) ? '坚果云' : '通用 WebDAV';
-  }
+  String get platformLabel =>
+      isJianguoyunHost(endpoint) ? '坚果云' : '通用 WebDAV';
 }
 
 /// 远端存储抽象
 ///
-/// 同步引擎只依赖该接口，因此 WebDAV 与 S3 可以共用同一套比对、传输与冲突处理逻辑。
+/// 同步引擎只依赖该接口，因此 WebDAV 实现只需关注协议本身，比对、传输与冲突处理由同步引擎统一完成。
 /// 实现方需要保证：
 /// - [remotePathOf] 返回的是「可直接用于本协议请求」的完整路径
 /// - [listFilesRecursive] 返回的逻辑键相对于 [remoteDir]，且跳过内部目录与临时文件

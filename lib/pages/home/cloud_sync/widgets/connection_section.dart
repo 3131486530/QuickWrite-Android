@@ -2,18 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/cloud_sync_provider.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
-import 'package:quick_write/core/services/cloud_sync/s3_client.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_config_store.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/pages/home/cloud_sync/widgets/setting_input_tile.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
 /// 云同步 - 服务连接分组
 ///
-/// 提供云存储服务的连接配置，支持两种协议：
-/// - WebDAV：坚果云等网盘
-/// - S3：AWS S3、Cloudflare R2、MinIO 等对象存储
+/// 提供 WebDAV 网盘（坚果云、Nextcloud 等）的连接配置
 ///
 /// 分组内还会展示平台识别结果，说明章节将以归档包还是逐章的方式上传
 class ConnectionSection extends StatefulWidget {
@@ -26,9 +22,6 @@ class ConnectionSection extends StatefulWidget {
 class _ConnectionSectionState extends State<ConnectionSection> {
   // ================= 状态属性 =================
 
-  /// 当前选择的存储平台
-  RemoteStorageKind _kind = RemoteStorageKind.webDav;
-
   /// WebDAV 服务器地址输入控制器
   final TextEditingController _serverUrlController = TextEditingController();
 
@@ -38,30 +31,10 @@ class _ConnectionSectionState extends State<ConnectionSection> {
   /// WebDAV 密码输入控制器
   final TextEditingController _passwordController = TextEditingController();
 
-  /// S3 服务端点输入控制器
-  final TextEditingController _s3EndpointController = TextEditingController();
-
-  /// S3 区域输入控制器
-  final TextEditingController _s3RegionController = TextEditingController(
-    text: kS3DefaultRegion,
-  );
-
-  /// S3 存储桶输入控制器
-  final TextEditingController _s3BucketController = TextEditingController();
-
-  /// S3 Access Key 输入控制器
-  final TextEditingController _s3AccessKeyController = TextEditingController();
-
-  /// S3 Secret Key 输入控制器
-  final TextEditingController _s3SecretKeyController = TextEditingController();
-
   /// 远端目录输入控制器
   final TextEditingController _remoteDirController = TextEditingController(
     text: 'QuickWrite',
   );
-
-  /// S3 是否使用路径风格访问
-  bool _s3PathStyle = false;
 
   /// WebDAV 是否允许 http:// 明文连接（内网自建服务）
   bool _allowInsecureHttp = false;
@@ -72,9 +45,6 @@ class _ConnectionSectionState extends State<ConnectionSection> {
   /// 密码是否以明文显示
   bool _obscurePassword = true;
 
-  /// Secret Key 是否以明文显示
-  bool _obscureS3Secret = true;
-
   // ================= 生命周期 =================
 
   @override
@@ -82,23 +52,10 @@ class _ConnectionSectionState extends State<ConnectionSection> {
     super.initState();
     // 回填已保存的连接配置，便于快速重连
     final provider = context.read<CloudSyncProvider>();
-    _kind = provider.storageKind;
-    _serverUrlController.text = provider.storageKind == RemoteStorageKind.webDav
-        ? provider.serverUrl
-        : '';
-    _s3EndpointController.text = provider.storageKind == RemoteStorageKind.s3
-        ? provider.serverUrl
-        : '';
-    if (provider.storageKind == RemoteStorageKind.webDav) {
-      _usernameController.text = provider.username;
-      _allowInsecureHttp = provider.allowInsecureHttp;
-      _ignoreCertificateErrors = provider.ignoreCertificateErrors;
-    } else {
-      _s3AccessKeyController.text = provider.username;
-      _s3BucketController.text = provider.s3Bucket;
-      _s3RegionController.text = provider.s3Region;
-      _s3PathStyle = provider.s3PathStyle;
-    }
+    _serverUrlController.text = provider.serverUrl;
+    _usernameController.text = provider.username;
+    _allowInsecureHttp = provider.allowInsecureHttp;
+    _ignoreCertificateErrors = provider.ignoreCertificateErrors;
     if (provider.remoteDir.isNotEmpty) {
       _remoteDirController.text = provider.remoteDir;
     }
@@ -106,7 +63,6 @@ class _ConnectionSectionState extends State<ConnectionSection> {
     // 地址变化会改变平台识别结果（例如填入坚果云地址后章节改为打包上传），
     // 因此监听输入变化以实时刷新提示
     _serverUrlController.addListener(_onEndpointChanged);
-    _s3EndpointController.addListener(_onEndpointChanged);
   }
 
   @override
@@ -115,11 +71,6 @@ class _ConnectionSectionState extends State<ConnectionSection> {
     _serverUrlController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
-    _s3EndpointController.dispose();
-    _s3RegionController.dispose();
-    _s3BucketController.dispose();
-    _s3AccessKeyController.dispose();
-    _s3SecretKeyController.dispose();
     _remoteDirController.dispose();
     super.dispose();
   }
@@ -134,26 +85,16 @@ class _ConnectionSectionState extends State<ConnectionSection> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<CloudSyncProvider>();
-    final isWebDav = _kind == RemoteStorageKind.webDav;
 
     return SettingSectionCard(
       title: '服务连接',
       children: [
-        _buildProviderTile(provider.isConnected),
-        if (isWebDav) ...[
-          _buildServerUrlTile(),
-          _buildUsernameTile(),
-          _buildPasswordTile(),
-          _buildAllowInsecureTile(),
-          _buildIgnoreCertificateTile(),
-        ] else ...[
-          _buildS3EndpointTile(),
-          _buildS3RegionTile(),
-          _buildS3BucketTile(),
-          _buildS3AccessKeyTile(),
-          _buildS3SecretKeyTile(),
-          _buildS3PathStyleTile(),
-        ],
+        _buildProviderTile(),
+        _buildServerUrlTile(),
+        _buildUsernameTile(),
+        _buildPasswordTile(),
+        _buildAllowInsecureTile(),
+        _buildIgnoreCertificateTile(),
         _buildRemoteDirTile(),
         _buildStrategyTile(),
         _buildActionRow(context, provider.isConnected, provider.isBusy),
@@ -161,35 +102,13 @@ class _ConnectionSectionState extends State<ConnectionSection> {
     );
   }
 
-  /// 服务提供商：选择云同步使用的协议
-  Widget _buildProviderTile(bool isConnected) {
-    // 移动端窄屏：下拉框换行到标题下方并占满整行
-    final isMobile = PlatformCapabilities.isMobile;
-    final enabled = !isConnected;
-
+  /// 服务提供商：当前仅支持 WebDAV
+  Widget _buildProviderTile() {
     return SettingTile(
       icon: Icons.cloud_outlined,
       title: '服务提供商',
-      subtitle: isConnected
-          ? '已连接，断开后可切换协议'
-          : 'WebDAV 适配坚果云等网盘，S3 适配 AWS S3、R2、MinIO 等对象存储',
-      trailingBelow: isMobile,
-      trailing: Opacity(
-        opacity: enabled ? 1.0 : 0.4,
-        child: IgnorePointer(
-          ignoring: !enabled,
-          child: CustomDropdown(
-            width: isMobile ? double.infinity : 140,
-            value: _kind.id,
-            items: const [
-              DropdownItem(displayText: 'WebDAV', value: 'webdav'),
-              DropdownItem(displayText: 'S3', value: 's3'),
-            ],
-            onChanged: (value) =>
-                setState(() => _kind = RemoteStorageKind.fromId(value)),
-          ),
-        ),
-      ),
+      subtitle: 'WebDAV 适配坚果云等网盘',
+      trailing: const Text('WebDAV'),
     );
   }
 
@@ -264,92 +183,12 @@ class _ConnectionSectionState extends State<ConnectionSection> {
     );
   }
 
-  /// S3 服务端点
-  Widget _buildS3EndpointTile() {
-    return SettingInputTile(
-      icon: Icons.dns_outlined,
-      title: '服务端点',
-      subtitle: 'S3 兼容服务的访问地址，不要带存储桶名',
-      controller: _s3EndpointController,
-      hintText: 'https://s3.cn-east-1.qiniucs.com',
-    );
-  }
-
-  /// S3 区域
-  Widget _buildS3RegionTile() {
-    return SettingInputTile(
-      icon: Icons.public_outlined,
-      title: '区域',
-      subtitle: '存储桶所在区域，R2 填写 auto',
-      controller: _s3RegionController,
-      hintText: kS3DefaultRegion,
-    );
-  }
-
-  /// S3 存储桶
-  Widget _buildS3BucketTile() {
-    return SettingInputTile(
-      icon: Icons.inventory_2_outlined,
-      title: '存储桶',
-      subtitle: '同步数据存放的存储桶名称，需要预先创建',
-      controller: _s3BucketController,
-      hintText: '请输入存储桶名称',
-    );
-  }
-
-  /// S3 Access Key
-  Widget _buildS3AccessKeyTile() {
-    return SettingInputTile(
-      icon: Icons.person_outline,
-      title: 'Access Key',
-      subtitle: '访问密钥 ID',
-      controller: _s3AccessKeyController,
-      hintText: '请输入 Access Key',
-    );
-  }
-
-  /// S3 Secret Key
-  Widget _buildS3SecretKeyTile() {
-    return SettingInputTile(
-      icon: Icons.lock_outline,
-      title: 'Secret Key',
-      subtitle: '访问密钥，仅保存在本机的系统安全存储中',
-      controller: _s3SecretKeyController,
-      hintText: '请输入 Secret Key',
-      obscureText: _obscureS3Secret,
-      suffixIcon: IconButton(
-        icon: Icon(
-          _obscureS3Secret
-              ? Icons.visibility_outlined
-              : Icons.visibility_off_outlined,
-          size: 18,
-        ),
-        onPressed: () => setState(() => _obscureS3Secret = !_obscureS3Secret),
-      ),
-    );
-  }
-
-  /// S3 路径风格：自建服务（如 MinIO）通常需要开启
-  Widget _buildS3PathStyleTile() {
-    return SettingTile(
-      icon: Icons.route_outlined,
-      title: '路径风格访问',
-      subtitle: '自建服务（如 MinIO）通常需要开启，公有云一般无需开启',
-      trailing: QwSwitch(
-        value: _s3PathStyle,
-        onChanged: (value) => setState(() => _s3PathStyle = value),
-      ),
-    );
-  }
-
   /// 远端目录：云端的同步数据存放目录
   Widget _buildRemoteDirTile() {
     return SettingInputTile(
       icon: Icons.folder_open_outlined,
-      title: _kind == RemoteStorageKind.s3 ? '远端前缀' : '远端目录',
-      subtitle: _kind == RemoteStorageKind.s3
-          ? '同步数据在存储桶中的对象键前缀'
-          : '同步数据在网盘中的存放目录',
+      title: '远端目录',
+      subtitle: '同步数据在网盘中的存放目录',
       controller: _remoteDirController,
       hintText: 'QuickWrite',
     );
@@ -421,20 +260,11 @@ class _ConnectionSectionState extends State<ConnectionSection> {
 
   /// 由当前表单内容构造连接参数
   CloudConnectionConfig get _formConfig => CloudConnectionConfig(
-    kind: _kind,
-    endpoint: _kind == RemoteStorageKind.webDav
-        ? _serverUrlController.text
-        : _s3EndpointController.text,
-    account: _kind == RemoteStorageKind.webDav
-        ? _usernameController.text
-        : _s3AccessKeyController.text,
-    secret: _kind == RemoteStorageKind.webDav
-        ? _passwordController.text
-        : _s3SecretKeyController.text,
+    kind: RemoteStorageKind.webDav,
+    endpoint: _serverUrlController.text,
+    account: _usernameController.text,
+    secret: _passwordController.text,
     remoteDir: _remoteDirController.text,
-    region: _s3RegionController.text,
-    bucket: _s3BucketController.text,
-    pathStyle: _s3PathStyle,
     allowInsecureHttp: _allowInsecureHttp,
     ignoreCertificateErrors: _ignoreCertificateErrors,
   );
@@ -466,16 +296,11 @@ class _ConnectionSectionState extends State<ConnectionSection> {
   CloudConnectionConfig get _normalizedFormConfig {
     final config = _formConfig;
     return CloudConnectionConfig(
-      kind: config.kind,
-      endpoint: config.kind == RemoteStorageKind.webDav
-          ? SyncConfigStore.normalizeServerUrl(config.endpoint)
-          : config.endpoint.trim(),
+      kind: RemoteStorageKind.webDav,
+      endpoint: SyncConfigStore.normalizeServerUrl(config.endpoint),
       account: config.account,
       secret: config.secret,
       remoteDir: SyncConfigStore.normalizeRemoteDir(config.remoteDir),
-      region: config.region,
-      bucket: config.bucket,
-      pathStyle: config.pathStyle,
       allowInsecureHttp: config.allowInsecureHttp,
       ignoreCertificateErrors: config.ignoreCertificateErrors,
     );
@@ -484,11 +309,7 @@ class _ConnectionSectionState extends State<ConnectionSection> {
   /// 把规范化后的地址回填到输入框，让界面与真正生效的配置保持一致
   void _syncFormWithConfig(CloudConnectionConfig config) {
     setState(() {
-      if (config.kind == RemoteStorageKind.webDav) {
-        _serverUrlController.text = config.endpoint;
-      } else {
-        _s3EndpointController.text = config.endpoint;
-      }
+      _serverUrlController.text = config.endpoint;
       _remoteDirController.text = config.remoteDir;
     });
   }

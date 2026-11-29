@@ -39,23 +39,14 @@ class CloudSyncProvider extends ChangeNotifier {
   /// 存储平台类型
   RemoteStorageKind get storageKind => _service.storageKind;
 
-  /// 已保存的服务器地址（WebDAV）或服务端点（S3）
+  /// 已保存的服务器地址（WebDAV）
   String get serverUrl => _service.serverUrl;
 
-  /// 已保存的登录账号（WebDAV）或 Access Key（S3）
+  /// 已保存的登录账号（WebDAV）
   String get username => _service.username;
 
   /// 已保存的远端目录
   String get remoteDir => _service.remoteDir;
-
-  /// 已保存的 S3 区域
-  String get s3Region => _service.s3Region;
-
-  /// 已保存的 S3 存储桶
-  String get s3Bucket => _service.s3Bucket;
-
-  /// 已保存的 S3 路径风格设置
-  bool get s3PathStyle => _service.s3PathStyle;
 
   /// 已保存的「允许 HTTP 连接」设置（WebDAV）
   bool get allowInsecureHttp => _service.allowInsecureHttp;
