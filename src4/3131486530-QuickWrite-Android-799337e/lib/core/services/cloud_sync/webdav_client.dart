@@ -1216,9 +1216,38 @@ class WebDavClient implements RemoteStorage {
       );
 
       final status = response.statusCode;
-      if (status == null || (status >= 200 && status < 300)) return response;
+      if (status == null || (status >= 200 && status < 300)) {
+        // 部分网盘在触发频率限制或风控时会用 2xx 回一个 HTML 错误页，
+        // 只看状态码会把它当成写入成功，随后文件实际并不存在；
+        // 写入类请求遇到这种响应一律按失败处理
+        if ((method == 'PUT' || method == 'MKCOL') && _looksLikeHtmlError(response)) {
+          throw _badResponseError(response);
+        }
+        return response;
+      }
       throw _badResponseError(response);
     });
+  }
+
+  /// 判断响应体是否是伪装成成功的 HTML 错误页
+  bool _looksLikeHtmlError(Response<dynamic> response) {
+    final data = response.data;
+    if (data is! String) return false;
+    final head = data.length > 2000 ? data.substring(0, 2000) : data;
+    final text = head.trimLeft();
+    if (!text.startsWith('<')) return false;
+    final lower = text.toLowerCase();
+    // 正常的 WebDAV XML 结果不是 HTML 页面
+    if (lower.contains('multistatus')) return false;
+    if (!lower.contains('<html') && !lower.contains('<!doctype')) return false;
+    return lower.contains('error') ||
+        lower.contains('forbidden') ||
+        lower.contains('too many') ||
+        lower.contains('limit') ||
+        lower.contains('denied') ||
+        lower.contains('频率') ||
+        lower.contains('超过') ||
+        lower.contains('受限');
   }
 
   /// 构造响应错误
