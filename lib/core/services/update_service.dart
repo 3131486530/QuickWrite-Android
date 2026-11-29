@@ -385,12 +385,63 @@ class UpdateService {
 
   /// 解析安装包的保存路径
   ///
-  /// 优先保存到系统下载目录，取不到时退回到文档目录
+  /// 优先保存到系统下载目录，取不到或不可写时退回到文档目录；两者都不可写
+  /// 时直接抛出可读提示，避免下载器在写入阶段才失败
   static Future<String> _resolveSavePath(String fileName) async {
-    final baseDir = await getDownloadsDirectory() ?? await getApplicationDocumentsDirectory();
-    // 部分平台的下载目录并非默认存在，先确保目录可用再交给下载器写入
-    await baseDir.create(recursive: true);
-    return '${baseDir.path}${Platform.pathSeparator}$fileName';
+    final candidates = await _candidateDirectories();
+
+    for (final dir in candidates) {
+      if (await _ensureWritableDir(dir)) {
+        return '${dir.path}${Platform.pathSeparator}$fileName';
+      }
+    }
+
+    throw const UpdateException('没有可写入的存储目录，请检查存储权限后重试');
+  }
+
+  /// 候选保存目录：系统下载目录优先，文档目录兜底
+  static Future<List<Directory>> _candidateDirectories() async {
+    final dirs = <Directory>[];
+    try {
+      final downloads = await getDownloadsDirectory();
+      if (downloads != null) dirs.add(downloads);
+    } catch (e) {
+      debugPrint('获取下载目录失败: $e');
+    }
+    try {
+      final documents = await getApplicationDocumentsDirectory();
+      if (!dirs.any((d) => d.path == documents.path)) {
+        dirs.add(documents);
+      }
+    } catch (e) {
+      debugPrint('获取文档目录失败: $e');
+    }
+    return dirs;
+  }
+
+  /// 确保目录存在且可写
+  ///
+  /// 通过临时文件探测真实写入权限，探测文件用完即删。
+  static Future<bool> _ensureWritableDir(Directory dir) async {
+    final probe = File('${dir.path}${Platform.pathSeparator}.write_probe');
+    try {
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+      await probe.writeAsString('ok', flush: true);
+      return true;
+    } catch (e) {
+      debugPrint('目录不可写: ${dir.path}, $e');
+      return false;
+    } finally {
+      try {
+        if (await probe.exists()) {
+          await probe.delete();
+        }
+      } catch (_) {
+        // 探测文件清理失败不影响下载流程
+      }
+    }
   }
 
   /// 将网络异常转换为面向用户的提示
@@ -407,6 +458,9 @@ class UpdateService {
         if (code == 404) return '仓库尚未发布任何版本';
         return '服务器返回异常（$code）';
       default:
+        if (e.error is FileSystemException) {
+          return '保存安装包失败，请检查存储空间与文件权限后重试';
+        }
         return '请求失败，请稍后重试';
     }
   }
