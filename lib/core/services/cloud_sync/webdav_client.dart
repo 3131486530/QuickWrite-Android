@@ -214,28 +214,33 @@ class WebDavClient implements RemoteStorage {
 
   /// 测试与服务器的连接是否可用
   ///
-  /// 优先使用底层客户端的 ping；部分服务端（如个别 NAS 内置 WebDAV）
-  /// 不支持 OPTIONS/HEAD 探测，会返回 405/501，此时退化为对同步目录做
-  /// 一次零深度 PROPFIND，只要能完成鉴权即视为连接可用。
-  /// 同步目录尚未创建（404）同样说明地址与凭据有效。
+  /// 对同步目录做一次零深度 PROPFIND，能完成鉴权即视为连接可用。
+  /// 同步目录尚未创建（404）同样说明地址与凭据有效；
+  /// 服务端不实现 PROPFIND 时（405/501）退化为 OPTIONS 探测路径可达性。
   @override
   Future<void> ping() async {
+    // 不使用底层客户端的 ping：它对服务器根路径发 HEAD，而坚果云等网盘的根路径
+    // 返回的是 403 的 HTML 页面，Dio 在 HEAD 响应上仍会按 Content-Length 取 body，
+    // 于是抛出 "No content even though contentLength was specified"，
+    // 账号密码完全正确也会被报成“无法连接到服务器”。
+    // 这里直接对同步目录做零深度 PROPFIND，验证的正是真正要用的地址、凭据与路径。
+    final String probePath = remoteDir.isEmpty ? '/' : remoteDir;
     try {
-      await _withRetry(() => _client.ping());
+      await _request(
+        'PROPFIND',
+        probePath,
+        optionsHandler: (options) => options.headers?['depth'] = '0',
+      );
     } on DioException catch (e) {
       final status = e.response?.statusCode;
+      // 同步目录尚未创建（404）说明地址与凭据都有效，连接可用
       if (status == 404) return;
-      if (status != 405 && status != 501) rethrow;
-      try {
-        await _request(
-          'PROPFIND',
-          remoteDir.isEmpty ? '/' : remoteDir,
-          optionsHandler: (options) => options.headers?['depth'] = '0',
-        );
-      } on DioException catch (inner) {
-        if (inner.response?.statusCode == 404) return;
-        rethrow;
+      // 个别服务端不实现 PROPFIND，退化为 OPTIONS 只确认路径可达
+      if (status == 405 || status == 501) {
+        await _request('OPTIONS', probePath);
+        return;
       }
+      rethrow;
     }
   }
 

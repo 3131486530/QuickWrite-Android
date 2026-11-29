@@ -280,6 +280,11 @@ String describeRemoteError(Object error) {
     // 底层异常的原文是排查网络问题唯一的线索（DNS 失败、网络不可达、被重置、
     // 代理拦截都长得很像），丢掉它等于让用户面对一句无法行动的提示
     final detail = _exceptionDetailOf(text);
+    // 服务端声明了响应体长度却返回空内容，多为地址未指向 WebDAV 目录、
+    // 被重定向到普通网页后端返回 403/404 页面所致
+    if (text.contains('No content even though contentLength')) {
+      return '服务器返回了异常响应，请确认地址指向 WebDAV 目录（坚果云为 https://dav.jianguoyun.com/dav/）$detail';
+    }
     if (text.contains('Connection refused')) {
       return '服务器拒绝连接，请确认地址与端口正确、服务已启动$detail';
     }
