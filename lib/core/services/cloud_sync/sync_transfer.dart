@@ -83,7 +83,12 @@ class SyncTransfer {
       try {
         await _storage.uploadFile(item.local!.localPath, remotePath);
       } catch (e) {
-        await _discardPartialRemote(remotePath, e);
+        await _discardPartialRemote(
+          item.key,
+          remotePath,
+          e,
+          expectedSize: await _localFileSize(item.local!.localPath),
+        );
         rethrow;
       }
       return;
@@ -196,7 +201,12 @@ class SyncTransfer {
         try {
           await _storage.uploadFile(archiveFile.path, remotePath);
         } catch (e) {
-          await _discardPartialRemote(remotePath, e);
+          await _discardPartialRemote(
+            item.key,
+            remotePath,
+            e,
+            expectedSize: await _localFileSize(archiveFile.path),
+          );
           rethrow;
         }
         return;
@@ -244,12 +254,38 @@ class SyncTransfer {
   /// 下次同步会把残缺内容当成完整版本下载，造成本地数据损坏。
   /// 只在「连响应都没拿到」的中断下清理：限流、权限不足等失败通常发生在
   /// 写入之前，此时远端仍是完整内容，不能删
-  Future<void> _discardPartialRemote(String remotePath, Object error) async {
+  Future<void> _discardPartialRemote(
+    String key,
+    String remotePath,
+    Object error, {
+    int? expectedSize,
+  }) async {
     if (error is! DioException || error.response != null) return;
+
+    // 超时类中断时服务端可能已经收全，直接删除会把完整版本一并删掉；
+    // 先核对远端大小，与本地一致即视为写入完成，保留远端内容
+    if (expectedSize != null) {
+      try {
+        final info = await _storage.fileInfo(key);
+        if (info.size == expectedSize) return;
+      } catch (_) {
+        // 查询失败按未知处理，继续走删除，避免残缺文件被当成完整版本下载
+      }
+    }
+
     try {
       await _storage.deleteFile(remotePath);
     } catch (e) {
       debugPrint('清理远端残缺文件失败: $remotePath $e');
+    }
+  }
+
+  /// 读取本地文件大小，读不到时返回 null
+  Future<int?> _localFileSize(String path) async {
+    try {
+      return await File(path).length();
+    } catch (_) {
+      return null;
     }
   }
 
