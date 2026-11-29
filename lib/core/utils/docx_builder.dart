@@ -86,12 +86,18 @@ class DocxBuilder {
 
       encoder.closeSync();
 
-      // 编码完成后替换正式文件，避免中断时留下半截文档
-      final target = File(filePath);
-      if (await target.exists()) {
-        await target.delete();
+      // 编码完成后替换正式文件，避免中断时留下半截文档。
+      // 先直接改名（POSIX 下是原子替换），改名失败再退回「删除后改名」，
+      // 兼容 Windows 上目标已存在时 rename 报错的行为
+      try {
+        await tempFile.rename(filePath);
+      } on FileSystemException {
+        final target = File(filePath);
+        if (await target.exists()) {
+          await target.delete();
+        }
+        await tempFile.rename(filePath);
       }
-      await tempFile.rename(filePath);
     } catch (e) {
       try {
         encoder.closeSync();
