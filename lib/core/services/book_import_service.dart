@@ -542,6 +542,13 @@ class BookImportService {
         final progress = 15 + (i / totalFiles * 75).toInt();
         onProgress?.call(progress, 100, '正在导入: ${fileInfo.chapterTitle}');
 
+        // 读取前先用已知大小过滤，避免超大文件整读后才丢弃
+        final expectedSize = await fileInfo.size();
+        if (expectedSize != null && expectedSize > maxImportFileBytes) {
+          debugPrint('跳过过大的章节文件: ${fileInfo.fileName}');
+          continue;
+        }
+
         // 读取并解码文件内容
         final bytes = await fileInfo.readBytes();
         if (bytes == null) {

@@ -424,6 +424,7 @@ class MainActivity : FlutterActivity() {
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
         )
 
         val children = mutableListOf<SafChild>()
@@ -433,12 +434,15 @@ class MainActivity : FlutterActivity() {
                 val name = cursor.getString(1) ?: continue
                 val isDirectory =
                     cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR
+                // 文件大小用于上层在读取前跳过超大文件，取不到时记为 -1
+                val size = if (cursor.isNull(3)) -1L else cursor.getLong(3)
 
                 children.add(
                     SafChild(
                         uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId),
                         name = name,
                         isDirectory = isDirectory,
+                        size = size,
                     )
                 )
             }
@@ -487,6 +491,7 @@ class MainActivity : FlutterActivity() {
                 "uri" to child.uri.toString(),
                 "fileName" to child.name,
                 "volumeName" to volumeName,
+                "size" to child.size.toString(),
             )
         )
     }
@@ -496,6 +501,7 @@ class MainActivity : FlutterActivity() {
         val uri: Uri,
         val name: String,
         val isDirectory: Boolean,
+        val size: Long,
     )
 
     // ================= 剪贴板富文本 =================

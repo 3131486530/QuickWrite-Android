@@ -97,10 +97,13 @@ class AndroidNative {
       if (uri is! String || fileName is! String) continue;
 
       final volumeName = item['volumeName'];
+      final rawSize = item['size'];
+      final size = rawSize is String ? int.tryParse(rawSize) : null;
       files.add(SafChapterFile(
         uri: uri,
         fileName: fileName,
         volumeName: volumeName is String ? volumeName : '',
+        size: size != null && size >= 0 ? size : null,
       ));
     }
     return files;
@@ -145,9 +148,13 @@ class SafChapterFile {
   /// 所属分卷名，文件位于目录根级时为空字符串
   final String volumeName;
 
+  /// 文件大小（字节），原生侧取不到时为 null
+  final int? size;
+
   const SafChapterFile({
     required this.uri,
     required this.fileName,
     required this.volumeName,
+    this.size,
   });
 }

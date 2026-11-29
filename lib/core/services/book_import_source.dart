@@ -30,11 +30,16 @@ class ImportFileEntry {
   /// 读取文件字节的实现，由具体来源提供
   final Future<Uint8List?> Function() _readBytes;
 
+  /// 读取文件大小的实现，来源拿不到大小时为空
+  final Future<int?> Function()? _sizeOf;
+
   ImportFileEntry({
     required this.fileName,
     required this.volumeName,
     required Future<Uint8List?> Function() readBytes,
-  }) : _readBytes = readBytes;
+    Future<int?> Function()? sizeOf,
+  })  : _readBytes = readBytes,
+        _sizeOf = sizeOf;
 
   /// 章节标题（文件名去掉扩展名）
   String get chapterTitle => fileName.replaceAll(RegExp(r'\.[^.]+$'), '');
@@ -44,6 +49,20 @@ class ImportFileEntry {
 
   /// 读取文件全部字节，读取失败返回 null
   Future<Uint8List?> readBytes() => _readBytes();
+
+  /// 文件大小（字节），来源不支持时返回 null
+  ///
+  /// 供上层在真正读取前判断是否需要跳过超大文件，避免整读后再丢弃
+  Future<int?> size() async {
+    final sizeOf = _sizeOf;
+    if (sizeOf == null) return null;
+    try {
+      return await sizeOf();
+    } catch (e) {
+      debugPrint('读取文件大小失败: $fileName: $e');
+      return null;
+    }
+  }
 }
 
 /// 来源文件夹已不可用（例如选择后被删除或移动）
@@ -117,6 +136,7 @@ class LocalFolderSource implements ImportFolderSource {
           return null;
         }
       },
+      sizeOf: () => File(path).length(),
     ));
   }
 }
@@ -145,6 +165,7 @@ class SafFolderSource implements ImportFolderSource {
               fileName: file.fileName,
               volumeName: file.volumeName,
               readBytes: () => AndroidNative.readFileBytes(file.uri),
+              sizeOf: file.size == null ? null : () async => file.size,
             ))
         .toList();
 
