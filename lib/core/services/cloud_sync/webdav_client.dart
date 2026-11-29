@@ -249,8 +249,11 @@ class WebDavClient implements RemoteStorage {
   Future<void> ensureDirectory(String path) async {
     // 同一目录在一次同步里可能被多个阶段要求创建，
     // 记下已确认存在的目录，避免重复付 MKCOL 请求
-    if (!_ensuredDirs.add(path)) return;
+    if (_ensuredDirs.contains(path)) return;
+    // 建目录成功后才记为已存在：失败时下一个调用方仍会重试，
+    // 否则一次限流就会让该目录下的全部文件都被跳过
     await _withRetry(() => _client.mkdirAll(path));
+    _ensuredDirs.add(path);
   }
 
   /// 清除已创建目录的缓存
@@ -261,6 +264,18 @@ class WebDavClient implements RemoteStorage {
   void resetDirectoryCache() {
     _ensuredDirs.clear();
     _invalidateListCache();
+  }
+
+  /// 让某个远端目录及其子目录的「已建」记录失效
+  ///
+  /// 删除操作完成后必须调用：目录已不在服务端，缓存若仍认为它存在，
+  /// 后续上传会跳过建目录直接写入，请求打在不存在的路径上而落空
+  void _forgetEnsuredDirs(String remotePath) {
+    final normalized = remotePath.replaceAll(RegExp(r'/+$'), '');
+    if (normalized.isEmpty) return;
+    _ensuredDirs.removeWhere(
+      (dir) => dir == normalized || dir.startsWith('$normalized/'),
+    );
   }
 
   /// 递归列出远端同步目录下的全部文件
@@ -650,28 +665,21 @@ class WebDavClient implements RemoteStorage {
   Future<void> uploadFile(String localPath, String remotePath) async {
     final file = File(localPath);
     final length = await file.length();
+    // 先确保父目录存在再写入：并发上传时服务端对缺失的父目录可能返回 2xx
+    // 却不真正落盘，等完整性校验才发现云端没有这份文件。
+    // 目录存在性在客户端有缓存，同一目录整轮同步只会付一次 MKCOL
+    await _ensureParentDirectory(remotePath);
     late final Response<dynamic> response;
     try {
-      // 直传模式先直接写入：增量同步时远端目录通常已经存在，
-      // 预先建目录等于每次同步都白付一个请求
-      response = await _uploadFileOnce(
-        file,
-        length,
-        remotePath,
-        ensureParent: !prefersDirectUpload,
-      );
+      response = await _uploadFileOnce(file, length, remotePath);
     } on DioException catch (e) {
-      // 父目录缺失（被其他客户端删除）时服务端返回 404 或 409；
+      // 目录被其他客户端删除时服务端返回 404 或 409；
       // 清空目录缓存、重新创建父目录后重试一次
       final status = e.response?.statusCode;
       if (status != 409 && status != 404) rethrow;
       resetDirectoryCache();
-      final retry = await _uploadFileOnce(
-        file,
-        length,
-        remotePath,
-        ensureParent: true,
-      );
+      await _ensureParentDirectory(remotePath);
+      final retry = await _uploadFileOnce(file, length, remotePath);
       _patchCacheAfterUpload(remotePath, retry, length);
       return;
     }
@@ -702,11 +710,10 @@ class WebDavClient implements RemoteStorage {
   /// 用于上传归档包等已在内存中生成的内容
   @override
   Future<void> uploadBytes(Uint8List bytes, String remotePath) async {
-    // 直传模式先直接写入目标：归档包与元数据都落在同一批目录下，
-    // 目录在首次同步时已建好，每次上传前再确认一遍等于白付一次 MKCOL，
-    // 百来章的首次同步就会多出上百次请求
-    final ensureParent = !prefersDirectUpload;
-    if (ensureParent) await _ensureParentDirectory(remotePath);
+    // 归档包与元数据同样先建父目录：清空云端后目录全不存在，
+    // 缺失父目录的写入可能被服务端以 2xx 接受却不落盘。
+    // 目录缓存保证同一目录整轮同步只付一次 MKCOL
+    await _ensureParentDirectory(remotePath);
 
     final Response<dynamic> response;
     try {
@@ -832,7 +839,12 @@ class WebDavClient implements RemoteStorage {
   /// 服务端不支持时退化为逐个条目删除
   @override
   Future<void> deleteDirectoryRecursive(String remotePath) async {
-    if (await _tryDeleteCollection(remotePath)) return;
+    if (await _tryDeleteCollection(remotePath)) {
+      // 目录已被服务端整删，目录缓存必须同步失效，
+      // 否则后续同步会以为目录还在而跳过创建
+      _forgetEnsuredDirs(remotePath);
+      return;
+    }
 
     final entries = await _listEntries(remotePath);
     for (final entry in entries) {
@@ -855,6 +867,7 @@ class WebDavClient implements RemoteStorage {
       if (remaining.isNotEmpty) rethrow;
       debugPrint('服务端未删除目录本身，目录内容已清空: $remotePath');
     }
+    _forgetEnsuredDirs(remotePath);
   }
 
   /// 清空远端目录内的全部内容
@@ -875,6 +888,10 @@ class WebDavClient implements RemoteStorage {
         await deleteFile(childPath);
       }
     }
+    // 目录内容被整体清空，目录本身也可能被服务端连带删除。
+    // 缓存里若留着「这些目录已存在」，下一次同步就会跳过建目录，
+    // 上传直接打在不存在的路径上，云端一个文件都留不下
+    resetDirectoryCache();
   }
 
   /// 尝试一次性删除目录，成功返回 true
@@ -1092,8 +1109,11 @@ class WebDavClient implements RemoteStorage {
     if (separatorIndex <= 0) return;
 
     final parentPath = remotePath.substring(0, separatorIndex);
-    if (!_ensuredDirs.add(parentPath)) return;
+    if (_ensuredDirs.contains(parentPath)) return;
+    // 建目录成功后才记入缓存：失败时不缓存，下一个文件仍会重试，
+    // 否则一次限流就会让该目录下的全部文件都被跳过
     await _withRetry(() => _client.mkdirAll(parentPath));
+    _ensuredDirs.add(parentPath);
   }
 
   /// 拼接远端资源的绝对地址，用于 MOVE 的目标地址头
