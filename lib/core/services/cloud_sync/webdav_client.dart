@@ -1091,6 +1091,14 @@ class WebDavClient implements RemoteStorage {
           rethrow;
         }
 
+        // 服务端要求的等待时长超出本地允许的上限时本轮重试没有意义：
+        // 等满会长时间阻塞调用方，提前重试又必然再次被限流并耗尽重试次数，
+        // 因此直接放弃本轮，交由上层按失败处理，等下一轮同步再补
+        if (_retryAfterExceedsCap(e)) {
+          if (_isTransportFailure(e)) _resetTransport();
+          rethrow;
+        }
+
         // 放宽请求间隔并进入全局冷却，避免并发的其他请求继续冲击已被限流的服务端
         if (rateLimited) _throttle.slowDown();
         _throttle.cooldown(_retryDelayFor(e, attempt));
@@ -1130,6 +1138,19 @@ class WebDavClient implements RemoteStorage {
     if (status == null) return true;
     // 请求过于频繁或服务端临时故障
     return status == 429 || status >= 500;
+  }
+
+  /// 判断服务端要求的等待时长是否超出本地允许的上限
+  ///
+  /// 上限用于避免单次请求长时间挂起；超出上限时等待与提前重试都不可取，
+  /// 由调用方放弃本轮重试
+  bool _retryAfterExceedsCap(Object error) {
+    final serverDelay = _retryAfterOf(error);
+    if (serverDelay == null) return false;
+    final maxWait = isJianguoyunHost(serverUrl)
+        ? _jianguoyunMaxRetryDelay
+        : _maxRetryDelay;
+    return serverDelay > maxWait;
   }
 
   /// 计算重试前的等待时长

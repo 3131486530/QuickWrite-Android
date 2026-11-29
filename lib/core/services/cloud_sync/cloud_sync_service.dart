@@ -770,14 +770,20 @@ class CloudSyncService extends ChangeNotifier {
 
   /// 打开书籍前是否会执行一次同步
   ///
-  /// 仅在实时同步模式下执行：该模式要求本机与云端保持最新状态，
-  /// 打开书籍前先拉取一次能避免读到其他设备已更新的旧内容；
+  /// 实时同步下线后改为按间隔节流：距上次同步已超过设定间隔时才先拉取一次，
+  /// 间隔内的数据足够新，重复拉取只会白白消耗坚果云按窗口计费的请求配额；
+  /// 距上次同步过久则先拉一次，避免读到其他设备已更新的旧内容；
   /// 界面也据此决定是否展示等待提示
-  bool get willSyncBeforeOpeningBook =>
-      _canAutoSync &&
-      _config.isRealtimeSync &&
-      _pendingRisk == null &&
-      !_suppressRiskPrompt;
+  bool get willSyncBeforeOpeningBook {
+    if (!_canAutoSync || _pendingRisk != null || _suppressRiskPrompt) {
+      return false;
+    }
+    final lastSync = _config.lastSyncTime;
+    // 从未同步过时先拉一次，否则首次打开只能看到本地空内容
+    if (lastSync == null) return true;
+    final interval = Duration(minutes: _config.syncIntervalMinutes);
+    return DateTime.now().difference(lastSync) >= interval;
+  }
 
   /// 打开书籍前同步一次
   ///
