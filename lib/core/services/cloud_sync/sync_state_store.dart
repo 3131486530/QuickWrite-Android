@@ -341,7 +341,11 @@ class SyncStateStore {
         'pendingRemoteDeletes': _pendingRemoteDeletes.toList(),
       };
       final content = const JsonEncoder.withIndent('  ').convert(jsonMap);
-      await File(_stateFilePath!).writeAsString(content);
+      final String statePath = _stateFilePath!;
+      await File(statePath).parent.create(recursive: true);
+      final File stateTempFile = File('$statePath$kSyncTempSuffix');
+      await stateTempFile.writeAsString(content, flush: true);
+      await stateTempFile.rename(statePath);
       return true;
     } catch (e) {
       debugPrint('保存同步状态失败: $e');

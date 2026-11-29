@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:quick_write/core/services/app_paths.dart';
+import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 
 /// 单个缓存条目
 class _MetaSnapshotEntry {
@@ -152,14 +153,17 @@ class MetaSnapshotCache {
     if (!_dirty) return;
     try {
       final file = File(await _resolvePath());
-      await file.parent.create(recursive: true);
       final payload = <String, dynamic>{
         'version': 1,
         'entries': {
           for (final entry in _entries.entries) entry.key: entry.value.toJson(),
         },
       };
-      await file.writeAsString(jsonEncode(payload));
+      final String cachePath = file.path;
+      await File(cachePath).parent.create(recursive: true);
+      final File cacheTempFile = File('$cachePath$kSyncTempSuffix');
+      await cacheTempFile.writeAsString(jsonEncode(payload), flush: true);
+      await cacheTempFile.rename(cachePath);
       _dirty = false;
     } catch (e) {
       debugPrint('元数据快照缓存落盘失败: $e');

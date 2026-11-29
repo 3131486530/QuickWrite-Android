@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
 import 'package:quick_write/core/services/cloud_sync/s3_client.dart';
+import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 
 /// 云同步配置存储
 ///
@@ -234,7 +235,11 @@ class SyncConfigStore {
         'syncOnExit': syncOnExit,
       };
       final content = const JsonEncoder.withIndent('  ').convert(jsonMap);
-      await File(_configFilePath!).writeAsString(content);
+      final String configPath = _configFilePath!;
+      await File(configPath).parent.create(recursive: true);
+      final File configTempFile = File('$configPath$kSyncTempSuffix');
+      await configTempFile.writeAsString(content, flush: true);
+      await configTempFile.rename(configPath);
       return true;
     } catch (e) {
       debugPrint('保存云同步配置失败: $e');
