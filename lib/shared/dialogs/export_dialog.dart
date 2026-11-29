@@ -149,6 +149,10 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
   String _statusText = '';
   // 错误信息
   String? _errorMessage;
+  // 是否已请求中断打包
+  bool _cancelRequested = false;
+  // 是否处于可中断的打包阶段（移动端打包 zip / 读取待保存文件）
+  bool _canCancelSave = false;
 
   /// 当前选中的导出格式
   ExportFormat get _exportFormat => _formatIndex == 0 ? ExportFormat.txt : ExportFormat.docx;
@@ -206,6 +210,17 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
     }
   }
 
+  /// 请求中断正在进行的打包
+  ///
+  /// 打包循环在下一次检查点才会退出，这里只置标记，避免直接打断造成压缩包残缺
+  void _requestCancelSave() {
+    if (_cancelRequested) return;
+    setState(() {
+      _cancelRequested = true;
+      _statusText = '正在停止打包...';
+    });
+  }
+
   /// 开始导出
   Future<void> _startExport() async {
     if (_isMobile) {
@@ -253,11 +268,25 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
 
       // 移动端：有成功导出的内容时，通过系统保存框写入公共存储
       if (_isMobile && summary.successCount > 0) {
-        setState(() => _statusText = '正在保存...');
+        setState(() {
+          _progress = 0;
+          _statusText = '正在打包...';
+          _cancelRequested = false;
+          _canCancelSave = true;
+        });
         final savedPath = await ExportSaverService.instance.saveToPublicStorage(
           stagingDirectory: _stagingDirectory!,
           preferredName: _mobileSaveBaseName,
+          onProgress: (progress, status) {
+            if (!mounted) return;
+            setState(() {
+              _progress = progress;
+              _statusText = status;
+            });
+          },
+          isCancelled: () => _cancelRequested,
         );
+        _canCancelSave = false;
 
         if (!mounted) return;
 
@@ -273,6 +302,16 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       }
 
       _finishExport(summary);
+    } on ExportCancelledException {
+      // 用户在打包阶段主动中断，按取消处理而不是失败
+      if (!mounted) return;
+      setState(() {
+        _isExporting = false;
+        _progress = 0;
+        _statusText = '';
+        _errorMessage = '已取消导出';
+      });
+      widget.interactiveNotifier.value = true;
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -281,6 +320,8 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       });
       widget.interactiveNotifier.value = true;
     } finally {
+      _cancelRequested = false;
+      _canCancelSave = false;
       // 清理移动端中转目录
       if (_isMobile && _stagingDirectory != null) {
         try {
@@ -868,8 +909,10 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
           width: 80,
           height: 36,
           child: TextButton(
-            onPressed: _isExporting ? null : () => Navigator.of(context).pop(),
-            child: const Text('取消'),
+            onPressed: _canCancelSave
+                ? _requestCancelSave
+                : (_isExporting ? null : () => Navigator.of(context).pop()),
+            child: Text(_canCancelSave ? '停止打包' : '取消'),
           ),
         ),
         const SizedBox(width: 12),

@@ -3,6 +3,16 @@ import 'package:archive/archive_io.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 
+/// 打包过程被用户中断时抛出
+///
+/// 与普通异常区分开：中断是用户主动行为，调用方应提示「已取消」而不是失败
+class ExportCancelledException implements Exception {
+  const ExportCancelledException();
+
+  @override
+  String toString() => '导出已取消';
+}
+
 /// 导出内容保存服务（移动端）
 ///
 /// 移动端受分区存储限制，无法通过真实文件路径直接写入公共目录，
@@ -32,6 +42,8 @@ class ExportSaverService {
   Future<String?> saveToPublicStorage({
     required Directory stagingDirectory,
     required String preferredName,
+    void Function(double progress, String status)? onProgress,
+    bool Function()? isCancelled,
   }) async {
     final contents = await stagingDirectory
         .list()
@@ -45,10 +57,15 @@ class ExportSaverService {
     // 单个文件：直接保存原文件
     if (contents.length == 1 && contents.first is File) {
       final file = contents.first as File;
+      if (isCancelled?.call() ?? false) throw const ExportCancelledException();
+      onProgress?.call(0.2, '正在读取文件...');
+      final bytes = await file.readAsBytes();
+      if (isCancelled?.call() ?? false) throw const ExportCancelledException();
+      onProgress?.call(0.8, '正在保存...');
       return FilePicker.platform.saveFile(
         dialogTitle: '选择保存位置',
         fileName: _sanitizeFileName(p.basename(file.path)),
-        bytes: await file.readAsBytes(),
+        bytes: bytes,
       );
     }
 
@@ -60,15 +77,36 @@ class ExportSaverService {
     final zipFile = File(
       p.join(stagingDirectory.path, '${_sanitizeFileName(preferredName)}.zip'),
     );
+
+    // 先展开出全部待打包条目，才能给出准确的打包进度
+    final entries = <MapEntry<File, String>>[];
+    for (final entity in contents) {
+      final entryName = p.basename(entity.path);
+      if (entity is File) {
+        entries.add(MapEntry(entity, entryName));
+      } else if (entity is Directory) {
+        entries.addAll(_collectDirectoryEntries(entity, entryName));
+      }
+    }
+
+    if (entries.isEmpty) {
+      throw Exception('没有可保存的导出内容');
+    }
+
+    final int total = entries.length;
+    // 中转目录里可能有上百个章节文件，逐项回调会让界面每秒重建几十次，
+    // 这里按固定次数（约 50 次）节流，保证最后一项一定回调
+    final int step = total <= 50 ? 1 : (total / 50).ceil();
+
     final encoder = ZipFileEncoder();
     encoder.create(zipFile.path);
     try {
-      for (final entity in contents) {
-        final entryName = p.basename(entity.path);
-        if (entity is File) {
-          encoder.addFile(entity, entryName);
-        } else if (entity is Directory) {
-          _addDirectoryToEncoder(encoder, entity, entryName);
+      for (int i = 0; i < total; i++) {
+        if (isCancelled?.call() ?? false) throw const ExportCancelledException();
+        final entry = entries[i];
+        encoder.addFile(entry.key, entry.value);
+        if ((i + 1) % step == 0 || i == total - 1) {
+          onProgress?.call((i + 1) / total * 0.9, '正在打包 ${i + 1}/$total');
         }
       }
     } finally {
@@ -77,8 +115,11 @@ class ExportSaverService {
     }
 
     if (!await zipFile.exists() || await zipFile.length() == 0) {
+      if (isCancelled?.call() ?? false) throw const ExportCancelledException();
       throw Exception('打包失败');
     }
+
+    onProgress?.call(0.95, '正在保存...');
 
     // 保存框只接受内存字节，这里读的已是压缩后的单个文件，内存占用可控
     return FilePicker.platform.saveFile(
@@ -90,24 +131,23 @@ class ExportSaverService {
     );
   }
 
-  /// 将目录（含子文件夹）中的文件加入压缩包
+  /// 展开目录（含子文件夹）中的全部文件
   ///
-  /// [encoder] 正在写入的压缩包编码器
-  /// [directory] 待加入的目录
-  /// [archivePath] 该目录在压缩包内的根路径
-  void _addDirectoryToEncoder(
-    ZipFileEncoder encoder,
+  /// 返回「磁盘文件 → 压缩包内路径」的配对列表，供打包循环逐项写入并统计进度
+  List<MapEntry<File, String>> _collectDirectoryEntries(
     Directory directory,
     String archivePath,
   ) {
+    final entries = <MapEntry<File, String>>[];
     for (final entity in directory.listSync(recursive: true, followLinks: false)) {
       if (entity is! File) continue;
       // 压缩包内部统一使用 "/" 作为路径分隔符
       final relativePath = p
           .relative(entity.path, from: directory.path)
           .replaceAll(Platform.pathSeparator, '/');
-      encoder.addFile(entity, '$archivePath/$relativePath');
+      entries.add(MapEntry(entity, '$archivePath/$relativePath'));
     }
+    return entries;
   }
 
   /// 清理中转目录
