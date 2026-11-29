@@ -1,4 +1,5 @@
 import 'package:quick_write/core/constants/constants.dart';
+import 'package:quick_write/core/services/cloud_sync/chapter_archive.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 
@@ -109,6 +110,22 @@ class SyncPlanner {
       )) {
         return SyncAction.deleteRemote;
       }
+      if (_shouldDeleteRemoteStaleCover(
+        key: key,
+        remote: remote,
+        baseline: baseline,
+        localKeys: localKeys,
+      )) {
+        return SyncAction.deleteRemote;
+      }
+      if (_shouldDeleteRemoteChapterChunk(
+        key: key,
+        remote: remote,
+        baseline: baseline,
+        localKeys: localKeys,
+      )) {
+        return SyncAction.deleteRemote;
+      }
       return SyncAction.download;
     }
 
@@ -178,5 +195,84 @@ class SyncPlanner {
     }
 
     return baseline.remoteContentId == remote.contentId;
+  }
+
+  /// 判断远端遗留的旧封面是否应删除
+  ///
+  /// 封面在本地固定命名 `cover.<扩展名>`，逻辑键随之带扩展名。换封面时若图片格式变了
+  /// （如 jpg 换成 png），本地会删掉旧文件并改用新键，远端旧扩展名的副本因此失去本地对应内容。
+  /// 满足以下条件时才删除，避免误删：
+  /// - 上次同步留有基线，说明该封面曾在本地存在
+  /// - 远端内容自上次同步后未变化，其他设备新传的封面不被覆盖
+  /// - 同一本书在本地已有另一个扩展名的封面，说明是同一封面换了格式
+  bool _shouldDeleteRemoteStaleCover({
+    required String key,
+    required RemoteSyncFile remote,
+    required SyncBaselineRecord? baseline,
+    required Set<String> localKeys,
+  }) {
+    if (baseline == null || baseline.deleted) return false;
+
+    final List<String> segments = key.split('/');
+    if (segments.length != 3 || segments[1].isEmpty) return false;
+    if (!segments[2].startsWith('cover.')) return false;
+
+    final String coverPrefix = '$kBooksKeyPrefix${segments[1]}/cover.';
+    final bool hasOtherCover = localKeys.any(
+      (localKey) => localKey != key && localKey.startsWith(coverPrefix),
+    );
+    if (!hasOtherCover) return false;
+
+    return baseline.remoteContentId == remote.contentId;
+  }
+
+  /// 判断远端遗留的章节归档包是否应删除
+  ///
+  /// 章节按每 kChapterChunkSize 章分块，删减章节后本地包数量变少，尾部残留的归档包
+  /// 既没有本地内容引用，又会在下次同步被当成缺失内容下载回来。满足以下条件时才删除：
+  /// - 上次同步留有基线，且远端内容自上次同步后未变化
+  /// - 本地这本书仍有归档包，且该包序号超出本地最大序号（即尾部章节已被删减）
+  bool _shouldDeleteRemoteChapterChunk({
+    required String key,
+    required RemoteSyncFile remote,
+    required SyncBaselineRecord? baseline,
+    required Set<String> localKeys,
+  }) {
+    if (baseline == null || baseline.deleted) return false;
+    if (!isChapterChunkKey(key)) return false;
+
+    final int? remoteIndex = _chunkIndexOf(key);
+    if (remoteIndex == null) return false;
+
+    final List<String> segments = key.split('/');
+    if (segments.length != 4 || segments[1].isEmpty) return false;
+    final String chapterPrefix = '$kBooksKeyPrefix${segments[1]}/chapters/';
+
+    int? maxLocalIndex;
+    for (final String localKey in localKeys) {
+      if (!localKey.startsWith(chapterPrefix)) continue;
+      final int? localIndex = _chunkIndexOf(localKey);
+      if (localIndex == null) continue;
+      if (maxLocalIndex == null || localIndex > maxLocalIndex) {
+        maxLocalIndex = localIndex;
+      }
+    }
+
+    // 本地一个归档包都没有时，可能是书籍尚未加载，不能据此判定章节已删空
+    if (maxLocalIndex == null) return false;
+    if (remoteIndex <= maxLocalIndex) return false;
+
+    return baseline.remoteContentId == remote.contentId;
+  }
+
+  /// 解析章节归档包逻辑键中的块序号，非归档包返回 null
+  int? _chunkIndexOf(String key) {
+    final List<String> segments = key.split('/');
+    if (segments.length != 4 || segments[2] != 'chapters') return null;
+    final String fileName = segments[3];
+    if (!fileName.endsWith(kArchiveExtension)) return null;
+    return int.tryParse(
+      fileName.substring(0, fileName.length - kArchiveExtension.length),
+    );
   }
 }

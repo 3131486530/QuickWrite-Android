@@ -447,6 +447,12 @@ class MetadataSync {
   ) async {
     var uploaded = 0;
 
+    // 元数据目录只在首次同步时缺失，主动建一次远好过每个文件各撞一次 404 再补建；
+    // 客户端对已建目录有缓存，后续调用不会再发起请求
+    await _storage.ensureDirectory(
+      _storage.remotePathOf('$kMetadataDirName/$kBooksMetaSubDirName'),
+    );
+
     final global = buildGlobalSnapshot(merged);
     if (global.canonicalString() != remote.global.canonicalString()) {
       await _storage.uploadBytes(
