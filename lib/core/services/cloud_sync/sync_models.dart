@@ -402,11 +402,14 @@ class SyncRiskAssessment {
 
   /// 是否需要用户确认后才执行
   ///
-  /// 删除云端书籍正文目录属于不可逆操作，无论改动面大小都必须确认
+  /// 删除云端书籍正文目录属于不可逆操作，无论改动面大小都必须确认。
+  /// 首次同步与本地尚无正文时只做双向补齐：冲突保留双份、不做任何删除，
+  /// 因此不纳入确认范围。自动同步与退出同步拿不到用户确认，
+  /// 若在首次同步时强制确认，正文会被永久阻断，云端只留下元数据而没有章节与封面
   bool get needsConfirmation {
     if (deletedBookDirCount > 0) return true;
     if (planItemCount == 0) return false;
-    if (isFirstSync) return true;
+    if (isFirstSync || localFileCount == 0) return false;
     return planItemCount >= kSyncImpactMinItemCount &&
         impactRatio > kSyncImpactConfirmRatio;
   }

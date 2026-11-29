@@ -703,9 +703,15 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     if (!_canAutoSync) return;
 
     // 存在待确认的高风险同步时不再反复尝试，避免持续消耗服务端请求配额
-    if (_pendingRisk != null) {
-      debugPrint('存在待确认的高风险同步，跳过本次自动同步');
-      return;
+    final pendingRisk = _pendingRisk;
+    if (pendingRisk != null) {
+      // 判定口径随版本调整可能放宽，遗留的待确认状态不应永久阻塞自动同步
+      if (pendingRisk.needsConfirmation) {
+        debugPrint('存在待确认的高风险同步，跳过本次自动同步');
+        return;
+      }
+      _pendingRisk = null;
+      notifyListeners();
     }
 
     if (_runningSync != null) {
