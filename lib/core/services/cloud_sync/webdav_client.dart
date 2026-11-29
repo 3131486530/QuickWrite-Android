@@ -422,6 +422,17 @@ class WebDavClient implements RemoteStorage {
       return null;
     }
 
+    // 部分服务端（坚果云实测如此）忽略 Depth: infinity，仍按单层返回并回 207：
+    // 响应里只有同步根的直接子目录，一个文件都没有。解析本身是成功的，若直接
+    // 当成整棵树使用，非空的远端就会被当成空目录——上传后的完整性校验随之全员
+    // 失配（"上传 N 个，N 个未能在云端确认"），预演也会把云端已有内容当不存在。
+    // 只要出现了子目录却没有任何更深层的条目，就按"不支持整树列举"处理并回落。
+    if (_looksDepthDowngraded(body)) {
+      _infinityListUnsupported = true;
+      debugPrint('服务端将 Depth: infinity 降级为单层列举，回落逐层列举');
+      return null;
+    }
+
     final parsed = _parseTreeOf(body);
     if (parsed == null) {
       _infinityListUnsupported = true;
@@ -429,6 +440,27 @@ class WebDavClient implements RemoteStorage {
       return null;
     }
     return parsed;
+  }
+
+  /// 判断整树列举的响应是否被服务端降级成了单层列举
+  ///
+  /// 判据是"响应里没有任何深度超过一层的路径"。代价是真正只有一层的远端也会
+  /// 被当成降级、多走一次逐层列举；但把单层响应当成整棵树会静默丢失全部远端
+  /// 文件，导致预演无视云端内容和完整性校验全员失配，这个代价不可接受。
+  bool _looksDepthDowngraded(String xml) {
+    var sawCollection = false;
+    for (final block in _responseBlockPattern.allMatches(xml)) {
+      final raw = block.group(0);
+      if (raw == null) continue;
+      final isCollection = _collectionTagPattern.hasMatch(raw);
+      if (isCollection) sawCollection = true;
+      final href = _propValue(raw, 'href');
+      if (href == null) continue;
+      final key = _relativeKeyOf(href);
+      // 出现任意一条深于根目录的路径，说明服务端确实展开了子树
+      if (key != null && key.contains('/')) return false;
+    }
+    return sawCollection;
   }
 
 
@@ -549,12 +581,29 @@ class WebDavClient implements RemoteStorage {
   /// 把远端绝对路径换算成逻辑键
   String? _keyOfRemotePath(String remotePath) {
     final root = remoteDir.replaceAll(RegExp(r'^/+|/+$'), '');
-    final path = remotePath.replaceAll(RegExp(r'^/+|/+$'), '');
+    // 同步根目录可能含空格或中文，服务端回传的路径是编码过的，先解码再比较
+    String decoded;
+    try {
+      decoded = Uri.decodeFull(remotePath.trim());
+    } on ArgumentError {
+      decoded = remotePath.trim();
+    } on FormatException {
+      decoded = remotePath.trim();
+    }
+    final path = decoded.replaceAll(RegExp(r'^/+|/+$'), '');
     if (root.isEmpty) return path.isEmpty ? null : path;
     if (path == root) return null;
-    final prefix = '$root/';
-    if (!path.startsWith(prefix)) return null;
-    return path.substring(prefix.length);
+    if (path.startsWith('$root/')) {
+      final key = path.substring(root.length + 1);
+      return key.isEmpty ? null : key;
+    }
+    // 兼容以远端绝对路径（/dav/QuickWrite/...）传入的写法，否则缓存补丁
+    // 会因为前缀对不上而整批失效，每次都退化成一整轮 PROPFIND
+    final marker = '/$root/';
+    final index = path.indexOf(marker);
+    if (index < 0) return null;
+    final key = path.substring(index + marker.length);
+    return key.isEmpty ? null : key;
   }
 
   /// 从列举缓存中取出某个远端目录的直接子项
