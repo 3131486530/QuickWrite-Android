@@ -166,7 +166,7 @@ class SyncEngine {
       () => rateLimited,
       onProgress: onProgress,
     );
-    final integrityIssueCount = await _applyUploadBaselines(plan, outcomes);
+    final integrityMissingKeys = await _applyUploadBaselines(plan, outcomes);
     // 扫描阶段可能更新了章节正文的哈希缓存，统一落盘以便下次同步直接复用
     await _stateStore.save();
 
@@ -178,7 +178,8 @@ class SyncEngine {
       metadataRemoteFileCount: metadataResult.remoteFileCount,
       deletedBookDirCount: deletedBookDirCount,
       risk: risk,
-      integrityIssueCount: integrityIssueCount,
+      integrityIssueCount: integrityMissingKeys.length,
+      integrityMissingKeys: integrityMissingKeys,
     );
   }
 
@@ -353,7 +354,7 @@ class SyncEngine {
   /// 这里在全部传输结束后统一列举一次远端，用一次目录级请求换取
   /// 每个文件一次属性查询，大幅减少请求次数；
   /// 同时核对每个已上传文件是否已在远端就位，返回未能确认的数量
-  Future<int> _applyUploadBaselines(
+  Future<List<String>> _applyUploadBaselines(
     SyncPlan plan,
     List<SyncOutcome> outcomes,
   ) async {
@@ -361,7 +362,7 @@ class SyncEngine {
       for (final outcome in outcomes)
         if (outcome.success && outcome.action == SyncAction.upload) outcome.key,
     };
-    if (uploadedKeys.isEmpty) return 0;
+    if (uploadedKeys.isEmpty) return const [];
 
     final List<RemoteSyncFile> remoteFiles;
     try {
@@ -369,20 +370,20 @@ class SyncEngine {
     } catch (e) {
       // 列举失败时不写入基线，下次同步会通过内容比对自动补齐
       debugPrint('回读远端内容标识失败，将在下次同步自动补齐: $e');
-      return 0;
+      return const [];
     }
 
     final remoteByKey = {for (final file in remoteFiles) file.key: file};
     final itemByKey = {for (final item in plan.items) item.key: item};
 
-    var integrityIssueCount = 0;
+    final missingKeys = <String>[];
     for (final key in uploadedKeys) {
       final local = itemByKey[key]?.local;
       final remote = remoteByKey[key];
       if (local == null || remote == null) {
         // 远端未能查到该文件，说明上传未真正落盘
         debugPrint('上传结果校验未通过，远端缺少: $key');
-        integrityIssueCount++;
+        missingKeys.add(key);
         continue;
       }
 
@@ -395,7 +396,7 @@ class SyncEngine {
       );
     }
 
-    return integrityIssueCount;
+    return missingKeys;
   }
 
   /// 执行单个计划项并把异常转换为执行结果

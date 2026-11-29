@@ -1007,8 +1007,10 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 描述同步后的完整性校验结果
   String _describeIntegrity(SyncSummary summary) {
     if (summary.integrityIssueCount == 0) return '完整性校验通过';
-    return '完整性校验未通过，${summary.integrityIssueCount} 个上传文件未能在云端确认，'
-        '下次同步会自动重试';
+    final examples = summary.integrityMissingKeys.take(2).join('、');
+    final detail = examples.isEmpty ? '' : '（例如：$examples）';
+    return '完整性校验未通过，${summary.integrityIssueCount} 个上传文件未能在云端确认'
+        '$detail，下次同步会自动重试';
   }
 
   /// 追加一项数量统计（数量为 0 时忽略）

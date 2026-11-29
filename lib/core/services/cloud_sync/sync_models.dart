@@ -513,6 +513,11 @@ class SyncSummary {
   /// 为 0 表示本轮上传的文件都已确认在远端就位
   final int integrityIssueCount;
 
+  /// 完整性校验中未能在远端确认的文件键
+  ///
+  /// 保留前若干项用于提示文案，便于直接定位是哪些文件没写进去
+  final List<String> integrityMissingKeys;
+
   const SyncSummary({
     required this.outcomes,
     this.abortedCount = 0,
@@ -523,6 +528,7 @@ class SyncSummary {
     this.cancelled = false,
     this.risk,
     this.integrityIssueCount = 0,
+    this.integrityMissingKeys = const [],
   });
 
   /// 执行成功的数量
