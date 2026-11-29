@@ -61,6 +61,12 @@ class SyncScheduler {
   /// 冷却期内是否被丢弃过同步请求
   bool _skippedDuringCooldown = false;
 
+  /// 应用进入后台的时刻，为空表示当前处于前台、计时正常运行
+  DateTime? _pausedAt;
+
+  /// 是否因应用处于后台而暂停了计时
+  bool get isPaused => _pausedAt != null;
+
   /// 冷却剩余时长，未处于冷却期时返回 null
   Duration? get cooldownRemaining {
     final until = _cooldownUntil;
@@ -77,6 +83,40 @@ class SyncScheduler {
   /// 实时同步已下线，本地保存不再触发同步，此方法保留为空实现以兼容既有调用点；
   /// 自动同步只由周期定时器、启动/退出同步与手动同步驱动
   void notifyLocalChange() {}
+
+  /// 应用进入后台时暂停计时
+  ///
+  /// 安卓会在应用退到后台后冻结 Dart 定时器：定时器既不按点触发，
+  /// 又会在回到前台时集中补触发，既让同步间隔失真，也可能一次压上多轮请求。
+  /// 因此进入后台时主动停表并记录暂停时刻，回到前台再按真实流逝时长恢复
+  void pause() {
+    if (_pausedAt != null) return;
+    _pausedAt = DateTime.now();
+    _intervalTimer?.cancel();
+    _intervalTimer = null;
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+    debugPrint('应用进入后台，自动同步计时暂停');
+  }
+
+  /// 应用回到前台时恢复计时
+  ///
+  /// 后台停留时间已达到同步间隔时，回到前台立即补一次同步，
+  /// 缩短「回到前台才开跑」的滞后；仍处于限流冷却期时由 `_trigger` 内部丢弃
+  void resume() {
+    final pausedAt = _pausedAt;
+    if (pausedAt == null) return;
+    _pausedAt = null;
+
+    final pausedFor = DateTime.now().difference(pausedAt);
+    _restartInterval();
+    debugPrint('应用回到前台，后台停留 ${_formatDuration(pausedFor)}，自动同步计时已恢复');
+
+    final interval = _interval;
+    if (interval != null && pausedFor >= interval) {
+      _trigger('回到前台补同步');
+    }
+  }
 
   /// 设置周期性同步的间隔
   ///
@@ -150,6 +190,9 @@ class SyncScheduler {
     _cooldownUntil = null;
     _skippedDuringCooldown = false;
 
+    // 调度整体停止后不再保留暂停标记，避免下次回到前台被误判为需要补同步
+    _pausedAt = null;
+
     // 输出周期同步的当前状态
     if (hadTimer) debugPrint('自动同步计时器已停止');
   }
@@ -177,10 +220,14 @@ class SyncScheduler {
   }
 
   /// 按当前配置重启周期定时器
+  ///
+  /// 处于后台暂停状态时不启动定时器：后台冻结的定时器无法按时触发，
+  /// 恢复前台时由 [resume] 统一重启
   void _restartInterval() {
     _intervalTimer?.cancel();
     final interval = _interval;
-    _intervalTimer = (_realtime || interval == null || _cooldownUntil != null)
+    _intervalTimer =
+        (_realtime || interval == null || _cooldownUntil != null || _pausedAt != null)
         ? null
         : Timer.periodic(interval, (_) => _trigger('到达同步间隔'));
   }

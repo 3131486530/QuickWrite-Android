@@ -19,7 +19,7 @@ import 'package:quick_write/core/services/cloud_sync/webdav_client.dart';
 /// - 连接测试、建立连接与断开连接
 /// - 调度同步引擎并聚合同步状态供界面展示
 /// - 按设置安排自动同步的执行时机
-class CloudSyncService extends ChangeNotifier {
+class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   // ================= 单例模式 =================
 
   static final CloudSyncService instance = CloudSyncService._internal();
@@ -58,6 +58,12 @@ class CloudSyncService extends ChangeNotifier {
     // 冷却状态变化时刷新界面提示
     onCooldownChanged: notifyListeners,
   );
+
+  /// 是否已注册前后台生命周期监听
+  ///
+  /// 安卓进入后台会冻结 Dart 定时器，必须感知生命周期才能让自动同步的
+  /// 计时与真实时间对齐，避免回前台时集中补触发
+  bool _lifecycleObserverRegistered = false;
 
   /// 当前使用的远端存储客户端（未连接时为 null）
   RemoteStorage? _storage;
@@ -302,6 +308,9 @@ class CloudSyncService extends ChangeNotifier {
   ///
   /// 读取本机保存的连接配置与同步状态，应在应用启动时调用
   Future<void> initialize() async {
+    // 前后台切换需要暂停/恢复自动同步计时，注册动作放在启动阶段完成
+    _registerLifecycleObserver();
+
     await _config.initialize();
     await _stateStore.initialize();
     _isInitialized = true;
@@ -329,6 +338,47 @@ class CloudSyncService extends ChangeNotifier {
     );
 
     notifyListeners();
+  }
+
+  // ================= 生命周期 =================
+
+  /// 注册前后台切换监听
+  ///
+  /// 重复调用无副作用，服务为单例，正常情况下只会注册一次
+  void _registerLifecycleObserver() {
+    if (_lifecycleObserverRegistered) return;
+    WidgetsFlutterBinding.ensureInitialized().addObserver(this);
+    _lifecycleObserverRegistered = true;
+  }
+
+  /// 响应应用前后台切换
+  ///
+  /// 退到后台时停掉周期计时，回到前台按真实流逝时长恢复：
+  /// 后台停留达到间隔就立即补一次，不足间隔则照常等下一次触发
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+
+    if (state == AppLifecycleState.resumed) {
+      _scheduler.resume();
+      return;
+    }
+
+    // 仅处理真正退到后台的状态；inactive 只是短暂失焦（下拉通知栏等），
+    // 不应打断计时，否则周期同步会被反复推迟
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      _scheduler.pause();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_lifecycleObserverRegistered) {
+      WidgetsBinding.instance.removeObserver(this);
+      _lifecycleObserverRegistered = false;
+    }
+    _scheduler.stop();
+    super.dispose();
   }
 
   // ================= 连接操作 =================
