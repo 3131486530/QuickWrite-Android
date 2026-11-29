@@ -542,11 +542,12 @@ class SyncSummary {
       outcomes.where((outcome) => !outcome.success).toList();
 
   /// 保留双份的冲突数量
-  int get conflictCount => outcomes
-      .where(
-        (outcome) => outcome.success && outcome.action == SyncAction.keepBoth,
-      )
-      .length;
+  ///
+  /// 按实际另存出的副本计数，而不是按计划项数量：两端内容比对一致时不会写出
+  /// 副本，只补写同步基线。此前按计划项数统计，一旦基线缺失（例如上一轮上传
+  /// 结果未登记）就会把"重新核对一遍"报成"保留双份 N 个"，让人以为凭空多出
+  /// N 份文件，实际磁盘上一份都没有
+  int get conflictCount => conflictCopies.length;
 
   /// 另存出的冲突副本清单
   ///
