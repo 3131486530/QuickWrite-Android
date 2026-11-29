@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:archive/archive.dart';
+import 'package:archive/archive_io.dart';
 
 /// DOCX 文件构建器
 ///
@@ -59,35 +60,63 @@ class DocxBuilder {
   ///
   /// [filePath] 输出文件路径
   Future<void> save(String filePath) async {
-    final archive = Archive();
+    // 逐条目流式写入 ZIP，避免整份文档在内存中拼装后再编码
+    final tempPath = '$filePath$kDocxTempSuffix';
+    final tempFile = File(tempPath);
+    final encoder = ZipFileEncoder();
 
-    // 添加 [Content_Types].xml
-    _addStringToArchive(archive, '[Content_Types].xml', _contentTypesXml);
+    try {
+      encoder.create(tempPath);
 
-    // 添加 _rels/.rels
-    _addStringToArchive(archive, '_rels/.rels', _relsXml);
+      // [Content_Types].xml
+      _addStringToEncoder(encoder, '[Content_Types].xml', _contentTypesXml);
 
-    // 添加 word/_rels/document.xml.rels
-    _addStringToArchive(archive, 'word/_rels/document.xml.rels', _documentRelsXml);
+      // _rels/.rels
+      _addStringToEncoder(encoder, '_rels/.rels', _relsXml);
 
-    // 添加 word/styles.xml
-    _addStringToArchive(archive, 'word/styles.xml', _buildStylesXml());
+      // word/_rels/document.xml.rels
+      _addStringToEncoder(
+          encoder, 'word/_rels/document.xml.rels', _documentRelsXml);
 
-    // 添加 word/document.xml
-    _addStringToArchive(archive, 'word/document.xml', _buildDocumentXml());
+      // word/styles.xml
+      _addStringToEncoder(encoder, 'word/styles.xml', _buildStylesXml());
 
-    // 编码为 ZIP 并写入文件
-    final zipData = ZipEncoder().encode(archive);
-    if (zipData == null) {
-      throw Exception('DOCX 编码失败');
+      // word/document.xml
+      _addStringToEncoder(encoder, 'word/document.xml', _buildDocumentXml());
+
+      encoder.closeSync();
+
+      // 编码完成后替换正式文件，避免中断时留下半截文档
+      final target = File(filePath);
+      if (await target.exists()) {
+        await target.delete();
+      }
+      await tempFile.rename(filePath);
+    } catch (e) {
+      try {
+        encoder.closeSync();
+      } catch (_) {
+        // 编码器异常时关闭失败可忽略，避免掩盖原始异常
+      }
+      try {
+        if (await tempFile.exists()) {
+          await tempFile.delete();
+        }
+      } catch (_) {
+        // 临时文件清理失败不掩盖原始异常
+      }
+      rethrow;
     }
-    await File(filePath).writeAsBytes(zipData);
   }
 
-  /// 将字符串添加到 ZIP 归档中
-  void _addStringToArchive(Archive archive, String path, String content) {
+  /// DOCX 临时文件后缀，编码成功后再改名为正式文件
+  static const String kDocxTempSuffix = '.tmp';
+
+  /// 将字符串按 ZIP 条目写入编码器
+  void _addStringToEncoder(
+      ZipFileEncoder encoder, String path, String content) {
     final bytes = utf8.encode(content);
-    archive.addFile(ArchiveFile(path, bytes.length, bytes));
+    encoder.addArchiveFile(ArchiveFile(path, bytes.length, bytes));
   }
 
   /// 构建 word/styles.xml

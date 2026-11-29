@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 
 /// 章节归档包内的清单文件名
@@ -154,36 +155,68 @@ ChapterArchiveManifest buildManifest(List<ChapterArchiveSource> sources) {
   );
 }
 
-/// 将章节打包为归档字节
+/// 将章节打包为归档文件
 ///
 /// 归档内含清单文件与各章节正文，正文以章节 UUID 命名，
-/// 与本地文件名解耦，使本地重命名章节不会影响归档内容
-Future<Uint8List> packArchive(
+/// 与本地文件名解耦，使本地重命名章节不会影响归档内容。
+/// 各条目直接写入目标文件，避免整包在内存中拼装
+Future<void> packArchiveToFile(
+  File target,
   ChapterArchiveManifest manifest,
   List<ChapterArchiveSource> sources,
 ) async {
   final sourceByUuid = {for (final source in sources) source.uuid: source};
-  final archive = Archive();
+  final encoder = ZipFileEncoder();
 
-  // 先放入清单，便于下载后无需遍历全部条目即可完成校验
-  final manifestBytes = manifest.toBytes();
-  archive.addFile(
-    ArchiveFile(kArchiveManifestFileName, manifestBytes.length, manifestBytes),
+  encoder.create(target.path);
+  try {
+    // 先放入清单，便于下载后无需遍历全部条目即可完成校验
+    final manifestBytes = manifest.toBytes();
+    encoder.addArchiveFile(
+      ArchiveFile(kArchiveManifestFileName, manifestBytes.length, manifestBytes),
+    );
+
+    for (final entry in manifest.entries) {
+      final source = sourceByUuid[entry.uuid];
+      if (source == null) continue;
+
+      final chapterFile = File(source.localPath);
+      if (!await chapterFile.exists()) continue;
+
+      // addFile 直接读取磁盘内容写入 ZIP，不把章节正文读入内存
+      encoder.addFile(chapterFile, entry.entryName);
+    }
+  } finally {
+    encoder.closeSync();
+  }
+}
+
+/// 将章节打包为归档字节
+///
+/// 内部先落盘再整体读回，章节较多时内存占用仍与包体积相关；
+/// 上传/下载场景优先使用 [packArchiveToFile] 走文件流
+@Deprecated('优先使用 packArchiveToFile，避免整包读入内存')
+Future<Uint8List> packArchive(
+  ChapterArchiveManifest manifest,
+  List<ChapterArchiveSource> sources,
+) async {
+  final tempFile = File(
+    '${Directory.systemTemp.path}${Platform.pathSeparator}qw_archive_'
+    '${DateTime.now().microsecondsSinceEpoch}.zip',
   );
 
-  for (final entry in manifest.entries) {
-    final source = sourceByUuid[entry.uuid];
-    if (source == null) continue;
-
-    final bytes = await File(source.localPath).readAsBytes();
-    archive.addFile(ArchiveFile(entry.entryName, bytes.length, bytes));
+  try {
+    await packArchiveToFile(tempFile, manifest, sources);
+    return await tempFile.readAsBytes();
+  } finally {
+    try {
+      if (await tempFile.exists()) {
+        await tempFile.delete();
+      }
+    } catch (_) {
+      // 临时文件清理失败不影响打包结果
+    }
   }
-
-  final encoded = ZipEncoder().encode(archive);
-  if (encoded == null) {
-    throw StateError('章节归档打包失败');
-  }
-  return Uint8List.fromList(encoded);
 }
 
 /// 归档包的解包结果

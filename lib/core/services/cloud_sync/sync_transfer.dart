@@ -177,27 +177,45 @@ class SyncTransfer {
 
   /// 上传章节归档包
   ///
-  /// 内容在内存中打包完成后直接上传，避免在本地留下临时归档文件
+  /// 归档先流式落盘为临时 ZIP，再以文件流上传，避免整包驻留内存；
+  /// 上传结束后统一清理临时文件
   Future<void> _uploadArchive(SyncPlanItem item, WorkspaceIndex index) async {
     final sources = _requireSources(item.key, index);
     final manifest = buildManifest(sources);
-    final bytes = await packArchive(manifest, sources);
 
     final remotePath = _storage.remotePathOf(item.key);
+    final tempDir = await Directory.systemTemp.createTemp('qw_sync_archive_');
+    final archiveFile =
+        File('${tempDir.path}${Platform.pathSeparator}chapters.zip');
 
-    // 同上：计费按请求数计算的服务端直传覆盖，避免多一次移动请求
-    if (_storage.prefersDirectUpload) {
-      try {
-        await _storage.uploadBytes(bytes, remotePath);
-      } catch (e) {
-        await _discardPartialRemote(remotePath, e);
-        rethrow;
+    try {
+      await packArchiveToFile(archiveFile, manifest, sources);
+
+      // 同上：计费按请求数计算的服务端直传覆盖，避免多一次移动请求
+      if (_storage.prefersDirectUpload) {
+        try {
+          await _storage.uploadFile(archiveFile.path, remotePath);
+        } catch (e) {
+          await _discardPartialRemote(remotePath, e);
+          rethrow;
+        }
+        return;
       }
-      return;
-    }
 
-    await _storage.uploadBytes(bytes, '$remotePath$kSyncTempSuffix');
-    await _storage.moveFile('$remotePath$kSyncTempSuffix', remotePath);
+      await _storage.uploadFile(
+        archiveFile.path,
+        '$remotePath$kSyncTempSuffix',
+      );
+      await _storage.moveFile('$remotePath$kSyncTempSuffix', remotePath);
+    } finally {
+      try {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      } catch (_) {
+        // 临时文件清理失败不影响同步结果
+      }
+    }
   }
 
   /// 下载章节归档包并展开到本地
