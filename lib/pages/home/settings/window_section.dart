@@ -29,9 +29,9 @@ class WindowSection extends StatelessWidget {
     return SettingSectionCard(
       title: '窗口',
       children: [
-        // Linux / macOS 端暂不支持独立窗口工作台，隐藏该开关，
-        // 避免用户开启后走进不可用的多窗口流程。
-        if (!PlatformCapabilities.isLinux && !PlatformCapabilities.isMacOS)
+        // 仅 Windows 支持独立窗口工作台，其余平台（含移动端）隐藏该开关，
+        // 避免用户开启后走进不可用的多窗口流程，导致点击书籍无法打开工作台。
+        if (PlatformCapabilities.supportsMultiWindow)
           _buildMultiWindowTile(context, settingsService),
         _buildCloseActionTile(context, settingsService),
       ],

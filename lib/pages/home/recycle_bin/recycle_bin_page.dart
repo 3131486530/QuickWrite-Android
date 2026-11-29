@@ -92,6 +92,8 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
 
   /// 取消全选
   void _deselectAll() {
+    // 批量操作 await 返回后页面可能已销毁，这里兜底避免 setState 抛异常
+    if (!mounted) return;
     setState(() {
       if (_currentTab == 0) {
         _selectedBookUuids.clear();
@@ -437,16 +439,15 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       icon: Icons.restore,
       onConfirm: () async {
         final success = await bookshelfProvider.restoreFromRecycleBin(book);
-        if (success) {
-          await recycleBinProvider.refresh();
-          // 从选中集合中移除已恢复的项目，同步全选复选框和选中计数
-          setState(() {
-            _selectedBookUuids.remove(uuid);
-          });
-          if (mounted) {
-            SnackBarService.show(context, '「${book.title}」已恢复');
-          }
-        }
+        if (!success) return;
+        await recycleBinProvider.refresh();
+        // 等待期间用户可能已离开回收站页面，销毁后再 setState 会抛异常
+        if (!mounted) return;
+        // 从选中集合中移除已恢复的项目，同步全选复选框和选中计数
+        setState(() {
+          _selectedBookUuids.remove(uuid);
+        });
+        SnackBarService.show(context, '「${book.title}」已恢复');
       },
     );
   }
@@ -466,13 +467,13 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       cancelText: '取消',
       onConfirm: () async {
         await recycleBinProvider.deletePermanently(book);
+        // 等待期间页面可能已销毁，销毁后再 setState 会抛异常
+        if (!mounted) return;
         // 从选中集合中移除已删除的项目，同步全选复选框和选中计数
         setState(() {
           _selectedBookUuids.remove(uuid);
         });
-        if (mounted) {
-          SnackBarService.show(context, '「${book.title}」已彻底删除');
-        }
+        SnackBarService.show(context, '「${book.title}」已彻底删除');
       },
     );
   }
@@ -523,15 +524,14 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
           );
           success = restored != null;
         }
-        if (success) {
-          // 从选中集合中移除已恢复的项目，同步全选复选框和选中计数
-          setState(() {
-            _selectedItemUuids.remove(uuid);
-          });
-          if (mounted) {
-            SnackBarService.show(context, '「${item.title}」已恢复');
-          }
-        }
+        if (!success) return;
+        // 等待期间用户可能已离开回收站页面，销毁后再 setState 会抛异常
+        if (!mounted) return;
+        // 从选中集合中移除已恢复的项目，同步全选复选框和选中计数
+        setState(() {
+          _selectedItemUuids.remove(uuid);
+        });
+        SnackBarService.show(context, '「${item.title}」已恢复');
       },
     );
   }
@@ -552,13 +552,13 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       cancelText: '取消',
       onConfirm: () async {
         await recycleBinProvider.deleteItemPermanently(item);
+        // 等待期间页面可能已销毁，销毁后再 setState 会抛异常
+        if (!mounted) return;
         // 从选中集合中移除已删除的项目，同步全选复选框和选中计数
         setState(() {
           _selectedItemUuids.remove(uuid);
         });
-        if (mounted) {
-          SnackBarService.show(context, '「${item.title}」已彻底删除');
-        }
+        SnackBarService.show(context, '「${item.title}」已彻底删除');
       },
     );
   }

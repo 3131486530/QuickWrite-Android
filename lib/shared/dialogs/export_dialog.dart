@@ -213,6 +213,8 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       try {
         _stagingDirectory = await ExportSaverService.instance.createStagingDirectory();
       } catch (e) {
+        // 创建中转目录期间对话框可能已被关闭，销毁后 setState 会抛异常
+        if (!mounted) return;
         setState(() => _errorMessage = '导出失败: $e');
         return;
       }
