@@ -734,8 +734,7 @@ class WebDavClient implements RemoteStorage {
     return _request(
       'PUT',
       path,
-      optionsHandler: (options) =>
-          options.headers?['content-length'] = bytes.length,
+      data: bytes,
     );
   }
 
