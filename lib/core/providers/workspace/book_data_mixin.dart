@@ -275,12 +275,28 @@ mixin BookDataMixin on WorkspaceStateBase {
 
   /// 单次写入（已完成父目录检查，不含重试逻辑）
   Future<void> _writeContentOnce(File file, String content) async {
-    if (content.length < _backgroundEncodeThreshold) {
-      await file.writeAsString(content);
-      return;
+    // 直接覆盖原文件时，若写到一半进程被系统回收（安卓端切后台写盘尤为常见），
+    // 磁盘上会留下截断的半截正文，旧内容已被覆盖、新内容又不完整。
+    // 改为先写同目录临时文件并刷盘，再用 rename 原子替换：
+    // 任何时刻磁盘上的章节文件要么是旧内容、要么是完整的新内容。
+    final File tempFile =
+        File('${file.path}.tmp${DateTime.now().microsecondsSinceEpoch}');
+    try {
+      if (content.length < _backgroundEncodeThreshold) {
+        await tempFile.writeAsString(content, flush: true);
+      } else {
+        final Uint8List bytes = await compute(_encodeUtf8ForIsolate, content);
+        await tempFile.writeAsBytes(bytes, flush: true);
+      }
+      await tempFile.rename(file.path);
+    } catch (e) {
+      // 替换失败（如目标被外部程序占用）时清掉临时文件，
+      // 异常继续上抛，交由上层重建目录后重试一次
+      try {
+        if (await tempFile.exists()) await tempFile.delete();
+      } catch (_) {}
+      rethrow;
     }
-    final Uint8List bytes = await compute(_encodeUtf8ForIsolate, content);
-    await file.writeAsBytes(bytes, flush: true);
   }
 
   /// 保存章节内容到文件
