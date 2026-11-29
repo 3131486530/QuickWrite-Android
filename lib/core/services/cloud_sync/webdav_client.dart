@@ -87,8 +87,9 @@ class WebDavClient implements RemoteStorage {
   /// 递归列举结果的有效期
   ///
   /// 同步过程通常在数分钟内完成，期间远端只会有本端自身的写入；
-  /// 缓存过期时间远小于同步间隔，既能复用结果，也不会读到过旧的数据
-  static const Duration _listCacheTtl = Duration(seconds: 20);
+  /// 缓存过期时间远小于同步间隔，既能复用结果，也不会读到过旧的数据；
+  /// 上传归档包的慢请求会拉长单轮同步，有效期太短会让后续阶段重新付一次 PROPFIND
+  static const Duration _listCacheTtl = Duration(seconds: 90);
 
   /// 递归列举允许的最大目录深度
   ///
@@ -240,8 +241,12 @@ class WebDavClient implements RemoteStorage {
 
   /// 确保远端目录存在（不存在时逐级创建）
   @override
-  Future<void> ensureDirectory(String path) =>
-      _withRetry(() => _client.mkdirAll(path));
+  Future<void> ensureDirectory(String path) async {
+    // 同一目录在一次同步里可能被多个阶段要求创建，
+    // 记下已确认存在的目录，避免重复付 MKCOL 请求
+    if (!_ensuredDirs.add(path)) return;
+    await _withRetry(() => _client.mkdirAll(path));
+  }
 
   /// 清除已创建目录的缓存
   ///
@@ -348,7 +353,9 @@ class WebDavClient implements RemoteStorage {
       );
     } on DioException catch (e) {
       // 目录尚未创建，等同于空目录
-      if (e.response?.statusCode == 404) return const <RemoteSyncFile>[];
+      final status = e.response?.statusCode;
+      if (status == 404) return const <RemoteSyncFile>[];
+      if (!_isDepthRejected(status)) rethrow;
       _infinityListUnsupported = true;
       debugPrint('服务端不接受一次性列举（${e.response?.statusCode}），回落逐层列举');
       return null;
@@ -367,6 +374,17 @@ class WebDavClient implements RemoteStorage {
       return null;
     }
     return parsed;
+  }
+
+
+  /// 服务端是否明确拒绝了 Depth: infinity 列举
+  ///
+  /// 只有这类状态码才说明「该服务端不支持整树列举」，可以永久记为不支持；
+  /// 断网、超时、5xx 与深度无关，若一并记下，一次网络抖动就会让后续同步
+  /// 永远退化成逐层列举，书稿目录一多就是几十次 PROPFIND
+  static bool _isDepthRejected(int? status) {
+    if (status == null) return false;
+    return status == 400 || status == 403 || status == 405 || status == 501;
   }
 
   /// 解析多状态响应，得到整棵树的文件列表
@@ -484,12 +502,58 @@ class WebDavClient implements RemoteStorage {
     return path.substring(prefix.length);
   }
 
+  /// 从列举缓存中取出某个远端目录的直接子项
+  ///
+  /// 元数据目录的读取属高频小目录查询，走缓存可省掉一次 PROPFIND；
+  /// 缓存过期或未命中时返回 null，由调用方回落到真实请求
+  ///
+  /// 递归列举本身会剔除内部目录与临时文件，因此这两类查询一律不用缓存；
+  /// 命中结果为空时同样回落请求——空列表既可能是真的空目录，
+  /// 也可能是被列举规则过滤掉了，按空目录处理会误判远端没有元数据
+  List<RemoteSyncFile>? _cachedChildrenOf(String remotePath) {
+    if (_listCache == null || _listCacheAt == null) return null;
+    if (DateTime.now().difference(_listCacheAt!) >= _listCacheTtl) return null;
+    final dirKey = _keyOfRemotePath(remotePath);
+    if (dirKey != null &&
+        dirKey.split('/').any(_internalDirNames.contains)) {
+      return null;
+    }
+    final prefix = (dirKey == null || dirKey.isEmpty) ? '' : '$dirKey/';
+    final result = <RemoteSyncFile>[];
+    for (final entry in _listCache!) {
+      if (!entry.key.startsWith(prefix)) continue;
+      final rest = entry.key.substring(prefix.length);
+      if (rest.isEmpty || rest.contains('/')) continue;
+      result.add(RemoteSyncFile(
+        key: rest,
+        etag: entry.etag,
+        size: entry.size,
+        modifiedAt: entry.modifiedAt,
+      ));
+    }
+    if (result.isEmpty) return null;
+    return result;
+  }
+
+  /// 从列举缓存中取出某个逻辑键对应的条目
+  ///
+  /// 属性查询与存在性判断在预演与执行阶段各会调用一次，
+  /// 命中缓存即可省掉对应的 PROPFIND
+  RemoteSyncFile? _cachedEntryOf(String key) {
+    final cache = _listCache;
+    final cachedAt = _listCacheAt;
+    if (cache == null || cachedAt == null) return null;
+    if (DateTime.now().difference(cachedAt) >= _listCacheTtl) return null;
+    for (final entry in cache) {
+      if (entry.key == key) return entry;
+    }
+    return null;
+  }
+
   /// 把一次成功的上传合并进列举缓存
   ///
   /// 直接清空缓存会让后续每个阶段都重新发起 PROPFIND；对按请求计费的网盘，
-  /// 一轮同步里多出的两轮列举就是实打实的配额消耗。只有服务端回了 ETag、
-  /// 能确定远端新状态时才走补丁，否则退回整表失效——
-  /// 宁可多一次请求，也不能让快照与远端不一致
+  /// 一轮同步里多出的两轮列举就是实打实的配额消耗
   void _patchCacheAfterUpload(
     String remotePath,
     Response<dynamic> response,
@@ -537,12 +601,13 @@ class WebDavClient implements RemoteStorage {
   /// 丢弃底层连接并在下次请求时重建
   ///
   /// 网络中断、代理切换后 Dio 的连接池可能保留了已失效的连接，
-  /// 继续复用会让后续请求持续失败，因此整体丢弃重建
+  /// 继续复用会让后续请求持续失败，因此整体丢弃重建。
+  /// 是否支持整树列举由服务端实现决定，与连接状态无关，
+  /// 重建时保留该标记，避免每次抖动后都重新试探一次 Depth: infinity
   void _resetTransport() {
     _rawClient?.c.close(force: true);
     _rawClient = null;
     _ensuredDirs.clear();
-    _infinityListUnsupported = false;
     _invalidateListCache();
   }
 
@@ -620,16 +685,39 @@ class WebDavClient implements RemoteStorage {
   /// 用于上传归档包等已在内存中生成的内容
   @override
   Future<void> uploadBytes(Uint8List bytes, String remotePath) async {
-    await _ensureParentDirectory(remotePath);
+    // 直传模式先直接写入目标：归档包与元数据都落在同一批目录下，
+    // 目录在首次同步时已建好，每次上传前再确认一遍等于白付一次 MKCOL，
+    // 百来章的首次同步就会多出上百次请求
+    final ensureParent = !prefersDirectUpload;
+    if (ensureParent) await _ensureParentDirectory(remotePath);
 
-    final response = await _request(
+    final Response<dynamic> response;
+    try {
+      response = await _putBytes(bytes, remotePath);
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status != 404 && status != 409) rethrow;
+      resetDirectoryCache();
+      await _ensureParentDirectory(remotePath);
+      response = await _putBytes(bytes, remotePath);
+    }
+    _patchCacheAfterUpload(remotePath, response, bytes.length);
+  }
+
+  /// 发起一次 PUT，请求体为内存中的字节
+  ///
+  /// 只做单次尝试：父目录缺失时由调用方补建后重试，
+  /// 正常路径才不会为每次上传白付一次 MKCOL 请求
+  Future<Response<dynamic>> _putBytes(
+    Uint8List bytes,
+    String path,
+  ) async {
+    return _request(
       'PUT',
-      remotePath,
-      data: bytes,
+      path,
       optionsHandler: (options) =>
           options.headers?['content-length'] = bytes.length,
     );
-    _patchCacheAfterUpload(remotePath, response, bytes.length);
   }
 
   /// 下载远端文件到内存
@@ -669,6 +757,8 @@ class WebDavClient implements RemoteStorage {
   /// 列出远端指定目录下的文件及 ETag，供元数据读取判断是否需要下载
   @override
   Future<List<RemoteSyncFile>> listFilesWithMeta(String remotePath) async {
+    final cached = _cachedChildrenOf(remotePath);
+    if (cached != null) return cached;
     final entries = await _listEntries(remotePath);
     return [
       for (final entry in entries)
@@ -916,6 +1006,8 @@ class WebDavClient implements RemoteStorage {
   /// 读取远端文件属性
   @override
   Future<RemoteSyncFile> fileInfo(String key) async {
+    final cached = _cachedEntryOf(key);
+    if (cached != null) return cached;
     final file = await _withRetry(() => _client.readProps(remotePathOf(key)));
     return RemoteSyncFile(
       key: key,
@@ -928,6 +1020,7 @@ class WebDavClient implements RemoteStorage {
   /// 判断远端文件是否存在
   @override
   Future<bool> exists(String key) async {
+    if (_cachedEntryOf(key) != null) return true;
     try {
       await _withRetry(() => _client.readProps(remotePathOf(key)));
       return true;
