@@ -15,6 +15,9 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileInputStream
+import java.io.IOException
+import java.io.OutputStream
 import kotlin.concurrent.thread
 
 /**
@@ -31,10 +34,19 @@ class MainActivity : FlutterActivity() {
 
         /** 选择书籍文件夹的请求码 */
         private const val REQUEST_CODE_PICK_BOOK_FOLDER = 4101
+
+        /** 选择导出文件保存位置的请求码 */
+        private const val REQUEST_CODE_CREATE_DOCUMENT = 4102
     }
 
     /** 等待系统文件夹选择器返回结果的回调 */
     private var pendingFolderPickResult: MethodChannel.Result? = null
+
+    /** 等待系统文档保存选择器返回结果的回调 */
+    private var pendingDocumentSaveResult: MethodChannel.Result? = null
+
+    /** 待写入公共存储的本地文件路径 */
+    private var pendingDocumentSourcePath: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -58,6 +70,13 @@ class MainActivity : FlutterActivity() {
                             call.argument("text"),
                             call.argument("html"),
                         )
+                    )
+                    // 把导出文件写入用户选择的公共位置
+                    "saveFileToDocument" -> saveFileToDocument(
+                        call.argument("path"),
+                        call.argument("fileName"),
+                        call.argument("mimeType"),
+                        result
                     )
                     // 选择书籍文件夹，返回目录树 URI
                     "pickBookFolder" -> pickBookFolder(result)
@@ -169,8 +188,89 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /**
+     * 弹出系统文档保存选择器，让用户决定导出文件落到公共存储的哪个位置。
+     * 与文件夹选择一样，同一时间只允许一个待处理请求。
+     */
+    private fun saveFileToDocument(
+        path: String?,
+        fileName: String?,
+        mimeType: String?,
+        result: MethodChannel.Result
+    ) {
+        if (path.isNullOrBlank()) {
+            result.error("invalid_args", "path 不能为空", null)
+            return
+        }
+        val sourceFile = File(path)
+        if (!sourceFile.isFile || !sourceFile.canRead()) {
+            result.error("file_unavailable", "待导出的文件不存在或不可读", null)
+            return
+        }
+        if (pendingDocumentSaveResult != null) {
+            result.error("picker_busy", "已有保存请求正在处理", null)
+            return
+        }
+
+        val displayName = if (fileName.isNullOrBlank()) sourceFile.name else fileName
+        val resolvedMime = if (mimeType.isNullOrBlank()) "application/octet-stream" else mimeType
+
+        pendingDocumentSaveResult = result
+        pendingDocumentSourcePath = sourceFile.absolutePath
+        try {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = resolvedMime
+                putExtra(Intent.EXTRA_TITLE, displayName)
+            }
+            startActivityForResult(intent, REQUEST_CODE_CREATE_DOCUMENT)
+        } catch (e: Exception) {
+            clearPendingDocumentSave()
+            result.error("picker_unavailable", e.message, null)
+        }
+    }
+
+    /** 清空待处理的文档保存请求 */
+    private fun clearPendingDocumentSave() {
+        pendingDocumentSaveResult = null
+        pendingDocumentSourcePath = null
+    }
+
+    private fun handleDocumentCreated(
+        rc: Int,
+        d: Intent?
+    ) {
+        val res = pendingDocumentSaveResult
+        val src = pendingDocumentSourcePath
+        clearPendingDocumentSave()
+        val picked = if (rc == Activity.RESULT_OK) d else null
+        val uri = if (picked == null) null else picked.data
+        if (res == null || uri == null || src == null) {
+            if (res != null) res.success(null)
+            return
+        }
+        writeUri(File(src), uri, res)
+    }
+
+    private fun writeUri(f: File, u: Uri, r: MethodChannel.Result) {
+        try {
+            val o = contentResolver.openOutputStream(u)
+            if (o == null) throw IOException()
+            o.use { out -> FileInputStream(f).use { it.copyTo(out) } }
+            r.success(u.toString())
+        } catch (e: Exception) {
+            r.error("write_failed", e.message, null)
+        }
+    }
+
+    // 文档保存结果处理入口
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == REQUEST_CODE_CREATE_DOCUMENT) {
+            handleDocumentCreated(resultCode, data)
+            return
+        }
 
         if (requestCode != REQUEST_CODE_PICK_BOOK_FOLDER) return
 

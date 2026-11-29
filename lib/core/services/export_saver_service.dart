@@ -3,6 +3,9 @@ import 'package:archive/archive_io.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 
+import '../utils/android_native.dart';
+import '../utils/platform_capabilities.dart';
+
 /// 打包过程被用户中断时抛出
 ///
 /// 与普通异常区分开：中断是用户主动行为，调用方应提示「已取消」而不是失败
@@ -59,6 +62,15 @@ class ExportSaverService {
       final file = contents.first as File;
       if (isCancelled?.call() ?? false) throw const ExportCancelledException();
       onProgress?.call(0.2, '正在读取文件...');
+      // 安卓端优先交给系统文档选择器直接搬运文件，避免整文件读进内存
+      final nativePath = await _tryNativeSave(
+        file,
+        _sanitizeFileName(p.basename(file.path)),
+      );
+      if (nativePath != null) {
+        onProgress?.call(1, '已保存');
+        return nativePath;
+      }
       final bytes = await file.readAsBytes();
       if (isCancelled?.call() ?? false) throw const ExportCancelledException();
       onProgress?.call(0.8, '正在保存...');
@@ -121,13 +133,31 @@ class ExportSaverService {
 
     onProgress?.call(0.95, '正在保存...');
 
-    // 保存框只接受内存字节，这里读的已是压缩后的单个文件，内存占用可控
+    // 安卓端优先交给系统文档选择器直接搬运压缩包，避免整包读进内存
+    final nativeZipPath = await _tryNativeSave(zipFile, p.basename(zipFile.path));
+    if (nativeZipPath != null) {
+      onProgress?.call(1, '已保存');
+      return nativeZipPath;
+    }
+
     return FilePicker.platform.saveFile(
       dialogTitle: '选择保存位置',
       fileName: p.basename(zipFile.path),
       type: FileType.custom,
       allowedExtensions: ['zip'],
       bytes: await zipFile.readAsBytes(),
+    );
+  }
+
+  /// 尝试通过系统文档保存选择器落盘，非安卓或通道不可用时返回 null
+  Future<String?> _tryNativeSave(File file, String fileName) async {
+    if (!PlatformCapabilities.isAndroid) return null;
+    final isZip = fileName.toLowerCase().endsWith('.zip');
+    final mime = isZip ? 'application/zip' : 'application/octet-stream';
+    return AndroidNative.saveFileToDocument(
+      path: file.path,
+      fileName: fileName,
+      mimeType: mime,
     );
   }
 

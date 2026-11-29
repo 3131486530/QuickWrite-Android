@@ -52,6 +52,20 @@ class AndroidNative {
     return await _invoke<bool>('writeClipboardHtml', {'text': text, 'html': html}) ?? false;
   }
 
+  /// 让用户选择保存位置并写入导出文件，返回目标位置描述；取消或失败返回 null
+  static Future<String?> saveFileToDocument({
+    required String path,
+    String? fileName,
+    String? mimeType,
+  }) async {
+    if (!PlatformCapabilities.isAndroid) return null;
+    return await _invoke<String>('saveFileToDocument', {
+      'path': path,
+      'fileName': fileName,
+      'mimeType': mimeType,
+    });
+  }
+
   /// 拉起系统文件夹选择器，返回授权目录；用户取消时返回 null
   static Future<SafFolderPick?> pickBookFolder() async {
     if (!PlatformCapabilities.isAndroid) return null;
