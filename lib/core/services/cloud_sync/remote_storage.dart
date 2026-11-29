@@ -277,12 +277,39 @@ String describeRemoteError(Object error) {
         text.contains('certificate')) {
       return '服务器证书校验失败，自建服务可在连接设置中开启「忽略证书错误」';
     }
-    if (text.contains('Connection refused') || text.contains('SocketException')) {
-      return '无法连接到服务器，请检查地址、端口与服务是否已启动';
+    // 底层异常的原文是排查网络问题唯一的线索（DNS 失败、网络不可达、被重置、
+    // 代理拦截都长得很像），丢掉它等于让用户面对一句无法行动的提示
+    final detail = _exceptionDetailOf(text);
+    if (text.contains('Connection refused')) {
+      return '服务器拒绝连接，请确认地址与端口正确、服务已启动$detail';
     }
-    return '无法连接到服务器，请检查网络与服务器地址';
+    if (text.contains('Failed host lookup') || text.contains('nodename nor servname')) {
+      return '域名解析失败，请检查网络是否正常、服务器地址是否拼写正确$detail';
+    }
+    if (text.contains('Network is unreachable') || text.contains('No route to host')) {
+      return '网络不可达，请检查当前网络能否正常访问外网$detail';
+    }
+    if (text.contains('Connection reset') || text.contains('Connection closed')) {
+      return '连接被中断，可能是网络不稳定或被防火墙拦截，请稍后重试$detail';
+    }
+    if (text.contains('SocketException')) {
+      return '无法连接到服务器，请检查网络、地址与端口是否正确$detail';
+    }
+    return '无法连接到服务器，请检查网络与服务器地址$detail';
   }
   return error.toString();
+}
+
+/// 提取底层异常的一句话摘要，附在提示末尾便于排查
+///
+/// 只保留异常类型与关键描述，压平空白并截断；
+/// 顺带隐去地址中的账号密码，避免错误信息被截图外传时泄露凭据
+String _exceptionDetailOf(String raw) {
+  var text = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (text.isEmpty) return '';
+  text = text.replaceAll(RegExp(r'//[^/\s@]+:[^/\s@]+@'), '//***@');
+  if (text.length > 90) text = '${text.substring(0, 90)}…';
+  return '（$text）';
 }
 
 /// 只是把状态码换了个说法的响应文本，展示出来对用户没有帮助

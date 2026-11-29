@@ -605,10 +605,20 @@ class WebDavClient implements RemoteStorage {
   /// 是否支持整树列举由服务端实现决定，与连接状态无关，
   /// 重建时保留该标记，避免每次抖动后都重新试探一次 Depth: infinity
   void _resetTransport() {
-    _rawClient?.c.close(force: true);
+    final client = _rawClient;
     _rawClient = null;
     _ensuredDirs.clear();
     _invalidateListCache();
+
+    // 不能当场 force 关闭：同一轮同步里往往还有并发请求在这条连接上，
+    // 强关会让它们一起失败，把一次单点抖动放大成整轮同步失败。
+    // 丢弃引用后等超过最长接收超时再释放，确保在途请求已经结束
+    if (client != null) {
+      Future<void>.delayed(
+        const Duration(milliseconds: _receiveTimeout + 20000),
+        () => client.c.close(force: true),
+      );
+    }
   }
 
   /// 释放底层连接资源
