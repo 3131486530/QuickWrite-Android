@@ -410,7 +410,8 @@ class S3Client implements RemoteStorage {
     for (var attempt = 1; attempt <= _maxAttempts; attempt++) {
       try {
         final response = await _dioInstance.request<dynamic>(
-          file.openRead(),
+          request.url,
+          data: file.openRead(),
           options: Options(
             method: 'PUT',
             headers: request.headers,
