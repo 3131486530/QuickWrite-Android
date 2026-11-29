@@ -1411,10 +1411,19 @@ class _SelectDialogContent extends StatelessWidget {
 /// [message] 加载提示文字
 /// 返回一个用于关闭弹窗的函数，调用者需在操作完成后手动调用以关闭弹窗
 void Function() showLoadingDialog({required BuildContext context, required String message}) {
-  showDialog(
+  // 记录 root 导航器与本次 loading 路由：调用方页面若在耗时操作期间被销毁，
+  // 旧实现用调用方 context 做 pop 会失效，遮罩会永久留在 Overlay 上导致界面卡死。
+  // 改为精确移除本次路由，既不受 context 生命周期影响，也不会误关其它弹窗。
+  final NavigatorState navigator = Navigator.of(context, rootNavigator: true);
+  ModalRoute<Object?>? loadingRoute;
+  bool dismissed = false;
+
+  showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (dialogContext) => PopScope(
+    builder: (dialogContext) {
+      loadingRoute = ModalRoute.of(dialogContext);
+      return PopScope(
       // 禁止通过 Esc 键、返回键、手势返回等任何方式关闭弹窗，
       // 只能由调用者通过返回的 dismissLoading 函数来关闭
       canPop: false,
@@ -1440,10 +1449,28 @@ void Function() showLoadingDialog({required BuildContext context, required Strin
           ),
         ),
       ),
-    ),
-  );
+    );
+    },
+  ).whenComplete(() {
+    dismissed = true;
+  });
+
   // 返回关闭弹窗的函数，由调用者在操作完成后调用
   return () {
-    Navigator.of(context).pop();
+    if (dismissed) return;
+    dismissed = true;
+    final ModalRoute<Object?>? route = loadingRoute;
+    if (route == null) {
+      // 弹窗仍在下一帧构建时就被要求关闭：等构建完成后再精确移除
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ModalRoute<Object?>? pending = loadingRoute;
+        if (pending != null && pending.isActive) {
+          navigator.removeRoute(pending);
+        }
+      });
+      return;
+    }
+    if (!route.isActive) return;
+    navigator.removeRoute(route);
   };
 }
