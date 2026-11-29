@@ -246,7 +246,9 @@ class WebDavClient implements RemoteStorage {
 
   /// 确保远端目录存在（不存在时逐级创建）
   @override
-  Future<void> ensureDirectory(String path) => _ensureDirectoryPath(path);
+  Future<void> ensureDirectory(String path) async {
+    await _ensureDirectoryPath(path);
+  }
 
   /// 逐段创建远端目录，并在创建后确认目录真实存在
   ///
@@ -255,15 +257,15 @@ class WebDavClient implements RemoteStorage {
   /// 后续上传就打在不存在的路径上，文件被静默丢弃。
   /// 这里按层级逐段创建，最后用零深度 PROPFIND 实地确认，确认不了就抛错，
   /// 让问题在同步结果里明确暴露，而不是伪装成上传成功
-  Future<void> _ensureDirectoryPath(String dirPath) async {
+  Future<bool> _ensureDirectoryPath(String dirPath) async {
     final normalized = dirPath
         .replaceAll(RegExp(r'/+'), '/')
         .replaceAll(RegExp(r'^/+'), '')
         .replaceAll(RegExp(r'/+$'), '');
-    if (normalized.isEmpty) return;
+    if (normalized.isEmpty) return false;
     // 同一目录在一次同步里可能被多个阶段要求创建，
     // 记下已确认存在的目录，避免重复付 MKCOL 请求
-    if (_ensuredDirs.contains(normalized)) return;
+    if (_ensuredDirs.contains(normalized)) return false;
 
     final segments = normalized.split('/').where((s) => s.isNotEmpty).toList();
     var current = '';
@@ -286,6 +288,7 @@ class WebDavClient implements RemoteStorage {
       optionsHandler: (options) => options.headers?['depth'] = '0',
     );
     _ensuredDirs.add(normalized);
+    return true;
   }
 
   /// 清除已创建目录的缓存
@@ -700,7 +703,7 @@ class WebDavClient implements RemoteStorage {
     // 先确保父目录存在再写入：并发上传时服务端对缺失的父目录可能返回 2xx
     // 却不真正落盘，等完整性校验才发现云端没有这份文件。
     // 目录存在性在客户端有缓存，同一目录整轮同步只会付一次 MKCOL
-    await _ensureParentDirectory(remotePath);
+    final createdParent = await _ensureParentDirectory(remotePath);
     late final Response<dynamic> response;
     try {
       response = await _uploadFileOnce(file, length, remotePath);
@@ -713,9 +716,11 @@ class WebDavClient implements RemoteStorage {
       await _ensureParentDirectory(remotePath);
       final retry = await _uploadFileOnce(file, length, remotePath);
       _patchCacheAfterUpload(remotePath, retry, length);
+      await _verifyUploaded(remotePath);
       return;
     }
     _patchCacheAfterUpload(remotePath, response, length);
+    if (createdParent) await _verifyUploaded(remotePath);
   }
 
   /// 执行一次上传尝试
@@ -745,7 +750,7 @@ class WebDavClient implements RemoteStorage {
     // 归档包与元数据同样先建父目录：清空云端后目录全不存在，
     // 缺失父目录的写入可能被服务端以 2xx 接受却不落盘。
     // 目录缓存保证同一目录整轮同步只付一次 MKCOL
-    await _ensureParentDirectory(remotePath);
+    final createdParent = await _ensureParentDirectory(remotePath);
 
     final Response<dynamic> response;
     try {
@@ -757,9 +762,11 @@ class WebDavClient implements RemoteStorage {
       await _ensureParentDirectory(remotePath);
       final retry = await _putBytes(bytes, remotePath);
       _patchCacheAfterUpload(remotePath, retry, bytes.length);
+      await _verifyUploaded(remotePath);
       return;
     }
     _patchCacheAfterUpload(remotePath, response, bytes.length);
+    if (createdParent) await _verifyUploaded(remotePath);
   }
 
   /// 发起一次 PUT，请求体为内存中的字节
@@ -1136,10 +1143,39 @@ class WebDavClient implements RemoteStorage {
   /// 确保远端文件所在目录存在
   ///
   /// 同一目录在一次同步中只创建一次
-  Future<void> _ensureParentDirectory(String remotePath) async {
+  Future<bool> _ensureParentDirectory(String remotePath) async {
     final separatorIndex = remotePath.lastIndexOf('/');
-    if (separatorIndex <= 0) return;
-    await _ensureDirectoryPath(remotePath.substring(0, separatorIndex));
+    if (separatorIndex <= 0) return false;
+    return _ensureDirectoryPath(remotePath.substring(0, separatorIndex));
+  }
+
+  /// 确认刚写入的文件确实出现在远端
+  ///
+  /// 只在父目录是本次新建时调用：目录刚建好时最容易出现「服务端返回成功
+  /// 却没有真正落盘」，而事后的完整性校验只能给出笼统的未确认数量。
+  /// 这里当场查一次，能把问题直接标记为失败并带上文件路径
+  Future<void> _verifyUploaded(String remotePath) async {
+    // 首次查不到时再等一会儿复核一次：个别服务端的目录索引有秒级延迟，
+    // 立刻判失败会把正常写入误报成失败
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        await _request(
+          'PROPFIND',
+          remotePath,
+          optionsHandler: (options) => options.headers?['depth'] = '0',
+        );
+        return;
+      } on DioException catch (e) {
+        if (e.response?.statusCode != 404) {
+          debugPrint('上传后校验失败，交由完整性校验处理: $e');
+          return;
+        }
+        if (attempt == 1) {
+          throw StateError('上传后云端未出现该文件（远端路径 $remotePath）');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
+      }
+    }
   }
 
   /// 拼接远端资源的绝对地址，用于 MOVE 的目标地址头
