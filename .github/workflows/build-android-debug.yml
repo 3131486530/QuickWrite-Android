@@ -1,4 +1,5 @@
 name: Build Android debug
+# trigger-refresh: 目录创建与上传落盘校验
 
 # 零 Secrets 出包：仓库里不配置任何签名材料，build.gradle.kts 会自动回退到
 # key.properties 指向的调试签名。本工作流自己生成一把固定的测试用密钥，
