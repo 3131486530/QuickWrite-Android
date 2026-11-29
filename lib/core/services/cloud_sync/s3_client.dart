@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
 import 'package:quick_write/core/services/cloud_sync/sigv4_signer.dart';
@@ -9,6 +10,9 @@ import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 
 /// 默认区域
 const String kS3DefaultRegion = 'cn-east-1';
+
+/// 下载时的临时文件后缀
+const String kS3TempSuffix = '.s3tmp';
 
 /// S3 客户端
 ///
@@ -227,8 +231,11 @@ class S3Client implements RemoteStorage {
 
   @override
   Future<void> uploadFile(String localPath, String remotePath) async {
-    final bytes = await File(localPath).readAsBytes();
-    await _putObject(remotePath, bytes);
+    final file = File(localPath);
+    final length = await file.length();
+    // 先分块算出整文件摘要，正文仍保持在磁盘上，不进内存
+    final payloadHash = await _fileSha256Hex(file);
+    await _putFileStream(remotePath, file, length, payloadHash);
   }
 
   @override
@@ -259,13 +266,33 @@ class S3Client implements RemoteStorage {
 
   @override
   Future<void> downloadFile(String remotePath, String localPath) async {
-    final bytes = await downloadBytes(remotePath);
     final file = File(localPath);
     final parent = file.parent;
     if (!await parent.exists()) {
       await parent.create(recursive: true);
     }
-    await file.writeAsBytes(bytes, flush: true);
+    // 先写临时文件，成功后改名，避免半成品覆盖正式文件
+    final temp = File('$localPath$kS3TempSuffix');
+    try {
+      await _downloadToFile(remotePath, temp);
+      try {
+        await temp.rename(localPath);
+      } on FileSystemException {
+        if (await file.exists()) {
+          await file.delete();
+        }
+        await temp.rename(localPath);
+      }
+    } catch (_) {
+      if (await temp.exists()) {
+        try {
+          await temp.delete();
+        } on FileSystemException {
+          // 临时文件清理失败不影响原异常
+        }
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -354,9 +381,126 @@ class S3Client implements RemoteStorage {
 
   // ================= 内部实现 =================
 
-  /// 上传一个对象
+  /// 上传一个对象（小体量数据走内存缓冲）
   Future<void> _putObject(String remotePath, List<int> bytes) async {
     await _send('PUT', remotePath, body: bytes);
+  }
+
+  /// 上传磁盘上的文件：正文以流的形式发出，不整体读入内存
+  Future<void> _putFileStream(
+    String remotePath,
+    File file,
+    int length,
+    String payloadHash,
+  ) async {
+    final headers = <String, String>{
+      'content-length': '$length',
+      'content-type': 'application/octet-stream',
+    };
+    final request = _buildSignedRequest(
+      method: 'PUT',
+      key: remotePath,
+      query: const {},
+      extraHeaders: headers,
+      body: null,
+      payloadHash: payloadHash,
+    );
+
+    Object? lastError;
+    for (var attempt = 1; attempt <= _maxAttempts; attempt++) {
+      try {
+        final response = await _dioInstance.request<dynamic>(
+          file.openRead(),
+          options: Options(
+            method: 'PUT',
+            headers: request.headers,
+            responseType: ResponseType.plain,
+          ),
+        );
+        final status = response.statusCode ?? 0;
+        if (status >= 200 && status < 300) return;
+        final error = _badResponseError(response);
+        if (!_isRetryableStatus(status) || attempt == _maxAttempts) throw error;
+        lastError = error;
+      } on DioException catch (e) {
+        if (!_isRetryableDioError(e) || attempt == _maxAttempts) rethrow;
+        lastError = e;
+      }
+      await Future<void>.delayed(Duration(milliseconds: 400 * attempt));
+    }
+    throw lastError ?? StateError('S3 上传失败: PUT $remotePath');
+  }
+
+  /// 分块计算文件 SHA-256，结果与整块读取一致
+  Future<String> _fileSha256Hex(File file) async {
+    final sink = _DigestSink();
+    final input = sha256.startChunkedConversion(sink);
+    await for (final chunk in file.openRead()) {
+      input.add(chunk);
+    }
+    input.close();
+    final digest = sink.value;
+    if (digest == null) {
+      throw StateError('计算文件摘要失败: ${file.path}');
+    }
+    return digest.toString();
+  }
+
+  /// 下载对象到磁盘：以流的形式落盘，不整体读入内存
+  Future<void> _downloadToFile(String remotePath, File target) async {
+    Object? lastError;
+    for (var attempt = 1; attempt <= _maxAttempts; attempt++) {
+      IOSink? sink;
+      try {
+        final request = _buildSignedRequest(
+          method: 'GET',
+          key: remotePath,
+          query: const {},
+          extraHeaders: const {},
+          body: null,
+        );
+        final response = await _dioInstance.request<ResponseBody>(
+          request.url,
+          options: Options(
+            method: 'GET',
+            headers: request.headers,
+            responseType: ResponseType.stream,
+          ),
+        );
+        final status = response.statusCode ?? 0;
+        if (status < 200 || status >= 300) {
+          final error = StateError('S3 下载失败（HTTP $status）: $remotePath');
+          if (!_isRetryableStatus(status) || attempt == _maxAttempts) {
+            throw error;
+          }
+          lastError = error;
+        } else {
+          final body = response.data;
+          if (body == null) {
+            throw StateError('S3 响应体为空: $remotePath');
+          }
+          sink = target.openWrite();
+          await sink.addStream(body.stream);
+          await sink.flush();
+          await sink.close();
+          sink = null;
+          return;
+        }
+      } on DioException catch (e) {
+        if (!_isRetryableDioError(e) || attempt == _maxAttempts) rethrow;
+        lastError = e;
+      } finally {
+        if (sink != null) {
+          try {
+            await sink.close();
+          } on FileSystemException {
+            // 关闭失败只影响临时文件内容，忽略
+          }
+        }
+      }
+      await Future<void>.delayed(Duration(milliseconds: 400 * attempt));
+    }
+    throw lastError ?? StateError('S3 下载失败: GET $remotePath');
   }
 
   /// 按前缀删除全部对象
@@ -497,6 +641,7 @@ class S3Client implements RemoteStorage {
     required Map<String, String> query,
     required Map<String, String> extraHeaders,
     required List<int>? body,
+    String? payloadHash,
   }) {
     if (!isValidEndpoint(_baseUri.toString())) {
       throw ArgumentError('S3 服务端点无效，请填写完整地址（本地服务可使用 http://）');
@@ -511,12 +656,13 @@ class S3Client implements RemoteStorage {
     final url = '${_baseUri.scheme}://$authority$canonicalPath'
         '${canonicalQuery.isEmpty ? '' : '?$canonicalQuery'}';
 
-    final payloadHash = sha256Hex(body ?? const <int>[]);
+    final resolvedPayloadHash =
+        payloadHash ?? sha256Hex(body ?? const <int>[]);
 
     // 必须参与签名的头：host 与全部 x-amz-*
     final headersToSign = <String, String>{
       'host': authority,
-      'x-amz-content-sha256': payloadHash,
+      'x-amz-content-sha256': resolvedPayloadHash,
       for (final entry in extraHeaders.entries)
         if (entry.key.toLowerCase().startsWith('x-amz-'))
           entry.key.toLowerCase(): entry.value,
@@ -527,7 +673,7 @@ class S3Client implements RemoteStorage {
       canonicalPath: canonicalPath,
       canonicalQuery: canonicalQuery,
       headers: headersToSign,
-      payloadHash: payloadHash,
+      payloadHash: resolvedPayloadHash,
       timestamp: _clock(),
     );
 
@@ -658,4 +804,16 @@ class _S3Object {
     required this.size,
     this.modifiedAt,
   });
+}
+
+/// 只保留最终摘要的 Sink，用于分块计算文件哈希
+class _DigestSink implements Sink<Digest> {
+  /// 计算完成后写入的摘要值
+  Digest? value;
+
+  @override
+  void add(Digest data) => value = data;
+
+  @override
+  void close() {}
 }
