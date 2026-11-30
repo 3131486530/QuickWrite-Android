@@ -838,6 +838,30 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 抽样校验计数，避免调试期每次都做全量重建
   int _flatCacheProbeTick = 0;
 
+  /// 展示行缓存
+  ///
+  /// 展示行只取决于可见结构（即 [_flatCache] 所对应的那份）与当前折叠动画集合。
+  /// 两者都没变化时，重建出来的行与上一帧完全等价，而重建会为每个可见节点
+  /// 新建一个 FlatNode 与一个 _OutlineDisplayRow，节点多时每帧上千次分配。
+  /// 折叠进度由行内的 AnimatedBuilder 监听 Animation 自行刷新，不依赖外层重建，
+  /// 因此这里可以安全地按引用复用。
+  List<_OutlineDisplayRow>? _displayRowsCache;
+
+  /// 缓存对应的可见扁平列表，按对象身份与 [_flatCache] 比对
+  List<FlatNode>? _displayRowsFlat;
+
+  /// 与缓存行一一对应的节点列表（含折叠动画期间保留的行）
+  ///
+  /// 渲染时需要按行取节点（连接线高亮范围的计算以行序为准），
+  /// 缓存命中时直接复用，避免每帧对全部行做一次 map 与列表分配。
+  List<FlatNode>? _displayRowsNodes;
+
+  /// 折叠动画集合的代数，动画增删时自增
+  int _foldAnimEpoch = 0;
+
+  /// 缓存建立时的折叠动画代数
+  int _displayRowsFoldEpoch = 0;
+
   /// 焦点节点解析结果缓存
   ///
   /// 主题视图下的可见根就是焦点节点的子节点，而 [_focusNode] 需要全树查找，
@@ -989,6 +1013,18 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 使这些行在动画期间仍参与布局并绘制收进圆点的过渡效果；
   /// 动画结束后移除对应控制器，子节点行随即从列表中消失。
   List<_OutlineDisplayRow> _buildDisplayRows() {
+    // 可见结构与折叠动画集合都没变时直接复用上一帧的行：
+    // 结构是否未变由 [_isFlatCacheConsistent] O(1) 判断，
+    // 动画增删由代数判断，动画进度本身不需要外层重建。
+    final List<_OutlineDisplayRow>? reusable = _displayRowsCache;
+    if (reusable != null &&
+        _displayRowsFlat != null &&
+        identical(_displayRowsFlat, _flatCache) &&
+        _displayRowsFoldEpoch == _foldAnimEpoch &&
+        _isFlatCacheConsistent()) {
+      return reusable;
+    }
+
     final Stopwatch? perfWatch = kDebugMode ? (Stopwatch()..start()) : null;
     final List<_OutlineDisplayRow> rows = _buildDisplayRowsImpl();
     if (perfWatch != null) {
@@ -1003,6 +1039,8 @@ class OutlineEditorState extends State<OutlineEditor>
 
   List<_OutlineDisplayRow> _buildDisplayRowsImpl() {
     final List<_OutlineDisplayRow> rows = [];
+    // 与 rows 一一对应的节点，供渲染时按行取节点
+    final List<FlatNode> rowNodes = [];
     // 同一次遍历顺带产出可见扁平列表，作为 [_flatten] 的缓存；
     // 折叠动画期间额外保留的子节点行不进入该列表（它们已不属于可见节点）
     final List<FlatNode> flatNodes = [];
@@ -1027,6 +1065,7 @@ class OutlineEditorState extends State<OutlineEditor>
           dotFoldProgress: ownFold,
         ),
       );
+      rowNodes.add(flatNode);
       if (visibleInFlat) flatNodes.add(flatNode);
 
       // 展开的节点正常展示子节点；处于折叠动画中的节点在动画期间也需要展示子节点行
@@ -1048,6 +1087,10 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 每次构建都以当前树为准重建缓存，跨帧的置脏遗漏最多影响一帧
     _storeFlatCache(flatNodes);
+    _displayRowsCache = rows;
+    _displayRowsNodes = rowNodes;
+    _displayRowsFlat = _flatCache;
+    _displayRowsFoldEpoch = _foldAnimEpoch;
     // 构建产出的扁平列表必须与 [_flattenUncached] 语义一致，否则缓存被写坏，
     // 调试期逐帧校验一次，walk 逻辑若被改动会立刻暴露
     if (kDebugMode) _flatCacheMatchesTree(flatNodes, '构建回写校验');
@@ -3890,6 +3933,7 @@ class OutlineEditorState extends State<OutlineEditor>
       }
     });
     _foldAnimations[nodeId] = controller;
+    _foldAnimEpoch++;
     return controller;
   }
 
@@ -3900,6 +3944,7 @@ class OutlineEditorState extends State<OutlineEditor>
   void _finishFoldAnimation(String nodeId, AnimationController controller) {
     if (_foldAnimations[nodeId] != controller) return;
     _foldAnimations.remove(nodeId);
+    _foldAnimEpoch++;
     if (mounted) setState(() {});
     WidgetsBinding.instance.addPostFrameCallback((_) => controller.dispose());
   }
@@ -3911,6 +3956,7 @@ class OutlineEditorState extends State<OutlineEditor>
   void _clearFoldAnimations() {
     final controllers = _foldAnimations.values.toList();
     _foldAnimations.clear();
+    _foldAnimEpoch++;
     // 等本帧重建移除监听后再释放控制器
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final controller in controllers) {
@@ -8841,7 +8887,8 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 当前编辑节点，及其到下一个同级节点之间连接线的高亮范围
     final String? activeNodeId = _activeNodeId;
-    final List<FlatNode> flatList = displayRows.map((row) => row.flatNode).toList(growable: false);
+    final List<FlatNode> flatList = _displayRowsNodes ??
+        displayRows.map((row) => row.flatNode).toList(growable: false);
     final ({int column, int startIndex, int endIndex})? siblingLineRange = _resolveActiveSiblingLine(
       flatList,
       activeNodeId,
