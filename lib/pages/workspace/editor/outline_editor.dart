@@ -812,6 +812,7 @@ class OutlineEditorState extends State<OutlineEditor>
 
   /// 扁平化树形结构为一维列表（仅包含可见的展开节点）
   List<FlatNode> _flatten() {
+    final Stopwatch? perfWatch = kDebugMode ? (Stopwatch()..start()) : null;
     final result = <FlatNode>[];
 
     void walk(OutlineNode node, int depth, OutlineNode? parent) {
@@ -825,6 +826,13 @@ class OutlineEditorState extends State<OutlineEditor>
 
     for (final root in _visibleRoots) {
       walk(root, 0, null);
+    }
+    if (perfWatch != null) {
+      perfWatch.stop();
+      final int micros = perfWatch.elapsedMicroseconds;
+      if (micros >= 2000) {
+        debugPrint('[perf] outline.flatten ${micros}us nodes=${result.length}');
+      }
     }
     return result;
   }
@@ -4626,7 +4634,13 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 用于支持从空白处拖拽时定位到最近的节点。
   /// 节点按需构建，指针拖出已构建范围时改用平均节点高度估算，
   /// 保证拖拽起始点落在视口外时仍能定位到对应的节点
-  int? _findNodeIndexAtPosition(Offset globalPosition) {
+  int? _findNodeIndexAtPosition(Offset globalPosition) => _resolveNodeAtPosition(globalPosition)?.index;
+
+  /// 同 [_findNodeIndexAtPosition]，额外带回本次命中所用的扁平列表
+  ///
+  /// 命中过程本身必须遍历扁平列表，把列表一并返回，
+  /// 调用方就无需为了取节点再重复扁平化整棵树（滑选手势中每个移动事件都会命中一次）。
+  ({int index, List<FlatNode> flatList})? _resolveNodeAtPosition(Offset globalPosition) {
     final flatList = _flatten();
     if (flatList.isEmpty) return null;
 
@@ -4661,27 +4675,29 @@ class OutlineEditorState extends State<OutlineEditor>
     if (result == null || result == lastBuiltIndex) {
       if (lastBuiltRect!.bottom <= globalPosition.dy) {
         // 指针在已构建范围之下：命中最后一个节点
-        return flatList.length - 1;
+        return (index: flatList.length - 1, flatList: flatList);
       }
       if (globalPosition.dy < firstBuiltRect!.top) {
         final double averageHeight = builtHeightSum / (lastBuiltIndex - firstBuiltIndex! + 1);
         if (averageHeight > 0) {
           final int offset = ((firstBuiltRect.top - globalPosition.dy) / averageHeight).ceil();
-          return (firstBuiltIndex - offset).clamp(0, flatList.length - 1);
+          return (index: (firstBuiltIndex - offset).clamp(0, flatList.length - 1), flatList: flatList);
         }
       }
     }
 
-    return result;
+    if (result == null) return null;
+    return (index: result, flatList: flatList);
   }
 
   /// 按全局坐标命中节点ID
   ///
   /// 批量选择模式下滑选时，触摸端没有悬停事件，以此定位指针下方的节点
   String? _hitTestNodeIdAt(Offset globalPosition) {
-    final index = _findNodeIndexAtPosition(globalPosition);
-    if (index == null) return null;
-    final flatList = _flatten();
+    final resolved = _resolveNodeAtPosition(globalPosition);
+    if (resolved == null) return null;
+    final int index = resolved.index;
+    final List<FlatNode> flatList = resolved.flatList;
     return index < flatList.length ? flatList[index].node.id : null;
   }
 
@@ -4690,9 +4706,10 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 指示区从一级节点竖线所在列的左边缘开始，到文本区起点为止；
   /// 该区域内的按下不参与节点选区，避免点击圆点或竖线时误选节点。
   bool _isPositionOnNodeIndicator(Offset globalPosition) {
-    final index = _findNodeIndexAtPosition(globalPosition);
-    if (index == null) return false;
-    final flatList = _flatten();
+    final resolved = _resolveNodeAtPosition(globalPosition);
+    if (resolved == null) return false;
+    final int index = resolved.index;
+    final List<FlatNode> flatList = resolved.flatList;
     if (index < 0 || index >= flatList.length) return false;
 
     final flat = flatList[index];
@@ -6376,19 +6393,13 @@ class OutlineEditorState extends State<OutlineEditor>
     // 标记正在唤起右键菜单，阻止 focusNode 获得焦点时清除选区
     _isContextMenuOpening = true;
 
-    final flatList = _flatten();
-    if (flatList.isEmpty) {
+    final resolved = _resolveNodeAtPosition(position);
+    if (resolved == null) {
       _contextMenuNodeId = null;
       return;
     }
 
-    final nodeIndex = _findNodeIndexAtPosition(position);
-    if (nodeIndex == null) {
-      _contextMenuNodeId = null;
-      return;
-    }
-
-    final nodeId = flatList[nodeIndex].node.id;
+    final String nodeId = resolved.flatList[resolved.index].node.id;
 
     // 右键目标节点切换时，主动清除上一个目标节点的文本选区
     // （失焦的节点不会触发焦点监听器，需在此显式清除）
@@ -8253,6 +8264,19 @@ class OutlineEditorState extends State<OutlineEditor>
     // 选区仅交由各节点输入框自身的原生选区逻辑处理
     final bool enableEditorSelection = !PlatformCapabilities.isMobile;
 
+    // 批量选择的「全选 / 部分选中」两个状态都依赖可见节点集合，
+    // 这里单次扁平化后统一计算，避免每帧为两个布尔值各做一次全树遍历；
+    // 非批量模式不展示这两个状态，直接跳过遍历。
+    final List<FlatNode> batchVisibleNodes =
+        _isBatchSelectionMode ? _flatten() : const <FlatNode>[];
+    final int batchSelectedVisibleCount = _isBatchSelectionMode
+        ? batchVisibleNodes.where((f) => _selectedNodeIds.contains(f.node.id)).length
+        : 0;
+    final bool batchAllNodesSelected =
+        batchVisibleNodes.isNotEmpty && batchSelectedVisibleCount == batchVisibleNodes.length;
+    final bool batchPartialNodesSelected =
+        batchSelectedVisibleCount > 0 && batchSelectedVisibleCount < batchVisibleNodes.length;
+
     return Container(
       color: editorAreaColor,
       child: Column(
@@ -8269,8 +8293,8 @@ class OutlineEditorState extends State<OutlineEditor>
             isShortcutPanelVisible: _isShortcutPanelVisible,
             onToggleShortcutPanel: _toggleShortcutPanel,
             isBatchMode: _isBatchSelectionMode,
-            isAllNodesSelected: isAllNodesSelected,
-            isPartialNodesSelected: isPartialNodesSelected,
+            isAllNodesSelected: batchAllNodesSelected,
+            isPartialNodesSelected: batchPartialNodesSelected,
             onEnterBatchMode: enterBatchSelectionMode,
             onExitBatchMode: exitBatchSelectionMode,
             onToggleSelectAll: toggleSelectAllNodes,
