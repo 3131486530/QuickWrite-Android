@@ -661,6 +661,33 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     _focusNode.requestFocus();
   }
 
+  /// 撤销/重做落到正文后把光标从标题交还正文
+  ///
+  /// 标题与正文各自维护撤销历史，正文撤销常发生在标题刚输入之后：此时焦点
+  /// 还停在标题输入框，而移动端「不主动唤起输入法」的策略不会聚焦正文，
+  /// 光标就一直显示在标题上，看起来像撤销没有生效。标题持有焦点说明键盘
+  /// 已经在，把焦点交给正文不会额外弹出键盘。
+  void _claimBodyFocusAfterHistory() {
+    // 落点在正文：弹层关闭时的焦点归还也要跟随撤销结果，不能回到标题
+    EditorFocusKeep.preferEditorFocus();
+    final bool titleHeldFocus = _titleFocusNode.hasFocus;
+    if (!titleHeldFocus && PlatformCapabilities.isMobile) return;
+    if (_focusNode.hasFocus) return;
+    _focusNode.requestFocus();
+    // 聚焦会开启滚动保护，帧末解除后再校正一次，确保撤销落点仍在可见区内
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // 请求聚焦失败时（编辑器尚未构建等）兜底解除标题焦点，避免光标留在标题上
+      if (_titleFocusNode.hasFocus && !_focusNode.hasFocus) {
+        _titleFocusNode.unfocus();
+        return;
+      }
+      if (!_focusNode.hasFocus) return;
+      _scrollGuard.unprotect();
+      widget.controller.makeCursorCenterIfInvisible();
+    });
+  }
+
   /// 请求编辑器获取焦点
   ///
   /// 供外部调用（如关闭查找替换栏后），将焦点归还给编辑器
@@ -1366,6 +1393,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     if (widget.controller.canUndo) {
       _runEdit(NovelEditType.undo, widget.controller.undo);
       widget.controller.makeCursorCenterIfInvisible();
+      _claimBodyFocusAfterHistory();
       // 标记正文为最近操作，连续撤销继续回退正文
       _lastBodyEditAt = DateTime.now();
       _lastHistoryTargetIsTitle = false;
@@ -1394,6 +1422,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     if (widget.controller.canRedo) {
       _runEdit(NovelEditType.redo, widget.controller.redo);
       widget.controller.makeCursorCenterIfInvisible();
+      _claimBodyFocusAfterHistory();
       _lastBodyEditAt = DateTime.now();
       _lastHistoryTargetIsTitle = false;
       return;
@@ -1440,6 +1469,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     _scheduleTitleAreaMeasure();
     if (mounted) setState(() {});
     // 标题是本次撤销/重做的落点，光标交还标题输入框
+    EditorFocusKeep.preferTitleFocus();
     _titleFocusNode.requestFocus();
   }
 
