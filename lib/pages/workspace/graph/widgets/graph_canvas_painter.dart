@@ -15,6 +15,7 @@ class GraphCanvasPainter extends CustomPainter {
     required this.edgeColor,
     required this.labelColor,
     required this.labelBackground,
+    this.treeStyle = false,
   });
 
   /// 节点表（标识 -> 节点）
@@ -34,6 +35,9 @@ class GraphCanvasPainter extends CustomPainter {
 
   /// 连线说明底色
   final Color labelBackground;
+
+  /// 是否按树形风格绘制（思维导图：贝塞尔曲线、无箭头）
+  final bool treeStyle;
 
   /// 网格间距
   static const double _gridStep = 80;
@@ -67,6 +71,21 @@ class GraphCanvasPainter extends CustomPainter {
       final to = nodes[edge.toId];
       if (from == null || to == null) continue;
 
+      if (treeStyle) {
+        _paintTreeEdge(canvas, from, to, linePaint);
+        if (edge.label.isNotEmpty) {
+          _paintLabel(
+            canvas,
+            Offset(
+              (from.x + from.width / 2 + to.x + to.width / 2) / 2,
+              (from.y + from.height / 2 + to.y + to.height / 2) / 2,
+            ),
+            edge.label,
+          );
+        }
+        continue;
+      }
+
       final start = Offset(from.x + from.width / 2, from.y + from.height / 2);
       final end = Offset(to.x + to.width / 2, to.y + to.height / 2);
       final direction = end - start;
@@ -83,6 +102,26 @@ class GraphCanvasPainter extends CustomPainter {
         _paintLabel(canvas, (startPoint + endPoint) / 2, edge.label);
       }
     }
+  }
+
+  /// 绘制父子连线：从父节点侧边中点出发，水平切出后接入子节点侧边中点
+  void _paintTreeEdge(
+      Canvas canvas, GraphNode parent, GraphNode child, Paint paint) {
+    final bool toRight =
+        (child.x + child.width / 2) >= (parent.x + parent.width / 2);
+    final start = Offset(
+      toRight ? parent.x + parent.width : parent.x,
+      parent.y + parent.height / 2,
+    );
+    final end = Offset(
+      toRight ? child.x : child.x + child.width,
+      child.y + child.height / 2,
+    );
+    final double midX = (start.dx + end.dx) / 2;
+    final path = Path()
+      ..moveTo(start.dx, start.dy)
+      ..cubicTo(midX, start.dy, midX, end.dy, end.dx, end.dy);
+    canvas.drawPath(path, paint);
   }
 
   /// 计算连线与节点边框的交点

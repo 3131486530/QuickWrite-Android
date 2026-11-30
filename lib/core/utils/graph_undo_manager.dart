@@ -68,7 +68,7 @@ class GraphDeleteNodesCommand extends GraphCommand {
 
 /// 批量移动节点
 class GraphMoveNodesCommand extends GraphCommand {
-  GraphMoveNodesCommand(this.before, this.after);
+  GraphMoveNodesCommand(this.before, this.after, {this.label = '移动节点'});
 
   /// 移动前的坐标：节点标识 -> [x, y]
   final Map<String, List<double>> before;
@@ -76,8 +76,11 @@ class GraphMoveNodesCommand extends GraphCommand {
   /// 移动后的坐标：节点标识 -> [x, y]
   final Map<String, List<double>> after;
 
+  /// 命令说明（自动布局与拖拽共用同一份位移还原逻辑）
+  final String label;
+
   @override
-  String get description => '移动节点';
+  String get description => label;
 
   @override
   void undo(GraphDocument doc) => _applyTo(doc, before);
@@ -282,5 +285,32 @@ class GraphUndoManager {
   void clear() {
     _undoStack.clear();
     _redoStack.clear();
+  }
+}
+/// 折叠或展开思维导图节点
+class GraphSetCollapsedCommand extends GraphCommand {
+  GraphSetCollapsedCommand(this.nodeId, this.before, this.after);
+
+  /// 节点标识
+  final String nodeId;
+
+  /// 变更前的折叠状态
+  final bool before;
+
+  /// 变更后的折叠状态
+  final bool after;
+
+  @override
+  String get description => after ? '折叠节点' : '展开节点';
+
+  @override
+  void undo(GraphDocument doc) => _set(doc, before);
+
+  @override
+  void redo(GraphDocument doc) => _set(doc, after);
+
+  void _set(GraphDocument doc, bool collapsed) {
+    final node = doc.findNode(nodeId);
+    if (node != null) node.collapsed = collapsed;
   }
 }

@@ -126,9 +126,21 @@ class GraphService {
       case GraphKind.whiteboard:
         break;
       case GraphKind.mindMap:
+        final String rootId = _uuid.v4();
         doc.nodes.add(
-          GraphNode(id: _uuid.v4(), text: '中心主题', x: 520, y: 620, width: 180),
+          GraphNode(id: rootId, text: '中心主题', x: 520, y: 620, width: 180),
         );
+        for (int i = 1; i <= 3; i++) {
+          doc.nodes.add(
+            GraphNode(
+              id: _uuid.v4(),
+              text: '分支 $i',
+              x: 900,
+              y: 560 + (i - 1) * 80,
+              parentId: rootId,
+            ),
+          );
+        }
         break;
       case GraphKind.relation:
         doc.nodes

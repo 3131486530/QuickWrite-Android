@@ -1,6 +1,6 @@
 name: Build Android debug
 # trigger: chapter undo focus handoff 2026-11-30
-# trigger-refresh: 侧滑栏工具区新增关系图入口，一期画布内核（节点/连线/拖拽/缩放/命令式撤销）
+# trigger-refresh: 关系图二期，思维导图自动布局（左右树/折叠/Tab 加子节点）
 
 # 零 Secrets 出包：仓库里不配置任何签名材料，build.gradle.kts 会自动回退到
 # key.properties 指向的调试签名。本工作流自己生成一把固定的测试用密钥，
@@ -209,6 +209,6 @@ jobs:
           fi
           gh release upload "$TAG" quick-write-*-android-debug.apk --clobber
           gh release edit "$TAG" --notes "最近一次构建：$(date -u +%Y-%m-%dT%H:%M:%SZ)，commit ${GITHUB_SHA:0:7}"
-# build trigger 5.3.39
+# build trigger 5.3.41
 
-# retrigger 1796058685
+# retrigger 1796060498

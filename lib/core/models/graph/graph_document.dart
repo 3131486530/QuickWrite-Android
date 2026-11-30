@@ -43,6 +43,8 @@ class GraphNode {
     this.width = 150,
     this.height = 56,
     this.colorHex = '',
+    this.parentId = '',
+    this.collapsed = false,
   });
 
   /// 节点唯一标识
@@ -66,6 +68,15 @@ class GraphNode {
   /// 节点底色（#RRGGBB，空表示使用主题色）
   String colorHex;
 
+  /// 父节点标识（空表示根节点）
+  ///
+  /// 只有思维导图使用：父子关系同时决定连线与自动布局的层级，
+  /// 白板等模板的节点该字段为空，按自由摆放处理。
+  String parentId;
+
+  /// 是否折叠（折叠后其子树不参与布局与渲染）
+  bool collapsed;
+
   /// 复制一份节点
   GraphNode copy() => GraphNode(
         id: id,
@@ -75,6 +86,8 @@ class GraphNode {
         width: width,
         height: height,
         colorHex: colorHex,
+        parentId: parentId,
+        collapsed: collapsed,
       );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -85,6 +98,8 @@ class GraphNode {
         'w': width,
         'h': height,
         if (colorHex.isNotEmpty) 'color': colorHex,
+        if (parentId.isNotEmpty) 'parent': parentId,
+        if (collapsed) 'collapsed': true,
       };
 
   factory GraphNode.fromJson(Map<String, dynamic> json) => GraphNode(
@@ -95,6 +110,8 @@ class GraphNode {
         width: _doubleOf(json['w'], 150),
         height: _doubleOf(json['h'], 56),
         colorHex: json['color'] as String? ?? '',
+        parentId: json['parent'] as String? ?? '',
+        collapsed: json['collapsed'] as bool? ?? false,
       );
 }
 
@@ -182,6 +199,27 @@ class GraphDocument {
   /// 取与指定节点相连的全部连线
   List<GraphEdge> edgesOf(String nodeId) =>
       edges.where((e) => e.fromId == nodeId || e.toId == nodeId).toList();
+
+  /// 取指定节点的直接子节点（按文档内顺序）
+  List<GraphNode> childrenOf(String id) =>
+      nodes.where((n) => n.parentId == id).toList(growable: false);
+
+  /// 根节点：没有父节点，或父节点已不存在的节点
+  List<GraphNode> get roots => nodes
+      .where((n) => n.parentId.isEmpty || findNode(n.parentId) == null)
+      .toList(growable: false);
+
+  /// [ancestorId] 是否为 [nodeId] 的祖先（含自身）
+  bool isAncestorOf(String ancestorId, String nodeId) {
+    String cursor = nodeId;
+    for (int guard = 0; guard <= nodes.length; guard++) {
+      if (cursor == ancestorId) return true;
+      final node = findNode(cursor);
+      if (node == null || node.parentId.isEmpty) return false;
+      cursor = node.parentId;
+    }
+    return false;
+  }
 
   /// 序列化为 JSON 文本
   String encode() => jsonEncode(<String, dynamic>{

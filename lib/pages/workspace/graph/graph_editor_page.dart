@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
 import 'package:quick_write/core/utils/graph_undo_manager.dart';
+import 'package:quick_write/core/utils/mind_map_layout.dart';
 import 'package:quick_write/pages/workspace/graph/widgets/graph_canvas_painter.dart';
 
 /// 关系图编辑页
@@ -29,8 +31,8 @@ class GraphEditorPage extends StatefulWidget {
 }
 
 class _GraphEditorPageState extends State<GraphEditorPage> {
-  /// 画布逻辑尺寸（缩放前）
-  static const double _canvasSize = 3000;
+  /// 画布最小逻辑尺寸（缩放前），节点超出时按需扩张
+  static const double _minCanvasSize = 3000;
 
   /// 新建节点的默认尺寸
   static const double _nodeWidth = 150;
@@ -67,10 +69,25 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   /// 连线模式下已选中的起点节点
   String? _linkFrom;
 
+  /// 当前文档是否为思维导图（走自动布局与折叠）
+  bool get _isMindMap => _doc.kind == GraphKind.mindMap;
+
   @override
   void initState() {
     super.initState();
     _doc = widget.document;
+    // 思维导图打开时按父子关系整理一次布局（旧文件可能没有坐标或已手工拖乱）
+    if (_isMindMap) {
+      final snapshot = <String, List<double>>{
+        for (final node in _doc.nodes) node.id: <double>[node.x, node.y],
+      };
+      MindMapLayout.apply(_doc);
+      _dirty = snapshot.entries.any((entry) {
+        final node = _doc.findNode(entry.key);
+        return node != null &&
+            (node.x != entry.value[0] || node.y != entry.value[1]);
+      });
+    }
     if (_doc.nodes.length > GraphService.softNodeLimit) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -113,6 +130,26 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     _markDirty();
   }
 
+  /// 画布宽度：至少 [_minCanvasSize]，节点超出时向外扩张
+  double get _canvasWidth {
+    double width = _minCanvasSize;
+    for (final node in _doc.nodes) {
+      final right = node.x + node.width + 400;
+      if (right > width) width = right;
+    }
+    return width;
+  }
+
+  /// 画布高度：至少 [_minCanvasSize]，节点超出时向外扩张
+  double get _canvasHeight {
+    double height = _minCanvasSize;
+    for (final node in _doc.nodes) {
+      final bottom = node.y + node.height + 400;
+      if (bottom > height) height = bottom;
+    }
+    return height;
+  }
+
   void _toast(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -126,6 +163,10 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   // ===================== 节点操作 =====================
 
   void _addNode() {
+    if (_isMindMap) {
+      _addMindMapNode(child: true);
+      return;
+    }
     if (_doc.nodes.length >= GraphService.softNodeLimit * 2) {
       _toast('节点数量已达上限，请拆分图谱');
       return;
@@ -157,6 +198,14 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
         _doc.nodes.where((n) => _selected.contains(n.id)).toList(growable: false);
     if (nodes.isEmpty) return;
     final ids = nodes.map((n) => n.id).toSet();
+    // 思维导图：被删节点的子节点上挂到它的父节点，避免整棵子树一起丢失
+    if (_isMindMap) {
+      for (final node in nodes) {
+        for (final child in _doc.childrenOf(node.id)) {
+          if (!ids.contains(child.id)) child.parentId = node.parentId;
+        }
+      }
+    }
     final edges = _doc.edges
         .where((e) => ids.contains(e.fromId) || ids.contains(e.toId))
         .toList(growable: false);
@@ -169,7 +218,94 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       _selected.clear();
       _linkFrom = null;
     });
+    _applyLayout(label: '删除节点');
   }
+
+  // ===================== 思维导图 =====================
+
+  /// 当前应渲染的节点标识集合（思维导图折叠后隐藏整棵子树）
+  Set<String> _visibleIds() => _isMindMap
+      ? MindMapLayout.visibleIds(_doc)
+      : _doc.nodes.map((n) => n.id).toSet();
+
+  /// 按父子关系重排坐标，并把位移记成一条可撤销命令
+  void _applyLayout({String label = '自动布局', bool record = true}) {
+    if (!_isMindMap) return;
+    final before = <String, List<double>>{
+      for (final node in _doc.nodes) node.id: <double>[node.x, node.y],
+    };
+    MindMapLayout.apply(_doc);
+    final previous = <String, List<double>>{};
+    final after = <String, List<double>>{};
+    before.forEach((id, xy) {
+      final node = _doc.findNode(id);
+      if (node == null) return;
+      if (node.x == xy[0] && node.y == xy[1]) return;
+      previous[id] = xy;
+      after[id] = <double>[node.x, node.y];
+    });
+    if (record && after.isNotEmpty) {
+      _undo.push(GraphMoveNodesCommand(previous, after, label: label));
+    }
+    if (record && after.isNotEmpty && mounted) setState(() {});
+  }
+
+  /// 新建思维导图节点：child 为 true 挂到选中节点下，否则挂到其兄弟位置
+  void _addMindMapNode({required bool child}) {
+    if (_doc.nodes.length >= GraphService.softNodeLimit) {
+      _toast('节点数量已达上限（${GraphService.softNodeLimit}），请拆分子主题');
+      return;
+    }
+    GraphNode? anchor =
+        _selected.length == 1 ? _doc.findNode(_selected.first) : null;
+    if (anchor == null) {
+      final roots = _doc.roots;
+      anchor = roots.isNotEmpty ? roots.first : null;
+    }
+    GraphNode? parent;
+    if (child) {
+      parent = anchor;
+    } else if (anchor == null || anchor.parentId.isEmpty) {
+      // 没有兄弟可依（根节点或空图）时退化为加子节点
+      parent = anchor;
+    } else {
+      parent = _doc.findNode(anchor.parentId);
+    }
+    if (parent != null && parent.collapsed) {
+      parent.collapsed = false;
+      _undo.push(GraphSetCollapsedCommand(parent.id, true, false));
+    }
+    final node = GraphNode(
+      id: GraphService.instance.newNodeId(),
+      text: child ? '分支' : '主题',
+      x: parent?.x ?? MindMapLayout.defaultRootX,
+      y: parent?.y ?? MindMapLayout.defaultRootY,
+      width: _nodeWidth,
+      height: _nodeHeight,
+      parentId: parent?.id ?? '',
+    );
+    _doc.nodes.add(node);
+    _undo.push(GraphAddNodeCommand(node));
+    _commit(() {
+      _selected
+        ..clear()
+        ..add(node.id);
+    });
+    _applyLayout(label: child ? '添加子节点' : '添加兄弟节点');
+    if (_doc.nodes.length > GraphService.softNodeLimit) {
+      _toast('节点超过 ${GraphService.softNodeLimit} 个，编辑可能卡顿');
+    }
+  }
+
+  /// 折叠/展开节点，并重排剩余节点
+  void _toggleCollapse(GraphNode node) {
+    final before = node.collapsed;
+    node.collapsed = !before;
+    _undo.push(GraphSetCollapsedCommand(node.id, before, node.collapsed));
+    _commit(() {});
+    _applyLayout(label: node.collapsed ? '折叠节点' : '展开节点');
+  }
+
 
   Future<void> _editText(GraphNode node) async {
     final controller = TextEditingController(text: node.text);
@@ -329,6 +465,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   }
 
   void _onNodeDragStart(GraphNode node) {
+    if (_isMindMap) return;
     _dragging = true;
     _moveBefore = <String, List<double>>{};
     final targets = _selected.contains(node.id) ? _selected : <String>{node.id};
@@ -344,8 +481,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       for (final id in targets) {
         final target = _doc.findNode(id);
         if (target == null) continue;
-        final maxX = _canvasSize - target.width;
-        final maxY = _canvasSize - target.height;
+        final maxX = _canvasWidth - target.width;
+        final maxY = _canvasHeight - target.height;
         target.x = (target.x + delta.dx).clamp(0.0, maxX).toDouble();
         target.y = (target.y + delta.dy).clamp(0.0, maxY).toDouble();
       }
@@ -479,53 +616,31 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
           const SizedBox(width: 4),
         ],
       ),
-      body: Stack(
-        children: [
-          Positioned.fill(child: _buildCanvas(theme)),
-          if (_linkFrom != null)
-            Positioned(
-              left: 12,
-              right: 12,
-              top: 12,
-              child: _buildLinkBanner(theme),
-            ),
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: 12,
-            child: SafeArea(child: _buildBottomBar(theme)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCanvas(ThemeData theme) {
-    return ClipRect(
-      child: InteractiveViewer(
-        constrained: false,
-        minScale: 0.2,
-        maxScale: 3,
-        boundaryMargin: const EdgeInsets.all(1600),
-        panEnabled: !_dragging,
-        child: SizedBox(
-          width: _canvasSize,
-          height: _canvasSize,
+      body: CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.tab): () =>
+              _addMindMapNode(child: true),
+          const SingleActivator(LogicalKeyboardKey.enter): () =>
+              _addMindMapNode(child: false),
+        },
+        child: Focus(
+          autofocus: true,
           child: Stack(
             children: [
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: GraphCanvasPainter(
-                    nodes: _nodeMap(),
-                    edges: _doc.edges,
-                    gridColor: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-                    edgeColor: theme.colorScheme.outline,
-                    labelColor: theme.colorScheme.onSurfaceVariant,
-                    labelBackground: theme.colorScheme.surface,
-                  ),
+              Positioned.fill(child: _buildCanvas(theme)),
+              if (_linkFrom != null)
+                Positioned(
+                  left: 12,
+                  right: 12,
+                  top: 12,
+                  child: _buildLinkBanner(theme),
                 ),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 12,
+                child: SafeArea(child: _buildBottomBar(theme)),
               ),
-              for (final node in _doc.nodes) _buildNode(theme, node),
             ],
           ),
         ),
@@ -533,15 +648,106 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     );
   }
 
-  Widget _buildNode(ThemeData theme, GraphNode node) {
+  Widget _buildCanvas(ThemeData theme) {
+    final visible = _visibleIds();
+    final roots = _isMindMap ? _doc.roots : const <GraphNode>[];
+    final GraphNode? root = roots.isEmpty ? null : roots.first;
+    // 一次算出哪些节点有子节点，避免逐个节点重复扫描
+    final parents = <String>{
+      for (final node in _doc.nodes)
+        if (node.parentId.isNotEmpty) node.parentId,
+    };
+    return ClipRect(
+      child: InteractiveViewer(
+        constrained: false,
+        minScale: 0.2,
+        maxScale: 3,
+        boundaryMargin: const EdgeInsets.all(1600),
+        // 拖动节点期间关闭画布平移，避免手势互相抢
+        panEnabled: !_dragging,
+        child: SizedBox(
+          width: _canvasWidth,
+          height: _canvasHeight,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: GraphCanvasPainter(
+                    nodes: <String, GraphNode>{
+                      for (final node in _doc.nodes)
+                        if (visible.contains(node.id)) node.id: node,
+                    },
+                    edges: _doc.edges,
+                    gridColor:
+                        theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                    edgeColor: theme.colorScheme.outline,
+                    labelColor: theme.colorScheme.onSurfaceVariant,
+                    labelBackground: theme.colorScheme.surface,
+                    treeStyle: _isMindMap,
+                  ),
+                ),
+              ),
+              for (final node in _doc.nodes)
+                if (visible.contains(node.id))
+                  _buildNode(
+                    theme,
+                    node,
+                    root: root,
+                    hasChildren: parents.contains(node.id),
+                  ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNode(
+    ThemeData theme,
+    GraphNode node, {
+    GraphNode? root,
+    bool hasChildren = false,
+  }) {
     final isSelected = _selected.contains(node.id);
     final isLinkSource = _linkFrom == node.id;
-    final fill = _parseColor(node.colorHex) ?? theme.colorScheme.surfaceContainerHighest;
+    final fill =
+        _parseColor(node.colorHex) ?? theme.colorScheme.surfaceContainerHighest;
     final borderColor = isLinkSource
         ? theme.colorScheme.tertiary
         : isSelected
             ? theme.colorScheme.primary
             : theme.colorScheme.outlineVariant;
+    // 折叠手柄放在背离根节点的一侧，避免压住连线
+    final isLeftSide = root != null &&
+        node.id != root.id &&
+        (node.x + node.width / 2) < (root.x + root.width / 2);
+
+    final Widget box = Container(
+      width: node.width,
+      height: node.height,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(_isMindMap ? 6 : 10),
+        border: Border.all(
+          color: borderColor,
+          width: isSelected || isLinkSource ? 2 : 1,
+        ),
+      ),
+      child: Text(
+        node.text,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: node.colorHex.isEmpty
+              ? theme.colorScheme.onSurface
+              : Colors.black87,
+          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+        ),
+      ),
+    );
 
     return Positioned(
       left: node.x,
@@ -550,34 +756,48 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
         behavior: HitTestBehavior.opaque,
         onTap: () => _onTapNode(node),
         onLongPress: () => _editText(node),
-        onPanStart: (_) => _onNodeDragStart(node),
-        onPanUpdate: (details) => _onNodeDragUpdate(node, details.delta),
-        onPanEnd: (_) => _onNodeDragEnd(),
-        onPanCancel: _onNodeDragEnd,
-        child: Container(
+        // 思维导图坐标由布局算法决定，不响应拖动，避免拖完被下一次布局覆盖
+        onPanStart: _isMindMap ? null : (_) => _onNodeDragStart(node),
+        onPanUpdate:
+            _isMindMap ? null : (details) => _onNodeDragUpdate(node, details.delta),
+        onPanEnd: _isMindMap ? null : (_) => _onNodeDragEnd(),
+        onPanCancel: _isMindMap ? null : _onNodeDragEnd,
+        child: SizedBox(
           width: node.width,
           height: node.height,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: borderColor,
-              width: isSelected || isLinkSource ? 2 : 1,
-            ),
-          ),
-          child: Text(
-            node.text,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: node.colorHex.isEmpty
-                  ? theme.colorScheme.onSurface
-                  : Colors.black87,
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-            ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              box,
+              if (hasChildren)
+                Positioned(
+                  top: node.height / 2 - 11,
+                  right: isLeftSide ? -11 : null,
+                  left: isLeftSide ? null : -11,
+                  child: GestureDetector(
+                    onTap: () => _toggleCollapse(node),
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: theme.colorScheme.surface,
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
+                      ),
+                      child: Icon(
+                        node.collapsed
+                            ? Icons.add_rounded
+                            : Icons.remove_rounded,
+                        size: 14,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -631,7 +851,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Text(
-                    '点按选中节点，双指缩放，拖动空白处平移',
+                    _isMindMap
+                        ? '思维导图：选中节点加分支，Tab 加子节点 / Enter 加同级'
+                        : '点按选中节点，双指缩放，拖动空白处平移',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -647,6 +869,20 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                 ),
               ),
               const Spacer(),
+              if (_isMindMap && selectedNodes.length == 1)
+                _barButton(
+                  theme,
+                  icon: Icons.subdirectory_arrow_right_rounded,
+                  label: '子节点',
+                  onTap: () => _addMindMapNode(child: true),
+                ),
+              if (_isMindMap && selectedNodes.length == 1)
+                _barButton(
+                  theme,
+                  icon: Icons.playlist_add_rounded,
+                  label: '同级',
+                  onTap: () => _addMindMapNode(child: false),
+                ),
               if (selectedNodes.length == 1)
                 _barButton(
                   theme,
