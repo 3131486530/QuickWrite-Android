@@ -9,6 +9,7 @@ import 'package:quick_write/core/utils/clipboard_state_cache.dart';
 import 'package:quick_write/core/utils/code_line_selection_utils.dart';
 import 'package:quick_write/core/utils/paragraph_formatter.dart';
 import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
+import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
 import 'package:quick_write/pages/workspace/name_gen/name_generator_dialog_mobile.dart';
 import 'package:quick_write/pages/workspace/reader/reading_mode_page.dart';
 import 'package:quick_write/pages/workspace/sensitive_word/sensitive_word_check_dialog.dart';
@@ -37,6 +38,8 @@ enum MobileToolAction {
   randomName,
   /// 敏感词检测
   sensitiveWordCheck,
+  /// 关系图
+  graph,
   /// 布局设置
   layout,
   /// 排版设置
@@ -82,6 +85,7 @@ class MobileToolsCard extends StatelessWidget {
       _ToolEntry(MobileToolAction.copyChapter, Icons.copy_all_rounded, '复制本章', chapterOnly: true),
       _ToolEntry(MobileToolAction.randomName, Icons.casino_rounded, '随机取名'),
       _ToolEntry(MobileToolAction.sensitiveWordCheck, Icons.gpp_bad_outlined, '敏感词检测'),
+      _ToolEntry(MobileToolAction.graph, Icons.account_tree_rounded, '关系图'),
     ]),
     // 各类设置面板入口
     _ToolSection('设置', [
@@ -375,6 +379,10 @@ Future<void> handleMobileToolAction(BuildContext context, MobileToolAction actio
         if (editorHadFocus) await _restoreEditorFocusAfterOverlay(provider);
       }
       break;
+    case MobileToolAction.graph:
+      // 打开本书的关系图列表（白板/思维导图/人物关系/地图）
+      _openGraph(context, provider);
+      break;
     case MobileToolAction.sensitiveWordCheck:
       // 打开敏感词检测弹窗
       showMobileSensitiveWordCheckDialog(context: context, provider: provider);
@@ -396,6 +404,23 @@ Future<void> handleMobileToolAction(BuildContext context, MobileToolAction actio
       provider.openRightSidebar(RightSidebarType.other);
       break;
   }
+}
+
+/// 打开当前书籍的关系图列表页
+///
+/// 关系图按书籍存放，编辑页天然有 [WorkspaceProvider.bookTitle] 上下文，
+/// 因此无需再弹选书面板，直接进入本书的图谱列表。
+void _openGraph(BuildContext context, WorkspaceProvider provider) {
+  final String bookTitle = provider.bookTitle;
+  if (bookTitle.isEmpty) {
+    SnackBarService.show(context, '还没有打开书籍');
+    return;
+  }
+  Navigator.of(context).push(
+    MaterialPageRoute<bool>(
+      builder: (_) => GraphListPage(bookTitle: bookTitle),
+    ),
+  );
 }
 
 /// 把焦点还给编辑器（弹层关闭后再归还）
