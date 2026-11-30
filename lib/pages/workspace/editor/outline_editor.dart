@@ -1350,39 +1350,58 @@ class OutlineEditorState extends State<OutlineEditor>
   ///
   /// 遍历树中所有节点：为新节点创建资源，为已存在节点更新文本内容
   /// （快照中的文本可能与当前控制器不同）；移除树中已不存在的节点资源。
+  /// 逐项比较两个样式区间列表的内容是否一致。
+  ///
+  /// 用于在同步控制器样式时跳过内容未变的赋值——`styleRanges` 的 setter
+  /// 会无条件 notifyListeners，撤销/恢复时整棵树每个节点都会多一次重建。
+  static bool _styleRangesEquals(
+    List<TextStyleRange> a,
+    List<TextStyleRange> b,
+  ) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i];
+      final y = b[i];
+      if (identical(x, y)) continue;
+      if (x.start != y.start || x.end != y.end) return false;
+      if (x.flags != y.flags) return false;
+    }
+    return true;
+  }
+
   void _syncResourcesWithTree() {
-    // 收集当前树中的所有节点 ID 及对应的节点引用
-    final Map<String, OutlineNode> existingNodes = {};
-    void walk(OutlineNode node) {
-      existingNodes[node.id] = node;
+    // 一次前序遍历同时完成资源创建、文本/样式同步与存活 ID 收集，
+    // 省掉整棵树临时 Map 的分配（撤销/加载路径上节点较多时开销可观）。
+    final Set<String> liveIds = <String>{};
+    void sync(OutlineNode node) {
+      liveIds.add(node.id);
+      _ensureResources(node);
+      final controller = _controllers[node.id];
+      if (controller != null) {
+        // 同步控制器文本与节点文本（不触发选区变化）
+        if (controller.text != node.text) {
+          controller.text = node.text;
+        }
+        // 同步样式区间到富文本控制器；内容未变时跳过，避免无谓通知
+        if (controller is RichTextEditingController &&
+            !_styleRangesEquals(controller.styleRanges, node.styleRanges)) {
+          controller.styleRanges = node.styleRanges;
+        }
+      }
       for (final child in node.children) {
-        walk(child);
+        sync(child);
       }
     }
 
     for (final root in _roots) {
-      walk(root);
-    }
-
-    // 为树中所有节点确保资源已创建，并同步文本内容和样式区间
-    for (final entry in existingNodes.entries) {
-      _ensureResources(entry.value);
-      final controller = _controllers[entry.value.id];
-      if (controller == null) continue;
-      // 同步控制器文本与节点文本（不触发选区变化）
-      if (controller.text != entry.value.text) {
-        controller.text = entry.value.text;
-      }
-      // 同步样式区间到富文本控制器
-      if (controller is RichTextEditingController) {
-        controller.styleRanges = entry.value.styleRanges;
-      }
+      sync(root);
     }
 
     // 释放树中已不存在的节点资源
     final staleIds = <String>[];
     for (final id in _controllers.keys) {
-      if (!existingNodes.containsKey(id)) {
+      if (!liveIds.contains(id)) {
         staleIds.add(id);
       }
     }
