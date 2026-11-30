@@ -810,10 +810,55 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 节点的展示文本，优先取输入框中的实时内容
   String _nodeDisplayText(OutlineNode node) => _controllers[node.id]?.text ?? node.text;
 
+  /// 扁平化结果缓存
+  ///
+  /// 可见扁平列表只取决于三样东西：主题焦点（决定可见根）、树的父子结构、各节点展开状态。
+  /// 这些变更全部集中在少数赋值点上，统一通过 [_invalidateFlatCache] 置脏；
+  /// 另外每次构建展示行时会一并重建缓存，因此即使某处遗漏置脏，最多让缓存滞后一帧。
+  /// 缓存列表对外只读，调用方不得就地修改（现有调用点均为只读遍历）。
+  List<FlatNode>? _flatCache;
+
+  /// 缓存建立时的可见根数量，用于 O(1) 的一致性校验
+  int _flatCacheRootCount = 0;
+
+  /// 缓存建立时的首个可见根，用于 O(1) 的一致性校验
+  OutlineNode? _flatCacheFirstRoot;
+
+  /// 抽样校验计数，避免调试期每次都做全量重建
+  int _flatCacheProbeTick = 0;
+
+  /// 标记扁平化缓存失效
+  ///
+  /// 树的父子结构、展开状态或主题焦点发生变化时必须调用。
+  void _invalidateFlatCache() {
+    _flatCache = null;
+  }
+
   /// 扁平化树形结构为一维列表（仅包含可见的展开节点）
   List<FlatNode> _flatten() {
+    final List<FlatNode>? cached = _flatCache;
+    if (cached != null && _isFlatCacheConsistent()) {
+      if (kDebugMode) _probeFlatCache(cached);
+      return cached;
+    }
+
     final Stopwatch? perfWatch = kDebugMode ? (Stopwatch()..start()) : null;
-    final result = <FlatNode>[];
+    final List<FlatNode> result = _flattenUncached();
+    _storeFlatCache(result);
+    if (perfWatch != null) {
+      perfWatch.stop();
+      final int micros = perfWatch.elapsedMicroseconds;
+      if (micros >= 2000) {
+        debugPrint('[perf] outline.flatten ${micros}us nodes=${result.length}');
+      }
+    }
+    return result;
+  }
+
+  /// 不做缓存判断的扁平化，供缓存未命中和调试自检使用
+  List<FlatNode> _flattenUncached() {
+    final List<OutlineNode> roots = _visibleRoots;
+    final List<FlatNode> result = <FlatNode>[];
 
     void walk(OutlineNode node, int depth, OutlineNode? parent) {
       result.add(FlatNode(node: node, depth: depth, parent: parent));
@@ -824,17 +869,58 @@ class OutlineEditorState extends State<OutlineEditor>
       }
     }
 
-    for (final root in _visibleRoots) {
+    for (final root in roots) {
       walk(root, 0, null);
     }
-    if (perfWatch != null) {
-      perfWatch.stop();
-      final int micros = perfWatch.elapsedMicroseconds;
-      if (micros >= 2000) {
-        debugPrint('[perf] outline.flatten ${micros}us nodes=${result.length}');
+    return result;
+  }
+
+  /// 记录扁平列表与其对应的可见根信息
+  void _storeFlatCache(List<FlatNode> nodes) {
+    final List<OutlineNode> roots = _visibleRoots;
+    _flatCache = nodes;
+    _flatCacheRootCount = roots.length;
+    _flatCacheFirstRoot = roots.isEmpty ? null : roots.first;
+  }
+
+  /// 缓存与当前可见根是否仍然对应
+  ///
+  /// 只做 O(1) 判断：可见根数量与首个根对象是否一致。
+  /// 深层结构与展开状态的变化由各变更点的显式置脏负责，
+  /// 调试期再由 [_probeFlatCache] 抽样兜底。
+  bool _isFlatCacheConsistent() {
+    final List<OutlineNode> roots = _visibleRoots;
+    if (roots.length != _flatCacheRootCount) return false;
+    if (roots.isEmpty) return true;
+    return identical(roots.first, _flatCacheFirstRoot);
+  }
+
+  /// 调试期抽样比对缓存与实时结果
+  ///
+  /// 每 16 次命中校验一次，用无缓存路径重建后逐项比较。
+  /// 不一致说明有变更点漏了 [_invalidateFlatCache]，此处打印差异便于定位，
+  /// 不抛断言，避免调试期被缓存不一致直接打断。
+  void _probeFlatCache(List<FlatNode> cached) {
+    _flatCacheProbeTick = (_flatCacheProbeTick + 1) % 16;
+    if (_flatCacheProbeTick != 0) return;
+
+    final List<FlatNode> fresh = _flattenUncached();
+    if (fresh.length != cached.length) {
+      debugPrint(
+        '[flatCache] 长度不一致 cached=${cached.length} fresh=${fresh.length}，请检查变更点是否遗漏置脏',
+      );
+      return;
+    }
+    for (int i = 0; i < fresh.length; i++) {
+      if (cached[i].node.id != fresh[i].node.id || cached[i].depth != fresh[i].depth) {
+        debugPrint(
+          '[flatCache] 节点序列不一致 index=$i '
+          'cached=${cached[i].node.id}/${cached[i].depth} '
+          'fresh=${fresh[i].node.id}/${fresh[i].depth}，请检查变更点是否遗漏置脏',
+        );
+        return;
       }
     }
-    return result;
   }
 
   /// 构建节点列表的展示数据
@@ -857,6 +943,9 @@ class OutlineEditorState extends State<OutlineEditor>
 
   List<_OutlineDisplayRow> _buildDisplayRowsImpl() {
     final List<_OutlineDisplayRow> rows = [];
+    // 同一次遍历顺带产出可见扁平列表，作为 [_flatten] 的缓存；
+    // 折叠动画期间额外保留的子节点行不进入该列表（它们已不属于可见节点）
+    final List<FlatNode> flatNodes = [];
 
     // rowFoldProgress 为该节点行所属祖先的收拢动画进度，
     // foldDotDepth 为收拢目标圆点所在节点的深度
@@ -866,16 +955,19 @@ class OutlineEditorState extends State<OutlineEditor>
       OutlineNode? parent,
       Animation<double>? rowFoldProgress,
       int foldDotDepth,
+      bool visibleInFlat,
     ) {
       final Animation<double>? ownFold = _foldAnimations[node.id];
+      final FlatNode flatNode = FlatNode(node: node, depth: depth, parent: parent);
       rows.add(
         _OutlineDisplayRow(
-          flatNode: FlatNode(node: node, depth: depth, parent: parent),
+          flatNode: flatNode,
           foldProgress: rowFoldProgress,
           foldDotDepth: rowFoldProgress == null ? null : foldDotDepth,
           dotFoldProgress: ownFold,
         ),
       );
+      if (visibleInFlat) flatNodes.add(flatNode);
 
       // 展开的节点正常展示子节点；处于折叠动画中的节点在动画期间也需要展示子节点行
       if (!node.isExpanded && ownFold == null) return;
@@ -883,14 +975,19 @@ class OutlineEditorState extends State<OutlineEditor>
       // 当前节点自身有动画时，子节点统一收进当前节点的圆点；否则沿用祖先动画的目标圆点
       final Animation<double>? childFoldProgress = ownFold ?? rowFoldProgress;
       final int childFoldDotDepth = ownFold != null ? depth : foldDotDepth;
+      // 折叠动画期间展示的子节点行仍要绘制，但语义上已不可见，不计入扁平列表
+      final bool childVisibleInFlat = visibleInFlat && node.isExpanded;
       for (final child in node.children) {
-        walk(child, depth + 1, node, childFoldProgress, childFoldDotDepth);
+        walk(child, depth + 1, node, childFoldProgress, childFoldDotDepth, childVisibleInFlat);
       }
     }
 
     for (final root in _visibleRoots) {
-      walk(root, 0, null, null, 0);
+      walk(root, 0, null, null, 0, true);
     }
+
+    // 每次构建都以当前树为准重建缓存，跨帧的置脏遗漏最多影响一帧
+    _storeFlatCache(flatNodes);
     return rows;
   }
 
@@ -1013,6 +1110,7 @@ class OutlineEditorState extends State<OutlineEditor>
 
     setState(() {
       _focusNodeId = nodeId;
+      _invalidateFlatCache();
       // 清除旧的节点选区与焦点记录，避免工具栏或选区继续作用于已不可见的节点
       _selectedNodeIds.clear();
       _selectAllLevel = 0;
@@ -1412,9 +1510,11 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 老文件没有 ID 时自动生成，新版文件里重复的 ID 也会重新生成。
   void parseFromText(String text) {
     _roots.clear();
+    _invalidateFlatCache();
     final seenIds = <String>{};
     // 重新解析内容后旧的主题节点可能已不存在，回到显示全部节点的视图
     _focusNodeId = null;
+    _invalidateFlatCache();
     // 重建后旧节点对象失效，正在编辑备注的节点已不存在
     _noteEditingNodeId = null;
     // 栈中保存 (节点, 深度) 对
@@ -1465,8 +1565,10 @@ class OutlineEditorState extends State<OutlineEditor>
 
       if (stack.isEmpty) {
         _roots.add(node);
+        _invalidateFlatCache();
       } else {
         stack.last.$1.children.add(node);
+        _invalidateFlatCache();
       }
       stack.add((node, depth));
     }
@@ -1474,6 +1576,7 @@ class OutlineEditorState extends State<OutlineEditor>
     // 解析结果为空时创建一个默认空节点，始终保证至少有一个节点存在
     if (_roots.isEmpty) {
       _roots.add(_createNode(''));
+      _invalidateFlatCache();
     }
 
     // 同步资源：为新节点创建控制器/焦点节点，清理已不存在的节点资源
@@ -2162,6 +2265,7 @@ class OutlineEditorState extends State<OutlineEditor>
   void _applyFoldState(Set<String> collapsedKeys) {
     void walk(OutlineNode node, String path) {
       node.isExpanded = !collapsedKeys.contains(node.id) && !collapsedKeys.contains(path);
+      _invalidateFlatCache();
       for (int i = 0; i < node.children.length; i++) {
         walk(node.children[i], '$path.$i');
       }
@@ -2753,6 +2857,9 @@ class OutlineEditorState extends State<OutlineEditor>
       ..clear()
       ..addAll(snapshot.roots.map((r) => r.clone()));
 
+    // 整棵树已替换为新克隆出的节点对象，扁平缓存中的旧引用必须作废
+    _invalidateFlatCache();
+
     // 同步控制器/焦点节点/全局键与新的树结构
     _syncResourcesWithTree();
 
@@ -2766,6 +2873,7 @@ class OutlineEditorState extends State<OutlineEditor>
     // 撤销后当前主题节点可能已不存在，回退到显示全部节点的视图
     if (_focusNodeId != null && _findNode(_focusNodeId!) == null) {
       _focusNodeId = null;
+      _invalidateFlatCache();
     }
 
     // 快照记录着备注编辑状态且备注文本确实变化时，把焦点交还给该备注区；
@@ -3386,7 +3494,9 @@ class OutlineEditorState extends State<OutlineEditor>
         final newNode = _createNode('');
         _ensureResources(newNode);
         currentNode.children.insert(0, newNode);
+        _invalidateFlatCache();
         currentNode.isExpanded = true;
+        _invalidateFlatCache();
 
         _scheduleRevealBeforePaint(newNode.id);
         setState(() {});
@@ -3484,8 +3594,10 @@ class OutlineEditorState extends State<OutlineEditor>
     final siblings = location.parent?.children ?? _roots;
     final node = siblings.removeAt(location.index);
     parent.children.add(node);
+    _invalidateFlatCache();
     // 缩进后自动展开父节点，使新子节点可见
     parent.isExpanded = true;
+    _invalidateFlatCache();
   }
 
   /// 查找节点批量缩进时的目标父节点
@@ -3543,6 +3655,7 @@ class OutlineEditorState extends State<OutlineEditor>
 
     final grandparentSiblings = grandparentLocation.parent?.children ?? _roots;
     final node = parent.children.removeAt(location.index);
+    _invalidateFlatCache();
     grandparentSiblings.insert(grandparentLocation.index + 1, node);
   }
 
@@ -3750,6 +3863,7 @@ class OutlineEditorState extends State<OutlineEditor>
     final bool willExpand = !node.isExpanded;
     setState(() {
       node.isExpanded = willExpand;
+      _invalidateFlatCache();
     });
 
     // 有子节点时以动画呈现子节点收进圆点或从圆点展开；
@@ -3778,9 +3892,12 @@ class OutlineEditorState extends State<OutlineEditor>
     if (focusNode != null) {
       // 主题视图中的“添加节点”即添加子主题，并展开父节点以便立即看到新节点
       focusNode.children.add(newNode);
+      _invalidateFlatCache();
       focusNode.isExpanded = true;
+      _invalidateFlatCache();
     } else {
       _roots.add(newNode);
+      _invalidateFlatCache();
     }
     _scheduleRevealBeforePaint(newNode.id);
     setState(() {});
@@ -3800,6 +3917,7 @@ class OutlineEditorState extends State<OutlineEditor>
   void _expandAll() {
     void walk(OutlineNode node) {
       node.isExpanded = true;
+      _invalidateFlatCache();
       for (final child in node.children) {
         walk(child);
       }
@@ -3818,6 +3936,7 @@ class OutlineEditorState extends State<OutlineEditor>
   void _collapseAll() {
     void walk(OutlineNode node) {
       node.isExpanded = false;
+      _invalidateFlatCache();
       for (final child in node.children) {
         walk(child);
       }
@@ -4023,8 +4142,10 @@ class OutlineEditorState extends State<OutlineEditor>
       case _OutlineReorderPlacement.firstChild:
         final targetNode = (targetLocation.parent?.children ?? _roots)[targetLocation.index];
         targetNode.children.insert(0, node);
+        _invalidateFlatCache();
         // 放入子节点后展开目标节点，使新子节点可见
         targetNode.isExpanded = true;
+        _invalidateFlatCache();
     }
   }
 
@@ -6189,7 +6310,9 @@ class OutlineEditorState extends State<OutlineEditor>
         _ensureResourcesForNode(child);
       }
       currentNode.children.addAll(firstNode.children);
+      _invalidateFlatCache();
       currentNode.isExpanded = true;
+      _invalidateFlatCache();
     }
 
     // 其余根节点作为同级节点插入到当前节点之后
@@ -6340,7 +6463,9 @@ class OutlineEditorState extends State<OutlineEditor>
         roots.add(node);
       } else {
         stack.last.$1.children.add(node);
+        _invalidateFlatCache();
         stack.last.$1.isExpanded = true;
+        _invalidateFlatCache();
       }
       stack.add((node, depth));
     }
@@ -6381,6 +6506,7 @@ class OutlineEditorState extends State<OutlineEditor>
     node.styleRanges = List.of(parsed.styleRanges);
     for (final child in parsed.children) {
       node.children.add(_buildNodeFromParsed(child));
+      _invalidateFlatCache();
     }
     return node;
   }
@@ -7460,6 +7586,7 @@ class OutlineEditorState extends State<OutlineEditor>
     for (final ancestor in ancestors) {
       if (!ancestor.isExpanded) {
         ancestor.isExpanded = true;
+        _invalidateFlatCache();
         changed = true;
       }
     }
