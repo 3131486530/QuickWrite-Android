@@ -3074,7 +3074,9 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 用快照中的树结构替换当前树，并同步控制器、焦点节点等资源，
   /// 然后恢复焦点、选区和文字样式状态。
   /// 同步执行焦点和选区恢复，避免 post-frame 回调交叉导致状态错乱。
-  void applyUndoSnapshot(OutlineTreeSnapshot snapshot) {
+  ///
+  /// [change] 为本次撤销/重做的文本改动区间，用于把光标精确落到改动处。
+  void applyUndoSnapshot(OutlineTreeSnapshot snapshot, {OutlineUndoChange? change}) {
     // 备注内容变化时，撤销/恢复的落点应是备注区；记录变化前的备注文本用于定位光标
     final String? noteNodeId = snapshot.noteEditingNodeId;
     final String noteBefore = noteNodeId == null ? '' : (_findNode(noteNodeId)?.note ?? '');
@@ -3141,6 +3143,9 @@ class OutlineEditorState extends State<OutlineEditor>
         _noteCaretAtChange(noteBefore, noteNode.note),
         correctAfterOpen: noteEditorSwitched,
       );
+    } else if (change != null && _findNode(change.nodeId) != null) {
+      // 正文文本改动：把焦点、光标与视口直接落到改动区间
+      _restoreTextChangeFocus(change);
     } else {
       // 同步恢复焦点和选区，不依赖 post-frame，避免多次撤销/重做时回调交叉
       _restoreFocusFromSnapshot(snapshot);
@@ -3200,6 +3205,50 @@ class OutlineEditorState extends State<OutlineEditor>
       suffixLength++;
     }
     return afterText.length - suffixLength;
+  }
+
+  /// 撤销/重做后把焦点、光标与视口定位到本次文本改动的区间
+  ///
+  /// 改动区间非空时选中该区间，一眼能看出这一段被撤销/恢复了；
+  /// 纯删除（区间为空）时把光标停在删除点。
+  void _restoreTextChangeFocus(OutlineUndoChange change) {
+    final String nodeId = change.nodeId;
+    final controller = _controllers[nodeId];
+    final focusNode = _focusNodes[nodeId];
+    if (controller == null || focusNode == null) {
+      _revealNodeAfterUndo(nodeId);
+      return;
+    }
+
+    // 文本与快照不一致时区间不可信（如输入法仍在 composing），退回通用恢复
+    if (controller.text != change.text) {
+      _revealNodeAfterUndo(nodeId);
+      return;
+    }
+
+    final int start = change.start.clamp(0, change.text.length);
+    final int end = change.end.clamp(start, change.text.length);
+    final TextSelection target = TextSelection(baseOffset: start, extentOffset: end);
+
+    _lastFocusedNodeId = nodeId;
+    // 编辑中的节点保持焦点（撤销多由键盘/编辑态触发），
+    // 非编辑态不主动唤起输入法，只滚动定位到改动节点
+    final bool wasEditing = _focusNodes.values.any((f) => f.hasFocus) || !PlatformCapabilities.isMobile;
+    if (wasEditing) {
+      focusNode.requestFocus();
+    }
+    controller.value = controller.value.copyWith(selection: target, composing: TextRange.empty);
+
+    // EditableText 重建与光标自动可见的滚动都会覆盖选区与视口，帧末再校正一次
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (controller.text != change.text) return;
+      if (controller.selection != target) {
+        controller.selection = target;
+      }
+    });
+
+    _revealNodeAfterUndo(nodeId);
   }
 
   /// 从快照恢复焦点和文本选区

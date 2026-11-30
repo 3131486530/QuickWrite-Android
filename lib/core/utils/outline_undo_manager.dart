@@ -112,6 +112,31 @@ class OutlineUndoAction {
   });
 }
 
+/// 撤销/重做时的文本改动区间
+///
+/// 记录本次操作影响的正文节点，以及恢复后文本中真正变化的区间，
+/// 供编辑器把光标/选区落到改动处，让用户一眼看出「从哪里到哪里」。
+class OutlineUndoChange {
+  /// 发生改动的节点 ID
+  final String nodeId;
+
+  /// 恢复后的节点文本（撤销为 before 文本，重做为 after 文本）
+  final String text;
+
+  /// 改动区间起点（含）
+  final int start;
+
+  /// 改动区间终点（不含）；等于 [start] 表示纯删除
+  final int end;
+
+  const OutlineUndoChange({
+    required this.nodeId,
+    required this.text,
+    required this.start,
+    required this.end,
+  });
+}
+
 /// 大纲编辑器撤销/恢复管理器
 ///
 /// 全局管理整个大纲编辑器的撤销/恢复栈，采用纯快照模式。
@@ -170,7 +195,9 @@ class OutlineUndoManager {
   }) _captureSnapshot;
 
   /// 应用快照的回调（由编辑器状态提供）
-  final void Function(OutlineTreeSnapshot snapshot) _applySnapshot;
+  ///
+  /// [change] 为本次撤销/重做的文本改动区间，结构操作与备注/标题编辑为 null。
+  final void Function(OutlineTreeSnapshot snapshot, {OutlineUndoChange? change}) _applySnapshot;
 
   OutlineUndoManager({
     required OutlineTreeSnapshot Function({
@@ -179,7 +206,7 @@ class OutlineUndoManager {
       Map<String, String>? nodeTextOverrides,
       Map<String, int>? nodeCaretOffsets,
     }) captureSnapshot,
-    required void Function(OutlineTreeSnapshot) applySnapshot,
+    required void Function(OutlineTreeSnapshot snapshot, {OutlineUndoChange? change}) applySnapshot,
     this.maxLevels = 100,
   })  : _captureSnapshot = captureSnapshot,
         _applySnapshot = applySnapshot;
@@ -469,8 +496,8 @@ class OutlineUndoManager {
     _isUndoRedoing = true;
     final action = _undoStack.removeLast();
     _redoStack.add(action);
-    // 撤销 = 应用 before 快照
-    _applySnapshot(action.before);
+    // 撤销 = 应用 before 快照，并把改动区间交给编辑器定位光标
+    _applySnapshot(action.before, change: _changeOf(action, undo: true));
     _refreshLastValues();
     _isUndoRedoing = false;
     return true;
@@ -488,10 +515,45 @@ class OutlineUndoManager {
     // 重做 = 应用 after 快照
     // 修正光标位置：中文输入法 composing 结束时光标可能停在新增文字前面，这里将其推到新增文字末尾
     final correctedAfter = _correctRedoCursorPosition(action.before, action.after);
-    _applySnapshot(correctedAfter);
+    _applySnapshot(correctedAfter, change: _changeOf(action, undo: false));
     _refreshLastValues();
     _isUndoRedoing = false;
     return true;
+  }
+
+  /// 计算本次撤销/重做的文本改动区间
+  ///
+  /// 仅正文文本编辑动作带 [OutlineUndoAction.editedNodeId]；备注与标题各有
+  /// 独立的落点逻辑，结构操作则沿用快照中的焦点节点。
+  OutlineUndoChange? _changeOf(OutlineUndoAction action, {required bool undo}) {
+    final String? nodeId = action.editedNodeId;
+    if (nodeId == null) return null;
+
+    final String beforeText = _getNodeText(action.before, nodeId);
+    final String afterText = _getNodeText(action.after, nodeId);
+    if (beforeText == afterText) return null;
+
+    final String target = undo ? beforeText : afterText;
+    final String other = undo ? afterText : beforeText;
+    final int minLength = target.length < other.length ? target.length : other.length;
+
+    int prefixLength = 0;
+    while (prefixLength < minLength && target[prefixLength] == other[prefixLength]) {
+      prefixLength++;
+    }
+    int suffixLength = 0;
+    while (suffixLength < minLength - prefixLength &&
+        target[target.length - 1 - suffixLength] == other[other.length - 1 - suffixLength]) {
+      suffixLength++;
+    }
+
+    final int end = target.length - suffixLength;
+    return OutlineUndoChange(
+      nodeId: nodeId,
+      text: target,
+      start: prefixLength,
+      end: end < prefixLength ? prefixLength : end,
+    );
   }
 
   /// 修正重做时的光标位置
