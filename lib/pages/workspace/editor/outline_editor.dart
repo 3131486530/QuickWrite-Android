@@ -779,7 +779,15 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 当前进入的主题节点（未进入主题时为 null）
   OutlineNode? get _focusNode {
     final nodeId = _focusNodeId;
-    return nodeId == null ? null : _findNode(nodeId);
+    if (nodeId == null) return null;
+    if (_focusNodeResolved && _focusNodeResolvedId == nodeId) {
+      return _focusNodeResolvedNode;
+    }
+    final OutlineNode? node = _findNode(nodeId);
+    _focusNodeResolvedId = nodeId;
+    _focusNodeResolvedNode = node;
+    _focusNodeResolved = true;
+    return node;
   }
 
   /// 编辑区当前展示的顶级节点列表
@@ -824,14 +832,34 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 缓存建立时的首个可见根，用于 O(1) 的一致性校验
   OutlineNode? _flatCacheFirstRoot;
 
+  /// 缓存建立时的主题焦点 ID，用于 O(1) 的一致性校验
+  String? _flatCacheFocusId;
+
   /// 抽样校验计数，避免调试期每次都做全量重建
   int _flatCacheProbeTick = 0;
+
+  /// 焦点节点解析结果缓存
+  ///
+  /// 主题视图下的可见根就是焦点节点的子节点，而 [_focusNode] 需要全树查找，
+  /// 若每次都重新解析，缓存命中路径仍是 O(n)。节点对象引用在结构未变时保持有效，
+  /// 因此按焦点 ID 缓存解析结果，[_invalidateFlatCache] 时一并作废。
+  bool _focusNodeResolved = false;
+
+  /// 已解析的焦点 ID
+  String? _focusNodeResolvedId;
+
+  /// 已解析出的焦点节点，节点已不存在时为 null
+  OutlineNode? _focusNodeResolvedNode;
 
   /// 标记扁平化缓存失效
   ///
   /// 树的父子结构、展开状态或主题焦点发生变化时必须调用。
   void _invalidateFlatCache() {
     _flatCache = null;
+    // 树结构可能已被替换或节点已被删除，焦点解析结果一并作废
+    _focusNodeResolved = false;
+    _focusNodeResolvedId = null;
+    _focusNodeResolvedNode = null;
   }
 
   /// 扁平化树形结构为一维列表（仅包含可见的展开节点）
@@ -881,14 +909,19 @@ class OutlineEditorState extends State<OutlineEditor>
     _flatCache = nodes;
     _flatCacheRootCount = roots.length;
     _flatCacheFirstRoot = roots.isEmpty ? null : roots.first;
+    _flatCacheFocusId = _focusNodeId;
   }
 
   /// 缓存与当前可见根是否仍然对应
   ///
-  /// 只做 O(1) 判断：可见根数量与首个根对象是否一致。
+  /// 只做 O(1) 判断：主题焦点快照、可见根数量与首个根对象是否一致。
+  /// 焦点节点的解析结果由 [_focusNode] 缓存，求可见根本身也是 O(1)。
   /// 深层结构与展开状态的变化由各变更点的显式置脏负责，
   /// 调试期再由 [_probeFlatCache] 抽样兜底。
   bool _isFlatCacheConsistent() {
+    // 主题焦点切换必然经过 [_invalidateFlatCache]，这里先用快照短路，
+    // 避免主题视图下为求可见根而解析焦点节点
+    if (_focusNodeId != _flatCacheFocusId) return false;
     final List<OutlineNode> roots = _visibleRoots;
     if (roots.length != _flatCacheRootCount) return false;
     if (roots.isEmpty) return true;
@@ -897,30 +930,57 @@ class OutlineEditorState extends State<OutlineEditor>
 
   /// 调试期抽样比对缓存与实时结果
   ///
-  /// 每 16 次命中校验一次，用无缓存路径重建后逐项比较。
+  /// 每 8 次命中校验一次，按实时树逐项比对缓存（不额外分配列表）。
   /// 不一致说明有变更点漏了 [_invalidateFlatCache]，此处打印差异便于定位，
   /// 不抛断言，避免调试期被缓存不一致直接打断。
   void _probeFlatCache(List<FlatNode> cached) {
-    _flatCacheProbeTick = (_flatCacheProbeTick + 1) % 16;
+    _flatCacheProbeTick = (_flatCacheProbeTick + 1) % 8;
     if (_flatCacheProbeTick != 0) return;
+    _flatCacheMatchesTree(cached, '命中校验');
+  }
 
-    final List<FlatNode> fresh = _flattenUncached();
-    if (fresh.length != cached.length) {
-      debugPrint(
-        '[flatCache] 长度不一致 cached=${cached.length} fresh=${fresh.length}，请检查变更点是否遗漏置脏',
-      );
-      return;
-    }
-    for (int i = 0; i < fresh.length; i++) {
-      if (cached[i].node.id != fresh[i].node.id || cached[i].depth != fresh[i].depth) {
-        debugPrint(
-          '[flatCache] 节点序列不一致 index=$i '
-          'cached=${cached[i].node.id}/${cached[i].depth} '
-          'fresh=${fresh[i].node.id}/${fresh[i].depth}，请检查变更点是否遗漏置脏',
-        );
+  /// 逐项比对缓存与实时树，不一致时打印首个差异
+  ///
+  /// 遍历过程直接与缓存按序对齐，不额外分配列表，调试期可高频调用。
+  /// 用节点对象身份而非 ID 比较，整树被克隆替换后残留的旧引用也能被发现。
+  bool _flatCacheMatchesTree(List<FlatNode> cached, String stage) {
+    int index = 0;
+    String? problem;
+
+    void walk(OutlineNode node, int depth) {
+      if (problem != null) return;
+      if (index >= cached.length) {
+        problem = '缓存过短，已到末尾仍有节点 ${node.id}';
         return;
       }
+      final FlatNode item = cached[index];
+      if (!identical(item.node, node) || item.depth != depth) {
+        problem =
+            'index=$index 缓存=${item.node.id}/${item.depth} '
+            '实时=${node.id}/$depth';
+        return;
+      }
+      index++;
+      if (node.isExpanded) {
+        for (final child in node.children) {
+          walk(child, depth + 1);
+          if (problem != null) return;
+        }
+      }
     }
+
+    for (final root in _visibleRoots) {
+      walk(root, 0);
+      if (problem != null) break;
+    }
+    if (problem == null && index != cached.length) {
+      problem = '缓存过长，实时树只有 $index 个节点，缓存有 ${cached.length} 个';
+    }
+    if (problem != null) {
+      debugPrint('[flatCache] $stage 不一致：$problem，请检查变更点是否遗漏置脏');
+      return false;
+    }
+    return true;
   }
 
   /// 构建节点列表的展示数据
@@ -988,6 +1048,9 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 每次构建都以当前树为准重建缓存，跨帧的置脏遗漏最多影响一帧
     _storeFlatCache(flatNodes);
+    // 构建产出的扁平列表必须与 [_flattenUncached] 语义一致，否则缓存被写坏，
+    // 调试期逐帧校验一次，walk 逻辑若被改动会立刻暴露
+    if (kDebugMode) _flatCacheMatchesTree(flatNodes, '构建回写校验');
     return rows;
   }
 
