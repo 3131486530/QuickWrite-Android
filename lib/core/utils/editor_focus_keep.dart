@@ -32,6 +32,14 @@ class EditorFocusKeep {
   /// 因弹层打开而被挂起取焦能力的输入节点
   static final Set<FocusNode> _suspended = <FocusNode>{};
 
+  /// 撤销/重做刚把落点定在正文一侧
+  ///
+  /// 「最近输入位置」只在输入框真正获得焦点时更新，标题一旦最后被聚焦，
+  /// 弹层关闭时的焦点归还就一直偏向标题；撤销正文时正文拿不到焦点，
+  /// 序号永远翻不过去，焦点会一直卡在标题上。这里由编辑器在落地时显式声明
+  /// 落点，让下一次焦点归还跟随撤销结果，而不是跟随旧记录。
+  static bool _editorLandingRequested = false;
+
   /// 登记编辑器正文输入节点
   ///
   /// 节点每次获得焦点时更新「最近聚焦」记录：点击顶部快捷键或左右抽屉时
@@ -57,6 +65,8 @@ class EditorFocusKeep {
       if (node.hasFocus) {
         _lastTitleFocus = node;
         _titleSeq = ++_focusSeq;
+        // 用户已真实回到标题输入，撤销时留下的正文落点偏好应当失效
+        _editorLandingRequested = false;
       }
     });
   }
@@ -110,6 +120,18 @@ class EditorFocusKeep {
   /// 标记弹层已关闭
   static void endOverlay() {
     if (_overlayDepth > 0) _overlayDepth--;
+  }
+
+  /// 撤销/重做落到正文或备注后调用，声明本次落点在正文一侧
+  static void preferEditorFocus() {
+    _editorSeq = ++_focusSeq;
+    _editorLandingRequested = true;
+  }
+
+  /// 撤销/重做落到标题后调用，声明本次落点在标题
+  static void preferTitleFocus() {
+    _titleSeq = ++_focusSeq;
+    _editorLandingRequested = false;
   }
 
   /// 把焦点还给最近一次聚焦的编辑器正文输入节点
@@ -189,6 +211,11 @@ class EditorFocusKeep {
   /// 以及抢在弹层关闭动画之前唤起输入法。
   static void restore(FocusNode? node) {
     if (overlayOpen) return;
+    // 撤销/重做刚把落点定在正文时，不能被「最近输入在标题」的旧记录拉回标题
+    if (_editorLandingRequested) {
+      _editorLandingRequested = false;
+      if (restoreLastEditorFocus()) return;
+    }
     // 最近一次输入落在标题上时优先还回标题：[capture] 记录的节点可能已被
     // 弹层路由还给了正文，照它恢复会把光标落到正文，后续插入也会插错位置
     final FocusNode? title = lastTitleFocus;
@@ -209,6 +236,11 @@ class EditorFocusKeep {
   /// 把刚还给标题的焦点又抢回正文。
   static void restoreAfterOverlay(FocusNode? previous) {
     if (overlayOpen) return;
+    // 撤销/重做已把落点定在正文：弹层关闭时不许再把焦点还给标题
+    if (_editorLandingRequested) {
+      _editorLandingRequested = false;
+      if (restoreLastEditorFocus()) return;
+    }
     // 打开弹层前最近一次输入落在标题上时优先还回标题：
     // capture 记录的节点可能已被弹层路由还给了正文，
     // 照它恢复会把光标落到正文，后续操作也会作用到正文

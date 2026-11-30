@@ -3174,6 +3174,14 @@ class OutlineEditorState extends State<OutlineEditor>
       // 同步恢复焦点和选区，不依赖 post-frame，避免多次撤销/重做时回调交叉
       _restoreFocusFromSnapshot(snapshot);
     }
+    if (!titleChanged) {
+      // 落点不是标题：帧末标题仍持有焦点说明本次恢复没抢到焦点（目标节点尚未构建
+      // 或移动端非编辑态），解除标题焦点，避免光标停在标题让人误以为撤销没生效
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_titleFocusNode.hasFocus) _titleFocusNode.unfocus();
+      });
+    }
     // 撤销可能移除正在编辑的表格等控件，焦点丢失时交还编辑器保证快捷键可用
     if (!titleChanged) _restoreEditorFocusIfIdle();
 
@@ -3189,6 +3197,8 @@ class OutlineEditorState extends State<OutlineEditor>
   /// [correctAfterOpen] 为 true 时表示备注区刚展开，其自身会在帧末聚焦并把光标
   /// 放到末尾，需要下一帧再校正一次。
   void _focusNoteNode(String nodeId, int caretOffset, {required bool correctAfterOpen}) {
+    // 备注与正文同属正文一侧落点
+    EditorFocusKeep.preferEditorFocus();
     _scrollToNode(nodeId, onDone: () {
       if (!mounted) return;
       void apply() {
@@ -3239,14 +3249,25 @@ class OutlineEditorState extends State<OutlineEditor>
     final String nodeId = change.nodeId!;
     final controller = _controllers[nodeId];
     final focusNode = _focusNodes[nodeId];
+    // 进函数先记录：撤销触发前焦点若在标题上，本次是正文落点就必须把焦点带走
+    final bool titleHeldFocus = _titleFocusNode.hasFocus;
+    // 声明落点在正文：弹层关闭时的焦点归还要跟着撤销结果走，不能再回到标题
+    EditorFocusKeep.preferEditorFocus();
     if (controller == null || focusNode == null) {
       _revealNodeAfterUndo(nodeId);
+      if (titleHeldFocus) {
+        // 节点尚未构建，等滚动定位把它建出来后再交还焦点
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _focusNodes[nodeId]?.requestFocus();
+        });
+      }
       return;
     }
 
     // 文本与快照不一致时区间不可信（如输入法仍在 composing），退回通用恢复
     if (controller.text != change.text) {
       _revealNodeAfterUndo(nodeId);
+      if (titleHeldFocus) focusNode.requestFocus();
       return;
     }
 
@@ -3257,7 +3278,12 @@ class OutlineEditorState extends State<OutlineEditor>
     _lastFocusedNodeId = nodeId;
     // 编辑中的节点保持焦点（撤销多由键盘/编辑态触发），
     // 非编辑态不主动唤起输入法，只滚动定位到改动节点
-    final bool wasEditing = _focusNodes.values.any((f) => f.hasFocus) || !PlatformCapabilities.isMobile;
+    // 标题输入框持有焦点同样属于编辑态：用户在标题里改完再撤销正文时，
+    // 焦点必须跟着交还正文，否则光标会一直停在标题上（正文只设了选区，
+    // 没有输入焦点就不显示光标，看起来像撤销没生效）
+    final bool wasEditing = titleHeldFocus ||
+        _focusNodes.values.any((f) => f.hasFocus) ||
+        !PlatformCapabilities.isMobile;
     if (wasEditing) {
       focusNode.requestFocus();
     }
@@ -3287,6 +3313,8 @@ class OutlineEditorState extends State<OutlineEditor>
     int attempt = 0,
   }) {
     if (!mounted) return;
+    // 标题是本次撤销/恢复的落点，后续焦点归还也应偏向标题
+    EditorFocusKeep.preferTitleFocus();
     // 主题模式下标题位置展示的是只读的主题文本，没有可恢复光标的输入框
     if (_focusNode != null) return;
     // 标题在设置中被隐藏时不构建输入框，无需定位
@@ -3371,8 +3399,12 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 同步执行焦点请求和选区设置，确保撤销/重做后光标位置正确。
   /// 同时注册一个 post-frame 回调作为兜底，防止 TextField 内部行为覆盖选区。
   void _restoreFocusFromSnapshot(OutlineTreeSnapshot snapshot) {
+    // 结构/通用落点都在正文一侧
+    EditorFocusKeep.preferEditorFocus();
     // 移动端不主动唤起输入法，仅在桌面端恢复焦点，移动端只恢复选区
-    final bool canRequestFocus = !PlatformCapabilities.isMobile;
+    // 移动端默认不主动唤起输入法，但标题输入框正持有焦点时说明处于编辑态，
+    // 此时要把焦点交还目标节点，避免焦点一直卡在标题
+    final bool canRequestFocus = !PlatformCapabilities.isMobile || _titleFocusNode.hasFocus;
     final focusedId = snapshot.focusedNodeId;
     if (focusedId == null) {
       // 无焦点记录时，若有节点选区则激活编辑器焦点
