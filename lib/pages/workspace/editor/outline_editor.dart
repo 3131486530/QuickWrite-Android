@@ -2885,6 +2885,11 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 由 [_computeStats] 重新全量统计，避免增量与实际数据脱节。
   bool _statsValid = false;
 
+  /// 正在把软键盘回车插入的换行符从节点文本中剥离
+  ///
+  /// 剥离过程会回写控制器文本，用它挡住由此产生的重入回调。
+  bool _handlingNodeLineBreak = false;
+
   /// 把一次节点文本变化增量地并入统计
   ///
   /// 只由节点输入框的 onChanged 调用：它同时知道变化前后的文本，
@@ -3602,6 +3607,50 @@ class OutlineEditorState extends State<OutlineEditor>
 
   // ================= 节点结构操作 =================
 
+  /// 处理软键盘回车在节点文本中插入的换行符
+  ///
+  /// 移动端输入法的回车键不产生键盘事件，而是在文本末尾插入换行符。
+  /// 大纲节点必须保持单行，因此这里剥掉换行符、把光标停在断点处，
+  /// 再按桌面端回车语义新建同级节点，避免换行符污染节点文本与保存内容。
+  void _handleNodeLineBreak(String nodeId, String newText) {
+    if (_handlingNodeLineBreak) return;
+    _handlingNodeLineBreak = true;
+    final controller = _controllers[nodeId];
+    final node = _findNode(nodeId);
+    final int breakIndex = newText.indexOf(RegExp(r'[\n\r]'));
+    final String cleaned = newText.replaceAll(RegExp(r'[\n\r]'), '');
+    try {
+      if (node != null && node.text != cleaned) {
+        final String oldText = node.text;
+        node.styleRanges = TextStyleRangeUtils.adjustForTextChange(
+          node.styleRanges,
+          oldText,
+          cleaned,
+          caretOffset: breakIndex < 0 ? null : breakIndex,
+        );
+        node.text = cleaned;
+        if (controller is RichTextEditingController) {
+          controller.styleRanges = node.styleRanges;
+        }
+        _applyTextEditToStats(nodeId, oldText, cleaned);
+        _notifyContentChanged(textOnly: true);
+      }
+      if (controller != null) {
+        int caret = breakIndex < 0 ? cleaned.length : breakIndex;
+        if (caret < 0) caret = 0;
+        if (caret > cleaned.length) caret = cleaned.length;
+        controller.value = TextEditingValue(
+          text: cleaned,
+          selection: TextSelection.collapsed(offset: caret),
+        );
+      }
+    } finally {
+      _handlingNodeLineBreak = false;
+    }
+    // 光标已停在换行发生的位置，交给既有的同级创建逻辑完成分裂与聚焦
+    _createSibling(nodeId);
+  }
+
   /// 创建同级新节点
   ///
   /// 按就近原则在光标位置插入新节点：
@@ -3639,6 +3688,7 @@ class OutlineEditorState extends State<OutlineEditor>
       final newNode = _createNode('');
       _ensureResources(newNode);
       siblings.insert(location.index, newNode);
+      _invalidateFlatCache();
 
       _scheduleRevealBeforePaint(newNode.id);
       setState(() {});
@@ -3663,6 +3713,7 @@ class OutlineEditorState extends State<OutlineEditor>
         final newNode = _createNode(textBefore, styleRanges: rangesBefore);
         _ensureResources(newNode);
         siblings.insert(location.index, newNode);
+      _invalidateFlatCache();
 
         // 当前节点只保留后半段文本，样式区间同步裁剪到后半段
         currentNode.styleRanges = rangesAfter;
@@ -3696,6 +3747,7 @@ class OutlineEditorState extends State<OutlineEditor>
       final newNode = _createNode(textAfter, styleRanges: rangesAfter);
       _ensureResources(newNode);
       siblings.insert(location.index + 1, newNode);
+      _invalidateFlatCache();
 
       _scheduleRevealBeforePaint(newNode.id);
       setState(() {});
@@ -3732,6 +3784,7 @@ class OutlineEditorState extends State<OutlineEditor>
       final newNode = _createNode('');
       _ensureResources(newNode);
       siblings.insert(location.index + 1, newNode);
+      _invalidateFlatCache();
 
       _scheduleRevealBeforePaint(newNode.id);
       setState(() {});
@@ -3747,6 +3800,7 @@ class OutlineEditorState extends State<OutlineEditor>
     final newNode = _createNode('');
     _ensureResources(newNode);
     siblings.insert(location.index + 1, newNode);
+      _invalidateFlatCache();
 
     _scheduleRevealBeforePaint(newNode.id);
     setState(() {});
@@ -4357,6 +4411,7 @@ class OutlineEditorState extends State<OutlineEditor>
     if (targetLocation == null) {
       // 目标节点已不存在，把节点放回原位置
       siblings.insert(location.index, node);
+      _invalidateFlatCache();
       return;
     }
 
@@ -4364,9 +4419,11 @@ class OutlineEditorState extends State<OutlineEditor>
       case _OutlineReorderPlacement.before:
         final targetSiblings = targetLocation.parent?.children ?? _roots;
         targetSiblings.insert(targetLocation.index, node);
+        _invalidateFlatCache();
       case _OutlineReorderPlacement.after:
         final targetSiblings = targetLocation.parent?.children ?? _roots;
         targetSiblings.insert(targetLocation.index + 1, node);
+        _invalidateFlatCache();
       case _OutlineReorderPlacement.firstChild:
         final targetNode = (targetLocation.parent?.children ?? _roots)[targetLocation.index];
         targetNode.children.insert(0, node);
@@ -9275,6 +9332,12 @@ class OutlineEditorState extends State<OutlineEditor>
       foldTargetDotDepth: displayRow.foldDotDepth,
       dotFoldProgress: displayRow.dotFoldProgress,
       onChanged: (newText) {
+        // 移动端软键盘的回车不走键盘事件，而是在文本里插入换行符：
+        // 大纲节点保持单行，命中换行时剥掉换行符并按桌面端回车语义新建同级节点
+        if (newText.contains('\n') || newText.contains('\r')) {
+          _handleNodeLineBreak(flatNode.node.id, newText);
+          return;
+        }
         final oldText = flatNode.node.text;
         if (oldText != newText) {
           final controller = _controllers[flatNode.node.id];
