@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
 import 'package:quick_write/pages/workspace/name_gen/name_generator_dialog.dart';
 import 'package:quick_write/pages/workspace/right_sidebar/widgets/book_info_section.dart';
 import 'package:quick_write/pages/workspace/right_sidebar/widgets/tools_display_settings.dart';
@@ -89,6 +90,7 @@ class _ToolsPanelState extends State<ToolsPanel> {
         return WritingStatsSection(tracker: context.watch<WorkspaceProvider>().sessionTracker);
       case ToolsSection.nameGen:
       case ToolsSection.sensitiveWord:
+      case ToolsSection.graph:
         return null;
     }
   }
@@ -152,10 +154,31 @@ class _ToolsPanelState extends State<ToolsPanel> {
           description: '扫描全书并定位敏感词',
           onTap: _openSensitiveWordCheck,
         );
+      case ToolsSection.graph:
+        return _buildToolButton(
+          context,
+          icon: Icons.account_tree_rounded,
+          title: '关系图',
+          description: '白板、思维导图、人物关系与地图',
+          onTap: _openGraph,
+        );
       case ToolsSection.bookInfo:
       case ToolsSection.stats:
         return null;
     }
+  }
+
+  /// 打开关系图
+  ///
+  /// 图谱按书籍存放在书籍目录下的 graphs 子目录，入口页负责新建与列表，
+  /// 具体画布在独立页面编辑，不占用正文编辑器内核。
+  void _openGraph() {
+    final provider = context.read<WorkspaceProvider>();
+    Navigator.of(context).push(
+      MaterialPageRoute<bool>(
+        builder: (_) => GraphListPage(bookTitle: provider.bookTitle),
+      ),
+    );
   }
 
   /// 打开随机取名弹窗

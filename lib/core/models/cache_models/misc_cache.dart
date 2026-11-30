@@ -75,7 +75,7 @@ class MiscCacheData {
     this.selectedGroupId = '',
     this.isChapterReversed = false,
     this.isSettingReversed = false,
-    this.toolsFunctionOrder = const ['nameGen', 'sensitiveWord'],
+    this.toolsFunctionOrder = const ['nameGen', 'sensitiveWord', 'graph'],
     this.toolsSectionOrder = const ['bookInfo', 'stats'],
     this.keywordHighlightEnabled = true,
     this.sensitiveWordHighlightEnabled = false,
@@ -95,14 +95,25 @@ class MiscCacheData {
       books[bookUuid] = BookGroupExpandCache.fromJson(bookData as Map<String, dynamic>);
     });
 
+    // 老版本缓存的功能区列表里没有「关系图」：仅在缺少版本标记时补一次，
+    // 用户主动隐藏后（已带标记）不再加回
+    final rawFunctionOrder = (json['toolsFunctionOrder'] as List<dynamic>?)
+        ?.map((e) => e as String)
+        .toList();
+    final functionOrder = <String>[
+      ...?rawFunctionOrder ?? const <String>['nameGen', 'sensitiveWord', 'graph'],
+    ];
+    if (rawFunctionOrder != null &&
+        (json['toolsSchemaVersion'] as int? ?? 0) < 1 &&
+        !functionOrder.contains('graph')) {
+      functionOrder.add('graph');
+    }
+
     return MiscCacheData(
       selectedGroupId: json['selectedGroupId'] as String? ?? '',
       isChapterReversed: json['isChapterReversed'] as bool? ?? false,
       isSettingReversed: json['isSettingReversed'] as bool? ?? false,
-      toolsFunctionOrder: (json['toolsFunctionOrder'] as List<dynamic>?)
-              ?.map((e) => e as String)
-              .toList() ??
-          const ['nameGen', 'sensitiveWord'],
+      toolsFunctionOrder: functionOrder,
       toolsSectionOrder: (json['toolsSectionOrder'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList() ??
@@ -126,6 +137,7 @@ class MiscCacheData {
       'selectedGroupId': selectedGroupId,
       'isChapterReversed': isChapterReversed,
       'isSettingReversed': isSettingReversed,
+      'toolsSchemaVersion': 1,
       'toolsFunctionOrder': toolsFunctionOrder,
       'toolsSectionOrder': toolsSectionOrder,
       'keywordHighlightEnabled': keywordHighlightEnabled,
