@@ -1385,7 +1385,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     if (_shouldUndoTitleFirst()) {
       final ChapterTitleEdit? edit = _titleUndoHistory.undo();
       if (edit != null) {
-        _applyChapterTitleText(edit.textBefore);
+        _applyChapterTitleText(edit.textBefore, from: edit.textAfter);
         _lastHistoryTargetIsTitle = true;
         return;
       }
@@ -1402,7 +1402,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 正文已无可撤销内容时退而撤销标题
     final ChapterTitleEdit? edit = _titleUndoHistory.undo();
     if (edit != null) {
-      _applyChapterTitleText(edit.textBefore);
+      _applyChapterTitleText(edit.textBefore, from: edit.textAfter);
       _lastHistoryTargetIsTitle = true;
     }
   }
@@ -1415,7 +1415,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     if (wantTitle && _titleUndoHistory.canRedo) {
       final ChapterTitleEdit? edit = _titleUndoHistory.redo();
       if (edit != null) {
-        _applyChapterTitleText(edit.textAfter);
+        _applyChapterTitleText(edit.textAfter, from: edit.textBefore);
         return;
       }
     }
@@ -1430,7 +1430,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     if (_titleUndoHistory.canRedo) {
       final ChapterTitleEdit? edit = _titleUndoHistory.redo();
       if (edit != null) {
-        _applyChapterTitleText(edit.textAfter);
+        _applyChapterTitleText(edit.textAfter, from: edit.textBefore);
         _lastHistoryTargetIsTitle = true;
       }
     }
@@ -1454,15 +1454,39 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     if (mounted) setState(() {});
   }
 
+  /// 比较两段文本，返回目标文本中变化区间的末尾位置
+  ///
+  /// 取公共前缀与公共后缀，中间即真正变化的部分；光标落在该区间末尾，
+  /// 撤销/重做后正好停在刚恢复或刚重做的内容之后，与正文撤销的落点规则一致。
+  /// 一律落在文本末尾会让连续撤销时光标始终停在标题尾巴上。
+  static int _caretOffsetForTitleChange(String from, String to) {
+    final int maxPrefix = from.length < to.length ? from.length : to.length;
+    int prefix = 0;
+    while (prefix < maxPrefix && from.codeUnitAt(prefix) == to.codeUnitAt(prefix)) {
+      prefix++;
+    }
+    final int maxSuffix = maxPrefix - prefix;
+    int suffix = 0;
+    while (suffix < maxSuffix &&
+        from.codeUnitAt(from.length - 1 - suffix) ==
+            to.codeUnitAt(to.length - 1 - suffix)) {
+      suffix++;
+    }
+    return prefix + (to.length - suffix - prefix);
+  }
+
   /// 按撤销/重做记录回写章节标题
-  void _applyChapterTitleText(String text) {
+  ///
+  /// [from] 为回写前的标题文本，用于计算光标落点；为空时退回落在末尾。
+  void _applyChapterTitleText(String text, {String? from}) {
     final TextEditingController? controller = widget.chapterTitleController;
     if (controller == null) return;
+    final int caret = from == null
+        ? text.length
+        : _caretOffsetForTitleChange(from, text).clamp(0, text.length);
+    final TextSelection selection = TextSelection.collapsed(offset: caret);
     _applyingTitleHistory = true;
-    controller.value = TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
+    controller.value = TextEditingValue(text: text, selection: selection);
     _applyingTitleHistory = false;
     _lastChapterTitle = text;
     widget.onChapterTitleChanged?.call(text);
@@ -1471,6 +1495,11 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 标题是本次撤销/重做的落点，光标交还标题输入框
     EditorFocusKeep.preferTitleFocus();
     _titleFocusNode.requestFocus();
+    // 输入框重建后会按自身规则重设光标，帧末复核一次；文本已被改动则放弃
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || controller.text != text) return;
+      if (controller.selection != selection) controller.selection = selection;
+    });
   }
 
   /// 剪切
