@@ -240,6 +240,12 @@ class _QwTextFieldState extends State<QwTextField>
   /// 当前生效的光标模式
   QwCaretMode _caretMode = QwCaretMode.system;
 
+  /// 正在监听的焦点节点，用于在聚焦/失焦时启停光标动画
+  FocusNode? _watchedFocusNode;
+
+  /// 是否已排入帧末贴挂任务，避免 build 反复注册回调
+  bool _painterAttachScheduled = false;
+
   /// 呼吸动画一次完整起伏（亮 → 暗 → 亮）的时长
   ///
   /// 与正文编辑器（re_editor 的 _CodeCursorBlinkController）呼吸周期一致，
@@ -284,6 +290,8 @@ class _QwTextFieldState extends State<QwTextField>
       showUnfocusedSelection: ContextMenu.showingListenable.value,
     );
     ContextMenu.showingListenable.addListener(_syncUnfocusedSelection);
+    _bindFocusNode();
+    _schedulePainterAttach();
   }
 
   @override
@@ -296,6 +304,8 @@ class _QwTextFieldState extends State<QwTextField>
   void didUpdateWidget(covariant QwTextField oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncPainterColors();
+    _bindFocusNode();
+    _schedulePainterAttach();
   }
 
   void _syncPainterColors() {
@@ -352,10 +362,29 @@ class _QwTextFieldState extends State<QwTextField>
   QwCaretMode _resolveCaretMode() {
     if (!PlatformCapabilities.isMobile) return QwCaretMode.system;
     if (widget.showCursor == false) return QwCaretMode.system;
+    // 未聚焦的输入框本就不绘制光标，无需为其运行动画：
+    // 大纲编辑器中每个可见节点都是一个输入框，若各自播放呼吸动画，
+    // 每帧都会各自触发一次整块文本重绘，长文档滚动与输入时会持续掉帧。
+    final FocusNode? focusNode = widget.focusNode;
+    if (focusNode != null && !focusNode.hasFocus) return QwCaretMode.steady;
     final SettingsService settings = SettingsService.instance;
     if (settings.breathingCursorEnabled) return QwCaretMode.breathing;
     if (settings.staticCursorEnabled) return QwCaretMode.steady;
     return QwCaretMode.system;
+  }
+
+  /// 监听焦点变化，聚焦状态切换时重新决定光标动画开关
+  void _bindFocusNode() {
+    final FocusNode? focusNode = widget.focusNode;
+    if (identical(focusNode, _watchedFocusNode)) return;
+    _watchedFocusNode?.removeListener(_onFocusNodeChanged);
+    _watchedFocusNode = focusNode;
+    _watchedFocusNode?.addListener(_onFocusNodeChanged);
+  }
+
+  void _onFocusNodeChanged() {
+    if (!mounted) return;
+    _applyCaretMode(_resolveCaretMode());
   }
 
   /// 应用光标模式：呼吸式启动动画，其余模式停止动画
@@ -415,6 +444,9 @@ class _QwTextFieldState extends State<QwTextField>
   void dispose() {
     ContextMenu.showingListenable.removeListener(_syncUnfocusedSelection);
     SettingsService.instance.removeListener(_onSettingsChanged);
+    _watchedFocusNode?.removeListener(_onFocusNodeChanged);
+    _watchedFocusNode = null;
+    _painterAttachScheduled = false;
     _breathController
       ..removeListener(_onBreathTick)
       ..dispose();
@@ -423,9 +455,15 @@ class _QwTextFieldState extends State<QwTextField>
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// 把自定义光标与高亮 painter 贴到 RenderEditable 上
+  ///
+  /// build 每帧都可能被调用，若直接在其中注册帧末回调，
+  /// 节点多时每帧都会堆积无意义的贴挂任务，故做一次性去重。
+  void _schedulePainterAttach() {
+    if (_painterAttachScheduled) return;
+    _painterAttachScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _painterAttachScheduled = false;
       if (!mounted) return;
       final renderEditable = findPersistentRenderEditable(_anchorKey);
       if (renderEditable == null) return;
@@ -438,6 +476,11 @@ class _QwTextFieldState extends State<QwTextField>
       }
       _applyCaretMode(_resolveCaretMode());
     });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _schedulePainterAttach();
 
     return KeyedSubtree(
       key: _anchorKey,

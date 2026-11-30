@@ -1018,7 +1018,27 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   }
 
   /// 内容或选区变化时通知父组件
+  /// 测量单次输入回调的主线程耗时，仅 debug/profile 调试构建生效
+  ///
+  /// release 构建中 [kDebugMode] 为编译期常量 false，探针整体被裁剪，
+  /// 不产生运行时开销。阈值 8ms 对应 120Hz 下的一帧预算。
   void _onControllerChanged() {
+    if (!mounted) return;
+    final Stopwatch? perfWatch = kDebugMode ? (Stopwatch()..start()) : null;
+    try {
+      _handleControllerChanged();
+    } finally {
+      if (perfWatch != null) {
+        perfWatch.stop();
+        final int micros = perfWatch.elapsedMicroseconds;
+        if (micros >= 8000) {
+          debugPrint('[perf] novel.onChanged ${micros}us');
+        }
+      }
+    }
+  }
+
+  void _handleControllerChanged() {
     if (!mounted) return;
     final CodeLineEditingValue value = widget.controller.value;
 

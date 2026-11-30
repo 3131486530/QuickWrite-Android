@@ -81,7 +81,10 @@ class QwCaretPainter extends RenderEditablePainter {
   }
 
   @override
-  bool shouldRepaint(covariant QwCaretPainter oldDelegate) => true;
+  bool shouldRepaint(covariant QwCaretPainter oldDelegate) =>
+      oldDelegate.mode != mode ||
+      oldDelegate.opacity != opacity ||
+      oldDelegate.caretColor != caretColor;
 
   @override
   void paint(Canvas canvas, Size size, RenderEditable renderEditable) {
@@ -154,7 +157,13 @@ class QwTextFieldPainter extends RenderEditablePainter {
   }
 
   @override
-  bool shouldRepaint(covariant QwTextFieldPainter oldDelegate) => true;
+  bool shouldRepaint(covariant QwTextFieldPainter oldDelegate) =>
+      !identical(oldDelegate.controller, controller) ||
+      oldDelegate.focusedColor != focusedColor ||
+      oldDelegate.unfocusedColor != unfocusedColor ||
+      oldDelegate.matchColor != matchColor ||
+      oldDelegate.currentMatchColor != currentMatchColor ||
+      oldDelegate.showUnfocusedSelection != showUnfocusedSelection;
 
   @override
   void paint(Canvas canvas, Size size, RenderEditable renderEditable) {

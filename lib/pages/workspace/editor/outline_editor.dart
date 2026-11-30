@@ -834,6 +834,19 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 使这些行在动画期间仍参与布局并绘制收进圆点的过渡效果；
   /// 动画结束后移除对应控制器，子节点行随即从列表中消失。
   List<_OutlineDisplayRow> _buildDisplayRows() {
+    final Stopwatch? perfWatch = kDebugMode ? (Stopwatch()..start()) : null;
+    final List<_OutlineDisplayRow> rows = _buildDisplayRowsImpl();
+    if (perfWatch != null) {
+      perfWatch.stop();
+      final int micros = perfWatch.elapsedMicroseconds;
+      if (micros >= 8000) {
+        debugPrint('[perf] outline.displayRows ${micros}us rows=${rows.length}');
+      }
+    }
+    return rows;
+  }
+
+  List<_OutlineDisplayRow> _buildDisplayRowsImpl() {
     final List<_OutlineDisplayRow> rows = [];
 
     // rowFoldProgress 为该节点行所属祖先的收拢动画进度，
@@ -2506,12 +2519,15 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 原先主题数与总字数各走一整棵树（两次遍历），且每次都对所有节点文本
   /// 重新做字数扫描；改为单次遍历，并按节点 id 缓存"文本快照 → 字数"，
   /// 文本对象未变（同一 String 实例）时直接复用缓存，只有被编辑的节点
-  /// 需要重新计数。缓存每一轮整体重建，节点删除后不会残留。
+  /// 需要重新计数。
+  ///
+  /// 缓存改为原地 upsert：上一版每轮都 clear + addAll 重建整张映射，
+  /// 2000 节点大纲下每次按键都要重新分配并填充 2000 个条目。节点删除
+  /// 只会让旧条目暂时滞留（按 id 索引不会命中错误节点），当条目数明显
+  /// 多于实际节点数时再整体压缩一次，兼顾内存与稳定帧率。
   ({int nodeCount, int wordCount}) _computeStats() {
     var nodeCount = 0;
     var wordCount = 0;
-    final Map<String, ({String text, int count})> nextCache =
-        <String, ({String text, int count})>{};
 
     void walk(OutlineNode node) {
       nodeCount++;
@@ -2521,8 +2537,8 @@ class OutlineEditorState extends State<OutlineEditor>
         nodeWords = cached.count;
       } else {
         nodeWords = WordCountUtils.countWords(node.text);
+        _wordCountCache[node.id] = (text: node.text, count: nodeWords);
       }
-      nextCache[node.id] = (text: node.text, count: nodeWords);
       wordCount += nodeWords;
       for (final child in node.children) {
         walk(child);
@@ -2533,15 +2549,31 @@ class OutlineEditorState extends State<OutlineEditor>
       walk(root);
     }
 
-    _wordCountCache
-      ..clear()
-      ..addAll(nextCache);
+    if (_wordCountCache.length > nodeCount + 256) {
+      final Set<String> liveIds = <String>{};
+      void collect(OutlineNode node) {
+        liveIds.add(node.id);
+        for (final child in node.children) {
+          collect(child);
+        }
+      }
+
+      for (final root in _roots) {
+        collect(root);
+      }
+      _wordCountCache.removeWhere(
+        (String id, ({String text, int count}) value) => !liveIds.contains(id),
+      );
+    }
     return (nodeCount: nodeCount, wordCount: wordCount);
   }
 
   /// 节点字数缓存（节点 id → 上次统计所用文本快照与字数）
   final Map<String, ({String text, int count})> _wordCountCache =
       <String, ({String text, int count})>{};
+
+  /// 上次同步到节点控制器的查找匹配摘要，用于跳过无变化的全量同步
+  int? _lastFindSyncHash;
 
   /// 结束批量操作并通知内容变化
   ///
@@ -8155,7 +8187,7 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 监听查找匹配状态变化，仅在匹配项或当前索引变化时重建
     // 使用哈希摘要避免在字数更新等无关通知时重建整个大纲
-    context.select<WorkspaceProvider, int>((p) {
+    final int findSyncHash = context.select<WorkspaceProvider, int>((p) {
       final matches = p.findMatches;
       int hash = p.currentMatchIndex ^ matches.length;
       for (final m in matches) {
@@ -8165,8 +8197,17 @@ class OutlineEditorState extends State<OutlineEditor>
     });
 
     // 将查找匹配高亮同步到各节点控制器
-    final workspaceProvider = context.read<WorkspaceProvider>();
-    _syncFindHighlightsToControllers(workspaceProvider.findMatches, workspaceProvider.currentMatchIndex);
+    // 同步需要遍历所有节点控制器并逐行设置 findMatches，开销与节点数成正比，
+    // 因此只在匹配项或当前索引真正变化时执行；字数更新、自动保存等无关通知
+    // 不应触发全量同步。
+    if (findSyncHash != _lastFindSyncHash) {
+      _lastFindSyncHash = findSyncHash;
+      final workspaceProvider = context.read<WorkspaceProvider>();
+      _syncFindHighlightsToControllers(
+        workspaceProvider.findMatches,
+        workspaceProvider.currentMatchIndex,
+      );
+    }
 
     // 展示数据包含折叠动画中的子节点行，用于呈现子节点收进圆点的过渡
     final displayRows = _buildDisplayRows();
@@ -8591,7 +8632,10 @@ class OutlineEditorState extends State<OutlineEditor>
     // 移动端长按交还系统原生选择行为，不注册长按识别器
     final Widget nodeList = SliverList.builder(
       itemCount: displayRows.length,
-      itemBuilder: (context, index) => ContextMenu(
+      // 每行包一层 RepaintBoundary：行内输入框光标动画、hover 高亮等局部重绘
+      // 只影响该行自身的图层，不再沿最近的共享图层把整屏节点行一起重绘。
+      itemBuilder: (context, index) => RepaintBoundary(
+        child: ContextMenu(
         getMenuItems: _buildContextMenuItems,
         onSecondaryTapDown: _handleSecondaryTapDown,
         // 备注输入框编辑时右键交还输入框自身，使用输入框的文字右键菜单；
@@ -8610,6 +8654,7 @@ class OutlineEditorState extends State<OutlineEditor>
           activeNodeId: activeNodeId,
           siblingLineRange: siblingLineRange,
           horizontalMargin: horizontalPadding,
+        ),
         ),
       ),
     );
