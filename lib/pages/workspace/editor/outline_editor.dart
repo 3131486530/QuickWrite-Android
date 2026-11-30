@@ -267,6 +267,12 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 避免节点先渲染在视口底部、随后才被滚动上移造成的闪烁。
   String? _pendingRevealNodeId;
 
+  /// 滚动定位代次
+  ///
+  /// 每次新的定位请求自增，旧的重试链据此作废。撤销/重做连续触发时若多条
+  /// 重试链并存，各自的 jumpTo 会互相覆盖，最终停在中间位置（看似滚动不到位）。
+  int _revealToken = 0;
+
   /// 上下边距换算所依据的编辑区高度
   ///
   /// 上下边距按编辑区高度的百分比换算，而软键盘升降会压缩编辑区高度；
@@ -3215,7 +3221,11 @@ class OutlineEditorState extends State<OutlineEditor>
     final focusNode = _focusNodes[focusedId];
     final controller = _controllers[focusedId];
     if (focusNode == null || controller == null) {
-      // 节点资源不存在（可能已被移除），降级为编辑器焦点
+      // 节点资源尚未就绪（撤销后资源重建中），仍要把该节点滚进视口，
+      // 否则定位完全失效；焦点降级为编辑器焦点
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _revealNodeAfterUndo(focusedId);
+      });
       if (_selectedNodeIds.isNotEmpty && canRequestFocus) {
         _editorFocusNode.requestFocus();
       }
@@ -3242,8 +3252,9 @@ class OutlineEditorState extends State<OutlineEditor>
       if (selection != null && selection.isValid && controller.selection != selection) {
         controller.selection = selection;
       }
-      // 恢复的焦点节点可能位于视口之外而尚未构建，需在布局完成后滚动使其可见
-      _scrollToNode(focusedId);
+      // 恢复的焦点节点可能位于视口之外而尚未构建，需在布局完成后居中定位；
+      // 撤销会触发 EditableText 自行滚动，定位后再复核数帧
+      _revealNodeAfterUndo(focusedId);
     });
   }
 
@@ -7913,7 +7924,12 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 先展开祖先确保节点可见，再通过估算位置逐步滚动使节点进入构建范围，
   /// 最终精确滚动到节点可见；节点已可见时补足底部 [margin] 的安全间距，
   /// 默认为用户设置的底边距。[onDone] 在定位结束（成功或放弃）时调用。
-  void _scrollToNode(String nodeId, {double? margin, VoidCallback? onDone}) {
+  void _scrollToNode(
+    String nodeId, {
+    double? margin,
+    VoidCallback? onDone,
+    bool center = false,
+  }) {
     if (!mounted) {
       onDone?.call();
       return;
@@ -7921,7 +7937,17 @@ class OutlineEditorState extends State<OutlineEditor>
     // 已进入滚动定位阶段，布局阶段的预修正机会已过，清除待修正标记
     if (_pendingRevealNodeId == nodeId) _pendingRevealNodeId = null;
     _ensureAncestorsExpanded(nodeId);
-    _scrollToNodeWithRetry(nodeId, 0, null, margin: margin ?? _bottomContentPadding, onDone: onDone);
+    // 新请求接管定位，旧的重试链在下一次回调里自行作废
+    final int token = ++_revealToken;
+    _scrollToNodeWithRetry(
+      nodeId,
+      0,
+      null,
+      margin: margin ?? _bottomContentPadding,
+      onDone: onDone,
+      center: center,
+      token: token,
+    );
   }
 
   /// 安排节点在下一次布局阶段完成底部安全间距修正
@@ -7943,18 +7969,44 @@ class OutlineEditorState extends State<OutlineEditor>
     double? lastJumpOffset, {
     double margin = 0,
     VoidCallback? onDone,
+    bool center = false,
+    int? token,
   }) {
-    if (!mounted || !_scrollController.hasClients || retryCount >= 30) {
+    // 定位已被更新的请求接管，直接放弃本链，避免多链 jumpTo 互相覆盖
+    if (token != null && token != _revealToken) {
       onDone?.call();
+      return;
+    }
+    if (!mounted || retryCount >= 30) {
+      onDone?.call();
+      return;
+    }
+    // 列表尚未挂载完成（撤销后列表重建期间），下一帧继续而不是直接放弃定位
+    if (!_scrollController.hasClients) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _scrollToNodeWithRetry(
+          nodeId,
+          retryCount + 1,
+          lastJumpOffset,
+          margin: margin,
+          onDone: onDone,
+          center: center,
+          token: token,
+        );
+      });
       return;
     }
 
     final key = _nodeTileKeys[nodeId];
     final context = key?.currentContext;
 
-    // 节点已构建：确保目标在视口内可见
+    // 节点已构建：按调用方要求居中或仅保证可见
     if (context != null && context.findRenderObject()?.attached == true) {
-      _ensureNodeVisible(context, margin: margin);
+      if (center) {
+        _centerNodeInViewport(context);
+      } else {
+        _ensureNodeVisible(context, margin: margin);
+      }
       onDone?.call();
       return;
     }
@@ -7987,11 +8039,14 @@ class OutlineEditorState extends State<OutlineEditor>
     final clampedEstimate = estimatedOffset.clamp(0.0, maxExtent);
 
     double jumpTarget;
-    // 估算偏移被 maxScrollExtent 限制时，逐步向下推进以扩展可滚动范围
+    // 估算偏移停滞（多为被 maxScrollExtent 限制或行高估算误差大）时逐步推进；
+    // 目标在当前位置上方时必须向上推进，只朝下扫描会让上方目标永远到不了
     if (lastJumpOffset != null && (clampedEstimate - lastJumpOffset).abs() < 1.0) {
-      final viewport = _scrollController.position.viewportDimension;
-      jumpTarget = (currentOffset + viewport * 0.6).clamp(0.0, maxExtent);
-      if (jumpTarget <= currentOffset + 1.0) {
+      final double step = _scrollController.position.viewportDimension * 0.6;
+      jumpTarget = clampedEstimate < currentOffset
+          ? (currentOffset - step).clamp(0.0, maxExtent)
+          : (currentOffset + step).clamp(0.0, maxExtent);
+      if ((jumpTarget - currentOffset).abs() <= 1.0) {
         onDone?.call();
         return;
       }
@@ -8002,7 +8057,15 @@ class OutlineEditorState extends State<OutlineEditor>
     _scrollController.position.jumpTo(jumpTarget);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _scrollToNodeWithRetry(nodeId, retryCount + 1, jumpTarget, margin: margin, onDone: onDone);
+      _scrollToNodeWithRetry(
+        nodeId,
+        retryCount + 1,
+        jumpTarget,
+        margin: margin,
+        onDone: onDone,
+        center: center,
+        token: token,
+      );
     });
   }
 
@@ -8035,6 +8098,42 @@ class OutlineEditorState extends State<OutlineEditor>
     }
 
     position.jumpTo(target.clamp(position.minScrollExtent, position.maxScrollExtent));
+  }
+
+  /// 把已构建的节点滚动到视口中央
+  ///
+  /// 撤销/恢复后定位目标通常离原视口很远，仅保证「可见」会停在视口边缘，
+  /// 看上去像没滚到位；这里直接居中，保证定位结果一眼可见。
+  void _centerNodeInViewport(BuildContext context) {
+    if (!_scrollController.hasClients) return;
+    final renderObject = context.findRenderObject();
+    if (renderObject == null || !renderObject.attached) return;
+    final viewport = RenderAbstractViewport.of(renderObject);
+    final position = _scrollController.position;
+    final double target = viewport.getOffsetToReveal(renderObject, 0.5).offset;
+    final double clamped = target.clamp(position.minScrollExtent, position.maxScrollExtent);
+    if ((clamped - position.pixels).abs() < 0.5) return;
+    position.jumpTo(clamped);
+  }
+
+  /// 撤销/恢复后把目标节点定位到视口中央
+  ///
+  /// 撤销会整段替换控制器文本，EditableText 会在随后的帧里按「光标刚好可见」
+  /// 自行滚动一次，覆盖居中结果。因此在定位发起后再复核数帧，仍偏离则重新居中。
+  void _revealNodeAfterUndo(String nodeId, {int verifyFrames = 2}) {
+    _scrollToNode(nodeId, center: true);
+    void verifyPass(int remaining) {
+      if (remaining <= 0) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final context = _nodeTileKeys[nodeId]?.currentContext;
+        if (context != null && context.findRenderObject()?.attached == true) {
+          _centerNodeInViewport(context);
+        }
+        verifyPass(remaining - 1);
+      });
+    }
+    verifyPass(verifyFrames);
   }
 
   /// 取节点光标在全局坐标系中的矩形
