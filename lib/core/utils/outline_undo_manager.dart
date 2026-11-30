@@ -117,8 +117,8 @@ class OutlineUndoAction {
 /// 记录本次操作影响的正文节点，以及恢复后文本中真正变化的区间，
 /// 供编辑器把光标/选区落到改动处，让用户一眼看出「从哪里到哪里」。
 class OutlineUndoChange {
-  /// 发生改动的节点 ID
-  final String nodeId;
+  /// 发生改动的正文节点 ID；为 null 表示改动落在不属节点的大纲标题输入框
+  final String? nodeId;
 
   /// 恢复后的节点文本（撤销为 before 文本，重做为 after 文本）
   final String text;
@@ -130,11 +130,22 @@ class OutlineUndoChange {
   final int end;
 
   const OutlineUndoChange({
-    required this.nodeId,
+    this.nodeId,
     required this.text,
     required this.start,
     required this.end,
   });
+
+  /// 改动是否落在大纲标题上
+  bool get isTitle => nodeId == null;
+}
+
+/// 文本改动区间（相对恢复后文本的起始与结束偏移）
+class _TextChangeRange {
+  final int start;
+  final int end;
+
+  const _TextChangeRange(this.start, this.end);
 }
 
 /// 大纲编辑器撤销/恢复管理器
@@ -196,7 +207,8 @@ class OutlineUndoManager {
 
   /// 应用快照的回调（由编辑器状态提供）
   ///
-  /// [change] 为本次撤销/重做的文本改动区间，结构操作与备注/标题编辑为 null。
+  /// [change] 为本次撤销/重做的文本改动区间；正文与标题编辑都会带上，
+  /// 标题以 nodeId 为空（[OutlineUndoChange.isTitle]）标识，结构操作与备注编辑为 null。
   final void Function(OutlineTreeSnapshot snapshot, {OutlineUndoChange? change}) _applySnapshot;
 
   OutlineUndoManager({
@@ -526,6 +538,24 @@ class OutlineUndoManager {
   /// 仅正文文本编辑动作带 [OutlineUndoAction.editedNodeId]；备注与标题各有
   /// 独立的落点逻辑，结构操作则沿用快照中的焦点节点。
   OutlineUndoChange? _changeOf(OutlineUndoAction action, {required bool undo}) {
+    // 标题编辑：改写的是不属节点的标题输入框，落点以 nodeId 为空标识，
+    // 由编辑器走标题分支把光标交还标题；before 快照记录的标题选区只是
+    // 编辑前的末尾位置，不能直接用来定位，必须按文本差异重算区间
+    if (action.editedTitle) {
+      final String? beforeTitle = action.before.titleText;
+      final String? afterTitle = action.after.titleText;
+      if (beforeTitle != null && afterTitle != null && beforeTitle != afterTitle) {
+        final String target = undo ? beforeTitle : afterTitle;
+        final String other = undo ? afterTitle : beforeTitle;
+        final _TextChangeRange range = _diffRange(target, other);
+        return OutlineUndoChange(
+          text: target,
+          start: range.start,
+          end: range.end,
+        );
+      }
+    }
+
     final String? nodeId = action.editedNodeId;
     if (nodeId == null) return null;
 
@@ -535,6 +565,20 @@ class OutlineUndoManager {
 
     final String target = undo ? beforeText : afterText;
     final String other = undo ? afterText : beforeText;
+    final _TextChangeRange range = _diffRange(target, other);
+    return OutlineUndoChange(
+      nodeId: nodeId,
+      text: target,
+      start: range.start,
+      end: range.end,
+    );
+  }
+
+  /// 计算 [target] 相对 [other] 的变化区间
+  ///
+  /// 去掉公共前后缀后剩下的部分即本次真正变化的位置；
+  /// 纯删除时区间退化为折叠光标，落在删除点上。
+  _TextChangeRange _diffRange(String target, String other) {
     final int minLength = target.length < other.length ? target.length : other.length;
 
     int prefixLength = 0;
@@ -548,12 +592,7 @@ class OutlineUndoManager {
     }
 
     final int end = target.length - suffixLength;
-    return OutlineUndoChange(
-      nodeId: nodeId,
-      text: target,
-      start: prefixLength,
-      end: end < prefixLength ? prefixLength : end,
-    );
+    return _TextChangeRange(prefixLength, end < prefixLength ? prefixLength : end);
   }
 
   /// 修正重做时的光标位置

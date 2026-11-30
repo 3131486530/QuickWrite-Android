@@ -3117,16 +3117,32 @@ class OutlineEditorState extends State<OutlineEditor>
     // 标题文本变化时回写标题输入框，撤销/恢复才对标题生效
     final String? snapshotTitle = snapshot.titleText;
     final bool titleChanged = snapshotTitle != null && snapshotTitle != _titleController.text;
+    // 标题改动的区间由撤销管理器给出，命中时优先用它：
+    // 快照里的标题选区是编辑前的末尾位置，直接用会让光标永远跳回标题末尾
+    final OutlineUndoChange? titleChange = change != null &&
+            change.isTitle &&
+            snapshotTitle != null &&
+            change.text == snapshotTitle
+        ? change
+        : null;
+    final TextSelection? titleSelection = titleChange != null && snapshotTitle != null
+        ? TextSelection(
+            baseOffset: titleChange.start.clamp(0, snapshotTitle.length),
+            extentOffset: titleChange.end.clamp(0, snapshotTitle.length),
+          )
+        : snapshot.titleSelection;
     if (titleChanged) {
+      // titleSelection 已在上面按改动区间解析完毕，这里只负责回写文本
+      final String appliedTitle = snapshotTitle ?? '';
       _applyingTitleSnapshot = true;
       _titleController.value = TextEditingValue(
-        text: snapshotTitle,
-        selection: snapshot.titleSelection ?? TextSelection.collapsed(offset: snapshotTitle.length),
+        text: appliedTitle,
+        selection: titleSelection ?? TextSelection.collapsed(offset: appliedTitle.length),
       );
       _applyingTitleSnapshot = false;
-      _lastOutlineTitle = snapshotTitle;
+      _lastOutlineTitle = appliedTitle;
       // 标题由外部持有（文件保存与标签页标题都依赖该回调），必须同步通知
-      widget.onTitleChanged?.call(snapshotTitle);
+      widget.onTitleChanged?.call(appliedTitle);
     }
 
     setState(() {});
@@ -3135,15 +3151,16 @@ class OutlineEditorState extends State<OutlineEditor>
     _syncKeywordsToService();
 
     if (titleChanged) {
-      // 标题是本次撤销/恢复的落点，光标交还标题输入框
-      _titleFocusNode.requestFocus();
+      // 标题是本次撤销/恢复的落点：先把标题滚进视口，再把光标交还标题输入框
+      // （标题随内容一同滚动，视口停在下方时输入框尚未构建，直接聚焦拿不到光标）
+      _restoreTitleChangeFocus(text: snapshotTitle ?? '', selection: titleSelection);
     } else if (focusNote) {
       _focusNoteNode(
         noteNodeId!,
         _noteCaretAtChange(noteBefore, noteNode.note),
         correctAfterOpen: noteEditorSwitched,
       );
-    } else if (change != null && _findNode(change.nodeId) != null) {
+    } else if (change != null && change.nodeId != null && _findNode(change.nodeId!) != null) {
       // 正文文本改动：把焦点、光标与视口直接落到改动区间
       _restoreTextChangeFocus(change);
     } else {
@@ -3212,7 +3229,7 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 改动区间非空时选中该区间，一眼能看出这一段被撤销/恢复了；
   /// 纯删除（区间为空）时把光标停在删除点。
   void _restoreTextChangeFocus(OutlineUndoChange change) {
-    final String nodeId = change.nodeId;
+    final String nodeId = change.nodeId!;
     final controller = _controllers[nodeId];
     final focusNode = _focusNodes[nodeId];
     if (controller == null || focusNode == null) {
@@ -3249,6 +3266,97 @@ class OutlineEditorState extends State<OutlineEditor>
     });
 
     _revealNodeAfterUndo(nodeId);
+  }
+
+  /// 撤销/重做落到标题时定位标题光标
+  ///
+  /// 标题不属于节点，显示在第一个节点上方随内容一同滚动；视口停在下方时
+  /// 标题输入框不在构建范围内，直接 requestFocus 拿不到光标。这里先把标题
+  /// 滚回视口，构建完成后再恢复选区并请求焦点，帧末再复核一次，
+  /// 避免 EditableText 重建把光标推回标题末尾。
+  void _restoreTitleChangeFocus({
+    required String text,
+    TextSelection? selection,
+    int attempt = 0,
+  }) {
+    if (!mounted) return;
+    // 主题模式下标题位置展示的是只读的主题文本，没有可恢复光标的输入框
+    if (_focusNode != null) return;
+    // 标题在设置中被隐藏时不构建输入框，无需定位
+    if (!SettingsService.instance.outlineShowTitle) return;
+
+    final BuildContext? titleContext = _titleFieldKey.currentContext;
+    final bool built = titleContext != null && titleContext.findRenderObject()?.attached == true;
+    if (!built) {
+      // 标题未构建：先滚回顶部让标题重新进入构建范围，下一帧重试
+      if (attempt >= 12) return;
+      if (_scrollController.hasClients) {
+        final position = _scrollController.position;
+        if (position.pixels > position.minScrollExtent + 0.5) {
+          position.jumpTo(position.minScrollExtent);
+        }
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _restoreTitleChangeFocus(text: text, selection: selection, attempt: attempt + 1);
+      });
+      return;
+    }
+
+    _ensureTitleVisible(titleContext!);
+    _applyTitleSelection(text: text, selection: selection);
+  }
+
+  /// 把已构建的标题输入框滚进视口
+  void _ensureTitleVisible(BuildContext context) {
+    if (!_scrollController.hasClients) return;
+    final renderObject = context.findRenderObject();
+    if (renderObject == null || !renderObject.attached) return;
+
+    final viewport = RenderAbstractViewport.of(renderObject);
+    final position = _scrollController.position;
+    final currentOffset = _scrollController.offset;
+    // 当前偏移落在 [revealBottom, revealTop] 之间时标题已完全可见
+    final double revealTop = viewport.getOffsetToReveal(renderObject, 0.0).offset;
+    final double revealBottom = viewport.getOffsetToReveal(renderObject, 1.0).offset;
+    if (currentOffset >= revealBottom && currentOffset <= revealTop) return;
+
+    final double target = revealTop.clamp(position.minScrollExtent, position.maxScrollExtent);
+    position.jumpTo(target);
+  }
+
+  /// 恢复标题输入框的选区与焦点
+  ///
+  /// 标题输入框重建后 EditableText 会按自身规则重设光标，因此同步设置一次、
+  /// 帧末再校正一次；文本已被后续编辑改动时放弃校正，避免覆盖用户新输入。
+  void _applyTitleSelection({required String text, TextSelection? selection}) {
+    final TextEditingController controller = _titleController;
+    if (controller.text != text) return;
+
+    final int length = text.length;
+    final TextSelection target = selection != null && selection.isValid
+        ? TextSelection(
+            baseOffset: selection.start.clamp(0, length),
+            extentOffset: selection.end.clamp(0, length),
+          )
+        : TextSelection.collapsed(offset: length);
+
+    if (controller.selection != target) {
+      controller.selection = target;
+    }
+    if (!_titleFocusNode.hasFocus) {
+      _titleFocusNode.requestFocus();
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (controller.text != text) return;
+      if (controller.selection != target) {
+        controller.selection = target;
+      }
+      if (!_titleFocusNode.hasFocus) {
+        _titleFocusNode.requestFocus();
+      }
+    });
   }
 
   /// 从快照恢复焦点和文本选区
