@@ -3671,14 +3671,7 @@ class OutlineEditorState extends State<OutlineEditor>
     final text = controller.text;
     final hasChildren = currentNode.children.isNotEmpty;
 
-    // 空白节点位于同级末尾时，换行视为提升该空行的层级，而不是继续新增同级空节点
-    if (text.isEmpty && !hasChildren && location.index == siblings.length - 1) {
-      final canOutdent = location.parent != null && !_isTopicTopLevelNode(nodeId);
-      if (canOutdent) {
-        _outdentNode(nodeId);
-        return;
-      }
-    }
+    // 空白节点回车始终保持同级：不再提升该空行的层级，而是在其下方插入同级空节点
 
     // 开启批量操作，在操作完成后记录撤销项
     _undoManager.beginBatch();
@@ -4161,10 +4154,40 @@ class OutlineEditorState extends State<OutlineEditor>
     _saveFoldState();
   }
 
-  /// 添加根节点
+  /// 添加节点
   ///
-  /// 主题模式下新节点添加到当前主题的子节点末尾，否则添加到大纲根节点末尾。
+  /// 跟随当前编辑的节点：直接在其下方插入同级节点，光标移到新节点开头；
+  /// 没有活动节点时回退为在末尾追加，主题模式下添加到当前主题的子节点末尾，
+  /// 否则添加到大纲根节点末尾。
   void _addRootNode() {
+    // 跟随当前活动节点插入同级，避免新节点总是落到末尾的一级节点处
+    final String? activeId = _activeNodeId;
+    if (activeId != null) {
+      final activeLocation = _findLocation(activeId);
+      if (activeLocation != null) {
+        final activeSiblings = activeLocation.parent?.children ?? _roots;
+        _undoManager.beginBatch();
+
+        final OutlineNode newNode = _createNode('');
+        _ensureResources(newNode);
+        activeSiblings.insert(activeLocation.index + 1, newNode);
+        _invalidateFlatCache();
+
+        _scheduleRevealBeforePaint(newNode.id);
+        setState(() {});
+
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _focusAndScrollToNode(newNode.id, moveCursorToEnd: false);
+          _endBatchAndNotify(
+            description: '添加同级节点',
+            focusNodeId: newNode.id,
+            focusSelection: _selectionAtStart(),
+          );
+        });
+        return;
+      }
+    }
+
     // 开启批量操作，在操作完成后记录撤销项
     _undoManager.beginBatch();
 

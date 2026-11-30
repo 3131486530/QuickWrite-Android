@@ -1,6 +1,6 @@
 name: Build Android debug
 # trigger: perf undo lazy snapshot 2026-11-30
-# trigger-refresh: 修复二级节点回车换行（软键盘换行符拦截 + 创建同级后缓存置脏）
+# trigger-refresh: 加号跟随当前节点插入同级 + 空白节点回车保持同级
 
 # 零 Secrets 出包：仓库里不配置任何签名材料，build.gradle.kts 会自动回退到
 # key.properties 指向的调试签名。本工作流自己生成一把固定的测试用密钥，
