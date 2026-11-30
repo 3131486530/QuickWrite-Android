@@ -209,7 +209,11 @@ class OutlineUndoManager {
   ///
   /// [change] 为本次撤销/重做的文本改动区间；正文与标题编辑都会带上，
   /// 标题以 nodeId 为空（[OutlineUndoChange.isTitle]）标识，结构操作与备注编辑为 null。
-  final void Function(OutlineTreeSnapshot snapshot, {OutlineUndoChange? change}) _applySnapshot;
+  final void Function(
+    OutlineTreeSnapshot snapshot, {
+    OutlineUndoChange? change,
+    bool restoreTitle,
+  }) _applySnapshot;
 
   OutlineUndoManager({
     required OutlineTreeSnapshot Function({
@@ -218,7 +222,11 @@ class OutlineUndoManager {
       Map<String, String>? nodeTextOverrides,
       Map<String, int>? nodeCaretOffsets,
     }) captureSnapshot,
-    required void Function(OutlineTreeSnapshot snapshot, {OutlineUndoChange? change}) applySnapshot,
+    required void Function(
+      OutlineTreeSnapshot snapshot, {
+      OutlineUndoChange? change,
+      bool restoreTitle,
+    }) applySnapshot,
     this.maxLevels = 100,
   })  : _captureSnapshot = captureSnapshot,
         _applySnapshot = applySnapshot;
@@ -509,7 +517,13 @@ class OutlineUndoManager {
     final action = _undoStack.removeLast();
     _redoStack.add(action);
     // 撤销 = 应用 before 快照，并把改动区间交给编辑器定位光标
-    _applySnapshot(action.before, change: _changeOf(action, undo: true));
+    // 只有标题编辑动作才回写标题：整树快照里也存着标题，若正文/结构动作
+    // 一并回写，会把标题退回该动作发生前的旧值并抢走焦点
+    _applySnapshot(
+      action.before,
+      change: _changeOf(action, undo: true),
+      restoreTitle: action.editedTitle,
+    );
     _refreshLastValues();
     _isUndoRedoing = false;
     return true;
@@ -527,7 +541,11 @@ class OutlineUndoManager {
     // 重做 = 应用 after 快照
     // 修正光标位置：中文输入法 composing 结束时光标可能停在新增文字前面，这里将其推到新增文字末尾
     final correctedAfter = _correctRedoCursorPosition(action.before, action.after);
-    _applySnapshot(correctedAfter, change: _changeOf(action, undo: false));
+    _applySnapshot(
+      correctedAfter,
+      change: _changeOf(action, undo: false),
+      restoreTitle: action.editedTitle,
+    );
     _refreshLastValues();
     _isUndoRedoing = false;
     return true;

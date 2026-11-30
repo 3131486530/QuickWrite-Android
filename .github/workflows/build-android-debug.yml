@@ -1,6 +1,6 @@
 name: Build Android debug
 # trigger: perf undo lazy snapshot 2026-11-30
-# trigger-refresh: 标题撤销/恢复后光标定位到改动区间
+# trigger-refresh: 撤销只回退本动作对象，正文标题不串改
 
 # 零 Secrets 出包：仓库里不配置任何签名材料，build.gradle.kts 会自动回退到
 # key.properties 指向的调试签名。本工作流自己生成一把固定的测试用密钥，

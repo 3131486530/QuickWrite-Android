@@ -3076,7 +3076,11 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 同步执行焦点和选区恢复，避免 post-frame 回调交叉导致状态错乱。
   ///
   /// [change] 为本次撤销/重做的文本改动区间，用于把光标精确落到改动处。
-  void applyUndoSnapshot(OutlineTreeSnapshot snapshot, {OutlineUndoChange? change}) {
+  void applyUndoSnapshot(
+    OutlineTreeSnapshot snapshot, {
+    OutlineUndoChange? change,
+    bool restoreTitle = false,
+  }) {
     // 备注内容变化时，撤销/恢复的落点应是备注区；记录变化前的备注文本用于定位光标
     final String? noteNodeId = snapshot.noteEditingNodeId;
     final String noteBefore = noteNodeId == null ? '' : (_findNode(noteNodeId)?.note ?? '');
@@ -3116,7 +3120,10 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 标题文本变化时回写标题输入框，撤销/恢复才对标题生效
     final String? snapshotTitle = snapshot.titleText;
-    final bool titleChanged = snapshotTitle != null && snapshotTitle != _titleController.text;
+    // 快照统一存着标题文本，但只有标题编辑动作才允许回写标题；
+    // 否则撤销正文/结构操作会把标题退回旧值，焦点也被抢到标题上
+    final bool titleChanged =
+        restoreTitle && snapshotTitle != null && snapshotTitle != _titleController.text;
     // 标题改动的区间由撤销管理器给出，命中时优先用它：
     // 快照里的标题选区是编辑前的末尾位置，直接用会让光标永远跳回标题末尾
     final OutlineUndoChange? titleChange = change != null &&
