@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
@@ -6,8 +8,7 @@ import 'package:quick_write/core/services/workspace/sensitive_word_service.dart'
 import 'package:quick_write/core/models/custom_highlight.dart';
 import 'package:quick_write/core/models/outline_keyword.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/custom_highlight_regex.dart';
-import 'package:quick_write/core/utils/keyword_multi_matcher.dart';
+import 'package:quick_write/core/utils/highlight_range_worker.dart';
 import 'package:quick_write/core/utils/highlight_range_resolver.dart';
 import 'package:re_editor/re_editor.dart';
 
@@ -66,56 +67,49 @@ class ReEditorSpanBuilder {
   /// 缓存：每一行在全文中的起始偏移量
   List<int> _lineStarts = const [];
 
-  /// 缓存：自定义高亮正则表达式的编译结果（key 为表达式原文，null 表示非法）
+  /// 高亮范围异步刷新回调
   ///
-  /// 正文每输入一个字都会重新解析范围，但配置通常不变，编译结果可复用；
-  /// 配置指纹变化时清空，避免旧表达式长期驻留。
-  final Map<String, RegExp?> _regexCache = <String, RegExp?>{};
+  /// 后台解析完成后范围才落地，逐行 TextSpan 需要重建，由编辑器在此挂重绘。
+  VoidCallback? onRangesUpdated;
 
-  // 词库缓存：修订号不变时复用前缀树、词条与颜色，避免每次输入重建
-  int _literalRevision = -1;
-  KeywordMultiMatcher? _literalMatcher;
-  List<CustomHighlightItem> _literalItems = const <CustomHighlightItem>[];
-  List<int> _literalSlots = const <int>[];
-  List<Color> _literalColors = const <Color>[];
+  /// 转后台 isolate 的正文长度阈值
+  ///
+  /// 短文同步算完当帧即可着色，不必多等一趟跨 isolate 通信；
+  /// 正文越长单次解析越贵，超过阈值才移出主线程。
+  static const int _asyncParseThreshold = 2000;
 
-  int _sensitiveRevision = -1;
-  KeywordMultiMatcher? _sensitiveMatcher;
+  /// 后台解析的节流间隔
+  ///
+  /// 连续输入时只保留最后一次请求，避免每敲一个字都排一次跨 isolate 计算。
+  static const Duration _asyncParseThrottle = Duration(milliseconds: 90);
 
-  /// 依据当前自定义高亮配置重建字面量匹配缓存
-  void _rebuildLiteralCache(CustomHighlightService service) {
-    _literalRevision = service.revision;
-    _literalItems = service.items;
-    final List<String> keywords = <String>[];
-    final List<int> slots = <int>[];
-    final List<Color> colors = <Color>[];
-    for (int i = 0; i < _literalItems.length; i++) {
-      final CustomHighlightItem item = _literalItems[i];
-      if (item.isRegex || item.keyword.isEmpty) continue;
-      keywords.add(item.keyword);
-      slots.add(i);
-      colors.add(ColorUtils.parseHex(item.colorHex));
-    }
-    _literalSlots = slots;
-    _literalColors = colors;
-    _literalMatcher = keywords.isEmpty ? null : KeywordMultiMatcher(keywords);
-  }
+  Timer? _asyncParseTimer;
+
+  /// 最近一次解析请求号：后台结果回来时据此丢弃过期结果
+  int _asyncParseRequestId = 0;
+
 
   /// 根据当前文本与高亮配置刷新缓存
   ///
-  /// 文本与配置均未变化时直接复用缓存，避免逐帧重复解析。
+  /// 文本与配置均未变化时直接复用缓存，避免逐帧重复解析。短文在主 isolate
+  /// 当帧算完即可着色；正文超过阈值后转到后台 isolate，算完再回调重绘。
   void update({required BuildContext context, required String text}) {
     final String signature = _configSignatureOf();
     if (text == _text && signature == _configSignature) return;
-    if (signature != _configSignature) _regexCache.clear();
     _text = text;
     _configSignature = signature;
-    _ranges = _resolveRanges(context, text);
-    // 没有任何高亮范围时无需按行切分的偏移表，省掉一次全文遍历与列表分配；
-    // 逐行渲染会因范围为空直接走纯文本分支
-    _lineStarts =
-        _ranges.isEmpty ? const <int>[] : HighlightRangeResolver.lineStarts(text);
+
+    final HighlightComputeRequest request = _buildRequest(context, text);
+    if (text.length <= _asyncParseThreshold) {
+      // 短文同步解析，顺带作废可能在途的后台结果
+      _asyncParseTimer?.cancel();
+      _asyncParseRequestId++;
+      _applyResult(computeHighlightRanges(request));
+      return;
+    }
+    _scheduleAsyncParse(context, text);
   }
+
 
   /// 构建单行的 TextSpan，供 re_editor 逐行调用
   TextSpan call({
@@ -233,143 +227,128 @@ class ReEditorSpanBuilder {
     return null;
   }
 
-  /// 解析全文高亮范围并按优先级合并
-  List<HighlightRange> _resolveRanges(BuildContext context, String text) {
-    final SettingsService settings = SettingsService.instance;
-    final List<HighlightRange> ranges = [];
-    _outlineSegments = const [];
-
-    // 对话高亮
-    if (settings.dialogueHighlightEnabled) {
-      ranges.addAll(HighlightRangeResolver.parseDialogueRanges(
-        text,
-        ColorUtils.getDialogueHighlightColorForTheme(context),
-      ));
-    }
-
-    // 自定义高亮：字面量词条合并为一次前缀树扫描，正则模式各自编译解析
-    //
-    // 逐条全文扫描在词库上百条时会把正文扫描上百遍；合并为一遍后再按词条
-    // 原顺序回填，保证同起点重叠时仍由排在前面的词条着色。前缀树与词条
-    // 颜色按修订号缓存，敲字时只做一次匹配，不再重复建树与解析颜色。
-    final CustomHighlightService? service = customHighlightService;
-    if (service != null && service.enabled) {
-      if (_literalRevision != service.revision) _rebuildLiteralCache(service);
-      final List<CustomHighlightItem> items = _literalItems;
-      final List<List<HighlightRange>> perItem =
-          List<List<HighlightRange>>.generate(items.length, (_) => <HighlightRange>[]);
-      for (int i = 0; i < items.length; i++) {
-        final CustomHighlightItem item = items[i];
-        if (!item.isRegex) continue;
-        // 非法正则（本地配置损坏或云端同步而来）直接跳过，不参与着色
-        final RegExp? regex = _regexFor(item.keyword);
-        if (regex == null) continue;
-        perItem[i] = HighlightRangeResolver.parseRegexRanges(
-          text,
-          regex,
-          ColorUtils.parseHex(item.colorHex),
-        );
-      }
-      final KeywordMultiMatcher? matcher = _literalMatcher;
-      if (matcher != null && !matcher.isEmpty) {
-        final List<int> slots = _literalSlots;
-        final List<Color> colors = _literalColors;
-        for (final KeywordHit hit in matcher.findMatches(text)) {
-          final int index = hit.pattern;
-          perItem[slots[index]].add(HighlightRange(
-            hit.start,
-            hit.end,
-            colors[index],
-            HighlightRangeResolver.customKeywordPriority,
-          ));
-        }
-      }
-      for (final List<HighlightRange> itemRanges in perItem) {
-        if (itemRanges.isNotEmpty) ranges.addAll(itemRanges);
-      }
-    }
-
-    // 大纲关键词高亮（仅按住关键词修饰键时参与，优先级高于对话与自定义高亮）
-    if (ctrlPressed) {
-      final OutlineKeywordService? keywordService = outlineKeywordService;
-      if (keywordService != null) {
-        _addOutlineKeywordRanges(text, keywordService, ranges);
-      }
-    }
-
-    // 敏感词标红（最高优先级，开启后始终覆盖其它着色）
-    // 标红关闭时不做任何词条匹配，码字过程中不产生额外开销
-    final SensitiveWordService? sensitiveService = sensitiveWordService;
-    if (sensitiveService != null && sensitiveService.highlightEnabled) {
-      if (_sensitiveRevision != sensitiveService.revision) {
-        _sensitiveRevision = sensitiveService.revision;
-        _sensitiveMatcher = KeywordMultiMatcher(<String>[
-          for (final String word in sensitiveService.words)
-            if (word.isNotEmpty) word.toLowerCase(),
-        ]);
-      }
-      final KeywordMultiMatcher? matcher = _sensitiveMatcher;
-      if (matcher != null && !matcher.isEmpty) {
-        // 颜色优先取用户自定义值，未设置时跟随主题错误色
-        final String customHex = sensitiveService.colorHex;
-        final Color sensitiveColor = customHex.isEmpty
-            ? Theme.of(context).colorScheme.error
-            : ColorUtils.parseHex(customHex);
-        ranges.addAll(HighlightRangeResolver.resolveSensitiveWordRanges(
-          text,
-          matcher,
-          sensitiveColor,
-        ));
-      }
-    }
-
-    // 查找匹配高亮由 QwTextFieldPainter 同级的正文 painter 绘制，不再写入 span
-    return HighlightRangeResolver.mergeRanges(ranges);
-  }
-
-  /// 解析大纲关键词在文本中的命中范围
+  /// 依据当前文本与配置构造一次解析请求
   ///
-  /// 关键词按长度降序匹配，长词优先；已被占用的区间不再重复着色，
-  /// 命中区间同时记录关键词文本，供悬停注解识别具体词条。
-  void _addOutlineKeywordRanges(String text, OutlineKeywordService service, List<HighlightRange> ranges) {
-    final List<String> keywords = service.keywords.toList()..sort((a, b) => b.length.compareTo(a.length));
-    final List<({int start, int end, String keyword})> accepted = [];
-
-    for (final keyword in keywords) {
-      final OutlineKeywordEntry? entry = service.entryForKeyword(keyword);
-      if (entry == null) continue;
-      OutlineKeyword? binding;
-      for (final item in entry.keywords) {
-        if (item.keyword == keyword) {
-          binding = item;
-          break;
-        }
-      }
-      if (binding == null) continue;
-
-      final List<HighlightRange> matches = HighlightRangeResolver.parseKeywordRanges(
-        text,
-        keyword,
-        binding.color,
-        priority: HighlightRangeResolver.outlineKeywordPriority,
-      );
-      for (final match in matches) {
-        // 与已接受的关键词区间重叠时跳过，保证长词优先且区间互不重叠
-        final bool overlapped = accepted.any((segment) => match.start < segment.end && match.end > segment.start);
-        if (overlapped) continue;
-        accepted.add((start: match.start, end: match.end, keyword: keyword));
-        ranges.add(HighlightRange(
-          match.start,
-          match.end,
-          binding.color,
-          HighlightRangeResolver.outlineKeywordPriority,
-          fontWeight: FontWeight.w500,
+  /// 主题错误色与各类开关必须在此取好：后台 isolate 里既没有 BuildContext，
+  /// 也读不到 SettingsService。
+  HighlightComputeRequest _buildRequest(BuildContext context, String text) {
+    final SettingsService settings = SettingsService.instance;
+    final CustomHighlightService? customService = customHighlightService;
+    final bool customEnabled = customService != null && customService.enabled;
+    final List<HighlightComputeItem> customItems = <HighlightComputeItem>[];
+    if (customEnabled) {
+      for (final CustomHighlightItem item in customService.items) {
+        customItems.add(HighlightComputeItem(
+          keyword: item.keyword,
+          color: ColorUtils.parseHex(item.colorHex),
+          isRegex: item.isRegex,
         ));
       }
     }
 
-    _outlineSegments = accepted;
+    final List<String> outlineKeywords = <String>[];
+    final List<Color> outlineColors = <Color>[];
+    final OutlineKeywordService? keywordService = outlineKeywordService;
+    final bool outlineActive = ctrlPressed && keywordService != null;
+    if (outlineActive) {
+      for (final String keyword in keywordService.keywords) {
+        final OutlineKeywordEntry? entry = keywordService.entryForKeyword(keyword);
+        if (entry == null) continue;
+        for (final OutlineKeyword binding in entry.keywords) {
+          if (binding.keyword == keyword) {
+            outlineKeywords.add(keyword);
+            outlineColors.add(binding.color);
+            break;
+          }
+        }
+      }
+    }
+
+    final SensitiveWordService? sensitiveService = sensitiveWordService;
+    final bool sensitiveEnabled = sensitiveService != null && sensitiveService.highlightEnabled;
+    final List<String> sensitiveWords = <String>[];
+    Color sensitiveColor = Theme.of(context).colorScheme.error;
+    if (sensitiveEnabled) {
+      for (final String word in sensitiveService.words) {
+        if (word.isNotEmpty) sensitiveWords.add(word.toLowerCase());
+      }
+      // 颜色优先取用户自定义值，未设置时跟随主题错误色
+      final String customHex = sensitiveService.colorHex;
+      if (customHex.isNotEmpty) sensitiveColor = ColorUtils.parseHex(customHex);
+    }
+
+    return HighlightComputeRequest(
+      signature: _configSignature,
+      text: text,
+      dialogueEnabled: settings.dialogueHighlightEnabled,
+      dialogueColor: ColorUtils.getDialogueHighlightColorForTheme(context),
+      ctrlPressed: ctrlPressed,
+      outlineKeywords: outlineKeywords,
+      outlineColors: outlineColors,
+      customEnabled: customEnabled,
+      customItems: customItems,
+      sensitiveEnabled: sensitiveEnabled,
+      sensitiveColor: sensitiveColor,
+      sensitiveWords: sensitiveWords,
+    );
   }
+
+  /// 接收解析结果，刷新逐行切片所需的缓存
+  void _applyResult(HighlightComputeResult result) {
+    _ranges = result.ranges;
+    _lineStarts = result.lineStarts;
+    final int segmentCount = result.outlineStarts.length;
+    if (segmentCount == 0) {
+      _outlineSegments = const [];
+      return;
+    }
+    _outlineSegments = List<({int start, int end, String keyword})>.generate(
+      segmentCount,
+      (int i) => (
+        start: result.outlineStarts[i],
+        end: result.outlineEnds[i],
+        keyword: result.outlineKeywords[i],
+      ),
+      growable: false,
+    );
+  }
+
+  /// 长正文转后台解析：节流后只保留最后一次请求
+  void _scheduleAsyncParse(BuildContext context, String text) {
+    _asyncParseTimer?.cancel();
+    final int requestId = ++_asyncParseRequestId;
+    // 颜色、开关与词表都在主 isolate 取好，定时器回调里不再触碰 context
+    final HighlightComputeRequest request = _buildRequest(context, text);
+    // 文本已变短时旧范围可能越界，按新长度裁掉尾部，避免着色串到行尾之外
+    _ranges = _clipRanges(_ranges, text.length);
+    if (_ranges.isEmpty) _lineStarts = const <int>[];
+    _asyncParseTimer = Timer(_asyncParseThrottle, () {
+      _runAsyncParse(request, requestId);
+    });
+  }
+
+  /// 执行一次后台解析，过期结果直接丢弃
+  Future<void> _runAsyncParse(HighlightComputeRequest request, int requestId) async {
+    final HighlightComputeResult result =
+        await HighlightRangeExecutor.instance.compute(request);
+    // 等待期间又有新输入，本次结果已过期，交给最后一次请求着色
+    if (requestId != _asyncParseRequestId) return;
+    _applyResult(result);
+    onRangesUpdated?.call();
+  }
+
+  /// 把范围裁剪到指定文本长度内（范围按起始偏移升序，越界只会出现在尾部）
+  static List<HighlightRange> _clipRanges(List<HighlightRange> ranges, int length) {
+    if (ranges.isEmpty) return ranges;
+    int keep = ranges.length;
+    while (keep > 0 && ranges[keep - 1].end > length) {
+      keep--;
+    }
+    if (keep == ranges.length) return ranges;
+    if (keep == 0) return const [];
+    return ranges.sublist(0, keep);
+  }
+
 
   /// 取指定行内涉及的高亮范围（返回全文偏移，由调用方换算行内偏移）
   List<HighlightRange> _rangesForLine(int index, int lineLength) {
@@ -383,14 +362,6 @@ class ReEditorSpanBuilder {
       i++;
     }
     return result;
-  }
-
-  /// 取（带缓存的）正则编译结果，非法表达式返回 null
-  RegExp? _regexFor(String pattern) {
-    if (_regexCache.containsKey(pattern)) return _regexCache[pattern];
-    final RegExp? regex = CustomHighlightRegex.tryCompile(pattern);
-    _regexCache[pattern] = regex;
-    return regex;
   }
 
   /// 生成高亮配置指纹，用于判断是否需要重新解析

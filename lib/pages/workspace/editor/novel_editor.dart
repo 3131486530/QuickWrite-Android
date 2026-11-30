@@ -690,6 +690,14 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     spanBuilder.ctrlPressed = _keywordHighlightActive;
     spanBuilder.onKeywordHover = _onKeywordHover;
     spanBuilder.onKeywordHoverExit = _onKeywordHoverExit;
+    // 长正文的高亮范围在后台 isolate 算完后才落地，此时需要重建行 TextSpan
+    spanBuilder.onRangesUpdated = _onSpanRangesUpdated;
+  }
+
+  /// 后台高亮解析完成后重绘正文
+  void _onSpanRangesUpdated() {
+    if (!mounted) return;
+    widget.controller.forceRepaint();
   }
 
   /// 读取关键词交互修饰键的当前状态
