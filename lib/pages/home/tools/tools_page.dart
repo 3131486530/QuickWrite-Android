@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:quick_write/core/models/book.dart';
+import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
 /// 工具页面（移动端）
@@ -45,6 +48,14 @@ class ToolsPage extends StatelessWidget {
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
           context,
+          icon: Icons.account_tree_rounded,
+          title: '关系图',
+          subtitle: '白板、思维导图、人物关系与地图',
+          onTap: () => _openGraph(context),
+        ),
+        const SizedBox(height: _itemSpacing),
+        _buildToolTile(
+          context,
           icon: Icons.help_outline_rounded,
           title: '帮助',
           subtitle: '使用指南与常见问题解答',
@@ -59,6 +70,54 @@ class ToolsPage extends StatelessWidget {
           onTap: () => homeState.setPage(HomePageEnum.about),
         ),
       ],
+    );
+  }
+
+  /// 打开关系图
+  ///
+  /// 图谱按书籍存放，这里先确定目标书籍：只有一本时直接进入，
+  /// 多本时弹出选择面板；书籍数据来自全局注册的 [BookshelfProvider]。
+  Future<void> _openGraph(BuildContext context) async {
+    final books = context.read<BookshelfProvider>().books;
+    if (books.isEmpty) {
+      SnackBarService.show(context, '请先在书架创建一本书');
+      return;
+    }
+    BookModel? target;
+    if (books.length == 1) {
+      target = books.first;
+    } else {
+      target = await showModalBottomSheet<BookModel>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  '选择书籍',
+                  style: Theme.of(sheetContext).textTheme.titleSmall,
+                ),
+              ),
+              for (final book in books)
+                ListTile(
+                  leading: const Icon(Icons.menu_book_rounded),
+                  title: Text(book.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  onTap: () => Navigator.of(sheetContext).pop(book),
+                ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      );
+    }
+    if (target == null || !context.mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<bool>(
+        builder: (_) => GraphListPage(bookTitle: target!.title),
+      ),
     );
   }
 
