@@ -1,5 +1,5 @@
 name: Build Android debug
-# trigger-refresh: 大纲资源同步单次遍历 + 样式区间等值跳过
+# trigger-refresh: 补齐别名结构写入的缓存置脏
 
 # 零 Secrets 出包：仓库里不配置任何签名材料，build.gradle.kts 会自动回退到
 # key.properties 指向的调试签名。本工作流自己生成一把固定的测试用密钥，

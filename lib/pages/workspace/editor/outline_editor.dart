@@ -3905,6 +3905,9 @@ class OutlineEditorState extends State<OutlineEditor>
     for (int i = 0; i < nodeToDelete.children.length; i++) {
       siblings.insert(location.index + i, nodeToDelete.children[i]);
     }
+    // 通过兄弟列表别名改动树结构，不会被 children/_roots 的写点覆盖，
+    // 必须显式置脏，否则复用旧扁平缓存会残留已删除的节点
+    _invalidateFlatCache();
 
     // 释放被删除节点的资源（子节点资源保留，因为子节点被提升了）
     final deletedController = _controllers[nodeToDelete.id];
@@ -3991,6 +3994,8 @@ class OutlineEditorState extends State<OutlineEditor>
     for (int i = 0; i < currentNode.children.length; i++) {
       siblings.insert(currentLocation.index + i, currentNode.children[i]);
     }
+    // 同上：别名写结构后显式置脏
+    _invalidateFlatCache();
 
     // 释放被删除节点的资源（子节点资源保留，因为子节点被提升了）
     final deletedController = _controllers[currentNode.id];
@@ -6355,6 +6360,8 @@ class OutlineEditorState extends State<OutlineEditor>
     }
 
     removeFromList(_roots);
+    // removeWhere 走别名列表改结构，需显式置脏
+    _invalidateFlatCache();
 
     // 释放被删除节点的资源
     for (final id in idsToDelete) {
@@ -6451,6 +6458,8 @@ class OutlineEditorState extends State<OutlineEditor>
     }
 
     removeFromList(_roots);
+    // removeWhere 走别名列表改结构，需显式置脏
+    _invalidateFlatCache();
 
     // 释放被删除节点的资源
     for (final id in idsToDelete) {
@@ -6474,6 +6483,7 @@ class OutlineEditorState extends State<OutlineEditor>
       siblings.insert(insertIndex, newNode);
       insertIndex++;
     }
+    _invalidateFlatCache();
 
     setState(() {});
 
@@ -8269,6 +8279,9 @@ class OutlineEditorState extends State<OutlineEditor>
     }
 
     _undoManager.endBatch(description: '全部替换');
+    // 全文替换直接改写了节点文本与控制器，必须补一次内容通知：
+    // 否则字数统计缓存不会失效、父级也不会标记已修改并触发自动保存
+    _notifyContentChanged();
   }
 
   @override
