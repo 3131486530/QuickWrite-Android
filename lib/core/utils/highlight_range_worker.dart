@@ -293,7 +293,7 @@ void _highlightWorkerEntry(SendPort toMain) {
       ]);
     } catch (_) {
       // 解析失败时回一个空标记，由主 isolate 降级为同步计算
-      toMain.send(<Object>[seq, null]);
+      toMain.send(<Object?>[seq, null]);
     }
   });
 }
