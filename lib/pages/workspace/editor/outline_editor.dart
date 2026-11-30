@@ -4728,12 +4728,17 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 横向起点取圆点右边缘、终点取节点行右边缘，行首与文字之间的空白同样算作文本区；
   /// 纵向覆盖整个节点行，行下方的节点间距也归属于当前节点行的文本区，
   /// 从该处起拖同样拉出文本选区，不唤起节点选区。
-  bool _isPositionWithinNodeText(String nodeId, Offset globalPosition) {
+  bool _isPositionWithinNodeText(
+    String nodeId,
+    Offset globalPosition, {
+    List<FlatNode>? flatList,
+  }) {
     final renderBox = _nodeTileKeys[nodeId]?.currentContext?.findRenderObject() as RenderBox?;
     if (renderBox == null || !renderBox.attached) return false;
 
-    final flatList = _flatten();
-    final int index = flatList.indexWhere((flat) => flat.node.id == nodeId);
+    // 调用方已有可用的扁平列表时直接复用，避免同一次点击重复扁平化整棵树
+    final List<FlatNode> nodes = flatList ?? _flatten();
+    final int index = nodes.indexWhere((flat) => flat.node.id == nodeId);
     if (index == -1) return false;
 
     final tileRect = MatrixUtils.transformRect(renderBox.getTransformTo(null), Offset.zero & renderBox.size);
@@ -4741,7 +4746,7 @@ class OutlineEditorState extends State<OutlineEditor>
     final double textAreaStartX =
         tileRect.left +
         8 +
-        OutlineNodeTile.dotLeftInsetForDepth(flatList[index].depth, indentWidth: _indentWidth) +
+        OutlineNodeTile.dotLeftInsetForDepth(nodes[index].depth, indentWidth: _indentWidth) +
         OutlineConnectionMetrics.dotRadius * 2;
 
     return tileRect.contains(globalPosition) && globalPosition.dx >= textAreaStartX;
@@ -5111,17 +5116,16 @@ class OutlineEditorState extends State<OutlineEditor>
 
   /// Shift+左键点击：基于当前光标位置或选区扩展选择范围
   void _handleShiftClick(Offset globalPosition) {
-    final flatList = _flatten();
-    if (flatList.isEmpty) return;
-
-    final clickIndex = _findNodeIndexAtPosition(globalPosition);
-    if (clickIndex == null) return;
-    final clickNodeId = flatList[clickIndex].node.id;
+    final resolved = _resolveNodeAtPosition(globalPosition);
+    if (resolved == null) return;
+    final List<FlatNode> flatList = resolved.flatList;
+    final int clickIndex = resolved.index;
+    final String clickNodeId = flatList[clickIndex].node.id;
 
     // 点击在当前焦点节点的文本区域内：扩展文本选区
     if (_lastFocusedNodeId != null &&
         _lastFocusedNodeId == clickNodeId &&
-        _isPositionWithinNodeText(clickNodeId, globalPosition)) {
+        _isPositionWithinNodeText(clickNodeId, globalPosition, flatList: flatList)) {
       final controller = _controllers[clickNodeId];
       final renderEditable = _findRenderEditable(clickNodeId);
       if (controller == null || renderEditable == null || !renderEditable.attached) return;
