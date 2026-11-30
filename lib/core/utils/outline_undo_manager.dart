@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/models/outline_models.dart';
+import 'package:quick_write/core/utils/text_style_range.dart';
 
 /// 大纲编辑器完整状态快照
 ///
@@ -273,6 +274,129 @@ class OutlineUndoManager {
     _refreshLastValues();
   }
 
+  /// 在快照树上原地改写某个节点的文本与样式区间
+  ///
+  /// 快照的 roots 是该动作独占的深拷贝，合并连续输入时直接改写可避免
+  /// 每帧重建整树；样式区间按文本差异平移，与重建快照的结果保持一致。
+  void _updateSnapshotNodeText(
+    OutlineTreeSnapshot snapshot,
+    String nodeId,
+    String text,
+    int? caretOffset,
+  ) {
+    OutlineNode? target;
+    void visit(OutlineNode node) {
+      if (target != null) return;
+      if (node.id == nodeId) {
+        target = node;
+        return;
+      }
+      for (final child in node.children) {
+        visit(child);
+        if (target != null) return;
+      }
+    }
+
+    for (final root in snapshot.roots) {
+      visit(root);
+      if (target != null) break;
+    }
+
+    final node = target;
+    if (node == null || node.text == text) return;
+    node.styleRanges = TextStyleRangeUtils.adjustForTextChange(
+      node.styleRanges,
+      node.text,
+      text,
+      caretOffset: caretOffset,
+    );
+    node.text = text;
+  }
+
+  /// 记录一次备注编辑（惰性快照版）
+  ///
+  /// 与 [recordNoteEdit] 语义一致，但快照由回调按需创建：
+  /// 命中 1 秒合并窗口时不会捕获任何快照，仅原地更新 after，
+  /// 避免备注连续输入时为每个字符深拷贝整棵树。
+  ///
+  /// [apply] 在 before 快照捕获之后、after 快照捕获之前执行，
+  /// 用于真正写入备注文本，确保前后快照分别对应修改前/后的状态。
+  void recordNoteEditValue({
+    required String nodeId,
+    required String note,
+    required OutlineTreeSnapshot Function() captureSnapshot,
+    required void Function() apply,
+  }) {
+    final now = DateTime.now();
+    final lastAction = _undoStack.isEmpty ? null : _undoStack.last;
+    if (lastAction != null &&
+        lastAction.editedNoteNodeId == nodeId &&
+        now.difference(lastAction.timestamp).inMilliseconds < 1000) {
+      apply();
+      _updateSnapshotNodeText(lastAction.after, nodeId, note, null);
+      lastAction.timestamp = now;
+      _redoStack.clear();
+      return;
+    }
+
+    final before = captureSnapshot();
+    apply();
+    final after = captureSnapshot();
+    _undoStack.add(OutlineUndoAction(
+      before: before,
+      after: after,
+      description: '编辑备注',
+      timestamp: now,
+      editedNoteNodeId: nodeId,
+    ));
+    if (_undoStack.length > maxLevels) {
+      _undoStack.removeAt(0);
+    }
+    _redoStack.clear();
+  }
+
+  /// 记录一次大纲标题编辑（惰性快照版）
+  ///
+  /// 命中 1 秒合并窗口时只做一次 O(1) 的标题字段替换，
+  /// 不重建整树快照；未命中时才捕获一次当前快照并派生 before。
+  void recordTitleEditValue({
+    required String titleText,
+    required TextSelection? titleSelection,
+    required String previousTitle,
+    required OutlineTreeSnapshot Function() captureSnapshot,
+  }) {
+    final now = DateTime.now();
+    final lastAction = _undoStack.isEmpty ? null : _undoStack.last;
+    if (lastAction != null &&
+        lastAction.editedTitle &&
+        now.difference(lastAction.timestamp).inMilliseconds < 1000) {
+      lastAction.after = lastAction.after.copyWithTitle(
+        titleText: titleText,
+        titleSelection: titleSelection,
+      );
+      lastAction.timestamp = now;
+      _redoStack.clear();
+      return;
+    }
+
+    final after = captureSnapshot();
+    final before = after.copyWithTitle(
+      titleText: previousTitle,
+      titleSelection: TextSelection.collapsed(offset: previousTitle.length),
+    );
+    _undoStack.add(OutlineUndoAction(
+      before: before,
+      after: after,
+      description: '编辑标题',
+      timestamp: now,
+      editedTitle: true,
+    ));
+    if (_undoStack.length > maxLevels) {
+      _undoStack.removeAt(0);
+    }
+    _redoStack.clear();
+  }
+
   /// 记录一次备注编辑
   ///
   /// 备注输入框不属于节点文本控制器，由编辑器在内容变化回调中
@@ -510,11 +634,13 @@ class OutlineUndoManager {
                 // 满足条件，合并记录：更新 after 快照为当前状态
                 // 传入 nodeTextOverrides 确保快照中的节点文本是当前控制器的文本，
                 // 而不是尚未通过 onChanged 同步的旧 node.text
-                lastAction.after = _captureSnapshot(
-                  focusNodeId: nodeId,
-                  focusSelection: currentValue.selection,
-                  nodeTextOverrides: {nodeId: currentValue.text},
-                  nodeCaretOffsets: _caretOffsetsFor(nodeId, currentValue),
+                // 合并路径：after 快照已由本动作独占，直接原地改写该节点文本，
+                // 免去每次击键重建整树快照的开销（长文档输入的关键热路径）
+                _updateSnapshotNodeText(
+                  lastAction.after,
+                  nodeId,
+                  currentValue.text,
+                  _caretOffsetsFor(nodeId, currentValue)[nodeId],
                 );
                 lastAction.timestamp = now;
                 merged = true;

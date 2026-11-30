@@ -2594,14 +2594,18 @@ class OutlineEditorState extends State<OutlineEditor>
     if (widget.readOnly) return;
     final OutlineNode? node = _findNode(nodeId);
     if (node == null || node.note == note) return;
-    // 备注不在节点文本控制器中，需在修改前后各捕获一次快照以记录撤销项
+    // 备注不在节点文本控制器中，由撤销管理器在需要时按需捕获前后快照：
+    // 连续输入命中合并窗口时不再为每个字符深拷贝整棵树
     final TextSelection caret = _selectionAtEnd(nodeId);
-    final OutlineTreeSnapshot before =
-        captureUndoSnapshot(focusNodeId: nodeId, focusSelection: caret);
-    node.note = note;
-    final OutlineTreeSnapshot after =
-        captureUndoSnapshot(focusNodeId: nodeId, focusSelection: caret);
-    _undoManager.recordNoteEdit(nodeId: nodeId, before: before, after: after);
+    _undoManager.recordNoteEditValue(
+      nodeId: nodeId,
+      note: note,
+      captureSnapshot: () =>
+          captureUndoSnapshot(focusNodeId: nodeId, focusSelection: caret),
+      apply: () {
+        node.note = note;
+      },
+    );
     _notifyContentChanged();
   }
 
@@ -2923,12 +2927,13 @@ class OutlineEditorState extends State<OutlineEditor>
     if (_applyingTitleSnapshot) return;
     final String title = _titleController.text;
     if (title == _lastOutlineTitle) return;
-    final OutlineTreeSnapshot after = captureUndoSnapshot();
-    final OutlineTreeSnapshot before = after.copyWithTitle(
-      titleText: _lastOutlineTitle,
-      titleSelection: TextSelection.collapsed(offset: _lastOutlineTitle.length),
+    // 标题连续输入命中合并窗口时只更新标题字段，不重建整树快照
+    _undoManager.recordTitleEditValue(
+      titleText: title,
+      titleSelection: _titleController.selection,
+      previousTitle: _lastOutlineTitle,
+      captureSnapshot: captureUndoSnapshot,
     );
-    _undoManager.recordTitleEdit(before: before, after: after);
     _lastOutlineTitle = title;
   }
 
