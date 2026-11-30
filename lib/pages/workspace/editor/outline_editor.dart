@@ -1016,6 +1016,7 @@ class OutlineEditorState extends State<OutlineEditor>
     // 可见结构与折叠动画集合都没变时直接复用上一帧的行：
     // 结构是否未变由 [_isFlatCacheConsistent] O(1) 判断，
     // 动画增删由代数判断，动画进度本身不需要外层重建。
+    // 行、行节点列表与扁平缓存三者由同一次遍历产出，复用时的对应关系天然成立。
     final List<_OutlineDisplayRow>? reusable = _displayRowsCache;
     if (reusable != null &&
         _displayRowsFlat != null &&
