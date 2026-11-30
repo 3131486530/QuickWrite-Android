@@ -283,6 +283,16 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 仅移动光标时 re_editor 不会重建行数据，据此区分"内容变化"与"选区变化"。
   CodeLines? _lastCodeLines;
 
+  /// 各逻辑行在全文中的起始偏移，内容变化时重建
+  ///
+  /// re_editor 的选区以「行号 + 行内偏移」表示，换算成全文偏移量原本要扫描全文两遍；
+  /// 输入回调与纯光标移动都会走这条路径，长章节下反复扫描全文并不划算。
+  /// 这里缓存行首偏移，换算降为 O(1) 查表。
+  List<int> _lineStarts = const <int>[];
+
+  /// 全文长度：各行文本长度之和 + 行间换行符数量
+  int _textLength = 0;
+
   /// 上一次向外通知的选区委
   TextSelection? _lastSelection;
 
@@ -403,6 +413,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     }
     _lastCodeLines = widget.controller.value.codeLines;
     _previousTextLength = widget.controller.text.length;
+    _refreshLineStarts(_lastCodeLines!);
 
     // 加载中文词库，为双击选词提供分词能力
     ChineseWordSegmenter.instance.install();
@@ -1051,21 +1062,30 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     if (!mounted) return;
     final CodeLineEditingValue value = widget.controller.value;
 
-    // 全文拼接成本随章节长度增长，本次回调内只取一次复用
-    final String text = widget.controller.text;
+    // 仅移动光标时 re_editor 不重建行数据，据此区分「内容变化」与「选区变化」
+    final bool contentChanged = !identical(value.codeLines, _lastCodeLines);
+    // 记录变化前的逻辑行数，用于判断本次输入是否新增了逻辑行
+    final int previousLineCount = _lastCodeLines?.length ?? value.codeLines.length;
+    if (contentChanged) {
+      // 行首偏移表必须先于选区换算更新，保证换算用的是最新文本的行结构
+      _lastCodeLines = value.codeLines;
+      _refreshLineStarts(value.codeLines);
+    }
 
     // 选区变化：换算为扁平偏移量后向外通知
-    final TextSelection flatSelection = CodeLineSelectionUtils.flatSelectionOf(text, value.selection);
+    //
+    // 换算只查行首偏移表，不再拼接全文；纯光标移动时行数据引用不变，
+    // 这条路径本不该承担全文拼接与两次全文扫描的开销。
+    final TextSelection flatSelection = _flatSelectionOf(value.selection);
     if (flatSelection != _lastSelection) {
       _lastSelection = flatSelection;
       widget.onSelectionChanged?.call(flatSelection);
     }
 
-    // 仅移动光标时行数据引用不变，此时不视为内容变化
-    if (identical(value.codeLines, _lastCodeLines)) return;
-    // 记录变化前的逻辑行数，用于判断本次输入是否新增了逻辑行
-    final int previousLineCount = _lastCodeLines?.length ?? value.codeLines.length;
-    _lastCodeLines = value.codeLines;
+    if (!contentChanged) return;
+
+    // 全文拼接成本随章节长度增长，内容变化时取一次复用
+    final String text = widget.controller.text;
 
     // 同步刷新高亮解析缓存
     //
@@ -1078,7 +1098,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     if (_silentWriteDepth > 0) return;
 
     // 内容增长时维持底边距这一安全距离
-    final int currentLength = text.length;
+    final int currentLength = _textLength;
     final bool isTextGrown = currentLength > _previousTextLength;
     _previousTextLength = currentLength;
     if (isTextGrown) {
@@ -1093,6 +1113,40 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
       _lastHistoryTargetIsTitle = null;
     }
     widget.onEditEvent?.call(type);
+  }
+
+  /// 重建行首偏移表，语义与 [CodeLineSelectionUtils.linePositionOf] 的逆运算一致
+  void _refreshLineStarts(CodeLines lines) {
+    final int count = lines.length;
+    final List<int> starts = List<int>.filled(count, 0);
+    int cursor = 0;
+    for (int i = 0; i < count; i++) {
+      starts[i] = cursor;
+      cursor += lines[i].text.length + 1;
+    }
+    _lineStarts = starts;
+    _textLength = count == 0 ? 0 : cursor - 1;
+  }
+
+  /// 用行首偏移表把「行号 + 行内偏移」换算为全文偏移量
+  ///
+  /// 越界收敛规则与 [CodeLineSelectionUtils.flatOffsetOf] 一致：
+  /// 行号超出实际行数收敛到文末，行内偏移超出该行长度收敛到行尾。
+  int _flatOffsetOf(int lineIndex, int lineOffset) {
+    if (_lineStarts.isEmpty || lineIndex < 0) return 0;
+    if (lineIndex >= _lineStarts.length) return _textLength;
+    final int start = _lineStarts[lineIndex];
+    final int end = lineIndex + 1 < _lineStarts.length ? _lineStarts[lineIndex + 1] - 1 : _textLength;
+    return start + lineOffset.clamp(0, end - start);
+  }
+
+  /// 用行首偏移表把选区换算为扁平 [TextSelection]，保留 base/extent 方向语义
+  TextSelection _flatSelectionOf(CodeLineSelection selection) {
+    return TextSelection(
+      baseOffset: _flatOffsetOf(selection.baseIndex, selection.baseOffset),
+      extentOffset: _flatOffsetOf(selection.extentIndex, selection.extentOffset),
+      affinity: selection.extentAffinity,
+    );
   }
 
   /// 标记末行需要在布局阶段对齐底边距
