@@ -856,6 +856,17 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 缓存命中时直接复用，避免每帧对全部行做一次 map 与列表分配。
   List<FlatNode>? _displayRowsNodes;
 
+  /// 节点 ID 到行下标的索引，与 [_displayRowsNodes] 同源
+  ///
+  /// 连接线高亮需要定位当前编辑行，原来每帧线性查找一次，
+  /// 活动节点在列表尾部时相当于再扫一遍全表。
+  Map<String, int>? _displayRowsIndex;
+
+  /// 每行子树的结束下标（不含该行的子孙），与 [_displayRowsNodes] 同源
+  ///
+  /// 用于 O(1) 求出连接线的结束位置：结束下标即该行子树之后的第一行。
+  List<int>? _displayRowsSubtreeEnd;
+
   /// 折叠动画集合的代数，动画增删时自增
   int _foldAnimEpoch = 0;
 
@@ -1087,9 +1098,23 @@ class OutlineEditorState extends State<OutlineEditor>
     }
 
     // 每次构建都以当前树为准重建缓存，跨帧的置脏遗漏最多影响一帧
+    // 行索引与子树结束位置一并产出，渲染阶段即可 O(1) 定位活动行与连接线范围
+    final Map<String, int> rowIndex = <String, int>{};
+    final List<int> subtreeEnd = List<int>.filled(rowNodes.length, 0);
+    for (int i = 0; i < rowNodes.length; i++) {
+      rowIndex[rowNodes[i].node.id] = i;
+    }
+    // 从后往前推：下一行若比本行深，则同属本行子树，结束位置一致
+    for (int i = rowNodes.length - 1; i >= 0; i--) {
+      final bool hasChildAfter = i + 1 < rowNodes.length && rowNodes[i + 1].depth > rowNodes[i].depth;
+      subtreeEnd[i] = hasChildAfter ? subtreeEnd[i + 1] : i + 1;
+    }
+
     _storeFlatCache(flatNodes);
     _displayRowsCache = rows;
     _displayRowsNodes = rowNodes;
+    _displayRowsIndex = rowIndex;
+    _displayRowsSubtreeEnd = subtreeEnd;
     _displayRowsFlat = _flatCache;
     _displayRowsFoldEpoch = _foldAnimEpoch;
     // 构建产出的扁平列表必须与 [_flattenUncached] 语义一致，否则缓存被写坏，
@@ -1110,14 +1135,32 @@ class OutlineEditorState extends State<OutlineEditor>
     String? activeNodeId,
   ) {
     if (activeNodeId == null) return null;
-    final int activeIndex = flatList.indexWhere((flat) => flat.node.id == activeNodeId);
-    if (activeIndex < 0) return null;
+
+    // 列表与缓存同源时直接用索引与子树结束位置定位，否则退回线性扫描
+    final bool indexed = identical(flatList, _displayRowsNodes) &&
+        _displayRowsIndex != null &&
+        _displayRowsSubtreeEnd != null;
+
+    final int activeIndex;
+    if (indexed) {
+      final int? hit = _displayRowsIndex![activeNodeId];
+      if (hit == null) return null;
+      activeIndex = hit;
+    } else {
+      activeIndex = flatList.indexWhere((flat) => flat.node.id == activeNodeId);
+      if (activeIndex < 0) return null;
+    }
     final int activeDepth = flatList[activeIndex].depth;
 
-    // 向后跨过当前节点的全部子孙行，直到子树结束
-    int endIndex = activeIndex + 1;
-    while (endIndex < flatList.length && flatList[endIndex].depth > activeDepth) {
-      endIndex++;
+    final int endIndex;
+    if (indexed) {
+      endIndex = _displayRowsSubtreeEnd![activeIndex];
+    } else {
+      // 向后跨过当前节点的全部子孙行，直到子树结束
+      endIndex = activeIndex + 1;
+      while (endIndex < flatList.length && flatList[endIndex].depth > activeDepth) {
+        endIndex++;
+      }
     }
 
     // 当前节点没有子孙节点时，圆点所在列上没有连接线
@@ -1699,6 +1742,8 @@ class OutlineEditorState extends State<OutlineEditor>
     }
 
     // 通知统计信息更新（初始加载或备份恢复后）
+    // 整棵树已被替换，先让统计缓存失效，确保按新树重新统计
+    _statsValid = false;
     _notifyStatsChanged();
   }
 
@@ -2720,7 +2765,9 @@ class OutlineEditorState extends State<OutlineEditor>
   ///
   /// 由编辑器的各类操作在修改数据后调用，触发外部自动保存和备份。
   /// 先刷新统计信息，使外部回调读取到最新的主题数与字数。
-  void _notifyContentChanged() {
+  void _notifyContentChanged({bool textOnly = false}) {
+    // 非文本增量路径一律先让统计失效，由 _notifyStatsChanged 重新全量统计
+    if (!textOnly) _statsValid = false;
     _notifyStatsChanged();
     widget.onContentChanged?.call();
   }
@@ -2746,6 +2793,11 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 只会让旧条目暂时滞留（按 id 索引不会命中错误节点），当条目数明显
   /// 多于实际节点数时再整体压缩一次，兼顾内存与稳定帧率。
   ({int nodeCount, int wordCount}) _computeStats() {
+    // 文本增量路径已把变化并入累计值，直接返回，无需再走整棵树
+    if (_statsValid) {
+      return (nodeCount: _statsNodeCount, wordCount: _statsWordCount);
+    }
+
     var nodeCount = 0;
     var wordCount = 0;
 
@@ -2769,6 +2821,10 @@ class OutlineEditorState extends State<OutlineEditor>
       walk(root);
     }
 
+    _statsNodeCount = nodeCount;
+    _statsWordCount = wordCount;
+    _statsValid = true;
+
     if (_wordCountCache.length > nodeCount + 256) {
       final Set<String> liveIds = <String>{};
       void collect(OutlineNode node) {
@@ -2791,6 +2847,36 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 节点字数缓存（节点 id → 上次统计所用文本快照与字数）
   final Map<String, ({String text, int count})> _wordCountCache =
       <String, ({String text, int count})>{};
+
+  /// 上次统计出的节点总数
+  int _statsNodeCount = 0;
+
+  /// 上次统计出的总字数
+  int _statsWordCount = 0;
+
+  /// 统计结果是否仍然有效
+  ///
+  /// 只有 [_applyTextEditToStats] 这条文本增量路径会保持有效；
+  /// 其余任何内容变更（结构增删、粘贴、替换、合并等）都先置为无效，
+  /// 由 [_computeStats] 重新全量统计，避免增量与实际数据脱节。
+  bool _statsValid = false;
+
+  /// 把一次节点文本变化增量地并入统计
+  ///
+  /// 只由节点输入框的 onChanged 调用：它同时知道变化前后的文本，
+  /// 可以直接用字数差更新累计值，把每键一次的全树统计降为常数开销。
+  /// 缓存缺失或与旧文本对不上时放弃增量，退回下一次全量统计。
+  void _applyTextEditToStats(String nodeId, String oldText, String newText) {
+    if (!_statsValid) return;
+    final ({String text, int count})? cached = _wordCountCache[nodeId];
+    if (cached == null || !identical(cached.text, oldText)) {
+      _statsValid = false;
+      return;
+    }
+    final int newCount = WordCountUtils.countWords(newText);
+    _statsWordCount += newCount - cached.count;
+    _wordCountCache[nodeId] = (text: newText, count: newCount);
+  }
 
   /// 上次同步到节点控制器的查找匹配摘要，用于跳过无变化的全量同步
   int? _lastFindSyncHash;
@@ -3027,6 +3113,8 @@ class OutlineEditorState extends State<OutlineEditor>
     if (!titleChanged) _restoreEditorFocusIfIdle();
 
     // 通知统计信息更新（撤销/重做后内容已变化）
+    // 快照会整棵替换树，统计缓存必须失效后重新统计
+    _statsValid = false;
     _notifyStatsChanged();
   }
 
@@ -9169,8 +9257,9 @@ class OutlineEditorState extends State<OutlineEditor>
             controller.styleRanges = flatNode.node.styleRanges;
           }
         }
+        _applyTextEditToStats(flatNode.node.id, oldText, newText);
         flatNode.node.text = newText;
-        _notifyContentChanged();
+        _notifyContentChanged(textOnly: true);
       },
       shouldPersistSelectionOnFocusLoss: (nodeId) => _isContextMenuOpening && nodeId == _contextMenuNodeId,
     );
