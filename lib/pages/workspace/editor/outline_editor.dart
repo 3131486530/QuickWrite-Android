@@ -1157,10 +1157,11 @@ class OutlineEditorState extends State<OutlineEditor>
       endIndex = _displayRowsSubtreeEnd![activeIndex];
     } else {
       // 向后跨过当前节点的全部子孙行，直到子树结束
-      endIndex = activeIndex + 1;
-      while (endIndex < flatList.length && flatList[endIndex].depth > activeDepth) {
-        endIndex++;
+      int scan = activeIndex + 1;
+      while (scan < flatList.length && flatList[scan].depth > activeDepth) {
+        scan++;
       }
+      endIndex = scan;
     }
 
     // 当前节点没有子孙节点时，圆点所在列上没有连接线
