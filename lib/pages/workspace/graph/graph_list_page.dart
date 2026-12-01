@@ -5,7 +5,7 @@ import 'package:quick_write/pages/workspace/graph/graph_editor_page.dart';
 
 /// 关系图列表页
 ///
-/// 从侧滑栏「工具」进入：上方按模板新建白板、思维导图、人物关系与地图，
+/// 从侧滑栏「工具」进入：上方新建空白画布，
 /// 下方列出该书已有的图谱，点击进入画布编辑。
 class GraphListPage extends StatefulWidget {
   const GraphListPage({super.key, required this.bookTitle});
@@ -36,8 +36,8 @@ class _GraphListPageState extends State<GraphListPage> {
     });
   }
 
-  Future<void> _create(GraphKind kind) async {
-    final doc = GraphService.instance.create(kind: kind);
+  Future<void> _create() async {
+    final doc = GraphService.instance.create();
     final ok = await GraphService.instance.save(widget.bookTitle, doc);
     if (!mounted) return;
     if (!ok) {
@@ -115,8 +115,7 @@ class _GraphListPageState extends State<GraphListPage> {
                     crossAxisSpacing: 10,
                     childAspectRatio: 2.4,
                     children: [
-                      for (final kind in GraphKind.values)
-                        _buildTemplateCard(theme, kind),
+                      _buildTemplateCard(theme),
                     ],
                   ),
                   const SizedBox(height: 20),
@@ -143,22 +142,22 @@ class _GraphListPageState extends State<GraphListPage> {
     );
   }
 
-  Widget _buildTemplateCard(ThemeData theme, GraphKind kind) {
+  Widget _buildTemplateCard(ThemeData theme) {
     return Material(
       color: theme.colorScheme.surfaceContainerHigh,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => _create(kind),
+        onTap: () => _create(),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
-              Icon(_iconOf(kind), size: 22, color: theme.colorScheme.primary),
+              Icon(Icons.dashboard_customize_outlined, size: 22, color: theme.colorScheme.primary),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  kind.label,
+                  '白板',
                   style: theme.textTheme.bodyMedium,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -177,11 +176,11 @@ class _GraphListPageState extends State<GraphListPage> {
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: theme.colorScheme.surfaceContainerHighest,
-          child: Icon(_iconOf(doc.kind), size: 20),
+          child: Icon(Icons.dashboard_customize_outlined, size: 20),
         ),
         title: Text(doc.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         subtitle: Text(
-          '${doc.kind.label} · ${doc.nodes.length} 节点 · ${_formatTime(doc.updatedAt)}',
+          '${doc.nodes.length} 节点 · ${_formatTime(doc.updatedAt)}',
           style: theme.textTheme.bodySmall,
         ),
         trailing: IconButton(
@@ -206,7 +205,7 @@ class _GraphListPageState extends State<GraphListPage> {
           ),
           const SizedBox(height: 10),
           Text(
-            '还没有图谱，选一个模板开始',
+            '还没有画布，点上方新建开始',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -214,19 +213,6 @@ class _GraphListPageState extends State<GraphListPage> {
         ],
       ),
     );
-  }
-
-  IconData _iconOf(GraphKind kind) {
-    switch (kind) {
-      case GraphKind.whiteboard:
-        return Icons.dashboard_customize_outlined;
-      case GraphKind.mindMap:
-        return Icons.account_tree_outlined;
-      case GraphKind.relation:
-        return Icons.groups_2_outlined;
-      case GraphKind.map:
-        return Icons.map_outlined;
-    }
   }
 
   String _formatTime(DateTime time) {

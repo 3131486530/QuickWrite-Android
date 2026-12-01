@@ -184,74 +184,15 @@ class GraphService {
     }
   }
 
-  /// 新建一份空白图谱（按类型放入少量引导节点）
-  GraphDocument create({required GraphKind kind, String title = ''}) {
+  /// 新建一份空白画布
+  GraphDocument create({String title = ''}) {
     final now = DateTime.now();
     final doc = GraphDocument(
       id: _uuid.v4(),
-      title: title.isEmpty ? '${kind.label} ${_shortStamp(now)}' : title,
-      kind: kind,
+      title: title.isEmpty ? '白板 ${_shortStamp(now)}' : title,
       createdAt: now,
       updatedAt: now,
     );
-    switch (kind) {
-      case GraphKind.whiteboard:
-        break;
-      case GraphKind.mindMap:
-        final String rootId = _uuid.v4();
-        doc.nodes.add(
-          GraphNode(id: rootId, text: '中心主题', x: 520, y: 620, width: 180),
-        );
-        for (int i = 1; i <= 3; i++) {
-          doc.nodes.add(
-            GraphNode(
-              id: _uuid.v4(),
-              text: '分支 $i',
-              x: 900,
-              y: 560 + (i - 1) * 80,
-              parentId: rootId,
-            ),
-          );
-        }
-        break;
-      case GraphKind.relation:
-        doc.nodes
-          ..add(GraphNode(id: _uuid.v4(), text: '角色 A', x: 380, y: 560))
-          ..add(GraphNode(id: _uuid.v4(), text: '角色 B', x: 760, y: 560));
-        doc.edges.add(
-          GraphEdge(
-            id: _uuid.v4(),
-            fromId: doc.nodes[0].id,
-            toId: doc.nodes[1].id,
-            label: '关系',
-          ),
-        );
-        break;
-      case GraphKind.map:
-        doc.nodes
-          ..add(
-            GraphNode(
-              id: _uuid.v4(),
-              text: '区域',
-              x: 300,
-              y: 300,
-              width: 420,
-              height: 300,
-              colorHex: '#BBDEFB',
-              shape: GraphNode.shapeArea,
-            ),
-          )
-          ..add(
-            GraphNode(
-              id: _uuid.v4(),
-              text: '据点',
-              x: 420,
-              y: 420,
-              detail: '在此填写据点的守军、特产或剧情线索',
-            ),
-          );
-        break;
-    }
     return doc;
   }
 

@@ -5,29 +5,12 @@ import 'dart:convert';
 /// 白板、思维导图、人物关系图与地图共用同一份「节点 + 连线」结构，
 /// 只以类型区分新建时的默认模板与列表上的标识。
 enum GraphKind {
-  /// 白板：自由摆放的便签与连线
-  whiteboard('whiteboard', '白板'),
+  whiteboard('whiteboard', '白板');
 
-  /// 思维导图：以中心主题向左右展开的树
-  mindMap('mindMap', '思维导图'),
-
-  /// 人物关系图：角色节点与带说明的关系线
-  relation('relation', '人物关系'),
-
-  /// 地图：底图上的据点、路线与区域
-  map('map', '地图');
-
-  /// 类型唯一标识（用于持久化）
   final String id;
-
-  /// 类型显示名称
   final String label;
 
   const GraphKind(this.id, this.label);
-
-  /// 根据标识解析类型，未知标识回退为白板
-  static GraphKind fromId(String id) =>
-      values.firstWhere((k) => k.id == id, orElse: () => GraphKind.whiteboard);
 }
 
 /// 分组容器
