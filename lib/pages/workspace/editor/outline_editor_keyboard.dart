@@ -83,9 +83,50 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
   /// 节点级键盘事件处理
   ///
   /// 拦截特定按键并执行对应的节点操作，返回 handled 阻止 TextField 默认行为
-  KeyEventResult onOutlineKeyEvent(FocusNode node, KeyEvent event, String nodeId) {
+  KeyEventResult onOutlineKeyEvent(
+    FocusNode node,
+    KeyEvent event,
+    String nodeId,
+  ) {
+    final repeatResult = _handleOutlineRepeatEvents(event);
+    if (repeatResult != null) return repeatResult;
+
+    final arrowResult = _handleOutlineArrowNavigation(event, nodeId);
+    if (arrowResult != null) return arrowResult;
+
+    // 除方向键外的按键都会重新定位光标，之前记录的横向坐标不再适用
+    preferredCaretX = null;
+
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+
+    final isShift = HardwareKeyboard.instance.isShiftPressed;
+    // 主修饰键：Windows 使用 Ctrl，macOS 使用 Command，两者均视为快捷键前缀
+    final isCommand =
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed;
+    final isAlt = HardwareKeyboard.instance.isAltPressed;
+
+    final globalResult = _handleEditorGlobalShortcuts(
+      event,
+      isCommand: isCommand,
+      isAlt: isAlt,
+    );
+    if (globalResult != null) return globalResult;
+
+    final escapeFindResult = _handleOutlineEscapeFindBar(event);
+    if (escapeFindResult != null) return escapeFindResult;
+
+    final editResult = _handleOutlineEditShortcuts(event, nodeId);
+    if (editResult != null) return editResult;
+
+    return KeyEventResult.ignored;
+  }
+
+  /// 拦截 Enter 与撤销/恢复的重复事件
+  KeyEventResult? _handleOutlineRepeatEvents(KeyEvent event) {
     // 拦截 Enter 键的重复事件，防止 TextField 插入换行符
-    if (event is KeyRepeatEvent && event.logicalKey == LogicalKeyboardKey.enter) {
+    if (event is KeyRepeatEvent &&
+        event.logicalKey == LogicalKeyboardKey.enter) {
       return KeyEventResult.handled;
     }
 
@@ -106,83 +147,139 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
         return KeyEventResult.handled;
       }
     }
+    return null;
+  }
 
-    // 方向键：上下键在节点内的可视行之间移动、位于首行/末行时切换相邻节点；
-    // 左右键在节点文本首/末位置时切换相邻节点，其余情况交由输入框默认处理。
-    // 长按方向键产生的重复事件按同样规则处理，保证连续步进一致
-    if (_isArrowKey(event.logicalKey)) {
-      if (event is KeyDownEvent || event is KeyRepeatEvent) {
-        // 带修饰键的方向键交由输入框默认行为处理（扩展选区、按词/段跳转等）
-        final bool plain =
-            !HardwareKeyboard.instance.isShiftPressed &&
-            !(HardwareKeyboard.instance.isControlPressed ||
-                HardwareKeyboard.instance.isMetaPressed) &&
-            !HardwareKeyboard.instance.isAltPressed;
-        if (plain) {
-          if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-            moveCaretVertically(nodeId, forward: false);
-            return KeyEventResult.handled;
-          }
-          if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
-            moveCaretVertically(nodeId, forward: true);
-            return KeyEventResult.handled;
-          }
-          // 左右移动属于横向移动，放弃垂直移动记录的目标列
-          preferredCaretX = null;
-          final bool forward = event.logicalKey == LogicalKeyboardKey.arrowRight;
-          // 关联文本视为一个整体，左右移动时整段跳过
-          if (moveCaretAcrossLink(nodeId, forward: forward)) {
-            return KeyEventResult.handled;
-          }
-          final bool moved = moveCaretAcrossNodeBoundary(nodeId, forward: forward);
-          if (moved) return KeyEventResult.handled;
+  /// 方向键：上下键在节点内的可视行之间移动、位于首行/末行时切换相邻节点；
+  /// 左右键在节点文本首/末位置时切换相邻节点，其余情况交由输入框默认处理。
+  /// 长按方向键产生的重复事件按同样规则处理，保证连续步进一致
+  KeyEventResult? _handleOutlineArrowNavigation(KeyEvent event, String nodeId) {
+    if (!_isArrowKey(event.logicalKey)) return null;
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      // 带修饰键的方向键交由输入框默认行为处理（扩展选区、按词/段跳转等）
+      final bool plain =
+          !HardwareKeyboard.instance.isShiftPressed &&
+          !(HardwareKeyboard.instance.isControlPressed ||
+              HardwareKeyboard.instance.isMetaPressed) &&
+          !HardwareKeyboard.instance.isAltPressed;
+      if (plain) {
+        if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
+          moveCaretVertically(nodeId, forward: false);
+          return KeyEventResult.handled;
         }
+        if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+          moveCaretVertically(nodeId, forward: true);
+          return KeyEventResult.handled;
+        }
+        // 左右移动属于横向移动，放弃垂直移动记录的目标列
+        preferredCaretX = null;
+        final bool forward = event.logicalKey == LogicalKeyboardKey.arrowRight;
+        // 关联文本视为一个整体，左右移动时整段跳过
+        if (moveCaretAcrossLink(nodeId, forward: forward)) {
+          return KeyEventResult.handled;
+        }
+        final bool moved = moveCaretAcrossNodeBoundary(
+          nodeId,
+          forward: forward,
+        );
+        if (moved) return KeyEventResult.handled;
       }
-      return KeyEventResult.ignored;
     }
+    return KeyEventResult.ignored;
+  }
 
-    // 除方向键外的按键都会重新定位光标，之前记录的横向坐标不再适用
-    preferredCaretX = null;
+  /// Escape：查找替换栏可见时优先关闭它
+  KeyEventResult? _handleOutlineEscapeFindBar(KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.escape) return null;
+    final provider = context.read<WorkspaceProvider>();
+    if (provider.isFindReplaceVisible) {
+      provider.closeFindReplace();
+      return KeyEventResult.handled;
+    }
+    return null;
+  }
 
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-
+  /// 节点编辑类快捷键总调度（复制剪切、撤销重做、样式、Enter、Tab、退格、全选、粘贴、清除选区）
+  KeyEventResult? _handleOutlineEditShortcuts(KeyEvent event, String nodeId) {
     final isShift = HardwareKeyboard.instance.isShiftPressed;
-    // 主修饰键：Windows 使用 Ctrl，macOS 使用 Command，两者均视为快捷键前缀
     final isCommand =
         HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
     final isAlt = HardwareKeyboard.instance.isAltPressed;
 
-    // Ctrl/Cmd+S：保存
-    if (isCommand && event.logicalKey == LogicalKeyboardKey.keyS) {
-      widget.onSave?.call();
-      return KeyEventResult.handled;
-    }
+    final clipboardResult = _handleOutlineClipboardText(
+      event,
+      nodeId,
+      isCommand: isCommand,
+      isAlt: isAlt,
+    );
+    if (clipboardResult != null) return clipboardResult;
 
-    // Ctrl+F / Cmd+F：打开查找
-    if (isCommand && !isAlt && event.logicalKey == LogicalKeyboardKey.keyF) {
-      context.read<WorkspaceProvider>().openFindReplace();
-      return KeyEventResult.handled;
-    }
-    // Cmd+Option+F：打开查找替换（macOS 习惯）
-    if (isCommand && isAlt && event.logicalKey == LogicalKeyboardKey.keyF) {
-      context.read<WorkspaceProvider>().openFindReplace(showReplace: true);
-      return KeyEventResult.handled;
-    }
-    // Ctrl+H：打开查找替换（Windows 习惯）
-    if (HardwareKeyboard.instance.isControlPressed && event.logicalKey == LogicalKeyboardKey.keyH) {
-      context.read<WorkspaceProvider>().openFindReplace(showReplace: true);
-      return KeyEventResult.handled;
-    }
-    // Escape：查找替换栏可见时优先关闭它
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
-      final provider = context.read<WorkspaceProvider>();
-      if (provider.isFindReplaceVisible) {
-        provider.closeFindReplace();
-        return KeyEventResult.handled;
-      }
-    }
+    final historyResult = _handleEditorHistoryShortcuts(
+      event,
+      isCommand: isCommand,
+      isShift: isShift,
+    );
+    if (historyResult != null) return historyResult;
 
+    final styleResult = _handleOutlineTextStyleShortcuts(
+      event,
+      nodeId,
+      isCommand: isCommand,
+      isAlt: isAlt,
+      isShift: isShift,
+    );
+    if (styleResult != null) return styleResult;
+
+    final enterResult = _handleOutlineEnterKey(
+      event,
+      nodeId,
+      isCommand: isCommand,
+      isAlt: isAlt,
+      isShift: isShift,
+    );
+    if (enterResult != null) return enterResult;
+
+    final tabResult = _handleOutlineTabKey(
+      event,
+      nodeId,
+      isShift: isShift,
+    );
+    if (tabResult != null) return tabResult;
+
+    final backspaceResult = _handleOutlineBackspace(
+      event,
+      nodeId,
+      isCommand: isCommand,
+      isAlt: isAlt,
+      isShift: isShift,
+    );
+    if (backspaceResult != null) return backspaceResult;
+
+    final selectAllResult = _handleOutlineSelectAll(
+      event,
+      nodeId,
+      isCommand: isCommand,
+    );
+    if (selectAllResult != null) return selectAllResult;
+
+    final pasteResult = _handleOutlinePaste(
+      event,
+      nodeId,
+      isCommand: isCommand,
+    );
+    if (pasteResult != null) return pasteResult;
+
+    return _handleOutlineEscapeClearSelection(event);
+  }
+
+  /// 复制/剪切节点内选中的文本（只读模式下拦截修改类操作）
+  KeyEventResult? _handleOutlineClipboardText(
+    KeyEvent event,
+    String nodeId, {
+    required bool isCommand,
+    required bool isAlt,
+  }) {
     // Ctrl/Cmd+C：复制节点内选中的文本（含文字样式）
     if (isCommand && !isAlt && event.logicalKey == LogicalKeyboardKey.keyC) {
       if (copyNodeTextSelection(nodeId)) return KeyEventResult.handled;
@@ -195,23 +292,17 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
     if (isCommand && !isAlt && event.logicalKey == LogicalKeyboardKey.keyX) {
       if (cutNodeTextSelection(nodeId)) return KeyEventResult.handled;
     }
+    return null;
+  }
 
-    // Ctrl/Cmd+Z：撤销；Ctrl/Cmd+Shift+Z：重做（macOS 习惯）；Ctrl+Y：重做（Windows 习惯）
-    if (isCommand && event.logicalKey == LogicalKeyboardKey.keyZ) {
-      if (isShift) {
-        redo();
-      } else {
-        undo();
-      }
-      return KeyEventResult.handled;
-    }
-    if (HardwareKeyboard.instance.isControlPressed && event.logicalKey == LogicalKeyboardKey.keyY) {
-      redo();
-      return KeyEventResult.handled;
-    }
-
-    // ================= 文字样式快捷键 =================
-
+  /// 文字样式与关键词/关联/表格插入快捷键
+  KeyEventResult? _handleOutlineTextStyleShortcuts(
+    KeyEvent event,
+    String nodeId, {
+    required bool isCommand,
+    required bool isAlt,
+    required bool isShift,
+  }) {
     // Ctrl/Cmd+B：加粗
     if (isCommand && !isAlt && event.logicalKey == LogicalKeyboardKey.keyB) {
       toggleTextStyleOnNodes([nodeId], TextStyleFlags.toggleBold);
@@ -244,69 +335,154 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
       }
 
       // Alt+字母：设置字体颜色（D 为清除）
-      if (OutlineShortcutKeys.isColorLetterKey(event.logicalKey)) {
-        if (OutlineShortcutKeys.isClearColorKey(event.logicalKey)) {
-          applyColorToNodes([nodeId], clearForeground: true);
-        } else {
-          applyColorToNodes([nodeId], foregroundColor: OutlineShortcutKeys.foregroundColor(event.logicalKey));
-        }
-        return KeyEventResult.handled;
-      }
+      final foregroundResult = _handleOutlineColorShortcuts(
+        event,
+        nodeId,
+        isCommand: isCommand,
+        isAlt: isAlt,
+      );
+      if (foregroundResult != null) return foregroundResult;
     }
 
+    final insertResult = _handleOutlineNodeInsertShortcuts(
+      event,
+      nodeId,
+      isCommand: isCommand,
+      isAlt: isAlt,
+    );
+    if (insertResult != null) return insertResult;
+
+    // Ctrl/Cmd+Alt+字母：设置字底颜色（D 为清除）
+    final backgroundResult = _handleOutlineColorShortcuts(
+      event,
+      nodeId,
+      isCommand: isCommand,
+      isAlt: isAlt,
+    );
+    if (backgroundResult != null) return backgroundResult;
+    return null;
+  }
+
+  /// Alt+字母设置字体颜色、Ctrl/Cmd+Alt+字母设置字底颜色（D 为清除）
+  KeyEventResult? _handleOutlineColorShortcuts(
+    KeyEvent event,
+    String nodeId, {
+    required bool isCommand,
+    required bool isAlt,
+  }) {
+    if (!OutlineShortcutKeys.isColorLetterKey(event.logicalKey)) return null;
+    final bool clear = OutlineShortcutKeys.isClearColorKey(event.logicalKey);
+
+    // Alt+字母：设置字体颜色
+    if (isAlt && !isCommand) {
+      if (clear) {
+        applyColorToNodes([nodeId], clearForeground: true);
+      } else {
+        applyColorToNodes(
+          [nodeId],
+          foregroundColor: OutlineShortcutKeys.foregroundColor(
+            event.logicalKey,
+          ),
+        );
+      }
+      return KeyEventResult.handled;
+    }
+
+    // Ctrl/Cmd+Alt+字母：设置字底颜色
+    if (isCommand && isAlt) {
+      if (clear) {
+        applyColorToNodes([nodeId], clearBackground: true);
+      } else {
+        applyColorToNodes(
+          [nodeId],
+          backgroundColor: OutlineShortcutKeys.backgroundColor(
+            event.logicalKey,
+          ),
+        );
+      }
+      return KeyEventResult.handled;
+    }
+    return null;
+  }
+
+  /// Ctrl/Cmd+K 关键词、Ctrl/Cmd+L 关联、Ctrl/Cmd+Alt+T 表格
+  KeyEventResult? _handleOutlineNodeInsertShortcuts(
+    KeyEvent event,
+    String nodeId, {
+    required bool isCommand,
+    required bool isAlt,
+  }) {
     // Ctrl/Cmd+K：打开当前节点的关键词绑定卡片
-    if (isCommand && !isAlt && OutlineShortcutKeys.isKeywordKey(event.logicalKey)) {
+    if (isCommand &&
+        !isAlt &&
+        OutlineShortcutKeys.isKeywordKey(event.logicalKey)) {
       showKeywordCard(nodeId);
       return KeyEventResult.handled;
     }
 
     // Ctrl/Cmd+L：为当前节点选中的文字添加关联
-    if (isCommand && !isAlt && OutlineShortcutKeys.isLinkKey(event.logicalKey)) {
+    if (isCommand &&
+        !isAlt &&
+        OutlineShortcutKeys.isLinkKey(event.logicalKey)) {
       showLinkDialog(nodeId);
       return KeyEventResult.handled;
     }
 
     // Ctrl/Cmd+Alt+T：为当前节点插入表格
-    if (isCommand && isAlt && OutlineShortcutKeys.isTableKey(event.logicalKey)) {
+    if (isCommand &&
+        isAlt &&
+        OutlineShortcutKeys.isTableKey(event.logicalKey)) {
       insertTableForNode(nodeId);
       return KeyEventResult.handled;
     }
+    return null;
+  }
 
-    // Ctrl/Cmd+Alt+字母：设置字底颜色（D 为清除）
-    if (isCommand && isAlt && OutlineShortcutKeys.isColorLetterKey(event.logicalKey)) {
-      if (OutlineShortcutKeys.isClearColorKey(event.logicalKey)) {
-        applyColorToNodes([nodeId], clearBackground: true);
-      } else {
-        applyColorToNodes([nodeId], backgroundColor: OutlineShortcutKeys.backgroundColor(event.logicalKey));
-      }
-      return KeyEventResult.handled;
-    }
-
-    // Enter：创建同级新节点
+  /// Enter 系列按键：备注 / 插图 / 删除线 / 创建同级节点
+  KeyEventResult? _handleOutlineEnterKey(
+    KeyEvent event,
+    String nodeId, {
+    required bool isCommand,
+    required bool isAlt,
+    required bool isShift,
+  }) {
     // Shift+Enter：添加/编辑备注；Alt+Enter：插入图片；Ctrl/Cmd+Enter：切换删除线
-    if (event.logicalKey == LogicalKeyboardKey.enter) {
-      if (isShift && !isCommand && !isAlt) {
-        startNoteEditing(nodeId);
-      } else if (isAlt && !isCommand && !isShift) {
-        pickImageForNode(nodeId);
-      } else if (isCommand || isAlt) {
-        toggleTextStyleOnNodes([nodeId], TextStyleFlags.toggleStrikethrough);
-      } else {
-        createSibling(nodeId);
-      }
-      return KeyEventResult.handled;
+    if (event.logicalKey != LogicalKeyboardKey.enter) return null;
+    if (isShift && !isCommand && !isAlt) {
+      startNoteEditing(nodeId);
+    } else if (isAlt && !isCommand && !isShift) {
+      pickImageForNode(nodeId);
+    } else if (isCommand || isAlt) {
+      toggleTextStyleOnNodes([nodeId], TextStyleFlags.toggleStrikethrough);
+    } else {
+      createSibling(nodeId);
     }
+    return KeyEventResult.handled;
+  }
 
-    // Tab：缩进 / Shift+Tab：反缩进
-    if (event.logicalKey == LogicalKeyboardKey.tab) {
-      if (isShift) {
-        outdentNode(nodeId);
-      } else {
-        indentNode(nodeId);
-      }
-      return KeyEventResult.handled;
+  /// Tab：缩进 / Shift+Tab：反缩进
+  KeyEventResult? _handleOutlineTabKey(
+    KeyEvent event,
+    String nodeId, {
+    required bool isShift,
+  }) {
+    if (event.logicalKey != LogicalKeyboardKey.tab) return null;
+    if (isShift) {
+      outdentNode(nodeId);
+    } else {
+      indentNode(nodeId);
     }
+    return KeyEventResult.handled;
+  }
 
+  /// 退格/删除：先移除关联，再处理空节点删除与向上合并
+  KeyEventResult? _handleOutlineBackspace(
+    KeyEvent event,
+    String nodeId, {
+    required bool isCommand,
+    required bool isAlt,
+    required bool isShift,
+  }) {
     // 关联文本视为一个整体：在关联文本右侧按退格、左侧按删除时先移除关联，
     // 文字保持不变，再次按下同样的按键才按普通文本处理
     if (!isCommand &&
@@ -338,39 +514,53 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
         }
       }
     }
+    return null;
+  }
 
-    // Ctrl/Cmd+A：全选当前主题，再次按下全选整个文档
-    if (isCommand && event.logicalKey == LogicalKeyboardKey.keyA) {
-      final controller = editingControllers[nodeId];
-      // 无节点选区时：先检查当前输入框文本是否已全选
-      // 未全选则放行默认行为（全选文本），已全选则进入主题选区
-      if (selectedNodeIds.isEmpty && controller != null) {
-        final sel = controller.selection;
-        final isTextFullySelected =
-            controller.text.isEmpty || (!sel.isCollapsed && sel.start == 0 && sel.end == controller.text.length);
-        if (!isTextFullySelected) {
-          return KeyEventResult.ignored;
-        }
-      }
-      handleSelectAll(nodeId);
-      return KeyEventResult.handled;
-    }
-
-    // Ctrl/Cmd+V：粘贴文本（多行转换为节点，缩进转换为子节点）
-    if (isCommand && event.logicalKey == LogicalKeyboardKey.keyV) {
-      pasteIntoNode(nodeId);
-      return KeyEventResult.handled;
-    }
-
-    // Escape：清除节点选区（仅有选区时拦截）
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
-      if (selectedNodeIds.isNotEmpty || selectAllLevel != 0) {
-        clearSelectionAndRefocus();
-        return KeyEventResult.handled;
+  /// Ctrl/Cmd+A：全选当前主题，再次按下全选整个文档
+  KeyEventResult? _handleOutlineSelectAll(
+    KeyEvent event,
+    String nodeId, {
+    required bool isCommand,
+  }) {
+    if (!isCommand || event.logicalKey != LogicalKeyboardKey.keyA) return null;
+    final controller = editingControllers[nodeId];
+    // 无节点选区时：先检查当前输入框文本是否已全选
+    // 未全选则放行默认行为（全选文本），已全选则进入主题选区
+    if (selectedNodeIds.isEmpty && controller != null) {
+      final sel = controller.selection;
+      final isTextFullySelected =
+          controller.text.isEmpty ||
+          (!sel.isCollapsed &&
+              sel.start == 0 &&
+              sel.end == controller.text.length);
+      if (!isTextFullySelected) {
+        return KeyEventResult.ignored;
       }
     }
+    handleSelectAll(nodeId);
+    return KeyEventResult.handled;
+  }
 
-    return KeyEventResult.ignored;
+  /// Ctrl/Cmd+V：粘贴文本（多行转换为节点，缩进转换为子节点）
+  KeyEventResult? _handleOutlinePaste(
+    KeyEvent event,
+    String nodeId, {
+    required bool isCommand,
+  }) {
+    if (!isCommand || event.logicalKey != LogicalKeyboardKey.keyV) return null;
+    pasteIntoNode(nodeId);
+    return KeyEventResult.handled;
+  }
+
+  /// Escape：清除节点选区（仅有选区时拦截）
+  KeyEventResult? _handleOutlineEscapeClearSelection(KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.escape) return null;
+    if (selectedNodeIds.isNotEmpty || selectAllLevel != 0) {
+      clearSelectionAndRefocus();
+      return KeyEventResult.handled;
+    }
+    return null;
   }
 
   /// 编辑器级键盘事件处理（节点选区激活时接收键盘事件）
