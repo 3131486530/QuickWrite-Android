@@ -7384,14 +7384,37 @@ class OutlineEditorState extends State<OutlineEditor>
     final bool hasNodeSelection = _selectedNodeIds.isNotEmpty;
     final bool isReadOnly = widget.readOnly;
     final bool hasTarget = nodeId != null && controller != null;
+    final bool colorEnabled = !isReadOnly && (hasNodeSelection || hasTarget);
 
     // 计算当前选区/节点的颜色，用于子菜单高亮
     final targetIds = _getStyleTargetNodeIds(nodeId);
     final targetNodes = targetIds.map((id) => _findNode(id)).whereType<OutlineNode>().toList();
-    final TextSelection? styleSelection = targetIds.length == 1 ? _controllers[targetIds.first]?.selection : null;
+    final TextSelection? styleSelection =
+        targetIds.length == 1 ? _controllers[targetIds.first]?.selection : null;
     final currentFg = _getContextMenuColor(targetNodes, styleSelection, true);
     final currentBg = _getContextMenuColor(targetNodes, styleSelection, false);
 
+    return [
+      ..._buildFormatRowMenuItems(nodeId),
+      _buildForegroundColorMenuItem(
+        nodeId: nodeId,
+        hasNodeSelection: hasNodeSelection,
+        enabled: colorEnabled,
+        currentColor: currentFg.color,
+        isMixed: !currentFg.isUniform,
+      ),
+      _buildBackgroundColorMenuItem(
+        nodeId: nodeId,
+        hasNodeSelection: hasNodeSelection,
+        enabled: colorEnabled,
+        currentColor: currentBg.color,
+        isMixed: !currentBg.isUniform,
+      ),
+    ];
+  }
+
+  /// 标题/正文格式行与文字样式行（均为不可点击的展示项）
+  List<ContextMenuItem> _buildFormatRowMenuItems(String? nodeId) {
     return [
       // 标题/正文格式行
       ContextMenuItem(
@@ -7407,76 +7430,97 @@ class OutlineEditorState extends State<OutlineEditor>
       ),
 
       ContextMenuItem.divider(),
-
-      // 字体颜色
-      ContextMenuItem(
-        labelText: '字体颜色',
-        iconBuilder: (color) => OutlineColorPalette.buildColorBarIcon(Icons.format_color_text, color, Colors.red),
-        children: [
-          ContextMenuItem(
-            label: OutlineColorSwatchMenu(
-              scene: CustomColorCacheService.sceneOutlineFont,
-              presetSwatches: [
-                for (final c in OutlineColorPalette.colors) (color: c.foreground, name: c.name),
-              ],
-              pickerInitialColor: widget.colorScheme.onSurface,
-              currentColor: currentFg.color,
-              isMixed: !currentFg.isUniform,
-              enabled: !isReadOnly && (hasNodeSelection || hasTarget),
-              pickerTitle: '自定义字体颜色',
-              onSelected: (color) {
-                if (hasNodeSelection) {
-                  _applyColor(
-                    _selectedNodeIds.toList(),
-                    foregroundColor: color,
-                    clearForeground: color == null,
-                  );
-                } else if (nodeId != null) {
-                  _applyColor([nodeId], foregroundColor: color, clearForeground: color == null);
-                }
-              },
-            ),
-            labelPadding: outlineColorSwatchPadding,
-            highlightOnHover: false,
-            enabled: false,
-          ),
-        ],
-      ),
-      // 字底颜色
-      ContextMenuItem(
-        labelText: '字底颜色',
-        iconBuilder: (color) => OutlineColorPalette.buildColorBarIcon(Icons.format_color_fill, color, Colors.amber),
-        children: [
-          ContextMenuItem(
-            label: OutlineColorSwatchMenu(
-              scene: CustomColorCacheService.sceneOutlineBackground,
-              presetSwatches: [
-                for (final c in OutlineColorPalette.colors) (color: c.background, name: c.name),
-              ],
-              pickerInitialColor: widget.colorScheme.surface,
-              currentColor: currentBg.color,
-              isMixed: !currentBg.isUniform,
-              enabled: !isReadOnly && (hasNodeSelection || hasTarget),
-              pickerTitle: '自定义字底颜色',
-              onSelected: (color) {
-                if (hasNodeSelection) {
-                  _applyColor(
-                    _selectedNodeIds.toList(),
-                    backgroundColor: color,
-                    clearBackground: color == null,
-                  );
-                } else if (nodeId != null) {
-                  _applyColor([nodeId], backgroundColor: color, clearBackground: color == null);
-                }
-              },
-            ),
-            labelPadding: outlineColorSwatchPadding,
-            highlightOnHover: false,
-            enabled: false,
-          ),
-        ],
-      ),
     ];
+  }
+
+  /// 字体颜色菜单项
+  ///
+  /// 子项为色板，多节点选区时一次应用到全部选中节点。
+  ContextMenuItem _buildForegroundColorMenuItem({
+    required String? nodeId,
+    required bool hasNodeSelection,
+    required bool enabled,
+    required Color? currentColor,
+    required bool isMixed,
+  }) {
+    return ContextMenuItem(
+      labelText: '字体颜色',
+      iconBuilder: (color) => OutlineColorPalette.buildColorBarIcon(Icons.format_color_text, color, Colors.red),
+      children: [
+        ContextMenuItem(
+          label: OutlineColorSwatchMenu(
+            scene: CustomColorCacheService.sceneOutlineFont,
+            presetSwatches: [
+              for (final c in OutlineColorPalette.colors) (color: c.foreground, name: c.name),
+            ],
+            pickerInitialColor: widget.colorScheme.onSurface,
+            currentColor: currentColor,
+            isMixed: isMixed,
+            enabled: enabled,
+            pickerTitle: '自定义字体颜色',
+            onSelected: (color) {
+              if (hasNodeSelection) {
+                _applyColor(
+                  _selectedNodeIds.toList(),
+                  foregroundColor: color,
+                  clearForeground: color == null,
+                );
+              } else if (nodeId != null) {
+                _applyColor([nodeId], foregroundColor: color, clearForeground: color == null);
+              }
+            },
+          ),
+          labelPadding: outlineColorSwatchPadding,
+          highlightOnHover: false,
+          enabled: false,
+        ),
+      ],
+    );
+  }
+
+  /// 字底颜色菜单项
+  ///
+  /// 子项为色板，多节点选区时一次应用到全部选中节点。
+  ContextMenuItem _buildBackgroundColorMenuItem({
+    required String? nodeId,
+    required bool hasNodeSelection,
+    required bool enabled,
+    required Color? currentColor,
+    required bool isMixed,
+  }) {
+    return ContextMenuItem(
+      labelText: '字底颜色',
+      iconBuilder: (color) => OutlineColorPalette.buildColorBarIcon(Icons.format_color_fill, color, Colors.amber),
+      children: [
+        ContextMenuItem(
+          label: OutlineColorSwatchMenu(
+            scene: CustomColorCacheService.sceneOutlineBackground,
+            presetSwatches: [
+              for (final c in OutlineColorPalette.colors) (color: c.background, name: c.name),
+            ],
+            pickerInitialColor: widget.colorScheme.surface,
+            currentColor: currentColor,
+            isMixed: isMixed,
+            enabled: enabled,
+            pickerTitle: '自定义字底颜色',
+            onSelected: (color) {
+              if (hasNodeSelection) {
+                _applyColor(
+                  _selectedNodeIds.toList(),
+                  backgroundColor: color,
+                  clearBackground: color == null,
+                );
+              } else if (nodeId != null) {
+                _applyColor([nodeId], backgroundColor: color, clearBackground: color == null);
+              }
+            },
+          ),
+          labelPadding: outlineColorSwatchPadding,
+          highlightOnHover: false,
+          enabled: false,
+        ),
+      ],
+    );
   }
 
   /// 构建「插入」子菜单
@@ -7574,6 +7618,38 @@ class OutlineEditorState extends State<OutlineEditor>
 
       ContextMenuItem.divider(),
 
+      // 剪切、复制、粘贴、删除
+      ..._buildClipboardMenuItems(
+        nodeId: nodeId,
+        isReadOnly: isReadOnly,
+        hasNodeSelection: hasNodeSelection,
+        hasTarget: hasTarget,
+        hasTextSelection: hasTextSelection,
+      ),
+
+      ContextMenuItem.divider(),
+
+      // 全选
+      ContextMenuItem(
+        labelText: '全选',
+        icon: Icons.select_all,
+        enabled: hasTarget || _flatten().isNotEmpty,
+        onTap: () => _handleSelectAllFromMenu(nodeId),
+      ),
+    ];
+  }
+
+  /// 剪切、复制、粘贴、删除四项菜单项
+  ///
+  /// 存在多节点选区时作用于选区，否则作用于节点内文字选区。
+  List<ContextMenuItem> _buildClipboardMenuItems({
+    required String? nodeId,
+    required bool isReadOnly,
+    required bool hasNodeSelection,
+    required bool hasTarget,
+    required bool hasTextSelection,
+  }) {
+    return [
       // 剪切
       ContextMenuItem(
         labelText: '剪切',
@@ -7626,16 +7702,6 @@ class OutlineEditorState extends State<OutlineEditor>
             _handleDeleteText();
           }
         },
-      ),
-
-      ContextMenuItem.divider(),
-
-      // 全选
-      ContextMenuItem(
-        labelText: '全选',
-        icon: Icons.select_all,
-        enabled: hasTarget || _flatten().isNotEmpty,
-        onTap: () => _handleSelectAllFromMenu(nodeId),
       ),
     ];
   }
