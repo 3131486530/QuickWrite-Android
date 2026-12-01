@@ -9508,6 +9508,60 @@ class OutlineEditorState extends State<OutlineEditor>
     ];
   }
 
+  /// 计算节点行需要点亮的同级连接线列
+  ///
+  /// 连接线位于 [siblingLineRange] 的 column 列，由起始行到结束行（不含）
+  /// 之间的子孙节点行整行点亮；当前行不在该区间内时返回 null。
+  int? _resolveHighlightedLineColumn(
+    ({int column, int startIndex, int endIndex})? siblingLineRange,
+    int index,
+  ) {
+    if (siblingLineRange == null) return null;
+    return index >= siblingLineRange.startIndex && index < siblingLineRange.endIndex
+        ? siblingLineRange.column
+        : null;
+  }
+
+  /// 解析节点附加图片的绝对路径
+  ///
+  /// 按设定文件所在目录解析；备份预览按原设定项目录解析，
+  /// 避免从备份目录中查找图片副本。无图片时返回空串。
+  String _resolveNodeImagePath(String? imageFileName) =>
+      BookFolderService.settingImageFilePath(widget.imageBaseFilePath ?? widget.filePath, imageFileName) ?? '';
+
+  /// 处理节点文本变更
+  ///
+  /// 移动端软键盘的回车不走键盘事件，而是在文本里插入换行符：
+  /// 大纲节点保持单行，命中换行时剥掉换行符并按桌面端回车语义新建同级节点。
+  /// 其余情况调整样式区间位置、同步控制器、刷新统计并通知内容变更。
+  void _handleNodeTileTextChanged(OutlineNode node, String newText) {
+    if (newText.contains('\n') || newText.contains('\r')) {
+      _handleNodeLineBreak(node.id, newText);
+      return;
+    }
+    final oldText = node.text;
+    if (oldText != newText) {
+      final controller = _controllers[node.id];
+      // 编辑后的光标位置，用于纯删除时精确定位被删除的区间
+      final selection = controller?.selection;
+      final caretOffset = selection != null && selection.isValid && selection.isCollapsed ? selection.start : null;
+      // 文本变化时调整样式区间位置，保持样式与文字对应
+      node.styleRanges = TextStyleRangeUtils.adjustForTextChange(
+        node.styleRanges,
+        oldText,
+        newText,
+        caretOffset: caretOffset,
+      );
+      // 同步到控制器以触发富文本重建
+      if (controller is RichTextEditingController) {
+        controller.styleRanges = node.styleRanges;
+      }
+    }
+    _applyTextEditToStats(node.id, oldText, newText);
+    node.text = newText;
+    _notifyContentChanged(textOnly: true);
+  }
+
   /// 构建单个节点行
   ///
   /// [horizontalMargin] 为左右边距（像素），仅移动端使用：
@@ -9534,12 +9588,8 @@ class OutlineEditorState extends State<OutlineEditor>
     // 是否允许通过长按圆点拖拽排序：只读模式与批量选择模式下不修改节点结构
     final bool canReorderByDot = !widget.readOnly && !_isBatchSelectionMode;
 
-    // 当前编辑节点到下一个同级节点之间的连接线高亮列：
-    // 该连接线位于当前节点圆点所在的列，由两者之间的子孙节点行整行点亮
-    final int? highlightedLineColumn =
-        siblingLineRange != null && index >= siblingLineRange.startIndex && index < siblingLineRange.endIndex
-        ? siblingLineRange.column
-        : null;
+    // 当前编辑节点到下一个同级节点之间的连接线高亮列
+    final int? highlightedLineColumn = _resolveHighlightedLineColumn(siblingLineRange, index);
 
     return OutlineNodeTile(
       key: key,
@@ -9578,12 +9628,7 @@ class OutlineEditorState extends State<OutlineEditor>
       // 点击关联文本跳转到关联目标
       onLinkTap: widget.readOnly || _isBatchSelectionMode ? null : _handleLinkTap,
       // 节点附加备注区：图片路径按设定文件所在目录解析
-      // 备份预览按原设定项目录解析，避免从备份目录中查找图片副本
-      imagePath: BookFolderService.settingImageFilePath(
-            widget.imageBaseFilePath ?? widget.filePath,
-            flatNode.node.imageFileName,
-          ) ??
-          '',
+      imagePath: _resolveNodeImagePath(flatNode.node.imageFileName),
       isEditingNote: _noteEditingNodeId == flatNode.node.id,
       onNoteChanged: (note) => _onNodeNoteChanged(flatNode.node.id, note),
       onStartNoteEdit: () => _startNoteEditing(flatNode.node.id),
@@ -9601,37 +9646,7 @@ class OutlineEditorState extends State<OutlineEditor>
       subtreeFoldProgress: displayRow.foldProgress,
       foldTargetDotDepth: displayRow.foldDotDepth,
       dotFoldProgress: displayRow.dotFoldProgress,
-      onChanged: (newText) {
-        // 移动端软键盘的回车不走键盘事件，而是在文本里插入换行符：
-        // 大纲节点保持单行，命中换行时剥掉换行符并按桌面端回车语义新建同级节点
-        if (newText.contains('\n') || newText.contains('\r')) {
-          _handleNodeLineBreak(flatNode.node.id, newText);
-          return;
-        }
-        final oldText = flatNode.node.text;
-        if (oldText != newText) {
-          final controller = _controllers[flatNode.node.id];
-          // 编辑后的光标位置，用于纯删除时精确定位被删除的区间
-          final selection = controller?.selection;
-          final caretOffset = selection != null && selection.isValid && selection.isCollapsed
-              ? selection.start
-              : null;
-          // 文本变化时调整样式区间位置，保持样式与文字对应
-          flatNode.node.styleRanges = TextStyleRangeUtils.adjustForTextChange(
-            flatNode.node.styleRanges,
-            oldText,
-            newText,
-            caretOffset: caretOffset,
-          );
-          // 同步到控制器以触发富文本重建
-          if (controller is RichTextEditingController) {
-            controller.styleRanges = flatNode.node.styleRanges;
-          }
-        }
-        _applyTextEditToStats(flatNode.node.id, oldText, newText);
-        flatNode.node.text = newText;
-        _notifyContentChanged(textOnly: true);
-      },
+      onChanged: (newText) => _handleNodeTileTextChanged(flatNode.node, newText),
       shouldPersistSelectionOnFocusLoss: (nodeId) => _isContextMenuOpening && nodeId == _contextMenuNodeId,
     );
   }
