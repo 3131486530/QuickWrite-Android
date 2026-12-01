@@ -38,7 +38,7 @@ enum MobileToolAction {
   randomName,
   /// 敏感词检测
   sensitiveWordCheck,
-  /// 关系图
+  /// 白板
   graph,
   /// 布局设置
   layout,
@@ -85,7 +85,7 @@ class MobileToolsCard extends StatelessWidget {
       _ToolEntry(MobileToolAction.copyChapter, Icons.copy_all_rounded, '复制本章', chapterOnly: true),
       _ToolEntry(MobileToolAction.randomName, Icons.casino_rounded, '随机取名'),
       _ToolEntry(MobileToolAction.sensitiveWordCheck, Icons.gpp_bad_outlined, '敏感词检测'),
-      _ToolEntry(MobileToolAction.graph, Icons.account_tree_rounded, '关系图'),
+      _ToolEntry(MobileToolAction.graph, Icons.account_tree_rounded, '白板'),
     ]),
     // 各类设置面板入口
     _ToolSection('设置', [
@@ -380,7 +380,7 @@ Future<void> handleMobileToolAction(BuildContext context, MobileToolAction actio
       }
       break;
     case MobileToolAction.graph:
-      // 打开本书的关系图列表（白板/思维导图/人物关系/地图）
+      // 打开本书的白板列表
       _openGraph(context, provider);
       break;
     case MobileToolAction.sensitiveWordCheck:
@@ -406,9 +406,9 @@ Future<void> handleMobileToolAction(BuildContext context, MobileToolAction actio
   }
 }
 
-/// 打开当前书籍的关系图列表页
+/// 打开当前书籍的白板列表页
 ///
-/// 关系图按书籍存放，编辑页天然有 [WorkspaceProvider.bookTitle] 上下文，
+/// 白板按书籍存放，编辑页天然有 [WorkspaceProvider.bookTitle] 上下文，
 /// 因此无需再弹选书面板，直接进入本书的图谱列表。
 void _openGraph(BuildContext context, WorkspaceProvider provider) {
   final String bookTitle = provider.bookTitle;

@@ -3,7 +3,7 @@ import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
 import 'package:quick_write/pages/workspace/graph/graph_editor_page.dart';
 
-/// 关系图列表页
+/// 白板列表页
 ///
 /// 从侧滑栏「工具」进入：上方新建空白画布，
 /// 下方列出该书已有的图谱，点击进入画布编辑。
@@ -97,7 +97,7 @@ class _GraphListPageState extends State<GraphListPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('关系图')),
+      appBar: AppBar(title: const Text('白板')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(

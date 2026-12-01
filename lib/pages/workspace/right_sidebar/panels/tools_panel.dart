@@ -158,8 +158,8 @@ class _ToolsPanelState extends State<ToolsPanel> {
         return _buildToolButton(
           context,
           icon: Icons.account_tree_rounded,
-          title: '关系图',
-          description: '白板、思维导图、人物关系与地图',
+          title: '白板',
+          description: '自由摆放节点与连线，梳理思路',
           onTap: _openGraph,
         );
       case ToolsSection.bookInfo:
@@ -168,7 +168,7 @@ class _ToolsPanelState extends State<ToolsPanel> {
     }
   }
 
-  /// 打开关系图
+  /// 打开白板
   ///
   /// 图谱按书籍存放在书籍目录下的 graphs 子目录，入口页负责新建与列表，
   /// 具体画布在独立页面编辑，不占用正文编辑器内核。

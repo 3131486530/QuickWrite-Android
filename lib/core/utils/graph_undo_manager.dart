@@ -1,6 +1,6 @@
 import 'package:quick_write/core/models/graph/graph_document.dart';
 
-/// 关系图可撤销操作
+/// 白板可撤销操作
 ///
 /// 图形操作一律以「命令」记录，撤销与重做成对实现，直接操作文档对象，
 /// 不做整份文档快照：一次拖拽只记录受影响的节点位移，避免深拷贝与还原落点错乱。
@@ -230,7 +230,7 @@ class GraphEdgeLabelCommand extends GraphCommand {
   }
 }
 
-/// 关系图撤销栈
+/// 白板撤销栈
 ///
 /// 只保存命令序列，不持有文档快照；调用方负责在命令已生效后 [push]，
 /// 撤销/重做后由界面刷新即可。
@@ -285,34 +285,6 @@ class GraphUndoManager {
   void clear() {
     _undoStack.clear();
     _redoStack.clear();
-  }
-}
-
-/// 折叠或展开思维导图节点
-class GraphSetCollapsedCommand extends GraphCommand {
-  GraphSetCollapsedCommand(this.nodeId, this.before, this.after);
-
-  /// 节点标识
-  final String nodeId;
-
-  /// 变更前的折叠状态
-  final bool before;
-
-  /// 变更后的折叠状态
-  final bool after;
-
-  @override
-  String get description => after ? '折叠节点' : '展开节点';
-
-  @override
-  void undo(GraphDocument doc) => _set(doc, before);
-
-  @override
-  void redo(GraphDocument doc) => _set(doc, after);
-
-  void _set(GraphDocument doc, bool collapsed) {
-    final node = doc.findNode(nodeId);
-    if (node != null) node.collapsed = collapsed;
   }
 }
 

@@ -49,8 +49,8 @@ class ToolsPage extends StatelessWidget {
         _buildToolTile(
           context,
           icon: Icons.account_tree_rounded,
-          title: '关系图',
-          subtitle: '白板、思维导图、人物关系与地图',
+          title: '白板',
+          subtitle: '自由摆放节点与连线，梳理思路',
           onTap: () => _openGraph(context),
         ),
         const SizedBox(height: _itemSpacing),
@@ -73,7 +73,7 @@ class ToolsPage extends StatelessWidget {
     );
   }
 
-  /// 打开关系图
+  /// 打开白板
   ///
   /// 图谱按书籍存放，这里先确定目标书籍：只有一本时直接进入，
   /// 多本时弹出选择面板；书籍数据来自全局注册的 [BookshelfProvider]。

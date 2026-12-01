@@ -23,8 +23,8 @@ enum ToolsSection {
   /// 敏感词
   sensitiveWord('sensitiveWord', '敏感词检测', Icons.gpp_bad_outlined, ToolsSectionGroup.function),
 
-  /// 关系图
-  graph('graph', '关系图', Icons.account_tree_rounded, ToolsSectionGroup.function),
+  /// 白板
+  graph('graph', '白板', Icons.account_tree_rounded, ToolsSectionGroup.function),
 
   /// 书籍信息
   bookInfo('bookInfo', '书籍信息', Icons.menu_book_rounded, ToolsSectionGroup.section),
