@@ -9169,7 +9169,7 @@ class OutlineEditorState extends State<OutlineEditor>
   // 不改变既有语义，仅把内部私有成员以 mixin 约定名暴露。
 
   @override
-  String? get activeNodeId => _activeNodeId;
+  String? get currentActiveNodeId => _activeNodeId;
 
   @override
   Map<String, TextEditingController> get editingControllers => _controllers;

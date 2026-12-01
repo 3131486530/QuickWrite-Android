@@ -5,7 +5,9 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/outline_models.dart';
+import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/utils/text_style_range.dart';
 
 import 'outline_editor.dart';
@@ -14,7 +16,7 @@ import 'utils/outline_shortcut_keys.dart';
 mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
   // ================= 宿主能力（由 OutlineEditorState 实现） =================
 
-  String? get activeNodeId;
+  String? get currentActiveNodeId;
   void applyColorToNodes(
     List<String> nodeIds, {
     Color? foregroundColor,
@@ -63,10 +65,6 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
   void toggleTextStyleOnNodes(List<String> nodeIds, TextStyleFlags Function(TextStyleFlags) toggleFn);
 
   // 以下 public 能力由 OutlineEditorState 直接实现，此处仅声明依赖。
-  void copySelectedNodes();
-
-  void deleteSelectedNodes();
-
   void indentSelectedNodes();
 
   void outdentSelectedNodes();
@@ -455,7 +453,7 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
     // Ctrl/Cmd+K：为活动节点打开关键词绑定卡片（存在节点选区时不响应）
     if (isCommand && !isAlt && selectedNodeIds.isEmpty &&
         OutlineShortcutKeys.isKeywordKey(event.logicalKey)) {
-      final String? activeNodeId = activeNodeId;
+      final String? activeNodeId = currentActiveNodeId;
       if (activeNodeId != null) {
         showKeywordCard(activeNodeId);
         return KeyEventResult.handled;
@@ -465,7 +463,7 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
     // Ctrl/Cmd+L：为活动节点选中的文字添加关联（存在节点选区时不响应）
     if (isCommand && !isAlt && selectedNodeIds.isEmpty &&
         OutlineShortcutKeys.isLinkKey(event.logicalKey)) {
-      final String? activeNodeId = activeNodeId;
+      final String? activeNodeId = currentActiveNodeId;
       if (activeNodeId != null) {
         showLinkDialog(activeNodeId);
         return KeyEventResult.handled;
@@ -475,7 +473,7 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
     // Ctrl/Cmd+Alt+T：为活动节点插入表格（存在节点选区时不响应）
     if (isCommand && isAlt && selectedNodeIds.isEmpty &&
         OutlineShortcutKeys.isTableKey(event.logicalKey)) {
-      final String? activeNodeId = activeNodeId;
+      final String? activeNodeId = currentActiveNodeId;
       if (activeNodeId != null) {
         insertTableForNode(activeNodeId);
         return KeyEventResult.handled;
