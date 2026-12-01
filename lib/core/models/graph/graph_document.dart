@@ -76,7 +76,15 @@ class GraphNode {
     this.collapsed = false,
     this.groupId = '',
     this.settingUuid = '',
+    this.detail = '',
+    this.shape = '',
   });
+
+  /// 节点形状：普通卡片
+  static const String shapeCard = '';
+
+  /// 节点形状：区域框（地图上的国家、城池范围等，可自由拉伸）
+  static const String shapeArea = 'area';
 
   /// 节点唯一标识
   final String id;
@@ -117,6 +125,21 @@ class GraphNode {
   /// 不参与画布渲染逻辑，只用于标识来源。
   String settingUuid;
 
+  /// 节点详情（地图图钉的补充说明：人口、特产、剧情线索等）
+  ///
+  /// 为空时界面不显示详情入口；详情只在点开图钉时展示，
+  /// 不参与布局与渲染计算。
+  String detail;
+
+  /// 节点形状（空表示普通卡片，[shapeArea] 表示区域框）
+  ///
+  /// 区域框按自身宽高铺在地图底图上，用来圈出国家、城池范围，
+  /// 与分组容器的区别是：区域框有自己的矩形，可独立拉伸。
+  String shape;
+
+  /// 是否为区域框
+  bool get isArea => shape == shapeArea;
+
   /// 复制一份节点
   GraphNode copy() => GraphNode(
     id: id,
@@ -130,6 +153,8 @@ class GraphNode {
     collapsed: collapsed,
     groupId: groupId,
     settingUuid: settingUuid,
+    detail: detail,
+    shape: shape,
   );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -144,6 +169,8 @@ class GraphNode {
     if (collapsed) 'collapsed': true,
     if (groupId.isNotEmpty) 'group': groupId,
     if (settingUuid.isNotEmpty) 'setting': settingUuid,
+    if (detail.isNotEmpty) 'detail': detail,
+    if (shape.isNotEmpty) 'shape': shape,
   };
 
   factory GraphNode.fromJson(Map<String, dynamic> json) => GraphNode(
@@ -158,6 +185,8 @@ class GraphNode {
     collapsed: json['collapsed'] as bool? ?? false,
     groupId: json['group'] as String? ?? '',
     settingUuid: json['setting'] as String? ?? '',
+    detail: json['detail'] as String? ?? '',
+    shape: json['shape'] as String? ?? '',
   );
 }
 
@@ -211,6 +240,9 @@ class GraphDocument {
     List<GraphNode>? nodes,
     List<GraphEdge>? edges,
     List<GraphGroup>? groups,
+    this.backgroundKey = '',
+    this.backgroundWidth = 0,
+    this.backgroundHeight = 0,
   }) : nodes = nodes ?? <GraphNode>[],
        edges = edges ?? <GraphEdge>[],
        groups = groups ?? <GraphGroup>[];
@@ -238,6 +270,22 @@ class GraphDocument {
 
   /// 全部分组
   final List<GraphGroup> groups;
+
+  /// 底图存储键（空表示没有底图）
+  ///
+  /// 底图是独立文件，与本 JSON 分开存放：换图只重传这张图，
+  /// 不会因为图形结构变化而整包重传，避免同步配额被图片吃掉。
+  String backgroundKey;
+
+  /// 底图在画布坐标系下的宽度
+  double backgroundWidth;
+
+  /// 底图在画布坐标系下的高度
+  double backgroundHeight;
+
+  /// 是否已设置底图
+  bool get hasBackground =>
+      backgroundKey.isNotEmpty && backgroundWidth > 0 && backgroundHeight > 0;
 
   /// 按标识查找节点，找不到返回 null
   GraphNode? findNode(String id) {
@@ -296,6 +344,9 @@ class GraphDocument {
     'nodes': nodes.map((n) => n.toJson()).toList(),
     'edges': edges.map((e) => e.toJson()).toList(),
     'groups': groups.map((g) => g.toJson()).toList(),
+    if (backgroundKey.isNotEmpty) 'bg': backgroundKey,
+    if (backgroundWidth > 0) 'bgW': backgroundWidth,
+    if (backgroundHeight > 0) 'bgH': backgroundHeight,
   });
 
   /// 从 JSON 文本还原，格式不合法时抛出 [FormatException]
@@ -334,6 +385,9 @@ class GraphDocument {
       nodes: nodes,
       edges: edges,
       groups: groups,
+      backgroundKey: raw['bg'] as String? ?? '',
+      backgroundWidth: _doubleOf(raw['bgW']),
+      backgroundHeight: _doubleOf(raw['bgH']),
     );
   }
 }

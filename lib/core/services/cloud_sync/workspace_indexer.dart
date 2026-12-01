@@ -29,6 +29,9 @@ const String _chaptersDirName = 'chapters';
 /// 书籍的设定项目录名
 const String _settingsDirName = 'settings';
 
+/// 书籍的关系图目录名（图谱 JSON 与底图图片都放在这里，各自独立成文件）
+const String _graphsDirName = 'graphs';
+
 /// 以当前平台的分隔符拼接路径片段
 String _joinPath(List<String> parts) => parts.join(Platform.pathSeparator);
 
@@ -371,6 +374,52 @@ class WorkspaceIndexer {
         plainPaths: plainPaths,
         key: '$_booksKeyPrefix${book.uuid}/$kCustomHighlightFileName',
         localPath: _joinPath([bookFolder, kCustomHighlightFileName]),
+      );
+
+      // 关系图：图谱 JSON 与底图图片各自独立成文件
+      await _collectGraphFiles(
+        bookUuid: book.uuid,
+        graphsDirPath: _joinPath([bookFolder, _graphsDirName]),
+        baselines: baselines,
+        files: files,
+        plainPaths: plainPaths,
+        dirMappings: dirMappings,
+      );
+    }
+  }
+
+  /// 收集一本书的关系图目录（含按书名的子目录）
+  ///
+  /// 图谱 JSON（.qwgraph）与底图图片（.qwbg）分开存放、各自登记逻辑键：
+  /// 换底图时只重传这一张图片，不会带着整份图谱一起重传，避免同步配额被瞬间吃光。
+  Future<void> _collectGraphFiles({
+    required String bookUuid,
+    required String graphsDirPath,
+    required Map<String, SyncBaselineRecord> baselines,
+    required List<LocalSyncFile> files,
+    required Map<String, String> plainPaths,
+    required Map<String, String> dirMappings,
+  }) async {
+    final Directory dir = Directory(graphsDirPath);
+    if (!await dir.exists()) return;
+
+    // 前缀映射：远端新增的图谱文件也能按相对路径落到本机 graphs 目录
+    dirMappings['$_booksKeyPrefix$bookUuid/$_graphsDirName/'] = graphsDirPath;
+
+    await for (final entity in dir.list(recursive: true, followLinks: false)) {
+      if (entity is! File) continue;
+      final String relativePath = _relativePathOf(entity.path, graphsDirPath);
+      if (relativePath.isEmpty) continue;
+      final String fileName = entity.path.split(Platform.pathSeparator).last;
+      // 跳过空文件与同步过程产生的临时文件
+      if (fileName.isEmpty || fileName.endsWith(kSyncTempSuffix)) continue;
+
+      await _collectPlainFile(
+        baselines: baselines,
+        files: files,
+        plainPaths: plainPaths,
+        key: '$_booksKeyPrefix$bookUuid/$_graphsDirName/$relativePath',
+        localPath: entity.path,
       );
     }
   }

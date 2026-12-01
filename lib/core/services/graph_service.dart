@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
@@ -21,6 +22,12 @@ class GraphService {
 
   /// 图谱文件后缀
   static const String fileSuffix = '.qwgraph';
+
+  /// 底图文件后缀
+  ///
+  /// 底图单独存为一个文件，键固定为图谱标识，扩展名统一（不改用原图扩展名），
+  /// 这样换图时始终覆盖同一个键，远端不会留下无人清理的旧键。
+  static const String backgroundSuffix = '.qwbg';
 
   /// 单份图谱建议的节点数量上限
   ///
@@ -105,9 +112,74 @@ class GraphService {
       if (await file.exists()) await file.delete();
       final temp = File('$path.tmp');
       if (await temp.exists()) await temp.delete();
+      // 底图是独立文件，删图谱时一并清掉，避免残留占空间
+      await deleteBackground(bookTitle, id);
       return true;
     } catch (e) {
       debugPrint('删除关系图失败: $e');
+      return false;
+    }
+  }
+
+  // ===================== 底图（独立键存储）=====================
+
+  /// 底图文件的完整路径，键为空时返回 null
+  Future<String?> backgroundPathOf(String bookTitle, String key) async {
+    if (key.isEmpty) return null;
+    final dirPath = await graphDirOf(bookTitle);
+    return '$dirPath${Platform.pathSeparator}$key$backgroundSuffix';
+  }
+
+  /// 读取底图字节，文件不存在或读取失败返回 null
+  Future<Uint8List?> loadBackground(String bookTitle, String key) async {
+    if (key.isEmpty) return null;
+    try {
+      final path = await backgroundPathOf(bookTitle, key);
+      if (path == null) return null;
+      final file = File(path);
+      if (!await file.exists()) return null;
+      return await file.readAsBytes();
+    } catch (e) {
+      debugPrint('读取底图失败: $e');
+      return null;
+    }
+  }
+
+  /// 写入底图字节（先写临时文件再重命名，避免半截图片）
+  Future<bool> saveBackground(
+    String bookTitle,
+    String key,
+    Uint8List bytes,
+  ) async {
+    if (key.isEmpty) return false;
+    try {
+      final path = await backgroundPathOf(bookTitle, key);
+      if (path == null) return false;
+      final temp = File('$path.tmp');
+      await temp.writeAsBytes(bytes, flush: true);
+      final target = File(path);
+      if (await target.exists()) await target.delete();
+      await temp.rename(path);
+      return true;
+    } catch (e) {
+      debugPrint('保存底图失败: $e');
+      return false;
+    }
+  }
+
+  /// 删除底图（键为空视为无需删除）
+  Future<bool> deleteBackground(String bookTitle, String key) async {
+    if (key.isEmpty) return true;
+    try {
+      final path = await backgroundPathOf(bookTitle, key);
+      if (path == null) return true;
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+      final temp = File('$path.tmp');
+      if (await temp.exists()) await temp.delete();
+      return true;
+    } catch (e) {
+      debugPrint('删除底图失败: $e');
       return false;
     }
   }
@@ -156,9 +228,28 @@ class GraphService {
         );
         break;
       case GraphKind.map:
-        doc.nodes.add(
-          GraphNode(id: _uuid.v4(), text: '区域', x: 480, y: 520, width: 260, height: 180),
-        );
+        doc.nodes
+          ..add(
+            GraphNode(
+              id: _uuid.v4(),
+              text: '区域',
+              x: 300,
+              y: 300,
+              width: 420,
+              height: 300,
+              colorHex: '#BBDEFB',
+              shape: GraphNode.shapeArea,
+            ),
+          )
+          ..add(
+            GraphNode(
+              id: _uuid.v4(),
+              text: '据点',
+              x: 420,
+              y: 420,
+              detail: '在此填写据点的守军、特产或剧情线索',
+            ),
+          );
         break;
     }
     return doc;

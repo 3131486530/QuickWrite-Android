@@ -1,5 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
@@ -61,6 +65,18 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   final GraphUndoManager _undo = GraphUndoManager();
   final Set<String> _selected = <String>{};
 
+  /// 画布缩放平移控制器（用于「适配视图」一键定位到底图或全部节点）
+  final TransformationController _transform = TransformationController();
+
+  /// 底图字节（为空表示当前没有加载到图片）
+  Uint8List? _bgBytes;
+
+  /// 底图导入中的提示锁，避免重复点选
+  bool _importingBackground = false;
+
+  /// 当前画布可视区域尺寸（由 LayoutBuilder 写入，用于「适配视图」换算缩放）
+  Size _viewport = const Size(360, 640);
+
   Timer? _saveTimer;
   bool _dirty = false;
 
@@ -99,11 +115,16 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
         }
       });
     }
+    if (_doc.hasBackground) {
+      // 底图是独立文件，异步读入内存后再交给画布渲染
+      unawaited(_loadBackground());
+    }
   }
 
   @override
   void dispose() {
     _saveTimer?.cancel();
+    _transform.dispose();
     // 退出时兜底落盘，避免最后一次改动未写入
     if (_dirty) {
       GraphService.instance.save(widget.bookTitle, _doc);
@@ -137,6 +158,10 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   /// 画布宽度：至少 [_minCanvasSize]，节点超出时向外扩张
   double get _canvasWidth {
     double width = _minCanvasSize;
+    // 底图可能比默认画布大，画布随之外扩，避免底图被裁掉
+    if (_doc.backgroundWidth > 0 && _doc.backgroundWidth + 200 > width) {
+      width = _doc.backgroundWidth + 200;
+    }
     for (final node in _doc.nodes) {
       final right = node.x + node.width + 400;
       if (right > width) width = right;
@@ -147,6 +172,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   /// 画布高度：至少 [_minCanvasSize]，节点超出时向外扩张
   double get _canvasHeight {
     double height = _minCanvasSize;
+    if (_doc.backgroundHeight > 0 && _doc.backgroundHeight + 200 > height) {
+      height = _doc.backgroundHeight + 200;
+    }
     for (final node in _doc.nodes) {
       final bottom = node.y + node.height + 400;
       if (bottom > height) height = bottom;
@@ -477,7 +505,23 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     if (_isMindMap) return;
     _dragging = true;
     _moveBefore = <String, List<double>>{};
-    final targets = _selected.contains(node.id) ? _selected : <String>{node.id};
+    final targets = _selected.contains(node.id)
+        ? _selected.toSet()
+        : <String>{node.id};
+    // 拖动区域框时，把中心落在框内的节点一并带走，保持区域与据点的相对位置
+    if (node.isArea) {
+      for (final other in _doc.nodes) {
+        if (other.id == node.id || other.isArea) continue;
+        final double cx = other.x + other.width / 2;
+        final double cy = other.y + other.height / 2;
+        final bool inside =
+            cx >= node.x &&
+            cx <= node.x + node.width &&
+            cy >= node.y &&
+            cy <= node.y + node.height;
+        if (inside) targets.add(other.id);
+      }
+    }
     for (final id in targets) {
       final target = _doc.findNode(id);
       if (target != null) _moveBefore[id] = <double>[target.x, target.y];
@@ -485,9 +529,10 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   }
 
   void _onNodeDragUpdate(GraphNode node, Offset delta) {
-    final targets = _selected.contains(node.id)
-        ? _selected.toList()
-        : <String>[node.id];
+    // 以拖动起点记录的集合为准：多选与区域框带动的节点共用同一份快照
+    final List<String> targets = _moveBefore.isEmpty
+        ? <String>[node.id]
+        : _moveBefore.keys.toList();
     setState(() {
       for (final id in targets) {
         final target = _doc.findNode(id);
@@ -669,51 +714,88 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       for (final node in _doc.nodes)
         if (node.parentId.isNotEmpty) node.parentId,
     };
+    // 区域框单独一层，先于据点绘制
+    final areaNodes = <GraphNode>[
+      for (final node in _doc.nodes)
+        if (visible.contains(node.id) && node.isArea) node,
+    ];
+    final cardNodes = <GraphNode>[
+      for (final node in _doc.nodes)
+        if (visible.contains(node.id) && !node.isArea) node,
+    ];
     return ClipRect(
-      child: InteractiveViewer(
-        constrained: false,
-        minScale: 0.2,
-        maxScale: 3,
-        boundaryMargin: const EdgeInsets.all(1600),
-        // 拖动节点期间关闭画布平移，避免手势互相抢
-        panEnabled: !_dragging,
-        child: SizedBox(
-          width: _canvasWidth,
-          height: _canvasHeight,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: GraphCanvasPainter(
-                    nodes: <String, GraphNode>{
-                      for (final node in _doc.nodes)
-                        if (visible.contains(node.id)) node.id: node,
-                    },
-                    edges: _doc.edges,
-                    gridColor: theme.colorScheme.outlineVariant.withValues(
-                      alpha: 0.5,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          _viewport = Size(constraints.maxWidth, constraints.maxHeight);
+          return InteractiveViewer(
+            constrained: false,
+            transformationController: _transform,
+            minScale: 0.1,
+            maxScale: 4,
+            boundaryMargin: const EdgeInsets.all(1600),
+            // 拖动节点期间关闭画布平移，避免手势互相抢
+            panEnabled: !_dragging,
+            child: SizedBox(
+              width: _canvasWidth,
+              height: _canvasHeight,
+              child: Stack(
+                children: [
+                  // 底图作为最底层，随画布一起缩放平移
+                  if (_bgBytes != null && _doc.hasBackground)
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      width: _doc.backgroundWidth,
+                      height: _doc.backgroundHeight,
+                      child: Image.memory(
+                        _bgBytes!,
+                        fit: BoxFit.fill,
+                        gaplessPlayback: true,
+                        filterQuality: FilterQuality.medium,
+                      ),
                     ),
-                    edgeColor: theme.colorScheme.outline,
-                    labelColor: theme.colorScheme.onSurfaceVariant,
-                    labelBackground: theme.colorScheme.surface,
-                    groups: _doc.groups,
-                    groupLabelColor: theme.colorScheme.onSurfaceVariant,
-                    groupBorderColor: theme.colorScheme.outline,
-                    treeStyle: _isMindMap,
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: GraphCanvasPainter(
+                        nodes: <String, GraphNode>{
+                          for (final node in _doc.nodes)
+                            if (visible.contains(node.id)) node.id: node,
+                        },
+                        edges: _doc.edges,
+                        gridColor: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.5,
+                        ),
+                        edgeColor: theme.colorScheme.outline,
+                        labelColor: theme.colorScheme.onSurfaceVariant,
+                        labelBackground: theme.colorScheme.surface,
+                        groups: _doc.groups,
+                        groupLabelColor: theme.colorScheme.onSurfaceVariant,
+                        groupBorderColor: theme.colorScheme.outline,
+                        treeStyle: _isMindMap,
+                        showGrid: !_doc.hasBackground,
+                      ),
+                    ),
                   ),
-                ),
+                  // 区域框垫在据点之下，避免大片色块盖住图钉
+                  for (final node in areaNodes)
+                    _buildNode(
+                      theme,
+                      node,
+                      root: root,
+                      hasChildren: parents.contains(node.id),
+                    ),
+                  for (final node in cardNodes)
+                    _buildNode(
+                      theme,
+                      node,
+                      root: root,
+                      hasChildren: parents.contains(node.id),
+                    ),
+                ],
               ),
-              for (final node in _doc.nodes)
-                if (visible.contains(node.id))
-                  _buildNode(
-                    theme,
-                    node,
-                    root: root,
-                    hasChildren: parents.contains(node.id),
-                  ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -739,32 +821,56 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
         node.id != root.id &&
         (node.x + node.width / 2) < (root.x + root.width / 2);
 
-    final Widget box = Container(
-      width: node.width,
-      height: node.height,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(_isMindMap ? 6 : 10),
-        border: Border.all(
-          color: borderColor,
-          width: isSelected || isLinkSource ? 2 : 1,
-        ),
-      ),
-      child: Text(
-        node.text,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: node.colorHex.isEmpty
-              ? theme.colorScheme.onSurface
-              : Colors.black87,
-          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-        ),
-      ),
+    final TextStyle? labelStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: node.colorHex.isEmpty
+          ? theme.colorScheme.onSurface
+          : Colors.black87,
+      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
     );
+
+    // 区域框半透明平铺，标题贴左上角，避免大片色块压住底图与据点
+    final Widget box = node.isArea
+        ? Container(
+            width: node.width,
+            height: node.height,
+            padding: const EdgeInsets.all(10),
+            alignment: Alignment.topLeft,
+            decoration: BoxDecoration(
+              color: fill.withValues(alpha: 0.32),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: borderColor,
+                width: isSelected || isLinkSource ? 2 : 1.4,
+              ),
+            ),
+            child: Text(
+              node.text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: labelStyle?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          )
+        : Container(
+            width: node.width,
+            height: node.height,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadius.circular(_isMindMap ? 6 : 10),
+              border: Border.all(
+                color: borderColor,
+                width: isSelected || isLinkSource ? 2 : 1,
+              ),
+            ),
+            child: Text(
+              node.text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: labelStyle,
+            ),
+          );
 
     return Positioned(
       left: node.x,
@@ -787,6 +893,59 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
             clipBehavior: Clip.none,
             children: [
               box,
+              // 有详情的节点右上角带图钉标记，点开即可查看补充说明
+              if (node.detail.isNotEmpty)
+                Positioned(
+                  right: -6,
+                  top: -6,
+                  child: GestureDetector(
+                    onTap: () => _showNodeDetail(node),
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: theme.colorScheme.surface,
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.push_pin_rounded,
+                        size: 12,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                ),
+              // 区域框右下角拉伸手柄
+              if (node.isArea)
+                Positioned(
+                  right: -9,
+                  bottom: -9,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onPanUpdate: (details) => _resizeArea(node, details.delta),
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.open_in_full_rounded,
+                        size: 12,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
               if (hasChildren)
                 Positioned(
                   top: node.height / 2 - 11,
@@ -1026,13 +1185,269 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     '#6D4C41',
   ];
 
-  /// 右上角更多菜单，用于分组、图例与角色卡生成节点
+  // ===================== 底图与视图 =====================
+
+  /// 底图大小上限：超过就先压缩，避免一次同步把配额吃光
+  static const int _maxBackgroundBytes = 12 * 1024 * 1024;
+
+  Future<void> _loadBackground() async {
+    if (!_doc.hasBackground) return;
+    final bytes = await GraphService.instance.loadBackground(
+      widget.bookTitle,
+      _doc.backgroundKey,
+    );
+    if (!mounted) return;
+    setState(() => _bgBytes = bytes);
+    if (bytes == null) {
+      _toast('底图文件丢失，可重新导入');
+    }
+  }
+
+  /// 导入底图：图片单独存为一个键，图形 JSON 只记录键与画布尺寸
+  Future<void> _importBackground() async {
+    if (_importingBackground) return;
+    _importingBackground = true;
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final picked = result.files.first;
+      final bytes = picked.bytes;
+      if (bytes == null) {
+        _toast('读取图片失败，请换一张');
+        return;
+      }
+      if (bytes.lengthInBytes > _maxBackgroundBytes) {
+        _toast('图片超过 ${_maxBackgroundBytes ~/ (1024 * 1024)} MB，请先压缩');
+        return;
+      }
+      final size = await _decodeImageSize(bytes);
+      if (size == null) {
+        _toast('无法识别的图片格式');
+        return;
+      }
+      // 键固定为图谱标识：换图覆盖同一个键，远端不会残留旧图片
+      final key = _doc.backgroundKey.isEmpty ? _doc.id : _doc.backgroundKey;
+      final ok = await GraphService.instance.saveBackground(
+        widget.bookTitle,
+        key,
+        bytes,
+      );
+      if (!ok) {
+        _toast('底图保存失败');
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _bgBytes = bytes;
+        _doc
+          ..backgroundKey = key
+          ..backgroundWidth = size.width
+          ..backgroundHeight = size.height;
+      });
+      _markDirty();
+      _toast('底图已导入 ${size.width.toInt()}×${size.height.toInt()}');
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fitView());
+    } catch (e) {
+      debugPrint('导入底图失败: $e');
+      _toast('导入底图失败');
+    } finally {
+      _importingBackground = false;
+    }
+  }
+
+  /// 移除底图（连同独立存储的图片文件一起删掉）
+  Future<void> _removeBackground() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('移除底图'),
+        content: const Text('底图图片会被删除，画布上的节点与区域保留。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('移除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final key = _doc.backgroundKey;
+    setState(() {
+      _bgBytes = null;
+      _doc
+        ..backgroundKey = ''
+        ..backgroundWidth = 0
+        ..backgroundHeight = 0;
+    });
+    _markDirty();
+    await GraphService.instance.deleteBackground(widget.bookTitle, key);
+    if (mounted) _toast('底图已移除');
+  }
+
+  /// 适配视图：有底图时铺满底图，否则铺满全部节点范围
+  void _fitView() {
+    double contentW = _doc.hasBackground ? _doc.backgroundWidth : 0;
+    double contentH = _doc.hasBackground ? _doc.backgroundHeight : 0;
+    if (contentW <= 0 || contentH <= 0) {
+      double maxX = 0;
+      double maxY = 0;
+      for (final node in _doc.nodes) {
+        maxX = math.max(maxX, node.x + node.width);
+        maxY = math.max(maxY, node.y + node.height);
+      }
+      if (maxX <= 0 || maxY <= 0) {
+        _transform.value = Matrix4.identity();
+        return;
+      }
+      contentW = maxX + 80;
+      contentH = maxY + 80;
+    }
+    final double scale = math
+        .min(
+          _viewport.width / (contentW + 80),
+          _viewport.height / (contentH + 80),
+        )
+        .clamp(0.1, 2.0)
+        .toDouble();
+    final double dx = (_viewport.width - contentW * scale) / 2;
+    final double dy = (_viewport.height - contentH * scale) / 2;
+    // 直接写矩阵分量：缩放 + 平移，把内容居中放进当前视口
+    _transform.value = Matrix4.identity()
+      ..setEntry(0, 0, scale)
+      ..setEntry(1, 1, scale)
+      ..setEntry(0, 3, dx)
+      ..setEntry(1, 3, dy);
+  }
+
+  /// 解码图片像素尺寸，失败返回 null
+  Future<Size?> _decodeImageSize(Uint8List bytes) async {
+    ui.Codec? codec;
+    try {
+      codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      final Size size = Size(image.width.toDouble(), image.height.toDouble());
+      image.dispose();
+      if (size.width <= 0 || size.height <= 0) return null;
+      return size;
+    } catch (e) {
+      debugPrint('解析底图尺寸失败: $e');
+      return null;
+    } finally {
+      codec?.dispose();
+    }
+  }
+
+  // ===================== 图钉详情与区域框 =====================
+
+  /// 选中节点是否可作为单个操作对象
+  GraphNode? get _singleSelected =>
+      _selected.length == 1 ? _doc.findNode(_selected.first) : null;
+
+  /// 查看/编辑图钉详情
+  Future<void> _showNodeDetail(GraphNode node) async {
+    final controller = TextEditingController(text: node.detail);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(node.text.isEmpty ? '图钉详情' : node.text),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          minLines: 3,
+          maxLines: 6,
+          decoration: const InputDecoration(
+            hintText: '人口、特产、剧情线索…',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result == null) return;
+    _commit(() => node.detail = result);
+  }
+
+  /// 在普通卡片与区域框之间切换选中节点
+  void _toggleArea() {
+    final node = _singleSelected;
+    if (node == null) {
+      _toast('先选中一个节点');
+      return;
+    }
+    if (_isMindMap) {
+      _toast('思维导图不支持区域框');
+      return;
+    }
+    _commit(() {
+      if (node.isArea) {
+        node.shape = GraphNode.shapeCard;
+        // 区域框切回卡片时收回到常规尺寸，避免留下一个大空白块
+        node.width = _nodeWidth;
+        node.height = _nodeHeight;
+      } else {
+        node.shape = GraphNode.shapeArea;
+        if (node.width < 160) node.width = 320;
+        if (node.height < 120) node.height = 220;
+        if (node.colorHex.isEmpty) node.colorHex = '#BBDEFB';
+      }
+    });
+    _toast(node.isArea ? '已转为区域框，拖动右下角可拉伸' : '已转回普通节点');
+  }
+
+  /// 拖动区域框右下角调整大小
+  void _resizeArea(GraphNode node, Offset delta) {
+    _commit(() {
+      node.width = math.max(80, node.width + delta.dx).toDouble();
+      node.height = math.max(60, node.height + delta.dy).toDouble();
+    });
+  }
+
+  /// 右上角更多菜单：底图、视图、分组、图例与角色卡生成节点
   Widget _buildMoreMenu(ThemeData theme) {
     return PopupMenuButton<String>(
       icon: const Icon(Icons.more_vert),
       tooltip: '更多',
       onSelected: (value) {
         switch (value) {
+          case 'importBg':
+            _importBackground();
+            break;
+          case 'removeBg':
+            _removeBackground();
+            break;
+          case 'fitView':
+            _fitView();
+            break;
+          case 'detail':
+            final node = _singleSelected;
+            if (node == null) {
+              _toast('先选中一个节点');
+            } else {
+              _showNodeDetail(node);
+            }
+            break;
+          case 'area':
+            _toggleArea();
+            break;
           case 'group':
             _createGroupFromSelection();
             break;
@@ -1050,12 +1465,31 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
             break;
         }
       },
-      itemBuilder: (context) => const <PopupMenuEntry<String>>[
-        PopupMenuItem<String>(value: 'group', child: Text('把选中节点归入新分组')),
-        PopupMenuItem<String>(value: 'renameGroup', child: Text('重命名分组')),
-        PopupMenuItem<String>(value: 'deleteGroup', child: Text('解散分组')),
-        PopupMenuItem<String>(value: 'setting', child: Text('从设定项生成角色节点')),
-        PopupMenuItem<String>(value: 'legend', child: Text('查看关系图例')),
+      itemBuilder: (context) => <PopupMenuEntry<String>>[
+        PopupMenuItem<String>(
+          value: 'importBg',
+          child: Text(_doc.hasBackground ? '更换底图' : '导入底图'),
+        ),
+        if (_doc.hasBackground)
+          const PopupMenuItem<String>(value: 'removeBg', child: Text('移除底图')),
+        const PopupMenuItem<String>(value: 'fitView', child: Text('适配视图')),
+        const PopupMenuDivider(),
+        const PopupMenuItem<String>(value: 'detail', child: Text('编辑选中节点详情')),
+        PopupMenuItem<String>(
+          value: 'area',
+          child: Text(
+            _singleSelected?.isArea ?? false ? '区域框转回普通节点' : '选中节点转为区域框',
+          ),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<String>(value: 'group', child: Text('把选中节点归入新分组')),
+        const PopupMenuItem<String>(value: 'renameGroup', child: Text('重命名分组')),
+        const PopupMenuItem<String>(value: 'deleteGroup', child: Text('解散分组')),
+        const PopupMenuItem<String>(
+          value: 'setting',
+          child: Text('从设定项生成角色节点'),
+        ),
+        const PopupMenuItem<String>(value: 'legend', child: Text('查看关系图例')),
       ],
     );
   }

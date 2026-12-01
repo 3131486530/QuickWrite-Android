@@ -3,6 +3,9 @@ import 'package:quick_write/core/services/cloud_sync/chapter_archive.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 
+/// 关系图在逻辑键中的目录片段：books/{uuid}/graphs/{书名}/{文件}
+const String _graphsKeySegment = 'graphs';
+
 /// 云同步计划器
 ///
 /// 依据三方比对（本地现状、远端现状、上次同步基线）为每个逻辑文件决策处理动作。
@@ -126,6 +129,14 @@ class SyncPlanner {
       )) {
         return SyncAction.deleteRemote;
       }
+      if (_shouldDeleteRemoteGraphFile(
+        key: key,
+        remote: remote,
+        baseline: baseline,
+        localKeys: localKeys,
+      )) {
+        return SyncAction.deleteRemote;
+      }
       return SyncAction.download;
     }
 
@@ -168,6 +179,38 @@ class SyncPlanner {
       return '$base${GlobalConstants.settingFileExtension}';
     }
     return null;
+  }
+
+  /// 判断本地缺失的远端关系图文件（图谱 JSON 或底图）是否应删除远端副本
+  ///
+  /// 图谱与底图各自独立成键，删除图谱或换掉底图后旧键会变成孤儿，
+  /// 若不清理会在下次同步被当成缺失内容重新下载，白白占用配额。
+  /// 仅在以下条件同时成立时删除，避免误删其他设备刚创建的内容：
+  /// - 上次同步留有基线，说明该文件曾在本地存在
+  /// - 远端内容自上次同步后未变化
+  /// - 所属书籍在本地仍有内容，整本书被删除时保留云端文件
+  bool _shouldDeleteRemoteGraphFile({
+    required String key,
+    required RemoteSyncFile remote,
+    required SyncBaselineRecord? baseline,
+    required Set<String> localKeys,
+  }) {
+    if (baseline == null || baseline.deleted) return false;
+    if (!key.startsWith(kBooksKeyPrefix)) return false;
+
+    final List<String> parts = key.substring(kBooksKeyPrefix.length).split('/');
+    // 形如 books/{uuid}/graphs/{书名}/{文件}
+    if (parts.length < 4 || parts[1] != _graphsKeySegment) return false;
+
+    final String bookUuid = parts[0];
+    if (bookUuid.isEmpty) return false;
+
+    final String bookPrefix = '$kBooksKeyPrefix$bookUuid/';
+    if (!localKeys.any((localKey) => localKey.startsWith(bookPrefix))) {
+      return false;
+    }
+
+    return baseline.remoteContentId == remote.contentId;
   }
 
   /// 判断本地缺失的远端备注图片是否应删除远端副本

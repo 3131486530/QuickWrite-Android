@@ -20,6 +20,7 @@ class GraphCanvasPainter extends CustomPainter {
     this.groupLabelColor,
     this.groupBorderColor,
     this.treeStyle = false,
+    this.showGrid = true,
   });
 
   /// 节点表（标识 -> 节点）
@@ -52,6 +53,9 @@ class GraphCanvasPainter extends CustomPainter {
   /// 是否按树形风格绘制（思维导图：贝塞尔曲线、无箭头）
   final bool treeStyle;
 
+  /// 是否绘制点状网格（有底图时关掉，避免压花图片）
+  final bool showGrid;
+
   /// 网格间距
   static const double _gridStep = 80;
 
@@ -66,7 +70,7 @@ class GraphCanvasPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    _paintGrid(canvas, size);
+    if (showGrid) _paintGrid(canvas, size);
     _paintGroups(canvas);
     _paintEdges(canvas);
   }
