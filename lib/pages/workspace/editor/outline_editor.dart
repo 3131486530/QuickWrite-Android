@@ -2986,93 +2986,21 @@ class OutlineEditorState extends State<OutlineEditor>
     String? titleTextOverride,
     TextSelection? titleSelectionOverride,
   }) {
-    // 深拷贝整棵树，避免后续修改影响快照
-    final rootsClone = _roots.map((r) => r.clone()).toList();
+    // 深拷贝整棵树并修正节点文本，确保快照捕获的是正确的文本状态
+    final rootsClone = _cloneRootsForSnapshot(
+      nodeTextOverrides: nodeTextOverrides,
+      nodeCaretOffsets: nodeCaretOffsets,
+    );
 
-    // 在克隆的树上修正节点文本，确保快照捕获的是正确的文本状态
-    if (nodeTextOverrides != null) {
-      // 文本编辑场景：用指定的文本覆盖对应节点
-      void applyOverride(OutlineNode node) {
-        final text = nodeTextOverrides[node.id];
-        if (text != null) {
-          // 克隆节点的样式区间仍对应覆盖前的文本，按文本差异同步调整位置，
-          // 保证快照中样式区间与文本长度一致
-          if (text != node.text) {
-            node.styleRanges = TextStyleRangeUtils.adjustForTextChange(
-              node.styleRanges,
-              node.text,
-              text,
-              caretOffset: nodeCaretOffsets?[node.id],
-            );
-          }
-          node.text = text;
-        }
-        for (final child in node.children) {
-          applyOverride(child);
-        }
-      }
-
-      for (final root in rootsClone) {
-        applyOverride(root);
-      }
-    } else {
-      // 结构操作场景：从控制器同步所有节点文本，
-      // 防止用户刚输入但 onChanged 尚未同步时捕获到旧文本
-      void syncFromController(OutlineNode node) {
-        final controller = _controllers[node.id];
-        if (controller != null && controller.text != node.text) {
-          node.text = controller.text;
-        }
-        for (final child in node.children) {
-          syncFromController(child);
-        }
-      }
-
-      for (final root in rootsClone) {
-        syncFromController(root);
-      }
-    }
-
-    String? focusedNodeId;
-    TextSelection? focusedSelection;
-
-    if (focusNodeId != null) {
-      // 显式指定的焦点节点：优先于自动检测
-      focusedNodeId = focusNodeId;
-      if (focusSelection != null) {
-        focusedSelection = focusSelection;
-      } else {
-        final controller = _controllers[focusNodeId];
-        if (controller != null) {
-          focusedSelection = controller.selection;
-        }
-      }
-    } else {
-      // 自动检测当前实际焦点节点
-      for (final entry in _focusNodes.entries) {
-        if (entry.value.hasFocus) {
-          focusedNodeId = entry.key;
-          final controller = _controllers[entry.key];
-          if (controller != null) {
-            focusedSelection = controller.selection;
-          }
-          break;
-        }
-      }
-      // 编辑器级焦点激活（节点选区模式）时，使用最近编辑的节点作为焦点记录
-      if (focusedNodeId == null && _editorFocusNode.hasFocus && _lastFocusedNodeId != null) {
-        focusedNodeId = _lastFocusedNodeId;
-        final controller = _controllers[focusedNodeId];
-        if (controller != null) {
-          focusedSelection = controller.selection;
-        }
-      }
-    }
+    final ({String? nodeId, TextSelection? selection}) focus = _resolveSnapshotFocus(
+      focusNodeId: focusNodeId,
+      focusSelection: focusSelection,
+    );
 
     return OutlineTreeSnapshot(
       roots: rootsClone,
-      focusedNodeId: focusedNodeId,
-      focusedSelection: focusedSelection,
+      focusedNodeId: focus.nodeId,
+      focusedSelection: focus.selection,
       selectedNodeIds: Set<String>.from(_selectedNodeIds),
       selectAllLevel: _selectAllLevel,
       selectionAnchorIndex: _selectionAnchorIndex,
@@ -3081,6 +3009,92 @@ class OutlineEditorState extends State<OutlineEditor>
       titleText: titleTextOverride ?? _titleController.text,
       titleSelection: titleSelectionOverride ?? _titleController.selection,
     );
+  }
+
+  /// 深拷贝整棵树，并按快照需要修正节点文本
+  ///
+  /// 传入 [nodeTextOverrides] 时（文本编辑场景）按指定文本覆盖对应节点；
+  /// 传 null 时（结构操作场景）从控制器同步所有节点文本。
+  List<OutlineNode> _cloneRootsForSnapshot({
+    Map<String, String>? nodeTextOverrides,
+    Map<String, int>? nodeCaretOffsets,
+  }) {
+    // 深拷贝整棵树，避免后续修改影响快照
+    final rootsClone = _roots.map((r) => r.clone()).toList();
+
+    if (nodeTextOverrides != null) {
+      for (final root in rootsClone) {
+        _applySnapshotTextOverride(root, nodeTextOverrides, nodeCaretOffsets);
+      }
+    } else {
+      // 结构操作场景：从控制器同步所有节点文本，
+      // 防止用户刚输入但 onChanged 尚未同步时捕获到旧文本
+      for (final root in rootsClone) {
+        _syncSnapshotTextFromController(root);
+      }
+    }
+    return rootsClone;
+  }
+
+  /// 用覆盖文本修正克隆节点
+  ///
+  /// 克隆节点的样式区间仍对应覆盖前的文本，按文本差异同步调整位置，
+  /// 保证快照中样式区间与文本长度一致。
+  void _applySnapshotTextOverride(
+    OutlineNode node,
+    Map<String, String> overrides,
+    Map<String, int>? caretOffsets,
+  ) {
+    final text = overrides[node.id];
+    if (text != null) {
+      if (text != node.text) {
+        node.styleRanges = TextStyleRangeUtils.adjustForTextChange(
+          node.styleRanges,
+          node.text,
+          text,
+          caretOffset: caretOffsets?[node.id],
+        );
+      }
+      node.text = text;
+    }
+    for (final child in node.children) {
+      _applySnapshotTextOverride(child, overrides, caretOffsets);
+    }
+  }
+
+  /// 从控制器同步克隆节点的文本
+  void _syncSnapshotTextFromController(OutlineNode node) {
+    final controller = _controllers[node.id];
+    if (controller != null && controller.text != node.text) {
+      node.text = controller.text;
+    }
+    for (final child in node.children) {
+      _syncSnapshotTextFromController(child);
+    }
+  }
+
+  /// 解析快照应记录的焦点节点与选区
+  ///
+  /// 显式指定优先；否则检测当前实际焦点节点；编辑器级焦点激活（节点选区模式）时
+  /// 使用最近编辑的节点。
+  ({String? nodeId, TextSelection? selection}) _resolveSnapshotFocus({
+    String? focusNodeId,
+    TextSelection? focusSelection,
+  }) {
+    if (focusNodeId != null) {
+      return (nodeId: focusNodeId, selection: focusSelection ?? _controllers[focusNodeId]?.selection);
+    }
+
+    for (final entry in _focusNodes.entries) {
+      if (!entry.value.hasFocus) continue;
+      return (nodeId: entry.key, selection: _controllers[entry.key]?.selection);
+    }
+
+    final String? lastFocusedId = _lastFocusedNodeId;
+    if (_editorFocusNode.hasFocus && lastFocusedId != null) {
+      return (nodeId: lastFocusedId, selection: _controllers[lastFocusedId]?.selection);
+    }
+    return (nodeId: null, selection: null);
   }
 
   /// 应用状态快照（撤销/重做时调用）
@@ -3099,6 +3113,49 @@ class OutlineEditorState extends State<OutlineEditor>
     final String? noteNodeId = snapshot.noteEditingNodeId;
     final String noteBefore = noteNodeId == null ? '' : (_findNode(noteNodeId)?.note ?? '');
 
+    _replaceTreeWithSnapshot(snapshot);
+    _restoreSelectionState(snapshot);
+
+    // 快照记录着备注编辑状态且备注文本确实变化时，把焦点交还给该备注区；
+    // 其余情况收起备注，焦点跟随正文节点
+    final ({OutlineNode? noteNode, bool focusNote, bool switched}) noteState =
+        _restoreNoteEditingState(noteNodeId, noteBefore);
+
+    // 标题文本变化时回写标题输入框，撤销/恢复才对标题生效；
+    // 快照统一存着标题文本，但只有标题编辑动作才允许回写标题，
+    // 否则撤销正文/结构操作会把标题退回旧值，焦点也被抢到标题上
+    final String? snapshotTitle = snapshot.titleText;
+    final bool titleChanged =
+        restoreTitle && snapshotTitle != null && snapshotTitle != _titleController.text;
+    final TextSelection? titleSelection = _resolveTitleSelection(snapshot, change);
+    if (titleChanged) {
+      _applyTitleSnapshot(snapshotTitle ?? '', titleSelection);
+    }
+
+    setState(() {});
+
+    // 撤销/重做可能恢复关键词，同步刷新书籍级索引
+    _syncKeywordsToService();
+
+    _restoreFocusAfterUndo(
+      snapshot: snapshot,
+      change: change,
+      titleChanged: titleChanged,
+      titleText: snapshotTitle,
+      titleSelection: titleSelection,
+      noteState: noteState,
+      noteNodeId: noteNodeId,
+      noteBefore: noteBefore,
+    );
+
+    // 通知统计信息更新（撤销/重做后内容已变化）
+    // 快照会整棵替换树，统计缓存必须失效后重新统计
+    _statsValid = false;
+    _notifyStatsChanged();
+  }
+
+  /// 用快照中的树替换当前树，并同步控制器、焦点节点与全局键
+  void _replaceTreeWithSnapshot(OutlineTreeSnapshot snapshot) {
     // 深拷贝快照中的树，避免后续修改污染原快照
     // （applyUndoSnapshot 后，_roots 会持有节点引用，onChanged 等回调会直接修改节点，
     //   若不深拷贝，这些修改会污染撤销栈中已保存的快照，导致循环撤销时状态错乱）
@@ -3111,99 +3168,119 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 同步控制器/焦点节点/全局键与新的树结构
     _syncResourcesWithTree();
+  }
 
-    // 恢复多节点选区状态
+  /// 恢复多节点选区状态；当前主题节点已不存在时退回显示全部节点的视图
+  void _restoreSelectionState(OutlineTreeSnapshot snapshot) {
     _selectedNodeIds
       ..clear()
       ..addAll(snapshot.selectedNodeIds);
     _selectAllLevel = snapshot.selectAllLevel;
     _selectionAnchorIndex = snapshot.selectionAnchorIndex;
 
-    // 撤销后当前主题节点可能已不存在，回退到显示全部节点的视图
-    if (_focusNodeId != null && _findNode(_focusNodeId!) == null) {
+    final String? focusNodeId = _focusNodeId;
+    if (focusNodeId != null && _findNode(focusNodeId) == null) {
       _focusNodeId = null;
       _invalidateFlatCache();
     }
+  }
 
-    // 快照记录着备注编辑状态且备注文本确实变化时，把焦点交还给该备注区；
-    // 其余情况收起备注，焦点跟随正文节点
+  /// 恢复备注编辑状态
+  ///
+  /// 备注文本确实变化时把焦点交还给该备注区，其余情况收起备注；
+  /// [switched] 表示备注区是否发生了进入/退出切换。
+  ({OutlineNode? noteNode, bool focusNote, bool switched}) _restoreNoteEditingState(
+    String? noteNodeId,
+    String noteBefore,
+  ) {
     final OutlineNode? noteNode = noteNodeId == null ? null : _findNode(noteNodeId);
     final bool focusNote = noteNode != null && noteNode.note != noteBefore;
-    final bool noteEditorSwitched = _noteEditingNodeId != (focusNote ? noteNodeId : null);
-    _noteEditingNodeId = focusNote ? noteNodeId : null;
+    final String? restoredNoteNodeId = focusNote ? noteNodeId : null;
+    final bool switched = _noteEditingNodeId != restoredNoteNodeId;
+    _noteEditingNodeId = restoredNoteNodeId;
+    return (noteNode: noteNode, focusNote: focusNote, switched: switched);
+  }
 
-    // 标题文本变化时回写标题输入框，撤销/恢复才对标题生效
+  /// 解析标题在撤销/重做后的选区
+  ///
+  /// 标题改动的区间由撤销管理器给出，命中时优先用它：
+  /// 快照里的标题选区是编辑前的末尾位置，直接用会让光标永远跳回标题末尾。
+  TextSelection? _resolveTitleSelection(OutlineTreeSnapshot snapshot, OutlineUndoChange? change) {
     final String? snapshotTitle = snapshot.titleText;
-    // 快照统一存着标题文本，但只有标题编辑动作才允许回写标题；
-    // 否则撤销正文/结构操作会把标题退回旧值，焦点也被抢到标题上
-    final bool titleChanged =
-        restoreTitle && snapshotTitle != null && snapshotTitle != _titleController.text;
-    // 标题改动的区间由撤销管理器给出，命中时优先用它：
-    // 快照里的标题选区是编辑前的末尾位置，直接用会让光标永远跳回标题末尾
     final OutlineUndoChange? titleChange = change != null &&
             change.isTitle &&
             snapshotTitle != null &&
             change.text == snapshotTitle
         ? change
         : null;
-    final TextSelection? titleSelection = titleChange != null && snapshotTitle != null
-        ? TextSelection(
-            baseOffset: titleChange.start.clamp(0, snapshotTitle.length),
-            extentOffset: titleChange.end.clamp(0, snapshotTitle.length),
-          )
-        : snapshot.titleSelection;
-    if (titleChanged) {
-      // titleSelection 已在上面按改动区间解析完毕，这里只负责回写文本
-      final String appliedTitle = snapshotTitle ?? '';
-      _applyingTitleSnapshot = true;
-      _titleController.value = TextEditingValue(
-        text: appliedTitle,
-        selection: titleSelection ?? TextSelection.collapsed(offset: appliedTitle.length),
+    if (titleChange != null && snapshotTitle != null) {
+      return TextSelection(
+        baseOffset: titleChange.start.clamp(0, snapshotTitle.length),
+        extentOffset: titleChange.end.clamp(0, snapshotTitle.length),
       );
-      _applyingTitleSnapshot = false;
-      _lastOutlineTitle = appliedTitle;
-      // 标题由外部持有（文件保存与标签页标题都依赖该回调），必须同步通知
-      widget.onTitleChanged?.call(appliedTitle);
     }
+    return snapshot.titleSelection;
+  }
 
-    setState(() {});
+  /// 把标题文本与选区回写标题输入框，并通知外部持有者
+  void _applyTitleSnapshot(String title, TextSelection? selection) {
+    _applyingTitleSnapshot = true;
+    _titleController.value = TextEditingValue(
+      text: title,
+      selection: selection ?? TextSelection.collapsed(offset: title.length),
+    );
+    _applyingTitleSnapshot = false;
+    _lastOutlineTitle = title;
+    // 标题由外部持有（文件保存与标签页标题都依赖该回调），必须同步通知
+    widget.onTitleChanged?.call(title);
+  }
 
-    // 撤销/重做可能恢复关键词，同步刷新书籍级索引
-    _syncKeywordsToService();
-
+  /// 撤销/重做后的焦点落点：标题、备注、正文改动区，或整体恢复快照
+  void _restoreFocusAfterUndo({
+    required OutlineTreeSnapshot snapshot,
+    required OutlineUndoChange? change,
+    required bool titleChanged,
+    required String? titleText,
+    required TextSelection? titleSelection,
+    required ({OutlineNode? noteNode, bool focusNote, bool switched}) noteState,
+    required String? noteNodeId,
+    required String noteBefore,
+  }) {
     if (titleChanged) {
       // 标题是本次撤销/恢复的落点：先把标题滚进视口，再把光标交还标题输入框
       // （标题随内容一同滚动，视口停在下方时输入框尚未构建，直接聚焦拿不到光标）
-      _restoreTitleChangeFocus(text: snapshotTitle ?? '', selection: titleSelection);
-    } else if (focusNote) {
+      _restoreTitleChangeFocus(text: titleText ?? '', selection: titleSelection);
+      return;
+    }
+
+    final OutlineNode? noteNode = noteState.noteNode;
+    final String? changeNodeId = change?.nodeId;
+    if (noteState.focusNote && noteNode != null) {
       _focusNoteNode(
         noteNodeId!,
         _noteCaretAtChange(noteBefore, noteNode.note),
-        correctAfterOpen: noteEditorSwitched,
+        correctAfterOpen: noteState.switched,
       );
-    } else if (change != null && change.nodeId != null && _findNode(change.nodeId!) != null) {
+    } else if (changeNodeId != null && _findNode(changeNodeId) != null) {
       // 正文文本改动：把焦点、光标与视口直接落到改动区间
-      _restoreTextChangeFocus(change);
+      _restoreTextChangeFocus(change!);
     } else {
       // 同步恢复焦点和选区，不依赖 post-frame，避免多次撤销/重做时回调交叉
       _restoreFocusFromSnapshot(snapshot);
     }
-    if (!titleChanged) {
-      // 落点不是标题：帧末标题仍持有焦点说明本次恢复没抢到焦点（目标节点尚未构建
-      // 或移动端非编辑态），解除标题焦点，避免光标停在标题让人误以为撤销没生效
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (_titleFocusNode.hasFocus) _titleFocusNode.unfocus();
-      });
-    }
-    // 撤销可能移除正在编辑的表格等控件，焦点丢失时交还编辑器保证快捷键可用
-    if (!titleChanged) _restoreEditorFocusIfIdle();
 
-    // 通知统计信息更新（撤销/重做后内容已变化）
-    // 快照会整棵替换树，统计缓存必须失效后重新统计
-    _statsValid = false;
-    _notifyStatsChanged();
+    // 落点不是标题：帧末标题仍持有焦点说明本次恢复没抢到焦点（目标节点尚未构建
+    // 或移动端非编辑态），解除标题焦点，避免光标停在标题让人误以为撤销没生效
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_titleFocusNode.hasFocus) {
+        _titleFocusNode.unfocus();
+      }
+    });
+    // 撤销可能移除正在编辑的表格等控件，焦点丢失时交还编辑器保证快捷键可用
+    _restoreEditorFocusIfIdle();
   }
+
 
   /// 把视口、焦点和光标定位到指定节点的备注区
   ///
