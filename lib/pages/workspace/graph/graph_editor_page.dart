@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
-import 'package:quick_write/core/utils/graph_undo_manager.dart';
 import 'package:quick_write/pages/workspace/graph/widgets/graph_canvas_painter.dart';
 
 /// 关系图编辑页
@@ -45,7 +44,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   static const Duration _saveDebounce = Duration(milliseconds: 800);
 
   late GraphDocument _doc;
-  final GraphUndoManager _undo = GraphUndoManager();
   final Set<String> _selected = <String>{};
 
   /// 画布缩放平移控制器（用于「适配视图」一键定位到底图或全部节点）
@@ -177,7 +175,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       height: _nodeHeight,
     );
     _doc.nodes.add(node);
-    _undo.push(GraphAddNodeCommand(node));
     _commit(() {
       _selected
         ..clear()
@@ -202,7 +199,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     _doc.nodes.removeWhere((n) => ids.contains(n.id));
     final edgeIds = edges.map((e) => e.id).toSet();
     _doc.edges.removeWhere((e) => edgeIds.contains(e.id));
-    _undo.push(GraphDeleteNodesCommand(nodes.toList(), edges.toList()));
     _commit(() {
       _selected.clear();
       _linkFrom = null;
@@ -250,7 +246,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     if (text.isEmpty || text == node.text) return;
     final before = node.text;
     node.text = text;
-    _undo.push(GraphEditTextCommand(node.id, before, text));
     _commit(() {});
   }
 
@@ -282,7 +277,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       toId: toId,
     );
     _doc.edges.add(edge);
-    _undo.push(GraphAddEdgeCommand(edge));
     _commit(() {});
   }
 
@@ -319,7 +313,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     if (label == edge.label) return;
     final before = edge.label;
     edge.label = label;
-    _undo.push(GraphEdgeLabelCommand(edge.id, before, label));
     _commit(() {});
   }
 
@@ -336,7 +329,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     }
     final ids = edges.map((e) => e.id).toSet();
     _doc.edges.removeWhere((e) => ids.contains(e.id));
-    _undo.push(GraphDeleteEdgesCommand(edges));
     _commit(() {});
   }
 
@@ -405,29 +397,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     });
     _moveBefore = <String, List<double>>{};
     if (after.isEmpty) return;
-    _undo.push(GraphMoveNodesCommand(before, after));
     setState(() {});
-  }
-
-  // ===================== 撤销/重做 =====================
-
-  void _onUndo() {
-    if (!_undo.canUndo) return;
-    final description = _undo.undoDescription;
-    _undo.undo(_doc);
-    _commit(() {
-      _selected.removeWhere((id) => _doc.findNode(id) == null);
-      _linkFrom = null;
-    });
-    if (description != null) _toast('已撤销：$description');
-  }
-
-  void _onRedo() {
-    if (!_undo.canRedo) return;
-    _undo.redo(_doc);
-    _commit(() {
-      _selected.removeWhere((id) => _doc.findNode(id) == null);
-    });
   }
 
   // ===================== 标题 =====================
@@ -504,50 +474,29 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
           ),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.undo_rounded),
-            tooltip: '撤销',
-            onPressed: _undo.canUndo ? _onUndo : null,
-          ),
-          IconButton(
-            icon: const Icon(Icons.redo_rounded),
-            tooltip: '重做',
-            onPressed: _undo.canRedo ? _onRedo : null,
-          ),
           _buildMoreMenu(theme),
           const SizedBox(width: 4),
         ],
       ),
-      body: CallbackShortcuts(
-        bindings: <ShortcutActivator, VoidCallback>{
-          const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _onUndo,
-          const SingleActivator(
-            LogicalKeyboardKey.keyZ,
-            control: true,
-            shift: true,
-          ): _onRedo,
-          const SingleActivator(LogicalKeyboardKey.keyY, control: true): _onRedo,
-        },
-        child: Focus(
-          autofocus: true,
-          child: Stack(
-            children: [
-              Positioned.fill(child: _buildCanvas(theme)),
-              if (_linkFrom != null)
-                Positioned(
-                  left: 12,
-                  right: 12,
-                  top: 12,
-                  child: _buildLinkBanner(theme),
-                ),
+      body: Focus(
+        autofocus: true,
+        child: Stack(
+          children: [
+            Positioned.fill(child: _buildCanvas(theme)),
+            if (_linkFrom != null)
               Positioned(
                 left: 12,
                 right: 12,
-                bottom: 12,
-                child: SafeArea(child: _buildBottomBar(theme)),
+                top: 12,
+                child: _buildLinkBanner(theme),
               ),
-            ],
-          ),
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 12,
+              child: SafeArea(child: _buildBottomBar(theme)),
+            ),
+          ],
         ),
       ),
     );
@@ -600,9 +549,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                         edgeColor: theme.colorScheme.outline,
                         labelColor: theme.colorScheme.onSurfaceVariant,
                         labelBackground: theme.colorScheme.surface,
-                        groups: _doc.groups,
-                        groupLabelColor: theme.colorScheme.onSurfaceVariant,
-                        groupBorderColor: theme.colorScheme.outline,
                         showGrid: !_doc.hasBackground,
                       ),
                     ),
@@ -901,18 +847,6 @@ Widget _buildLinkBanner(ThemeData theme) {
     );
   }
 
-  // ===================== 分组 =====================
-
-  /// 分组可选配色
-  static const List<String> _groupPalette = <String>[
-    '#1E88E5',
-    '#8E24AA',
-    '#43A047',
-    '#F4511E',
-    '#00897B',
-    '#6D4C41',
-  ];
-
   // ===================== 底图与视图 =====================
 
   /// 底图大小上限：超过就先压缩，避免一次同步把配额吃光
@@ -1147,7 +1081,7 @@ Widget _buildLinkBanner(ThemeData theme) {
     _commit(() => node.detail = result);
   }
 
-  /// 右上角更多菜单：底图、视图、分组与节点详情
+  /// 右上角更多菜单：底图、视图与节点详情
   Widget _buildMoreMenu(ThemeData theme) {
     return PopupMenuButton<String>(
       icon: const Icon(Icons.more_vert),
@@ -1171,15 +1105,6 @@ Widget _buildLinkBanner(ThemeData theme) {
               _showNodeDetail(node);
             }
             break;
-          case 'group':
-            _createGroupFromSelection();
-            break;
-          case 'renameGroup':
-            _renameGroup();
-            break;
-          case 'deleteGroup':
-            _deleteGroup();
-            break;
         }
       },
       itemBuilder: (context) => <PopupMenuEntry<String>>[
@@ -1192,136 +1117,7 @@ Widget _buildLinkBanner(ThemeData theme) {
         const PopupMenuItem<String>(value: 'fitView', child: Text('适配视图')),
         const PopupMenuDivider(),
         const PopupMenuItem<String>(value: 'detail', child: Text('编辑选中节点详情')),
-        const PopupMenuDivider(),
-        const PopupMenuItem<String>(value: 'group', child: Text('把选中节点归入新分组')),
-        const PopupMenuItem<String>(value: 'renameGroup', child: Text('重命名分组')),
-        const PopupMenuItem<String>(value: 'deleteGroup', child: Text('解散分组')),
       ],
     );
-  }
-
-  /// 弹出一行输入框，返回输入文本（取消返回 null）
-  Future<String?> _askText({
-    required String title,
-    String initial = '',
-    String hint = '',
-  }) async {
-    final controller = TextEditingController(text: initial);
-    final result = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(hintText: hint),
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    return result;
-  }
-
-  /// 选择一个分组：优先列出当前选中节点所在的分组
-  Future<GraphGroup?> _pickGroup(String title) async {
-    if (_doc.groups.isEmpty) {
-      _toast('还没有分组，先选中节点新建一个');
-      return null;
-    }
-    final used = <String>{
-      for (final id in _selected)
-        if ((_doc.findNode(id)?.groupId ?? '').isNotEmpty)
-          _doc.findNode(id)!.groupId,
-    };
-    final candidates = used.isEmpty
-        ? _doc.groups.toList()
-        : _doc.groups.where((g) => used.contains(g.id)).toList();
-    if (candidates.length == 1) return candidates.first;
-    return showDialog<GraphGroup>(
-      context: context,
-      builder: (dialogContext) => SimpleDialog(
-        title: Text(title),
-        children: [
-          for (final group in candidates)
-            SimpleDialogOption(
-              onPressed: () => Navigator.of(dialogContext).pop(group),
-              child: Text(
-                '${group.title}（${_doc.nodesOfGroup(group.id).length} 个节点）',
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// 把当前选中的节点归入一个新分组
-  Future<void> _createGroupFromSelection() async {
-    if (_selected.isEmpty) {
-      _toast('先选中节点，再新建分组');
-      return;
-    }
-    final name = await _askText(
-      title: '新建分组',
-      initial: '分组${_doc.groups.length + 1}',
-      hint: '如「主角团」「反派」',
-    );
-    if (name == null) return;
-    final group = GraphGroup(
-      id: 'grp${DateTime.now().microsecondsSinceEpoch}',
-      title: name.isEmpty ? '未命名分组' : name,
-      colorHex: _groupPalette[_doc.groups.length % _groupPalette.length],
-    );
-    final before = <String, String>{
-      for (final id in _selected) id: _doc.findNode(id)?.groupId ?? '',
-    };
-    _doc.groups.add(group);
-    before.forEach((id, _) {
-      _doc.findNode(id)?.groupId = group.id;
-    });
-    _undo.push(GraphAddGroupCommand(group, before));
-    _commit(() {});
-    _toast('已归入分组「${group.title}」，共 ${before.length} 个节点');
-  }
-
-  /// 重命名分组
-  Future<void> _renameGroup() async {
-    final group = await _pickGroup('重命名分组');
-    if (group == null) return;
-    final name = await _askText(title: '重命名分组', initial: group.title);
-    if (name == null || name.isEmpty || name == group.title) return;
-    final before = group.title;
-    group.title = name;
-    _undo.push(GraphRenameGroupCommand(group.id, before, name));
-    _commit(() {});
-  }
-
-  /// 解散分组，成员节点保留在画布上
-  void _deleteGroup() {
-    _pickGroup('解散分组').then((group) {
-      if (group == null) return;
-      final index = _doc.groups.indexOf(group);
-      final members = <String, String>{
-        for (final node in _doc.nodesOfGroup(group.id)) node.id: node.groupId,
-      };
-      _doc.groups.remove(group);
-      members.forEach((id, _) {
-        _doc.findNode(id)?.groupId = '';
-      });
-      _undo.push(GraphDeleteGroupCommand(group, index, members));
-      _commit(() {});
-      _toast('已解散分组「${group.title}」，节点保留');
-    });
   }
 }
