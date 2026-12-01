@@ -30,6 +30,35 @@ enum GraphKind {
       values.firstWhere((k) => k.id == id, orElse: () => GraphKind.whiteboard);
 }
 
+/// 分组容器
+///
+/// 分组只记录名称与配色，范围由成员节点的位置实时算出：
+/// 拖动成员节点时容器自动跟着变形，无需另外保存矩形。
+class GraphGroup {
+  GraphGroup({required this.id, required this.title, this.colorHex = ''});
+
+  /// 分组唯一标识
+  final String id;
+
+  /// 分组名称（如「主角团」「反派」）
+  String title;
+
+  /// 分组配色（#RRGGBB，空表示跟随主题）
+  String colorHex;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'id': id,
+    'title': title,
+    if (colorHex.isNotEmpty) 'color': colorHex,
+  };
+
+  factory GraphGroup.fromJson(Map<String, dynamic> json) => GraphGroup(
+    id: json['id'] as String? ?? '',
+    title: json['title'] as String? ?? '未命名分组',
+    colorHex: json['color'] as String? ?? '',
+  );
+}
+
 /// 关系图中的一个节点
 ///
 /// 坐标是画布坐标系下的左上角位置，与缩放平移无关；
@@ -45,6 +74,8 @@ class GraphNode {
     this.colorHex = '',
     this.parentId = '',
     this.collapsed = false,
+    this.groupId = '',
+    this.settingUuid = '',
   });
 
   /// 节点唯一标识
@@ -77,42 +108,57 @@ class GraphNode {
   /// 是否折叠（折叠后其子树不参与布局与渲染）
   bool collapsed;
 
+  /// 所属分组标识（空表示不在分组中）
+  String groupId;
+
+  /// 关联的设定项 uuid（空表示纯手写节点）
+  ///
+  /// 由图鉴「角色卡生成节点」写入，便于回查书籍设定，
+  /// 不参与画布渲染逻辑，只用于标识来源。
+  String settingUuid;
+
   /// 复制一份节点
   GraphNode copy() => GraphNode(
-        id: id,
-        text: text,
-        x: x,
-        y: y,
-        width: width,
-        height: height,
-        colorHex: colorHex,
-        parentId: parentId,
-        collapsed: collapsed,
-      );
+    id: id,
+    text: text,
+    x: x,
+    y: y,
+    width: width,
+    height: height,
+    colorHex: colorHex,
+    parentId: parentId,
+    collapsed: collapsed,
+    groupId: groupId,
+    settingUuid: settingUuid,
+  );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'text': text,
-        'x': x,
-        'y': y,
-        'w': width,
-        'h': height,
-        if (colorHex.isNotEmpty) 'color': colorHex,
-        if (parentId.isNotEmpty) 'parent': parentId,
-        if (collapsed) 'collapsed': true,
-      };
+    'id': id,
+    'text': text,
+    'x': x,
+    'y': y,
+    'w': width,
+    'h': height,
+    if (colorHex.isNotEmpty) 'color': colorHex,
+    if (parentId.isNotEmpty) 'parent': parentId,
+    if (collapsed) 'collapsed': true,
+    if (groupId.isNotEmpty) 'group': groupId,
+    if (settingUuid.isNotEmpty) 'setting': settingUuid,
+  };
 
   factory GraphNode.fromJson(Map<String, dynamic> json) => GraphNode(
-        id: json['id'] as String? ?? '',
-        text: json['text'] as String? ?? '',
-        x: _doubleOf(json['x']),
-        y: _doubleOf(json['y']),
-        width: _doubleOf(json['w'], 150),
-        height: _doubleOf(json['h'], 56),
-        colorHex: json['color'] as String? ?? '',
-        parentId: json['parent'] as String? ?? '',
-        collapsed: json['collapsed'] as bool? ?? false,
-      );
+    id: json['id'] as String? ?? '',
+    text: json['text'] as String? ?? '',
+    x: _doubleOf(json['x']),
+    y: _doubleOf(json['y']),
+    width: _doubleOf(json['w'], 150),
+    height: _doubleOf(json['h'], 56),
+    colorHex: json['color'] as String? ?? '',
+    parentId: json['parent'] as String? ?? '',
+    collapsed: json['collapsed'] as bool? ?? false,
+    groupId: json['group'] as String? ?? '',
+    settingUuid: json['setting'] as String? ?? '',
+  );
 }
 
 /// 关系图中的一条连线
@@ -137,23 +183,23 @@ class GraphEdge {
   String label;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'from': fromId,
-        'to': toId,
-        if (label.isNotEmpty) 'label': label,
-      };
+    'id': id,
+    'from': fromId,
+    'to': toId,
+    if (label.isNotEmpty) 'label': label,
+  };
 
   factory GraphEdge.fromJson(Map<String, dynamic> json) => GraphEdge(
-        id: json['id'] as String? ?? '',
-        fromId: json['from'] as String? ?? '',
-        toId: json['to'] as String? ?? '',
-        label: json['label'] as String? ?? '',
-      );
+    id: json['id'] as String? ?? '',
+    fromId: json['from'] as String? ?? '',
+    toId: json['to'] as String? ?? '',
+    label: json['label'] as String? ?? '',
+  );
 }
 
 /// 一份完整的关系图文档
 ///
-/// 一个文件即一份图谱：节点、连线与画布视图参数一起保存，
+/// 一个文件即一份图谱：节点、连线、分组与视图参数一起保存，
 /// 与章节正文相互独立，不进入章节归档包。
 class GraphDocument {
   GraphDocument({
@@ -164,8 +210,10 @@ class GraphDocument {
     required this.updatedAt,
     List<GraphNode>? nodes,
     List<GraphEdge>? edges,
-  })  : nodes = nodes ?? <GraphNode>[],
-        edges = edges ?? <GraphEdge>[];
+    List<GraphGroup>? groups,
+  }) : nodes = nodes ?? <GraphNode>[],
+       edges = edges ?? <GraphEdge>[],
+       groups = groups ?? <GraphGroup>[];
 
   /// 图谱唯一标识（同时作为文件名）
   final String id;
@@ -188,6 +236,9 @@ class GraphDocument {
   /// 全部连线
   final List<GraphEdge> edges;
 
+  /// 全部分组
+  final List<GraphGroup> groups;
+
   /// 按标识查找节点，找不到返回 null
   GraphNode? findNode(String id) {
     for (final node in nodes) {
@@ -195,6 +246,19 @@ class GraphDocument {
     }
     return null;
   }
+
+  /// 按标识查找分组，找不到返回 null
+  GraphGroup? findGroup(String id) {
+    for (final group in groups) {
+      if (group.id == id) return group;
+    }
+    return null;
+  }
+
+  /// 取分组内的全部节点（按文档内顺序）
+  List<GraphNode> nodesOfGroup(String groupId) => groupId.isEmpty
+      ? const <GraphNode>[]
+      : nodes.where((n) => n.groupId == groupId).toList(growable: false);
 
   /// 取与指定节点相连的全部连线
   List<GraphEdge> edgesOf(String nodeId) =>
@@ -223,15 +287,16 @@ class GraphDocument {
 
   /// 序列化为 JSON 文本
   String encode() => jsonEncode(<String, dynamic>{
-        'version': 1,
-        'id': id,
-        'title': title,
-        'kind': kind.id,
-        'createdAt': createdAt.toIso8601String(),
-        'updatedAt': updatedAt.toIso8601String(),
-        'nodes': nodes.map((n) => n.toJson()).toList(),
-        'edges': edges.map((e) => e.toJson()).toList(),
-      });
+    'version': 1,
+    'id': id,
+    'title': title,
+    'kind': kind.id,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+    'nodes': nodes.map((n) => n.toJson()).toList(),
+    'edges': edges.map((e) => e.toJson()).toList(),
+    'groups': groups.map((g) => g.toJson()).toList(),
+  });
 
   /// 从 JSON 文本还原，格式不合法时抛出 [FormatException]
   factory GraphDocument.decode(String source) {
@@ -253,6 +318,13 @@ class GraphDocument {
         if (item is Map<String, dynamic>) edges.add(GraphEdge.fromJson(item));
       }
     }
+    final List<GraphGroup> groups = <GraphGroup>[];
+    final Object? rawGroups = raw['groups'];
+    if (rawGroups is List) {
+      for (final item in rawGroups) {
+        if (item is Map<String, dynamic>) groups.add(GraphGroup.fromJson(item));
+      }
+    }
     return GraphDocument(
       id: raw['id'] as String? ?? '',
       title: raw['title'] as String? ?? '未命名图谱',
@@ -261,6 +333,7 @@ class GraphDocument {
       updatedAt: _dateOf(raw['updatedAt']),
       nodes: nodes,
       edges: edges,
+      groups: groups,
     );
   }
 }

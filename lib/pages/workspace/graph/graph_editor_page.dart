@@ -7,6 +7,8 @@ import 'package:quick_write/core/services/graph_service.dart';
 import 'package:quick_write/core/utils/graph_undo_manager.dart';
 import 'package:quick_write/core/utils/mind_map_layout.dart';
 import 'package:quick_write/pages/workspace/graph/widgets/graph_canvas_painter.dart';
+import 'package:quick_write/core/models/setting_item.dart';
+import 'package:quick_write/core/services/database_service.dart';
 
 /// 关系图编辑页
 ///
@@ -157,8 +159,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   }
 
   Map<String, GraphNode> _nodeMap() => <String, GraphNode>{
-        for (final node in _doc.nodes) node.id: node,
-      };
+    for (final node in _doc.nodes) node.id: node,
+  };
 
   // ===================== 节点操作 =====================
 
@@ -194,8 +196,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
 
   void _deleteSelected() {
     if (_selected.isEmpty) return;
-    final nodes =
-        _doc.nodes.where((n) => _selected.contains(n.id)).toList(growable: false);
+    final nodes = _doc.nodes
+        .where((n) => _selected.contains(n.id))
+        .toList(growable: false);
     if (nodes.isEmpty) return;
     final ids = nodes.map((n) => n.id).toSet();
     // 思维导图：被删节点的子节点上挂到它的父节点，避免整棵子树一起丢失
@@ -256,8 +259,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       _toast('节点数量已达上限（${GraphService.softNodeLimit}），请拆分子主题');
       return;
     }
-    GraphNode? anchor =
-        _selected.length == 1 ? _doc.findNode(_selected.first) : null;
+    GraphNode? anchor = _selected.length == 1
+        ? _doc.findNode(_selected.first)
+        : null;
     if (anchor == null) {
       final roots = _doc.roots;
       anchor = roots.isNotEmpty ? roots.first : null;
@@ -306,7 +310,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     _applyLayout(label: node.collapsed ? '折叠节点' : '展开节点');
   }
 
-
   Future<void> _editText(GraphNode node) async {
     final controller = TextEditingController(text: node.text);
     final result = await showDialog<String>(
@@ -351,10 +354,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     final picked = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
-      builder: (sheetContext) => _PaletteSheet(
-        palette: _palette,
-        current: node.colorHex,
-      ),
+      builder: (sheetContext) =>
+          _PaletteSheet(palette: _palette, current: node.colorHex),
     );
     if (picked == null || picked == node.colorHex) return;
     final before = node.colorHex;
@@ -376,8 +377,11 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   }
 
   void _createEdge(String fromId, String toId) {
-    final exists = _doc.edges
-        .any((e) => e.fromId == fromId && e.toId == toId || e.fromId == toId && e.toId == fromId);
+    final exists = _doc.edges.any(
+      (e) =>
+          e.fromId == fromId && e.toId == toId ||
+          e.fromId == toId && e.toId == fromId,
+    );
     if (exists) {
       _toast('两个节点已经连线');
       return;
@@ -431,8 +435,11 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
 
   void _deleteEdgesOfSelection() {
     if (_selected.isEmpty) return;
-    final edges =
-        _doc.edges.where((e) => _selected.contains(e.fromId) || _selected.contains(e.toId)).toList();
+    final edges = _doc.edges
+        .where(
+          (e) => _selected.contains(e.fromId) || _selected.contains(e.toId),
+        )
+        .toList();
     if (edges.isEmpty) {
       _toast('选中节点没有连线');
       return;
@@ -476,7 +483,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   }
 
   void _onNodeDragUpdate(GraphNode node, Offset delta) {
-    final targets = _selected.contains(node.id) ? _selected.toList() : <String>[node.id];
+    final targets = _selected.contains(node.id)
+        ? _selected.toList()
+        : <String>[node.id];
     setState(() {
       for (final id in targets) {
         final target = _doc.findNode(id);
@@ -613,6 +622,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
             tooltip: '重做',
             onPressed: _undo.canRedo ? _onRedo : null,
           ),
+          _buildMoreMenu(theme),
           const SizedBox(width: 4),
         ],
       ),
@@ -678,11 +688,15 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                         if (visible.contains(node.id)) node.id: node,
                     },
                     edges: _doc.edges,
-                    gridColor:
-                        theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+                    gridColor: theme.colorScheme.outlineVariant.withValues(
+                      alpha: 0.5,
+                    ),
                     edgeColor: theme.colorScheme.outline,
                     labelColor: theme.colorScheme.onSurfaceVariant,
                     labelBackground: theme.colorScheme.surface,
+                    groups: _doc.groups,
+                    groupLabelColor: theme.colorScheme.onSurfaceVariant,
+                    groupBorderColor: theme.colorScheme.outline,
                     treeStyle: _isMindMap,
                   ),
                 ),
@@ -715,10 +729,11 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     final borderColor = isLinkSource
         ? theme.colorScheme.tertiary
         : isSelected
-            ? theme.colorScheme.primary
-            : theme.colorScheme.outlineVariant;
+        ? theme.colorScheme.primary
+        : theme.colorScheme.outlineVariant;
     // 折叠手柄放在背离根节点的一侧，避免压住连线
-    final isLeftSide = root != null &&
+    final isLeftSide =
+        root != null &&
         node.id != root.id &&
         (node.x + node.width / 2) < (root.x + root.width / 2);
 
@@ -758,8 +773,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
         onLongPress: () => _editText(node),
         // 思维导图坐标由布局算法决定，不响应拖动，避免拖完被下一次布局覆盖
         onPanStart: _isMindMap ? null : (_) => _onNodeDragStart(node),
-        onPanUpdate:
-            _isMindMap ? null : (details) => _onNodeDragUpdate(node, details.delta),
+        onPanUpdate: _isMindMap
+            ? null
+            : (details) => _onNodeDragUpdate(node, details.delta),
         onPanEnd: _isMindMap ? null : (_) => _onNodeDragEnd(),
         onPanCancel: _isMindMap ? null : _onNodeDragEnd,
         child: SizedBox(
@@ -813,7 +829,11 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [
-            Icon(Icons.timeline_rounded, size: 18, color: theme.colorScheme.onTertiaryContainer),
+            Icon(
+              Icons.timeline_rounded,
+              size: 18,
+              color: theme.colorScheme.onTertiaryContainer,
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -834,8 +854,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   }
 
   Widget _buildBottomBar(ThemeData theme) {
-    final selectedNodes =
-        _doc.nodes.where((n) => _selected.contains(n.id)).toList(growable: false);
+    final selectedNodes = _doc.nodes
+        .where((n) => _selected.contains(n.id))
+        .toList(growable: false);
     final hasSelection = selectedNodes.isNotEmpty;
 
     return Material(
@@ -907,7 +928,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                 tooltip: '更多',
                 onSelected: (value) {
                   if (value == 'clearEdges') _deleteEdgesOfSelection();
-                  if (value == 'edgeLabel') _editFirstEdgeLabel(selectedNodes.first);
+                  if (value == 'edgeLabel')
+                    _editFirstEdgeLabel(selectedNodes.first);
                 },
                 itemBuilder: (context) => const [
                   PopupMenuItem(value: 'edgeLabel', child: Text('编辑连线说明')),
@@ -988,6 +1010,314 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     final parsed = int.tryParse(value, radix: 16);
     if (parsed == null) return null;
     return Color(0xFF000000 | parsed);
+  }
+
+  // ===================== 分组与角色卡 =====================
+
+  /// 分组可选配色
+  static const List<String> _groupPalette = <String>[
+    '#1E88E5',
+    '#8E24AA',
+    '#43A047',
+    '#F4511E',
+    '#00897B',
+    '#6D4C41',
+  ];
+
+  /// 右上角更多菜单，用于分组、图例与角色卡生成节点
+  Widget _buildMoreMenu(ThemeData theme) {
+    return PopupMenuButton<String>(
+      icon: const Icon(Icons.more_vert),
+      tooltip: '更多',
+      onSelected: (value) {
+        switch (value) {
+          case 'group':
+            _createGroupFromSelection();
+            break;
+          case 'renameGroup':
+            _renameGroup();
+            break;
+          case 'deleteGroup':
+            _deleteGroup();
+            break;
+          case 'legend':
+            _showLegend();
+            break;
+          case 'setting':
+            _addNodeFromSetting();
+            break;
+        }
+      },
+      itemBuilder: (context) => const <PopupMenuEntry<String>>[
+        PopupMenuItem<String>(value: 'group', child: Text('把选中节点归入新分组')),
+        PopupMenuItem<String>(value: 'renameGroup', child: Text('重命名分组')),
+        PopupMenuItem<String>(value: 'deleteGroup', child: Text('解散分组')),
+        PopupMenuItem<String>(value: 'setting', child: Text('从设定项生成角色节点')),
+        PopupMenuItem<String>(value: 'legend', child: Text('查看关系图例')),
+      ],
+    );
+  }
+
+  /// 弹出一行输入框，返回输入文本（取消返回 null）
+  Future<String?> _askText({
+    required String title,
+    String initial = '',
+    String hint = '',
+  }) async {
+    final controller = TextEditingController(text: initial);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(hintText: hint),
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
+  /// 选择一个分组：优先列出当前选中节点所在的分组
+  Future<GraphGroup?> _pickGroup(String title) async {
+    if (_doc.groups.isEmpty) {
+      _toast('还没有分组，先选中节点新建一个');
+      return null;
+    }
+    final used = <String>{
+      for (final id in _selected)
+        if ((_doc.findNode(id)?.groupId ?? '').isNotEmpty)
+          _doc.findNode(id)!.groupId,
+    };
+    final candidates = used.isEmpty
+        ? _doc.groups.toList()
+        : _doc.groups.where((g) => used.contains(g.id)).toList();
+    if (candidates.length == 1) return candidates.first;
+    return showDialog<GraphGroup>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(title),
+        children: [
+          for (final group in candidates)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(dialogContext).pop(group),
+              child: Text(
+                '${group.title}（${_doc.nodesOfGroup(group.id).length} 个节点）',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 把当前选中的节点归入一个新分组
+  Future<void> _createGroupFromSelection() async {
+    if (_selected.isEmpty) {
+      _toast('先选中节点，再新建分组');
+      return;
+    }
+    final name = await _askText(
+      title: '新建分组',
+      initial: '分组${_doc.groups.length + 1}',
+      hint: '如「主角团」「反派」',
+    );
+    if (name == null) return;
+    final group = GraphGroup(
+      id: 'grp${DateTime.now().microsecondsSinceEpoch}',
+      title: name.isEmpty ? '未命名分组' : name,
+      colorHex: _groupPalette[_doc.groups.length % _groupPalette.length],
+    );
+    final before = <String, String>{
+      for (final id in _selected) id: _doc.findNode(id)?.groupId ?? '',
+    };
+    _doc.groups.add(group);
+    before.forEach((id, _) {
+      _doc.findNode(id)?.groupId = group.id;
+    });
+    _undo.push(GraphAddGroupCommand(group, before));
+    _commit(() {});
+    _toast('已归入分组「${group.title}」，共 ${before.length} 个节点');
+  }
+
+  /// 重命名分组
+  Future<void> _renameGroup() async {
+    final group = await _pickGroup('重命名分组');
+    if (group == null) return;
+    final name = await _askText(title: '重命名分组', initial: group.title);
+    if (name == null || name.isEmpty || name == group.title) return;
+    final before = group.title;
+    group.title = name;
+    _undo.push(GraphRenameGroupCommand(group.id, before, name));
+    _commit(() {});
+  }
+
+  /// 解散分组，成员节点保留在画布上
+  void _deleteGroup() {
+    _pickGroup('解散分组').then((group) {
+      if (group == null) return;
+      final index = _doc.groups.indexOf(group);
+      final members = <String, String>{
+        for (final node in _doc.nodesOfGroup(group.id)) node.id: node.groupId,
+      };
+      _doc.groups.remove(group);
+      members.forEach((id, _) {
+        _doc.findNode(id)?.groupId = '';
+      });
+      _undo.push(GraphDeleteGroupCommand(group, index, members));
+      _commit(() {});
+      _toast('已解散分组「${group.title}」，节点保留');
+    });
+  }
+
+  /// 列出图中的分组与关系说明，便于快速核对
+  void _showLegend() {
+    final labels = <String, int>{};
+    for (final edge in _doc.edges) {
+      if (edge.label.isEmpty) continue;
+      labels[edge.label] = (labels[edge.label] ?? 0) + 1;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('关系图例'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('分组 ${_doc.groups.length} 个'),
+              const SizedBox(height: 6),
+              for (final group in _doc.groups)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    '· ${group.title}：${_doc.nodesOfGroup(group.id).length} 个节点',
+                  ),
+                ),
+              const SizedBox(height: 12),
+              Text('关系说明 ${labels.length} 种'),
+              const SizedBox(height: 6),
+              for (final entry in labels.entries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text('· ${entry.key}：${entry.value} 条'),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 从书籍设定项一键生成角色节点
+  Future<void> _addNodeFromSetting() async {
+    final List<SettingItemModel> items;
+    try {
+      final isar = await DatabaseService.instance.open();
+      final books = await isar.bookModels.where().findAll();
+      final book = books.where((b) => b.title == widget.bookTitle).toList();
+      if (book.isEmpty) {
+        _toast('未找到对应书籍，无法读取设定项');
+        return;
+      }
+      items = await isar.settingItemModels
+          .filter()
+          .bookUuidEqualTo(book.first.uuid)
+          .findAll();
+    } catch (e) {
+      _toast('读取设定项失败');
+      return;
+    }
+    if (items.isEmpty) {
+      _toast('这本书还没有设定项，可先在设定面板创建');
+      return;
+    }
+    items.sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+
+    final picked = await showDialog<SettingItemModel>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('从设定项生成角色节点'),
+        children: [
+          SizedBox(
+            width: 320,
+            height: 320,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: items.length,
+              itemBuilder: (listContext, index) {
+                final item = items[index];
+                final used = _doc.nodes.any((n) => n.settingUuid == item.uuid);
+                return ListTile(
+                  dense: true,
+                  title: Text(item.title),
+                  subtitle: used ? const Text('已在图中') : null,
+                  onTap: () => Navigator.of(dialogContext).pop(item),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+
+    final exist = _doc.nodes
+        .where((node) => node.settingUuid == picked.uuid)
+        .toList();
+    if (exist.isNotEmpty) {
+      _commit(() {
+        _selected
+          ..clear()
+          ..add(exist.first.id);
+      });
+      _toast('该角色已在图中，已选中对应节点');
+      return;
+    }
+
+    // 有选中节点时贴着它摆放，并沿用其分组
+    GraphNode? anchor;
+    if (_selected.isNotEmpty) anchor = _doc.findNode(_selected.first);
+    final int index = _doc.nodes.length;
+    final node = GraphNode(
+      id: GraphService.instance.newNodeId(),
+      text: picked.title,
+      x: anchor != null ? anchor.x + 220 : 320 + (index % 4) * 60,
+      y: anchor != null ? anchor.y + 40 : 320 + (index % 6) * 70,
+      width: _nodeWidth,
+      height: _nodeHeight,
+      colorHex: '#FFE0B2',
+      groupId: anchor?.groupId ?? '',
+      settingUuid: picked.uuid,
+    );
+    _doc.nodes.add(node);
+    _undo.push(GraphAddNodeCommand(node));
+    _commit(() {
+      _selected
+        ..clear()
+        ..add(node.id);
+    });
+    _toast('已生成角色节点「${picked.title}」');
   }
 }
 

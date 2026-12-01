@@ -287,6 +287,7 @@ class GraphUndoManager {
     _redoStack.clear();
   }
 }
+
 /// 折叠或展开思维导图节点
 class GraphSetCollapsedCommand extends GraphCommand {
   GraphSetCollapsedCommand(this.nodeId, this.before, this.after);
@@ -312,5 +313,99 @@ class GraphSetCollapsedCommand extends GraphCommand {
   void _set(GraphDocument doc, bool collapsed) {
     final node = doc.findNode(nodeId);
     if (node != null) node.collapsed = collapsed;
+  }
+}
+
+/// 新建分组：把选中的节点一起归入新分组
+class GraphAddGroupCommand extends GraphCommand {
+  GraphAddGroupCommand(this.group, this.members);
+
+  /// 新建的分组
+  final GraphGroup group;
+
+  /// 成员节点标识 -> 变更前的分组标识
+  final Map<String, String> members;
+
+  @override
+  String get description => '新建分组';
+
+  @override
+  void undo(GraphDocument doc) {
+    doc.groups.removeWhere((g) => g.id == group.id);
+    members.forEach((id, before) {
+      doc.findNode(id)?.groupId = before;
+    });
+  }
+
+  @override
+  void redo(GraphDocument doc) {
+    if (!doc.groups.any((g) => g.id == group.id)) doc.groups.add(group);
+    members.forEach((id, _) {
+      doc.findNode(id)?.groupId = group.id;
+    });
+  }
+}
+
+/// 重命名分组
+class GraphRenameGroupCommand extends GraphCommand {
+  GraphRenameGroupCommand(this.groupId, this.before, this.after);
+
+  /// 分组标识
+  final String groupId;
+
+  /// 原名称
+  final String before;
+
+  /// 新名称
+  final String after;
+
+  @override
+  String get description => '重命名分组';
+
+  @override
+  void undo(GraphDocument doc) => _set(doc, before);
+
+  @override
+  void redo(GraphDocument doc) => _set(doc, after);
+
+  void _set(GraphDocument doc, String title) {
+    final group = doc.findGroup(groupId);
+    if (group != null) group.title = title;
+  }
+}
+
+/// 解散分组：删除容器并保留成员节点
+class GraphDeleteGroupCommand extends GraphCommand {
+  GraphDeleteGroupCommand(this.group, this.index, this.members);
+
+  /// 被删除的分组
+  final GraphGroup group;
+
+  /// 原在列表中的位置
+  final int index;
+
+  /// 成员节点标识 -> 变更前的分组标识
+  final Map<String, String> members;
+
+  @override
+  String get description => '解散分组';
+
+  @override
+  void undo(GraphDocument doc) {
+    if (!doc.groups.any((g) => g.id == group.id)) {
+      final at = index.clamp(0, doc.groups.length).toInt();
+      doc.groups.insert(at, group);
+    }
+    members.forEach((id, before) {
+      doc.findNode(id)?.groupId = before;
+    });
+  }
+
+  @override
+  void redo(GraphDocument doc) {
+    doc.groups.removeWhere((g) => g.id == group.id);
+    members.forEach((id, _) {
+      doc.findNode(id)?.groupId = '';
+    });
   }
 }

@@ -1,12 +1,13 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 
 /// 关系图画布底层绘制器
 ///
-/// 负责绘制点状网格与全部连线；节点本身是真实 Widget，由调用方叠在上面，
-/// 这里的绘制只使用节点坐标做几何计算，不参与命中测试。
+/// 负责绘制点状网格、分组容器与全部连线；节点本身是真实 Widget，
+/// 由调用方叠在上面，这里的绘制只使用节点坐标做几何计算，不参与命中测试。
 class GraphCanvasPainter extends CustomPainter {
   GraphCanvasPainter({
     required this.nodes,
@@ -15,6 +16,9 @@ class GraphCanvasPainter extends CustomPainter {
     required this.edgeColor,
     required this.labelColor,
     required this.labelBackground,
+    this.groups = const <GraphGroup>[],
+    this.groupLabelColor,
+    this.groupBorderColor,
     this.treeStyle = false,
   });
 
@@ -23,6 +27,9 @@ class GraphCanvasPainter extends CustomPainter {
 
   /// 全部连线
   final List<GraphEdge> edges;
+
+  /// 全部分组（范围按成员节点位置实时计算）
+  final List<GraphGroup> groups;
 
   /// 网格点颜色
   final Color gridColor;
@@ -36,6 +43,12 @@ class GraphCanvasPainter extends CustomPainter {
   /// 连线说明底色
   final Color labelBackground;
 
+  /// 分组标题文字颜色
+  final Color? groupLabelColor;
+
+  /// 分组边框颜色
+  final Color? groupBorderColor;
+
   /// 是否按树形风格绘制（思维导图：贝塞尔曲线、无箭头）
   final bool treeStyle;
 
@@ -45,9 +58,16 @@ class GraphCanvasPainter extends CustomPainter {
   /// 网格点半径
   static const double _dotRadius = 1.2;
 
+  /// 分组容器相对成员节点的留白
+  static const double _groupPadding = 16;
+
+  /// 分组标题占用的顶部高度
+  static const double _groupTitleHeight = 26;
+
   @override
   void paint(Canvas canvas, Size size) {
     _paintGrid(canvas, size);
+    _paintGroups(canvas);
     _paintEdges(canvas);
   }
 
@@ -57,6 +77,83 @@ class GraphCanvasPainter extends CustomPainter {
       for (double y = 0; y <= size.height; y += _gridStep) {
         canvas.drawCircle(Offset(x, y), _dotRadius, paint);
       }
+    }
+  }
+
+  /// 绘制分组容器：底色浅填充 + 边框 + 左上角标题
+  void _paintGroups(Canvas canvas) {
+    if (groups.isEmpty) return;
+    // 先按分组聚拢成员节点，空分组不绘制
+    final members = <String, List<GraphNode>>{};
+    for (final node in nodes.values) {
+      final gid = node.groupId;
+      if (gid.isEmpty) continue;
+      members.putIfAbsent(gid, () => <GraphNode>[]).add(node);
+    }
+
+    for (final group in groups) {
+      final list = members[group.id];
+      if (list == null || list.isEmpty) continue;
+
+      double left = double.infinity;
+      double top = double.infinity;
+      double right = -double.infinity;
+      double bottom = -double.infinity;
+      for (final node in list) {
+        left = math.min(left, node.x);
+        top = math.min(top, node.y);
+        right = math.max(right, node.x + node.width);
+        bottom = math.max(bottom, node.y + node.height);
+      }
+
+      final rect = Rect.fromLTRB(
+        left - _groupPadding,
+        top - _groupPadding - _groupTitleHeight,
+        right + _groupPadding,
+        bottom + _groupPadding,
+      );
+
+      final custom = _parseColor(group.colorHex);
+      final accent = custom ?? groupBorderColor ?? edgeColor;
+      final fill = (custom ?? accent).withValues(alpha: 0.10);
+      final border = accent.withValues(alpha: 0.55);
+
+      final rrect = RRect.fromRectAndRadius(rect, const Radius.circular(14));
+      canvas.drawRRect(rrect, Paint()..color = fill);
+      canvas.drawRRect(
+        rrect,
+        Paint()
+          ..color = border
+          ..strokeWidth = 1.4
+          ..style = PaintingStyle.stroke,
+      );
+
+      // 标题条：小圆角块 + 文本，避免与内部节点文字混淆
+      final titlePainter = TextPainter(
+        text: TextSpan(
+          text: group.title,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: groupLabelColor ?? accent,
+          ),
+        ),
+        textDirection: ui.TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: math.max(40, rect.width - 24));
+
+      final chip = Rect.fromLTWH(
+        rect.left + 10,
+        rect.top + 7,
+        titlePainter.width + 14,
+        titlePainter.height + 4,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(chip, const Radius.circular(6)),
+        Paint()..color = accent.withValues(alpha: 0.16),
+      );
+      titlePainter.paint(canvas, Offset(chip.left + 7, chip.top + 2));
     }
   }
 
@@ -106,7 +203,11 @@ class GraphCanvasPainter extends CustomPainter {
 
   /// 绘制父子连线：从父节点侧边中点出发，水平切出后接入子节点侧边中点
   void _paintTreeEdge(
-      Canvas canvas, GraphNode parent, GraphNode child, Paint paint) {
+    Canvas canvas,
+    GraphNode parent,
+    GraphNode child,
+    Paint paint,
+  ) {
     final bool toRight =
         (child.x + child.width / 2) >= (parent.x + parent.width / 2);
     final start = Offset(
@@ -170,7 +271,7 @@ class GraphCanvasPainter extends CustomPainter {
         text: text,
         style: TextStyle(fontSize: 12, color: labelColor),
       ),
-      textDirection: TextDirection.ltr,
+      textDirection: ui.TextDirection.ltr,
       maxLines: 1,
       ellipsis: '…',
     )..layout(maxWidth: 160);
@@ -184,10 +285,22 @@ class GraphCanvasPainter extends CustomPainter {
       RRect.fromRectAndRadius(rect, const Radius.circular(4)),
       Paint()..color = labelBackground,
     );
-    painter.paint(
-      canvas,
-      Offset(rect.left + 6, rect.top + 3),
-    );
+    painter.paint(canvas, Offset(rect.left + 6, rect.top + 3));
+  }
+
+  /// 宽容解析 #RRGGBB（或 #AARRGGBB），失败返回 null
+  Color? _parseColor(String hex) {
+    if (hex.isEmpty) return null;
+    final text = hex.replaceAll('#', '');
+    if (text.length == 6) {
+      final value = int.tryParse(text, radix: 16);
+      return value == null ? null : Color(0xFF000000 | value);
+    }
+    if (text.length == 8) {
+      final value = int.tryParse(text, radix: 16);
+      return value == null ? null : Color(value);
+    }
+    return null;
   }
 
   @override
