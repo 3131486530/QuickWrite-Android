@@ -189,6 +189,7 @@ class GraphService {
     final now = DateTime.now();
     final doc = GraphDocument(
       id: _uuid.v4(),
+      kind: GraphKind.whiteboard,
       title: title.isEmpty ? '白板 ${_shortStamp(now)}' : title,
       createdAt: now,
       updatedAt: now,

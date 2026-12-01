@@ -1,9 +1,10 @@
 import 'dart:convert';
 
-/// 关系图类型（视图模板）
+/// 画布类型
 ///
-/// 白板、思维导图、人物关系图与地图共用同一份「节点 + 连线」结构，
-/// 只以类型区分新建时的默认模板与列表上的标识。
+/// 只保留白板一种：节点自由摆放、手动连线，思维导图与人物关系图、地图
+/// 都可以直接在白板上画出来，不再单独区分模板。旧文件里的其它类型标识
+/// 解析时统一回退为白板。
 enum GraphKind {
   whiteboard('whiteboard', '白板');
 
@@ -11,6 +12,10 @@ enum GraphKind {
   final String label;
 
   const GraphKind(this.id, this.label);
+
+  /// 根据标识解析类型，未知标识（含旧版人物关系图/地图文件）回退为白板
+  static GraphKind fromId(String id) =>
+      values.firstWhere((k) => k.id == id, orElse: () => GraphKind.whiteboard);
 }
 
 /// 分组容器

@@ -819,6 +819,39 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     );
   }
 
+Widget _buildLinkBanner(ThemeData theme) {
+    return Material(
+      elevation: 2,
+      borderRadius: BorderRadius.circular(10),
+      color: theme.colorScheme.tertiaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          children: [
+            Icon(
+              Icons.timeline_rounded,
+              size: 18,
+              color: theme.colorScheme.onTertiaryContainer,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '连线模式：点击目标节点完成连线',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onTertiaryContainer,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => setState(() => _linkFrom = null),
+              child: const Text('取消'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildBottomBar(ThemeData theme) {
     final selectedNodes =
         _doc.nodes.where((n) => _selected.contains(n.id)).toList(growable: false);
