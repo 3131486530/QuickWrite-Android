@@ -211,9 +211,11 @@ class BookExportService {
     required ExportFormat format,
     ExportProgressCallback? onProgress,
   }) async {
-    final totalItems = chapters.length + settingItems.length;
-    int processedItems = 0;
-    onProgress?.call(0, totalItems, '正在准备导出...');
+    final tracker = _ExportProgressTracker(
+      chapters.length + settingItems.length,
+      onProgress,
+    );
+    tracker.start('正在准备导出...');
 
     // 分卷 UUID -> 分卷名称 的映射
     final volumeMap = <String, String>{};
@@ -229,165 +231,30 @@ class BookExportService {
 
     // ========== 导出正文合并文件 ==========
     if (chapters.isNotEmpty) {
-      final sortedChapters = _sortChaptersForMerged(chapters, volumes.map((v) => v.uuid).toList());
-      final chapterFileName = _sanitizeFileName(book.title) + extension;
-      final chapterFilePath = p.join(exportDir, chapterFileName);
-
-      if (format == ExportFormat.txt) {
-        final buffer = StringBuffer();
-        String currentVolumeUuid = '';
-        bool hasUnvolumeHeader = false;
-
-        for (final chapter in sortedChapters) {
-          if (chapter.volumeUuid.isNotEmpty && chapter.volumeUuid != currentVolumeUuid) {
-            currentVolumeUuid = chapter.volumeUuid;
-            final volumeName = volumeMap[chapter.volumeUuid] ?? '';
-            if (volumeName.isNotEmpty) {
-              buffer.writeln();
-              buffer.writeln('【$volumeName】');
-              buffer.writeln();
-            }
-          } else if (chapter.volumeUuid.isEmpty && !hasUnvolumeHeader) {
-            hasUnvolumeHeader = true;
-            buffer.writeln();
-            buffer.writeln('【未分卷】');
-            buffer.writeln();
-          }
-
-          buffer.writeln(chapter.title);
-          buffer.writeln();
-
-          final content = await _readChapterContent(bookFolderPath, chapter.filePath);
-          if (content.isNotEmpty) {
-            buffer.writeln(content);
-            buffer.writeln();
-          }
-
-          processedItems++;
-          onProgress?.call(processedItems, totalItems, '正在导出: ${chapter.title}');
-        }
-
-        await File(chapterFilePath).writeAsString(buffer.toString());
-      } else {
-        final docx = DocxBuilder();
-        docx.addHeading(book.title, level: 1);
-        docx.addEmptyParagraph();
-
-        String currentVolumeUuid = '';
-        bool hasUnvolumeHeader = false;
-        for (final chapter in sortedChapters) {
-          if (chapter.volumeUuid.isNotEmpty && chapter.volumeUuid != currentVolumeUuid) {
-            currentVolumeUuid = chapter.volumeUuid;
-            final volumeName = volumeMap[chapter.volumeUuid] ?? '';
-            if (volumeName.isNotEmpty) {
-              docx.addHeading(volumeName, level: 2);
-            }
-          } else if (chapter.volumeUuid.isEmpty && !hasUnvolumeHeader) {
-            hasUnvolumeHeader = true;
-            docx.addHeading('未分卷', level: 2);
-          }
-
-          docx.addHeading(chapter.title, level: 3);
-
-          final content = await _readChapterContent(bookFolderPath, chapter.filePath);
-          if (content.isNotEmpty) {
-            for (final line in content.split('\n')) {
-              docx.addParagraph(line);
-            }
-          }
-          docx.addEmptyParagraph();
-
-          processedItems++;
-          onProgress?.call(processedItems, totalItems, '正在导出: ${chapter.title}');
-        }
-
-        await docx.save(chapterFilePath);
-      }
+      await _writeMergedChapterFile(
+        book: book,
+        chapters: chapters,
+        volumes: volumes,
+        volumeMap: volumeMap,
+        bookFolderPath: bookFolderPath,
+        exportDir: exportDir,
+        extension: extension,
+        format: format,
+        tracker: tracker,
+      );
     }
 
     // ========== 导出设定合并文件 ==========
     if (settingItems.isNotEmpty) {
-      final sortedSettings = _sortSettingsForMerged(settingItems, groupMap.keys.toList());
-      final settingBaseName = _sanitizeFileName('${book.title}（设定）');
-      final settingFileName = settingBaseName + extension;
-      final settingFilePath = p.join(exportDir, settingFileName);
-
-      if (format == ExportFormat.txt) {
-        final buffer = StringBuffer();
-        String currentGroupUuid = '';
-        bool hasUngroupHeader = false;
-
-        for (final item in sortedSettings) {
-          if (item.groupUuid.isNotEmpty && item.groupUuid != currentGroupUuid) {
-            currentGroupUuid = item.groupUuid;
-            final groupName = groupMap[item.groupUuid] ?? '';
-            if (groupName.isNotEmpty) {
-              buffer.writeln();
-              buffer.writeln('【$groupName】');
-              buffer.writeln();
-            }
-          } else if (item.groupUuid.isEmpty && !hasUngroupHeader) {
-            hasUngroupHeader = true;
-            buffer.writeln();
-            buffer.writeln('【未分组】');
-            buffer.writeln();
-          }
-
-          buffer.writeln(item.title);
-          buffer.writeln();
-
-          final content = await _readSettingContent(bookFolderPath, item.filePath);
-          if (content.isNotEmpty) {
-            buffer.writeln(content);
-            buffer.writeln();
-          }
-
-          processedItems++;
-          onProgress?.call(processedItems, totalItems, '正在导出: ${item.title}');
-        }
-
-        await File(settingFilePath).writeAsString(buffer.toString());
-      } else {
-        final docx = DocxBuilder();
-        docx.addHeading('${book.title}（设定）', level: 1);
-        docx.addEmptyParagraph();
-
-        String currentGroupUuid = '';
-        bool hasUngroupHeader = false;
-        for (final item in sortedSettings) {
-          if (item.groupUuid.isNotEmpty && item.groupUuid != currentGroupUuid) {
-            currentGroupUuid = item.groupUuid;
-            final groupName = groupMap[item.groupUuid] ?? '';
-            if (groupName.isNotEmpty) {
-              docx.addHeading(groupName, level: 2);
-            }
-          } else if (item.groupUuid.isEmpty && !hasUngroupHeader) {
-            hasUngroupHeader = true;
-            docx.addHeading('未分组', level: 2);
-          }
-
-          docx.addHeading(item.title, level: 3);
-
-          final content = await _readSettingContent(bookFolderPath, item.filePath);
-          if (content.isNotEmpty) {
-            for (final line in content.split('\n')) {
-              docx.addParagraph(line);
-            }
-          }
-          docx.addEmptyParagraph();
-
-          processedItems++;
-          onProgress?.call(processedItems, totalItems, '正在导出: ${item.title}');
-        }
-
-        await docx.save(settingFilePath);
-      }
-
-      // 合并导出没有单个正文文件，伴生文件统一归档到附件目录
-      await _exportMergedSettingCompanions(
+      await _writeMergedSettingFile(
+        book: book,
         settingItems: settingItems,
+        groupMap: groupMap,
         bookFolderPath: bookFolderPath,
-        attachmentRoot: p.join(exportDir, '$settingBaseName附件'),
+        exportDir: exportDir,
+        extension: extension,
+        format: format,
+        tracker: tracker,
       );
     }
 
@@ -398,7 +265,266 @@ class BookExportService {
     );
   }
 
-  /// 按目录结构导出
+  /// 写出合并后的正文文件，按格式分发到 TXT / DOCX 两条路径
+  Future<void> _writeMergedChapterFile({
+    required BookModel book,
+    required List<ChapterModel> chapters,
+    required List<VolumeModel> volumes,
+    required Map<String, String> volumeMap,
+    required String bookFolderPath,
+    required String exportDir,
+    required String extension,
+    required ExportFormat format,
+    required _ExportProgressTracker tracker,
+  }) async {
+    final sortedChapters = _sortChaptersForMerged(
+      chapters,
+      volumes.map((v) => v.uuid).toList(),
+    );
+    final chapterFileName = _sanitizeFileName(book.title) + extension;
+    final chapterFilePath = p.join(exportDir, chapterFileName);
+
+    if (format == ExportFormat.txt) {
+      await _writeMergedChaptersAsText(
+        sortedChapters: sortedChapters,
+        volumeMap: volumeMap,
+        bookFolderPath: bookFolderPath,
+        chapterFilePath: chapterFilePath,
+        tracker: tracker,
+      );
+    } else {
+      await _writeMergedChaptersAsDocx(
+        book: book,
+        sortedChapters: sortedChapters,
+        volumeMap: volumeMap,
+        bookFolderPath: bookFolderPath,
+        chapterFilePath: chapterFilePath,
+        tracker: tracker,
+      );
+    }
+  }
+
+  /// 正文合并导出为纯文本
+  Future<void> _writeMergedChaptersAsText({
+    required List<ChapterModel> sortedChapters,
+    required Map<String, String> volumeMap,
+    required String bookFolderPath,
+    required String chapterFilePath,
+    required _ExportProgressTracker tracker,
+  }) async {
+    final buffer = StringBuffer();
+    String currentVolumeUuid = '';
+    bool hasUnvolumeHeader = false;
+
+    for (final chapter in sortedChapters) {
+      if (chapter.volumeUuid.isNotEmpty &&
+          chapter.volumeUuid != currentVolumeUuid) {
+        currentVolumeUuid = chapter.volumeUuid;
+        final volumeName = volumeMap[chapter.volumeUuid] ?? '';
+        if (volumeName.isNotEmpty) {
+          buffer.writeln();
+          buffer.writeln('【$volumeName】');
+          buffer.writeln();
+        }
+      } else if (chapter.volumeUuid.isEmpty && !hasUnvolumeHeader) {
+        hasUnvolumeHeader = true;
+        buffer.writeln();
+        buffer.writeln('【未分卷】');
+        buffer.writeln();
+      }
+
+      buffer.writeln(chapter.title);
+      buffer.writeln();
+
+      final content = await _readChapterContent(bookFolderPath, chapter.filePath);
+      if (content.isNotEmpty) {
+        buffer.writeln(content);
+        buffer.writeln();
+      }
+
+      tracker.tick(chapter.title);
+    }
+
+    await File(chapterFilePath).writeAsString(buffer.toString());
+  }
+
+  /// 正文合并导出为 DOCX
+  Future<void> _writeMergedChaptersAsDocx({
+    required BookModel book,
+    required List<ChapterModel> sortedChapters,
+    required Map<String, String> volumeMap,
+    required String bookFolderPath,
+    required String chapterFilePath,
+    required _ExportProgressTracker tracker,
+  }) async {
+    final docx = DocxBuilder();
+    docx.addHeading(book.title, level: 1);
+    docx.addEmptyParagraph();
+
+    String currentVolumeUuid = '';
+    bool hasUnvolumeHeader = false;
+    for (final chapter in sortedChapters) {
+      if (chapter.volumeUuid.isNotEmpty &&
+          chapter.volumeUuid != currentVolumeUuid) {
+        currentVolumeUuid = chapter.volumeUuid;
+        final volumeName = volumeMap[chapter.volumeUuid] ?? '';
+        if (volumeName.isNotEmpty) {
+          docx.addHeading(volumeName, level: 2);
+        }
+      } else if (chapter.volumeUuid.isEmpty && !hasUnvolumeHeader) {
+        hasUnvolumeHeader = true;
+        docx.addHeading('未分卷', level: 2);
+      }
+
+      docx.addHeading(chapter.title, level: 3);
+
+      final content = await _readChapterContent(bookFolderPath, chapter.filePath);
+      if (content.isNotEmpty) {
+        for (final line in content.split('\n')) {
+          docx.addParagraph(line);
+        }
+      }
+      docx.addEmptyParagraph();
+
+      tracker.tick(chapter.title);
+    }
+
+    await docx.save(chapterFilePath);
+  }
+
+  /// 写出合并后的设定文件，并归档伴生附件
+  Future<void> _writeMergedSettingFile({
+    required BookModel book,
+    required List<SettingItemModel> settingItems,
+    required Map<String, String> groupMap,
+    required String bookFolderPath,
+    required String exportDir,
+    required String extension,
+    required ExportFormat format,
+    required _ExportProgressTracker tracker,
+  }) async {
+    final sortedSettings = _sortSettingsForMerged(
+      settingItems,
+      groupMap.keys.toList(),
+    );
+    final settingBaseName = _sanitizeFileName('${book.title}（设定）');
+    final settingFileName = settingBaseName + extension;
+    final settingFilePath = p.join(exportDir, settingFileName);
+
+    if (format == ExportFormat.txt) {
+      await _writeMergedSettingsAsText(
+        sortedSettings: sortedSettings,
+        groupMap: groupMap,
+        bookFolderPath: bookFolderPath,
+        settingFilePath: settingFilePath,
+        tracker: tracker,
+      );
+    } else {
+      await _writeMergedSettingsAsDocx(
+        book: book,
+        sortedSettings: sortedSettings,
+        groupMap: groupMap,
+        bookFolderPath: bookFolderPath,
+        settingFilePath: settingFilePath,
+        tracker: tracker,
+      );
+    }
+
+    // 合并导出没有单个正文文件，伴生文件统一归档到附件目录
+    await _exportMergedSettingCompanions(
+      settingItems: settingItems,
+      bookFolderPath: bookFolderPath,
+      attachmentRoot: p.join(exportDir, '$settingBaseName附件'),
+    );
+  }
+
+  /// 设定合并导出为纯文本
+  Future<void> _writeMergedSettingsAsText({
+    required List<SettingItemModel> sortedSettings,
+    required Map<String, String> groupMap,
+    required String bookFolderPath,
+    required String settingFilePath,
+    required _ExportProgressTracker tracker,
+  }) async {
+    final buffer = StringBuffer();
+    String currentGroupUuid = '';
+    bool hasUngroupHeader = false;
+
+    for (final item in sortedSettings) {
+      if (item.groupUuid.isNotEmpty && item.groupUuid != currentGroupUuid) {
+        currentGroupUuid = item.groupUuid;
+        final groupName = groupMap[item.groupUuid] ?? '';
+        if (groupName.isNotEmpty) {
+          buffer.writeln();
+          buffer.writeln('【$groupName】');
+          buffer.writeln();
+        }
+      } else if (item.groupUuid.isEmpty && !hasUngroupHeader) {
+        hasUngroupHeader = true;
+        buffer.writeln();
+        buffer.writeln('【未分组】');
+        buffer.writeln();
+      }
+
+      buffer.writeln(item.title);
+      buffer.writeln();
+
+      final content = await _readSettingContent(bookFolderPath, item.filePath);
+      if (content.isNotEmpty) {
+        buffer.writeln(content);
+        buffer.writeln();
+      }
+
+      tracker.tick(item.title);
+    }
+
+    await File(settingFilePath).writeAsString(buffer.toString());
+  }
+
+  /// 设定合并导出为 DOCX
+  Future<void> _writeMergedSettingsAsDocx({
+    required BookModel book,
+    required List<SettingItemModel> sortedSettings,
+    required Map<String, String> groupMap,
+    required String bookFolderPath,
+    required String settingFilePath,
+    required _ExportProgressTracker tracker,
+  }) async {
+    final docx = DocxBuilder();
+    docx.addHeading('${book.title}（设定）', level: 1);
+    docx.addEmptyParagraph();
+
+    String currentGroupUuid = '';
+    bool hasUngroupHeader = false;
+    for (final item in sortedSettings) {
+      if (item.groupUuid.isNotEmpty && item.groupUuid != currentGroupUuid) {
+        currentGroupUuid = item.groupUuid;
+        final groupName = groupMap[item.groupUuid] ?? '';
+        if (groupName.isNotEmpty) {
+          docx.addHeading(groupName, level: 2);
+        }
+      } else if (item.groupUuid.isEmpty && !hasUngroupHeader) {
+        hasUngroupHeader = true;
+        docx.addHeading('未分组', level: 2);
+      }
+
+      docx.addHeading(item.title, level: 3);
+
+      final content = await _readSettingContent(bookFolderPath, item.filePath);
+      if (content.isNotEmpty) {
+        for (final line in content.split('\n')) {
+          docx.addParagraph(line);
+        }
+      }
+      docx.addEmptyParagraph();
+
+      tracker.tick(item.title);
+    }
+
+    await docx.save(settingFilePath);
+  }
+
+  /// 按目录结构导出  /// 按目录结构导出
   ///
   /// 在导出目录下创建以书名命名的文件夹，
   /// 章节放在"正文"子文件夹（按分卷建子目录），设定放在"设定相关"子文件夹（按分组建子目录）
@@ -1340,5 +1466,25 @@ class BookExportService {
         targetBaseName: p.basenameWithoutExtension(platformRelativePath),
       );
     }
+  }
+}
+
+/// 合并导出的进度计数：正文与设定共用一份已处理数量
+class _ExportProgressTracker {
+  _ExportProgressTracker(this.totalItems, this.onProgress);
+
+  final int totalItems;
+  final ExportProgressCallback? onProgress;
+  int processedItems = 0;
+
+  /// 开始导出（进度归零）
+  void start(String message) {
+    onProgress?.call(0, totalItems, message);
+  }
+
+  /// 每写完一个条目推进一次进度
+  void tick(String title) {
+    processedItems++;
+    onProgress?.call(processedItems, totalItems, '正在导出: $title');
   }
 }
