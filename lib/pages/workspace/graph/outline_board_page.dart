@@ -72,10 +72,9 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
     final double availHeight = viewport.height - topMargin - bottomMargin;
     final double scaleX = availWidth / content.width;
     final double scaleY = availHeight / content.height;
-    final double scale = math.min(math.min(scaleX, scaleY), 1.0).clamp(
-      0.18,
-      4.0,
-    );
+    final double scale = math
+        .min(math.min(scaleX, scaleY), 1.0)
+        .clamp(0.18, 4.0);
     final double dx = (viewport.width - content.width * scale) / 2;
     final double dy = topMargin + (availHeight - content.height * scale) / 2;
     // 直接构造缩放 + 平移矩阵，避免依赖 Matrix4 的便捷方法在版本间差异
@@ -172,7 +171,7 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
                               left: node.x,
                               top: node.y,
                               width: node.width,
-                              height: node.height,
+                              // 不锁定高度：卡片按文本内容自适应，避免字体度量偏差裁掉末行
                               child: _OutlineBoardNodeCard(
                                 node: node,
                                 onTap: () => Navigator.of(
@@ -259,15 +258,11 @@ class _OutlineBoardNodeCard extends StatelessWidget {
           child: Text(
             node.text,
             softWrap: true,
-            // 不做行数截断：卡片高度由投影按文本实测，完整展示全部内容
-            style: TextStyle(
-              fontSize: node.shape == 'h1' ? 15 : 13,
-              height: 1.25,
-              fontWeight: node.shape == 'h1'
-                  ? FontWeight.w600
-                  : FontWeight.w400,
-              color: colorScheme.onSurface,
-            ),
+            // 跟随投影测量值，不受系统字号缩放影响
+            textScaler: TextScaler.noScaling,
+            // 与投影测量使用同一套样式，且不做行数截断
+            style: OutlineBoardLayout.textStyleOf(isHeading: node.shape == 'h1')
+                .copyWith(color: colorScheme.onSurface),
           ),
         ),
       ),

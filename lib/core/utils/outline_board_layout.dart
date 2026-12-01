@@ -126,6 +126,22 @@ class OutlineBoardLayout {
   static FontWeight _fontWeightOf(OutlineNode node) =>
       node.headingLevel == 1 ? FontWeight.w600 : FontWeight.w400;
 
+  /// 白板节点统一的文本样式
+  ///
+  /// 显式关闭字间距与字距微调（`inherit: false`），使渲染侧与测量侧
+  /// 用完全相同的字体度量；否则主题里的 letterSpacing 会让文本多折一行，
+  /// 而卡片高度是按测量值算的，最终表现为最后一行被裁掉。
+  static TextStyle textStyleOf({required bool isHeading}) {
+    return TextStyle(
+      inherit: false,
+      fontSize: isHeading ? _headingFontSize : _bodyFontSize,
+      fontWeight: isHeading ? FontWeight.w600 : FontWeight.w400,
+      height: _lineHeight,
+      letterSpacing: 0,
+      wordSpacing: 0,
+    );
+  }
+
   /// 按最长一行的字数估算节点宽度，超出上限后交给换行增高
   static double _ownWidth(OutlineNode node) {
     int longest = 0;
@@ -144,11 +160,7 @@ class OutlineBoardLayout {
     final TextPainter painter = TextPainter(
       text: TextSpan(
         text: _displayText(node),
-        style: TextStyle(
-          fontSize: _fontSizeOf(node),
-          fontWeight: _fontWeightOf(node),
-          height: _lineHeight,
-        ),
+        style: textStyleOf(isHeading: node.headingLevel == 1),
       ),
       textDirection: TextDirection.ltr,
       textScaler: TextScaler.noScaling,
