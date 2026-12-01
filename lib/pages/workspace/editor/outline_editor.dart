@@ -3888,129 +3888,195 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 光标在文本开头（且非空）：在当前节点上方插入空节点，将当前行下推
     if (selection.isCollapsed && selection.baseOffset == 0 && text.isNotEmpty) {
-      final newNode = _createNode('');
-      _ensureResources(newNode);
-      siblings.insert(location.index, newNode);
-      _invalidateFlatCache();
-
-      _scheduleRevealBeforePaint(newNode.id);
-      setState(() {});
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _focusNodeWithSelection(newNode.id, moveCursorToEnd: false);
-        _endBatchAndNotify(description: '创建同级节点', focusNodeId: newNode.id, focusSelection: _selectionAtStart());
-      });
+      _insertEmptySibling(siblings, location.index);
       return;
     }
 
-    // 光标在文本中段：分割文本
+    // 光标在文本中段：分割文本，样式区间随文本一起分割
     if (selection.isCollapsed && selection.baseOffset > 0 && selection.baseOffset < text.length) {
-      final textBefore = text.substring(0, selection.baseOffset);
-      final textAfter = text.substring(selection.baseOffset);
-      // 样式区间随文本一起分割：前半段归前面的节点，后半段归后面的节点
-      final rangesBefore = TextStyleRangeUtils.slice(currentNode.styleRanges, 0, selection.baseOffset);
-      final rangesAfter = TextStyleRangeUtils.slice(currentNode.styleRanges, selection.baseOffset, text.length);
-
-      if (hasChildren) {
-        // 有子节点：在当前节点上方插入新节点承载前半部分，当前节点保留后半部分和子节点
-        final newNode = _createNode(textBefore, styleRanges: rangesBefore);
-        _ensureResources(newNode);
-        siblings.insert(location.index, newNode);
-      _invalidateFlatCache();
-
-        // 当前节点只保留后半段文本，样式区间同步裁剪到后半段
-        currentNode.styleRanges = rangesAfter;
-        controller.text = textAfter;
-        currentNode.text = textAfter;
-        if (controller is RichTextEditingController) {
-          controller.styleRanges = rangesAfter;
-        }
-
-        // 新节点插入在当前节点上方，需保证当前节点插入后仍满足底部安全间距
-        _scheduleRevealBeforePaint(currentNode.id);
-        setState(() {});
-
-        // 聚焦当前节点开头（光标后内容）
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _focusNodeWithSelection(currentNode.id, moveCursorToEnd: false);
-          _endBatchAndNotify(description: '创建同级节点', focusNodeId: currentNode.id, focusSelection: _selectionAtStart());
-        });
-        return;
-      }
-
-      // 无子节点：前半部分留当前节点，新节点在下方承载后半部分
-      // 当前节点只保留前半段文本，样式区间同步裁剪到前半段
-      currentNode.styleRanges = rangesBefore;
-      controller.text = textBefore;
-      currentNode.text = textBefore;
-      if (controller is RichTextEditingController) {
-        controller.styleRanges = rangesBefore;
-      }
-
-      final newNode = _createNode(textAfter, styleRanges: rangesAfter);
-      _ensureResources(newNode);
-      siblings.insert(location.index + 1, newNode);
-      _invalidateFlatCache();
-
-      _scheduleRevealBeforePaint(newNode.id);
-      setState(() {});
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _focusNodeWithSelection(newNode.id, moveCursorToEnd: false);
-        _endBatchAndNotify(description: '创建同级节点', focusNodeId: newNode.id, focusSelection: _selectionAtStart());
-      });
+      _splitNodeAtCaret(
+        currentNode: currentNode,
+        siblings: siblings,
+        index: location.index,
+        controller: controller,
+        text: text,
+        offset: selection.baseOffset,
+        hasChildren: hasChildren,
+      );
       return;
     }
 
     // 光标在文本末尾：就近原则，有子节点时新节点成为第一个子节点，否则成为下方同级节点
     if (selection.isCollapsed && selection.baseOffset == text.length) {
       if (hasChildren) {
-        // 有子节点：在子节点列表开头插入空子节点
-        final newNode = _createNode('');
-        _ensureResources(newNode);
-        currentNode.children.insert(0, newNode);
-        _invalidateFlatCache();
-        currentNode.isExpanded = true;
-        _invalidateFlatCache();
-
-        _scheduleRevealBeforePaint(newNode.id);
-        setState(() {});
-
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _focusNodeWithSelection(newNode.id, moveCursorToEnd: false);
-          _endBatchAndNotify(description: '创建同级节点', focusNodeId: newNode.id, focusSelection: _selectionAtStart());
-        });
+        _insertFirstChild(currentNode);
         return;
       }
-
-      // 无子节点：在当前节点下方插入同级空节点
-      final newNode = _createNode('');
-      _ensureResources(newNode);
-      siblings.insert(location.index + 1, newNode);
-      _invalidateFlatCache();
-
-      _scheduleRevealBeforePaint(newNode.id);
-      setState(() {});
-
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _focusNodeWithSelection(newNode.id, moveCursorToEnd: false);
-        _endBatchAndNotify(description: '创建同级节点', focusNodeId: newNode.id, focusSelection: _selectionAtStart());
-      });
+      _insertEmptySibling(siblings, location.index + 1);
       return;
     }
 
     // 其他情况（如非折叠选区）：在当前节点后插入空节点
+    _insertEmptySibling(siblings, location.index + 1);
+  }
+
+  /// 在指定位置插入一个空同级节点
+  ///
+  /// 插入后失效扁平缓存、排入定位请求并聚焦新节点，最后结束批量操作记录撤销项。
+  void _insertEmptySibling(List<OutlineNode> siblings, int index) {
     final newNode = _createNode('');
     _ensureResources(newNode);
-    siblings.insert(location.index + 1, newNode);
-      _invalidateFlatCache();
+    siblings.insert(index, newNode);
+    _invalidateFlatCache();
 
     _scheduleRevealBeforePaint(newNode.id);
     setState(() {});
 
+    _focusInsertedNodeAfterFrame(newNode.id);
+  }
+
+  /// 在节点子列表开头插入空子节点并展开当前节点
+  void _insertFirstChild(OutlineNode currentNode) {
+    final newNode = _createNode('');
+    _ensureResources(newNode);
+    currentNode.children.insert(0, newNode);
+    _invalidateFlatCache();
+    currentNode.isExpanded = true;
+    _invalidateFlatCache();
+
+    _scheduleRevealBeforePaint(newNode.id);
+    setState(() {});
+
+    _focusInsertedNodeAfterFrame(newNode.id);
+  }
+
+  /// 光标位于文本中段时按光标位置切分节点
+  ///
+  /// 样式区间随文本一起分割：前半段归前面的节点，后半段归后面的节点。
+  void _splitNodeAtCaret({
+    required OutlineNode currentNode,
+    required List<OutlineNode> siblings,
+    required int index,
+    required TextEditingController controller,
+    required String text,
+    required int offset,
+    required bool hasChildren,
+  }) {
+    final String textBefore = text.substring(0, offset);
+    final String textAfter = text.substring(offset);
+    final List<TextStyleRange> rangesBefore =
+        TextStyleRangeUtils.slice(currentNode.styleRanges, 0, offset);
+    final List<TextStyleRange> rangesAfter =
+        TextStyleRangeUtils.slice(currentNode.styleRanges, offset, text.length);
+
+    if (hasChildren) {
+      _splitNodeKeepingChildren(
+        currentNode: currentNode,
+        siblings: siblings,
+        index: index,
+        controller: controller,
+        textAfter: textAfter,
+        rangesAfter: rangesAfter,
+        textBefore: textBefore,
+        rangesBefore: rangesBefore,
+      );
+      return;
+    }
+
+    _splitLeafNode(
+      currentNode: currentNode,
+      siblings: siblings,
+      index: index,
+      controller: controller,
+      textBefore: textBefore,
+      textAfter: textAfter,
+      rangesBefore: rangesBefore,
+      rangesAfter: rangesAfter,
+    );
+  }
+
+  /// 有子节点的节点在中段切分
+  ///
+  /// 新节点在当前位置上方承载前半段，当前节点保留后半段文本、样式与子节点。
+  void _splitNodeKeepingChildren({
+    required OutlineNode currentNode,
+    required List<OutlineNode> siblings,
+    required int index,
+    required TextEditingController controller,
+    required String textBefore,
+    required String textAfter,
+    required List<TextStyleRange> rangesBefore,
+    required List<TextStyleRange> rangesAfter,
+  }) {
+    final newNode = _createNode(textBefore, styleRanges: rangesBefore);
+    _ensureResources(newNode);
+    siblings.insert(index, newNode);
+    _invalidateFlatCache();
+
+    // 当前节点只保留后半段文本，样式区间同步裁剪到后半段
+    currentNode.styleRanges = rangesAfter;
+    controller.text = textAfter;
+    currentNode.text = textAfter;
+    if (controller is RichTextEditingController) {
+      controller.styleRanges = rangesAfter;
+    }
+
+    // 新节点插入在当前节点上方，需保证当前节点插入后仍满足底部安全间距
+    _scheduleRevealBeforePaint(currentNode.id);
+    setState(() {});
+
+    // 聚焦当前节点开头（光标后内容）
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _focusNodeWithSelection(newNode.id, moveCursorToEnd: false);
-      _endBatchAndNotify(description: '创建同级节点', focusNodeId: newNode.id, focusSelection: _selectionAtStart());
+      _focusNodeWithSelection(currentNode.id, moveCursorToEnd: false);
+      _endBatchAndNotify(
+        description: '创建同级节点',
+        focusNodeId: currentNode.id,
+        focusSelection: _selectionAtStart(),
+      );
+    });
+  }
+
+  /// 无子节点的节点在中段切分
+  ///
+  /// 当前节点保留前半段，新节点在其下方承载后半段。
+  void _splitLeafNode({
+    required OutlineNode currentNode,
+    required List<OutlineNode> siblings,
+    required int index,
+    required TextEditingController controller,
+    required String textBefore,
+    required String textAfter,
+    required List<TextStyleRange> rangesBefore,
+    required List<TextStyleRange> rangesAfter,
+  }) {
+    // 当前节点只保留前半段文本，样式区间同步裁剪到前半段
+    currentNode.styleRanges = rangesBefore;
+    controller.text = textBefore;
+    currentNode.text = textBefore;
+    if (controller is RichTextEditingController) {
+      controller.styleRanges = rangesBefore;
+    }
+
+    final newNode = _createNode(textAfter, styleRanges: rangesAfter);
+    _ensureResources(newNode);
+    siblings.insert(index + 1, newNode);
+    _invalidateFlatCache();
+
+    _scheduleRevealBeforePaint(newNode.id);
+    setState(() {});
+
+    _focusInsertedNodeAfterFrame(newNode.id);
+  }
+
+  /// 在下一帧聚焦新建节点并结束批量操作
+  void _focusInsertedNodeAfterFrame(String focusNodeId) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _focusNodeWithSelection(focusNodeId, moveCursorToEnd: false);
+      _endBatchAndNotify(
+        description: '创建同级节点',
+        focusNodeId: focusNodeId,
+        focusSelection: _selectionAtStart(),
+      );
     });
   }
 
