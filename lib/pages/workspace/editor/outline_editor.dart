@@ -6769,13 +6769,11 @@ class OutlineEditorState extends State<OutlineEditor>
     _deleteSelectedNodes();
   }
 
-  /// 删除选中节点（连同子节点一起删除，不提升子节点）
-  /// 所有根节点都被选中时阻止删除，始终保持至少一个节点存在。
   /// 递归收集节点及其全部子孙的 ID
-  void _collectSubtreeIds(OutlineNode node, Set<String> out) {
+  void _collectSubtreeIdsWithChildren(OutlineNode node, Set<String> out) {
     out.add(node.id);
     for (final child in node.children) {
-      _collectSubtreeIds(child, out);
+      _collectSubtreeIdsWithChildren(child, out);
     }
   }
 
@@ -6817,6 +6815,8 @@ class OutlineEditorState extends State<OutlineEditor>
     return newFlatList.isEmpty ? null : newFlatList[0].node.id;
   }
 
+  /// 删除选中节点（连同子节点一起删除，不提升子节点）
+  /// 所有根节点都被选中时阻止删除，始终保持至少一个节点存在。
   void _deleteSelectedNodes() {
     if (_selectedNodeIds.isEmpty) return;
 
@@ -6836,7 +6836,7 @@ class OutlineEditorState extends State<OutlineEditor>
     // 收集所有需要删除的节点ID（包括选中节点的子节点）
     final idsToDelete = <String>{};
     for (final flat in selectedFlatNodes) {
-      _collectSubtreeIds(flat.node, idsToDelete);
+      _collectSubtreeIdsWithChildren(flat.node, idsToDelete);
     }
 
     _removeSelectedFromTree(_roots);
