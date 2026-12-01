@@ -6771,6 +6771,52 @@ class OutlineEditorState extends State<OutlineEditor>
 
   /// 删除选中节点（连同子节点一起删除，不提升子节点）
   /// 所有根节点都被选中时阻止删除，始终保持至少一个节点存在。
+  /// 递归收集节点及其全部子孙的 ID
+  void _collectSubtreeIds(OutlineNode node, Set<String> out) {
+    out.add(node.id);
+    for (final child in node.children) {
+      _collectSubtreeIds(child, out);
+    }
+  }
+
+  /// 从树中递归移除被选中的顶层节点
+  ///
+  /// 只按选中集合匹配移除，未选中的节点继续下探其子节点。
+  void _removeSelectedFromTree(List<OutlineNode> nodes) {
+    nodes.removeWhere((n) => _selectedNodeIds.contains(n.id));
+    for (final node in nodes) {
+      _removeSelectedFromTree(node.children);
+    }
+  }
+
+  /// 释放被删除节点持有的控制器、焦点节点与全局键
+  void _disposeDeletedNodeResources(Set<String> idsToDelete) {
+    for (final id in idsToDelete) {
+      final controller = _controllers[id];
+      if (controller != null) {
+        _undoManager.unregisterController(id, controller);
+        controller.dispose();
+        _controllers.remove(id);
+      }
+      _focusNodes[id]?.dispose();
+      _focusNodes.remove(id);
+      _nodeTileKeys.remove(id);
+    }
+  }
+
+  /// 解析删除后应恢复焦点的节点 ID
+  ///
+  /// 优先取删除前选中项的前一个节点（就近原则）；没有时取删除后列表的首个节点；
+  /// 列表已空时返回 null。
+  String? _resolveFocusAfterDelete(List<FlatNode> flatList, int firstSelectedIndex) {
+    final previousIndex = firstSelectedIndex - 1;
+    if (previousIndex >= 0) {
+      return flatList[previousIndex].node.id;
+    }
+    final newFlatList = _flatten();
+    return newFlatList.isEmpty ? null : newFlatList[0].node.id;
+  }
+
   void _deleteSelectedNodes() {
     if (_selectedNodeIds.isEmpty) return;
 
@@ -6789,41 +6835,16 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 收集所有需要删除的节点ID（包括选中节点的子节点）
     final idsToDelete = <String>{};
-    void collectIds(OutlineNode node) {
-      idsToDelete.add(node.id);
-      for (final child in node.children) {
-        collectIds(child);
-      }
-    }
-
     for (final flat in selectedFlatNodes) {
-      collectIds(flat.node);
+      _collectSubtreeIds(flat.node, idsToDelete);
     }
 
-    // 从树中移除选中的顶层节点
-    void removeFromList(List<OutlineNode> nodes) {
-      nodes.removeWhere((n) => _selectedNodeIds.contains(n.id));
-      for (final node in nodes) {
-        removeFromList(node.children);
-      }
-    }
-
-    removeFromList(_roots);
+    _removeSelectedFromTree(_roots);
     // removeWhere 走别名列表改结构，需显式置脏
     _invalidateFlatCache();
 
     // 释放被删除节点的资源
-    for (final id in idsToDelete) {
-      final controller = _controllers[id];
-      if (controller != null) {
-        _undoManager.unregisterController(id, controller);
-        controller.dispose();
-        _controllers.remove(id);
-      }
-      _focusNodes[id]?.dispose();
-      _focusNodes.remove(id);
-      _nodeTileKeys.remove(id);
-    }
+    _disposeDeletedNodeResources(idsToDelete);
 
     _selectedNodeIds.clear();
     _selectAllLevel = 0;
@@ -6832,17 +6853,7 @@ class OutlineEditorState extends State<OutlineEditor>
     _notifyBatchChanged();
 
     // 恢复焦点：优先聚焦到删除前的上一节点（就近原则），否则聚焦到删除后列表的第一个节点
-    String? targetId;
-    final previousIndex = firstSelectedIndex - 1;
-    if (previousIndex >= 0) {
-      targetId = flatList[previousIndex].node.id;
-    }
-    if (targetId == null) {
-      final newFlatList = _flatten();
-      if (newFlatList.isNotEmpty) {
-        targetId = newFlatList[0].node.id;
-      }
-    }
+    final targetId = _resolveFocusAfterDelete(flatList, firstSelectedIndex);
 
     if (targetId != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
