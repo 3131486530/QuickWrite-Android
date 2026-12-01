@@ -63,14 +63,21 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
     final Size content = _contentSize;
     final Size viewport = _viewport;
     if (content.isEmpty || viewport.isEmpty) return;
-    const double margin = 32;
-    final double scaleX = (viewport.width - margin * 2) / content.width;
-    final double scaleY = (viewport.height - margin * 2) / content.height;
-    final double scale = math
-        .min(math.min(scaleX, scaleY), 1.0)
-        .clamp(0.18, 4.0);
+    // 左右各留 24、顶部留 24、底部留 64 给「只读投影」提示条，
+    // 保证适配后所有节点都落在提示条之上，不被遮挡
+    const double sideMargin = 24;
+    const double topMargin = 24;
+    const double bottomMargin = 64;
+    final double availWidth = viewport.width - sideMargin * 2;
+    final double availHeight = viewport.height - topMargin - bottomMargin;
+    final double scaleX = availWidth / content.width;
+    final double scaleY = availHeight / content.height;
+    final double scale = math.min(math.min(scaleX, scaleY), 1.0).clamp(
+      0.18,
+      4.0,
+    );
     final double dx = (viewport.width - content.width * scale) / 2;
-    final double dy = (viewport.height - content.height * scale) / 2;
+    final double dy = topMargin + (availHeight - content.height * scale) / 2;
     // 直接构造缩放 + 平移矩阵，避免依赖 Matrix4 的便捷方法在版本间差异
     _controller.value = Matrix4.identity()
       ..setEntry(0, 0, scale)
@@ -251,12 +258,14 @@ class _OutlineBoardNodeCard extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: Text(
             node.text,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
+            softWrap: true,
+            // 不做行数截断：卡片高度由投影按文本实测，完整展示全部内容
             style: TextStyle(
-              fontSize: 13,
+              fontSize: node.shape == 'h1' ? 15 : 13,
               height: 1.25,
-              fontWeight: node.height > 56 ? FontWeight.w600 : FontWeight.w400,
+              fontWeight: node.shape == 'h1'
+                  ? FontWeight.w600
+                  : FontWeight.w400,
               color: colorScheme.onSurface,
             ),
           ),

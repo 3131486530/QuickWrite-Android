@@ -4,8 +4,13 @@
 /// 不写回任何结构，也不生成独立的图谱文件，因此不引入新的存储与同步成本。
 /// 关闭的节点（[OutlineNode.isExpanded] 为 false）其子树不参与投影，
 /// 这样白板视图和大纲当前的折叠状态保持一致。
+///
+/// 节点尺寸按真实文本测量：宽度按最长一行的字数估算并限制在
+/// [_minWidth]~[_maxWidth] 之间，高度用 [TextPainter] 按该宽度换行实测，
+/// 因此节点文字在白板上完整显示，不做行数截断，也不会出现相邻层重叠。
 library;
 
+import 'package:flutter/painting.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/models/outline_models.dart';
 
@@ -16,11 +21,38 @@ class OutlineBoardLayout {
   /// 同级节点之间的横向间距
   static const double _siblingGap = 28;
 
-  /// 父子层级之间的纵向间距
-  static const double _levelGap = 120;
+  /// 相邻层级之间的最小竖向间距
+  static const double _levelGap = 48;
 
   /// 画布四周留白
-  static const double _padding = 72;
+  static const double _padding = 48;
+
+  /// 节点最小宽度
+  static const double _minWidth = 140;
+
+  /// 节点最大宽度（超出后改为换行增高）
+  static const double _maxWidth = 260;
+
+  /// 节点左右内边距，需与白板卡片保持一致
+  static const double _hPad = 12;
+
+  /// 节点上下内边距，需与白板卡片保持一致
+  static const double _vPad = 8;
+
+  /// 正文字号，需与白板卡片保持一致
+  static const double _bodyFontSize = 13;
+
+  /// 一级标题字号，需与白板卡片保持一致
+  static const double _headingFontSize = 15;
+
+  /// 行高系数，需与白板卡片保持一致
+  static const double _lineHeight = 1.25;
+
+  /// 节点最小高度
+  static const double _minHeight = 52;
+
+  /// 一级标题节点最小高度
+  static const double _headingMinHeight = 62;
 
   /// 按层级自上而下排布，父节点在子节点上方居中
   ///
@@ -39,97 +71,171 @@ class OutlineBoardLayout {
     );
     if (roots.isEmpty) return doc;
 
-    // 先自底向上量出每棵子树的横向占位，再自顶向下摆放
-    final Map<String, double> subtreeWidths = <String, double>{};
-    _measure(roots, subtreeWidths);
+    // 1. 自底向上量出每棵子树的横向占位
+    final Map<String, double> widths = <String, double>{};
+    _measureWidths(roots, widths);
 
-    double cursor = _padding;
+    // 2. 逐层量出该层最高节点，用于层与层之间避让
+    final List<double> depthHeights = <double>[];
+    _measureDepthHeights(roots, widths, depthHeights, 0);
+
+    final List<double> depthOffsets = <double>[];
+    double cursorY = _padding;
+    for (final double height in depthHeights) {
+      depthOffsets.add(cursorY);
+      cursorY += height + _levelGap;
+    }
+
+    // 3. 自顶向下摆放节点与连线
+    final Map<String, double> heights = <String, double>{};
+    double cursorX = _padding;
     for (int i = 0; i < roots.length; i++) {
-      if (i > 0) cursor += _siblingGap;
-      cursor = _place(
+      if (i > 0) cursorX += _siblingGap;
+      cursorX = _place(
         node: roots[i],
-        left: cursor,
+        left: cursorX,
         depth: 0,
-        subtreeWidths: subtreeWidths,
-        doc: doc,
         parentGraphId: null,
+        widths: widths,
+        heights: heights,
+        depthOffsets: depthOffsets,
+        doc: doc,
       );
     }
     return doc;
   }
 
-  /// 节点在白板上的标识：加前缀避免与图谱节点标识冲突
+  /// 图谱节点标识加专用前缀，避免与真实图谱节点标识冲突
   static String graphIdOf(OutlineNode node) => 'on_${node.id}';
 
-  /// 从白板节点标识还原大纲节点标识
+  /// 把图谱节点标识还原成大纲节点标识
   static String outlineIdOf(String graphId) =>
       graphId.startsWith('on_') ? graphId.substring(3) : graphId;
 
-  /// 单个节点的宽度：按文本长度估算，标题层级越大越宽
-  static double _ownWidth(OutlineNode node) {
-    final int length = _displayText(node).runes.length;
-    final double base = node.headingLevel > 0 ? 15.0 : 13.5;
-    return (length * base + 36).clamp(120.0, 264.0);
-  }
-
-  /// 单个节点的高度：一级标题略高，其余统一
-  static double _ownHeight(OutlineNode node) =>
-      node.headingLevel == 1 ? 62.0 : 52.0;
-
-  /// 白板节点上显示的文本：取首行，空节点给占位文案
+  /// 节点在画布上显示的文本：保留完整内容，仅空文本给占位名
   static String _displayText(OutlineNode node) {
-    final List<String> lines = node.text.split('\n');
-    final String first = lines.isEmpty ? '' : lines.first.trim();
-    if (first.isNotEmpty)
-      return first.length > 120 ? '${first.substring(0, 120)}…' : first;
-    return '未命名主题';
+    final String text = node.text.trim();
+    return text.isEmpty ? '未命名主题' : text;
   }
 
-  /// 量出每个节点所在子树的横向占位，写入 [widths]
-  static double _measure(List<OutlineNode> nodes, Map<String, double> widths) {
+  /// 节点字号
+  static double _fontSizeOf(OutlineNode node) =>
+      node.headingLevel == 1 ? _headingFontSize : _bodyFontSize;
+
+  /// 节点字重
+  static FontWeight _fontWeightOf(OutlineNode node) =>
+      node.headingLevel == 1 ? FontWeight.w600 : FontWeight.w400;
+
+  /// 按最长一行的字数估算节点宽度，超出上限后交给换行增高
+  static double _ownWidth(OutlineNode node) {
+    int longest = 0;
+    for (final String line in _displayText(node).split('\n')) {
+      final int length = line.runes.length;
+      if (length > longest) longest = length;
+    }
+    final double width = longest * _fontSizeOf(node) + _hPad * 2;
+    if (width < _minWidth) return _minWidth;
+    if (width > _maxWidth) return _maxWidth;
+    return width;
+  }
+
+  /// 按节点宽度换行实测节点高度，保证文本完整显示
+  static double _ownHeight(OutlineNode node, double width) {
+    final TextPainter painter = TextPainter(
+      text: TextSpan(
+        text: _displayText(node),
+        style: TextStyle(
+          fontSize: _fontSizeOf(node),
+          fontWeight: _fontWeightOf(node),
+          height: _lineHeight,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+      maxLines: null,
+    )..layout(maxWidth: width - _hPad * 2);
+    final double minHeight = node.headingLevel == 1
+        ? _headingMinHeight
+        : _minHeight;
+    // 多留 2 像素吸收字体度量误差，避免最后一行被裁掉
+    final double height = painter.height + _vPad * 2 + 2;
+    painter.dispose();
+    return height < minHeight ? minHeight : height;
+  }
+
+  /// 递归量出子树横向占位：子树比自身宽时以子树为准
+  static double _measureWidths(
+    List<OutlineNode> nodes,
+    Map<String, double> widths,
+  ) {
     double total = 0;
     for (int i = 0; i < nodes.length; i++) {
       final OutlineNode node = nodes[i];
       final double own = _ownWidth(node);
-      double childrenWidth = 0;
-      if (node.isExpanded && node.children.isNotEmpty) {
-        childrenWidth = _measure(node.children, widths);
-      }
+      final bool hasChildren = node.isExpanded && node.children.isNotEmpty;
+      final double childrenWidth = hasChildren
+          ? _measureWidths(node.children, widths)
+          : 0;
       final double width = childrenWidth > own ? childrenWidth : own;
       widths[node.id] = width;
-      total += width;
       if (i > 0) total += _siblingGap;
+      total += width;
     }
     return total;
   }
 
-  /// 摆一个节点及其子树，返回该子树右侧的坐标
+  /// 逐层记录最高节点高度
+  static void _measureDepthHeights(
+    List<OutlineNode> nodes,
+    Map<String, double> widths,
+    List<double> depthHeights,
+    int depth,
+  ) {
+    for (final OutlineNode node in nodes) {
+      final double height = _ownHeight(node, _ownWidth(node));
+      while (depthHeights.length <= depth) {
+        depthHeights.add(0);
+      }
+      if (height > depthHeights[depth]) depthHeights[depth] = height;
+      if (node.isExpanded && node.children.isNotEmpty) {
+        _measureDepthHeights(node.children, widths, depthHeights, depth + 1);
+      }
+    }
+  }
+
+  /// 摆放单个节点及其子树，返回该子树右边界
   static double _place({
     required OutlineNode node,
     required double left,
     required int depth,
-    required Map<String, double> subtreeWidths,
-    required GraphDocument doc,
     required String? parentGraphId,
+    required Map<String, double> widths,
+    required Map<String, double> heights,
+    required List<double> depthOffsets,
+    required GraphDocument doc,
   }) {
-    final double width = subtreeWidths[node.id] ?? _ownWidth(node);
+    final double width = widths[node.id] ?? _ownWidth(node);
     final double ownWidth = _ownWidth(node);
+    final double ownHeight = heights[node.id] ??= _ownHeight(node, ownWidth);
     final String graphId = graphIdOf(node);
-
-    // 父节点在自己子树占位的中间，子节点整体也按占位居中
     final double x = left + (width - ownWidth) / 2;
-    final double y = _padding + depth * _levelGap;
+    final double y = depth < depthOffsets.length
+        ? depthOffsets[depth]
+        : _padding + depth * (_minHeight + _levelGap);
 
-    final GraphNode graphNode = GraphNode(
-      id: graphId,
-      text: _displayText(node),
-      x: x,
-      y: y,
-      width: ownWidth,
-      height: _ownHeight(node),
-      parentId: parentGraphId ?? '',
+    doc.nodes.add(
+      GraphNode(
+        id: graphId,
+        text: _displayText(node),
+        x: x,
+        y: y,
+        width: ownWidth,
+        height: ownHeight,
+        parentId: parentGraphId ?? '',
+        // 一级标题在白板上加粗放大，卡片据此选择字号与字重
+        shape: node.headingLevel == 1 ? 'h1' : '',
+      ),
     );
-    doc.nodes.add(graphNode);
     if (parentGraphId != null) {
       doc.edges.add(
         GraphEdge(
@@ -140,29 +246,38 @@ class OutlineBoardLayout {
       );
     }
 
-    if (!node.isExpanded || node.children.isEmpty) return left + width;
-
-    // 子节点整体在父节点占位内居中，避免父节点偏左
-    double childrenWidth = 0;
-    for (int i = 0; i < node.children.length; i++) {
-      childrenWidth +=
-          subtreeWidths[node.children[i].id] ?? _ownWidth(node.children[i]);
-      if (i > 0) childrenWidth += _siblingGap;
+    if (!node.isExpanded || node.children.isEmpty) {
+      return left + width;
     }
+    final double childrenWidth = _childrenWidth(node.children, widths);
     double cursor = left + (width - childrenWidth) / 2;
     if (cursor < left) cursor = left;
-
     for (int i = 0; i < node.children.length; i++) {
       if (i > 0) cursor += _siblingGap;
       cursor = _place(
         node: node.children[i],
         left: cursor,
         depth: depth + 1,
-        subtreeWidths: subtreeWidths,
-        doc: doc,
         parentGraphId: graphId,
+        widths: widths,
+        heights: heights,
+        depthOffsets: depthOffsets,
+        doc: doc,
       );
     }
     return left + width;
+  }
+
+  /// 子节点总宽度
+  static double _childrenWidth(
+    List<OutlineNode> children,
+    Map<String, double> widths,
+  ) {
+    double total = 0;
+    for (int i = 0; i < children.length; i++) {
+      if (i > 0) total += _siblingGap;
+      total += widths[children[i].id] ?? _ownWidth(children[i]);
+    }
+    return total;
   }
 }
