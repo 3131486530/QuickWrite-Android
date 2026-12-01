@@ -154,21 +154,6 @@ class GraphCanvasPainter extends CustomPainter {
     painter.paint(canvas, Offset(rect.left + 6, rect.top + 3));
   }
 
-  /// 宽容解析 #RRGGBB（或 #AARRGGBB），失败返回 null
-  Color? _parseColor(String hex) {
-    if (hex.isEmpty) return null;
-    final text = hex.replaceAll('#', '');
-    if (text.length == 6) {
-      final value = int.tryParse(text, radix: 16);
-      return value == null ? null : Color(0xFF000000 | value);
-    }
-    if (text.length == 8) {
-      final value = int.tryParse(text, radix: 16);
-      return value == null ? null : Color(value);
-    }
-    return null;
-  }
-
   @override
   bool shouldRepaint(covariant GraphCanvasPainter oldDelegate) => true;
 }

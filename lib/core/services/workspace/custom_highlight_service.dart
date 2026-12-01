@@ -8,18 +8,6 @@ import 'package:quick_write/core/utils/custom_highlight_regex.dart';
 /// 自定义高亮配置文件名（保存在书籍根目录下）
 const String kCustomHighlightFileName = 'custom_highlights.json';
 
-/// 自定义高亮增删改的结果
-enum CustomHighlightMutationResult {
-  /// 已写入配置文件并通知编辑器刷新
-  ok,
-
-  /// 按原有规则静默忽略（空内容、重名、索引越界、目标不存在）
-  skipped,
-
-  /// 正则表达式语法非法，配置保持原值不变
-  invalidRegex,
-}
-
 /// 自定义高亮服务
 ///
 /// 负责单本书自定义高亮配置的加载、保存与运行时增删改查。

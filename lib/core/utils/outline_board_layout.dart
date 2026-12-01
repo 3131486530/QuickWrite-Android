@@ -122,10 +122,6 @@ class OutlineBoardLayout {
   static double _fontSizeOf(OutlineNode node) =>
       node.headingLevel == 1 ? _headingFontSize : _bodyFontSize;
 
-  /// 节点字重
-  static FontWeight _fontWeightOf(OutlineNode node) =>
-      node.headingLevel == 1 ? FontWeight.w600 : FontWeight.w400;
-
   /// 白板节点统一的文本样式
   ///
   /// 显式关闭字间距与字距微调（`inherit: false`），使渲染侧与测量侧

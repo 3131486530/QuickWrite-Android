@@ -208,12 +208,6 @@ mixin BookDataMixin on WorkspaceStateBase {
     }
   }
 
-  /// 移除指定章节的搜索文本缓存
-  void _removeSearchTextCache(String uuid) {
-    final String? removed = _searchTextCache.remove(uuid);
-    if (removed != null) _searchTextCacheChars -= removed.length;
-  }
-
   /// 清空搜索文本缓存（切换书籍、重载章节列表时调用）
   void _clearSearchTextCache() {
     _searchTextCache.clear();

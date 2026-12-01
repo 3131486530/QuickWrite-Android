@@ -154,10 +154,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Map<String, GraphNode> _nodeMap() => <String, GraphNode>{
-    for (final node in _doc.nodes) node.id: node,
-  };
-
   // ===================== 节点操作 =====================
 
   void _addNode() {

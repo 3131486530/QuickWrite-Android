@@ -278,9 +278,6 @@ class _MobileNameGeneratorDialogState extends State<_MobileNameGeneratorDialog> 
     Navigator.of(context).pop(name);
   }
 
-  /// 清空生成结果
-  void _clearResults() => setState(() => _results = const []);
-
   // ================= 词典管理 =================
 
   /// 选中词典

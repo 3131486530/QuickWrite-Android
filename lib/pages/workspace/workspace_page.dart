@@ -21,7 +21,6 @@ import 'left_sidebar/left_sidebar.dart';
 import 'right_sidebar/right_sidebar.dart';
 import 'toolbar/workspace_toolbar.dart';
 import 'editor/editor_container.dart';
-import 'editor/novel_editor.dart';
 import 'editor/outline_editor.dart';
 import 'widgets/cloud_sync_status_icon.dart';
 import 'widgets/mobile_workspace_app_bar.dart';
