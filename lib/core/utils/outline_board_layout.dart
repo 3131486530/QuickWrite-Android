@@ -28,31 +28,31 @@ class OutlineBoardLayout {
   static const double _padding = 48;
 
   /// 节点最小宽度
-  static const double _minWidth = 140;
+  static const double _minWidth = 120;
 
   /// 节点最大宽度（超出后改为换行增高）
-  static const double _maxWidth = 260;
+  static const double _maxWidth = 240;
 
   /// 节点左右内边距，需与白板卡片保持一致
-  static const double _hPad = 12;
+  static const double _hPad = 10;
 
   /// 节点上下内边距，需与白板卡片保持一致
-  static const double _vPad = 8;
+  static const double _vPad = 6;
 
   /// 正文字号，需与白板卡片保持一致
-  static const double _bodyFontSize = 13;
+  static const double _bodyFontSize = 14;
 
   /// 一级标题字号，需与白板卡片保持一致
-  static const double _headingFontSize = 15;
+  static const double _headingFontSize = 14;
 
   /// 行高系数，需与白板卡片保持一致
-  static const double _lineHeight = 1.25;
+  static const double _lineHeight = 1.43;
 
   /// 节点最小高度
-  static const double _minHeight = 52;
+  static const double _minHeight = 36;
 
   /// 一级标题节点最小高度
-  static const double _headingMinHeight = 62;
+  static const double _headingMinHeight = 36;
 
   /// 按层级自上而下排布，父节点在子节点上方居中
   ///

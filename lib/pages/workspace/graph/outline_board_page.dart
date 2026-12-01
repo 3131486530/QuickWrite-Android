@@ -93,12 +93,10 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     final Size content = _contentSize;
     return Scaffold(
-      backgroundColor: isDark
-          ? const Color(0xFF16181C)
-          : const Color(0xFFF7F8FA),
+      // 与工具白板一致：画布底色跟随主题 surface
+      backgroundColor: colorScheme.surface,
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -155,11 +153,10 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
                                     node.id: node,
                                 },
                                 edges: _document.edges,
+                                // 与工具白板一致：网格与连线都用实色，线条更实
                                 gridColor: colorScheme.outlineVariant
-                                    .withValues(alpha: 0.45),
-                                edgeColor: colorScheme.outline.withValues(
-                                  alpha: 0.6,
-                                ),
+                                    .withValues(alpha: 0.5),
+                                edgeColor: colorScheme.outline,
                                 labelColor: colorScheme.onSurfaceVariant,
                                 labelBackground: colorScheme.surface,
                               ),
@@ -239,24 +236,24 @@ class _OutlineBoardNodeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    // 完全对齐工具页白板节点：浅灰容器色、1.4 描边、10 圆角、内边距 10/6、文本居中
     return Material(
-      color: colorScheme.surface,
+      color: colorScheme.surfaceContainerHighest,
       elevation: 0,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.8),
-            ),
+            border: Border.all(color: colorScheme.outlineVariant, width: 1.4),
           ),
-          alignment: Alignment.centerLeft,
+          alignment: Alignment.center,
           child: Text(
             node.text,
+            textAlign: TextAlign.center,
             softWrap: true,
             // 跟随投影测量值，不受系统字号缩放影响
             textScaler: TextScaler.noScaling,
