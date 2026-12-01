@@ -8454,28 +8454,9 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 文件读取失败：显示错误占位与重试入口，避免空内容被继续编辑或保存
     if (_loadErrorMessage != null) {
-      return Container(
-        color: editorAreaColor,
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.error_outline_rounded, size: 48, color: colorScheme.error),
-              const SizedBox(height: 12),
-              Text(
-                _loadErrorMessage!,
-                style: context.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              TextButton.icon(
-                onPressed: _retryLoad,
-                icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('重试'),
-              ),
-            ],
-          ),
-        ),
+      return _buildLoadErrorPlaceholder(
+        colorScheme: colorScheme,
+        backgroundColor: editorAreaColor,
       );
     }
 
@@ -8485,6 +8466,64 @@ class OutlineEditorState extends State<OutlineEditor>
     // 选区仅交由各节点输入框自身的原生选区逻辑处理
     final bool enableEditorSelection = !PlatformCapabilities.isMobile;
 
+    return Container(
+      color: editorAreaColor,
+      child: Column(
+        children: [
+          // 顶部工具栏
+          _buildTopBar(colorScheme: colorScheme, backgroundColor: editorAreaColor),
+          // 大纲列表
+          Expanded(
+            child: _buildEditorStack(
+              colorScheme: colorScheme,
+              editorBackgroundColor: editorBackgroundColor,
+              editorAreaColor: editorAreaColor,
+              displayRows: displayRows,
+              enableEditorSelection: enableEditorSelection,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建文件读取失败时的占位视图
+  ///
+  /// 展示错误信息与重试入口，避免空内容被继续编辑或保存。
+  Widget _buildLoadErrorPlaceholder({
+    required ColorScheme colorScheme,
+    required Color backgroundColor,
+  }) {
+    return Container(
+      color: backgroundColor,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.error_outline_rounded, size: 48, color: colorScheme.error),
+            const SizedBox(height: 12),
+            Text(
+              _loadErrorMessage!,
+              style: context.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            TextButton.icon(
+              onPressed: _retryLoad,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('重试'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 构建顶部工具栏
+  Widget _buildTopBar({
+    required ColorScheme colorScheme,
+    required Color backgroundColor,
+  }) {
     // 批量选择的「全选 / 部分选中」两个状态都依赖可见节点集合，
     // 这里单次扁平化后统一计算，避免每帧为两个布尔值各做一次全树遍历；
     // 非批量模式不展示这两个状态，直接跳过遍历。
@@ -8498,193 +8537,257 @@ class OutlineEditorState extends State<OutlineEditor>
     final bool batchPartialNodesSelected =
         batchSelectedVisibleCount > 0 && batchSelectedVisibleCount < batchVisibleNodes.length;
 
-    return Container(
-      color: editorAreaColor,
-      child: Column(
-        children: [
-          // 顶部工具栏
-          OutlineEditorTopBar(
-            colorScheme: colorScheme,
-            backgroundColor: editorAreaColor,
-            // 内容载入完成前禁用添加节点，避免输入被随后解析的内容覆盖
-            readOnly: widget.readOnly || !_isContentReady,
-            onExpandAll: _expandAll,
-            onCollapseAll: _collapseAll,
-            onAddRoot: _addRootNode,
-            isShortcutPanelVisible: _isShortcutPanelVisible,
-            onToggleShortcutPanel: _toggleShortcutPanel,
-            isBatchMode: _isBatchSelectionMode,
-            isAllNodesSelected: batchAllNodesSelected,
-            isPartialNodesSelected: batchPartialNodesSelected,
-            onEnterBatchMode: enterBatchSelectionMode,
-            onExitBatchMode: exitBatchSelectionMode,
-            onToggleSelectAll: toggleSelectAllNodes,
-            settingsButtonKey: _settingsButtonKey,
-            isSettingsCardVisible: _isSettingsCardVisible,
-            onOpenSettings: _showSettingsCard,
-            onOpenBoard: _openBoardView,
-            topicPath: _breadcrumbTitles,
-            onTopicPathTap: _onBreadcrumbTap,
-          ),
-          // 大纲列表
-          Expanded(
-            child: Stack(
-              key: _editorStackKey,
-              fit: StackFit.expand,
-              children: [
-                // 主内容区域：可滚动的大纲列表
-                Focus(
-                  focusNode: _editorFocusNode,
-                  onKeyEvent: onEditorKeyEvent,
-                  child: Listener(
-                    behavior: HitTestBehavior.translucent,
-                    // 移动端不安装编辑器级指针处理，避免清除选区、抢占焦点等干扰输入框自身选区
-                    onPointerDown: enableEditorSelection ? _onPointerDown : null,
-                    onPointerUp: enableEditorSelection
-                        ? _onPointerUp
-                        // 批量选择模式下抬起指针结束竖条滑选
-                        : (_isBatchSelectionMode ? _onBatchPointerUp : null),
-                    // 批量选择模式下按住竖条滑动时按指针位置更新选区，
-                    // 指针越出视口上下边缘时持续滚动视口
-                    onPointerMove: _isBatchSelectionMode ? _onBatchPointerMove : null,
-                    onPointerCancel: _isBatchSelectionMode ? _onBatchPointerUp : null,
-                    child: RawGestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      // 移动端不注册自定义拖拽识别器，让垂直拖动交由滚动容器处理，
-                      // 保证手指滑动屏幕可正常滚动而非触发节点选区
-                      gestures: enableEditorSelection
-                          ? {
-                              _EagerPanGestureRecognizer:
-                                  GestureRecognizerFactoryWithHandlers<_EagerPanGestureRecognizer>(
-                                    () => _EagerPanGestureRecognizer(),
-                                    (instance) {
-                                      instance.onStart = _onPanStart;
-                                      instance.onUpdate = _onPanUpdate;
-                                      instance.onEnd = _onPanEnd;
-                                      instance.onCancel = _onPanCancel;
-                                      instance.shouldYieldPointer = (position) =>
-                                          _isPositionOnScrollbar(position) ||
-                                          _isPositionOnTitle(position) ||
-                                          _isPositionOnNodeDot(position) ||
-                                          _isPositionOnNodeArrow(position) ||
-                                          _isPositionOnNodeAttachment(position);
-                                    },
-                                  ),
-                            }
-                          : const <Type, GestureRecognizerFactory>{},
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final settings = SettingsService.instance;
+    return OutlineEditorTopBar(
+      colorScheme: colorScheme,
+      backgroundColor: backgroundColor,
+      // 内容载入完成前禁用添加节点，避免输入被随后解析的内容覆盖
+      readOnly: widget.readOnly || !_isContentReady,
+      onExpandAll: _expandAll,
+      onCollapseAll: _collapseAll,
+      onAddRoot: _addRootNode,
+      isShortcutPanelVisible: _isShortcutPanelVisible,
+      onToggleShortcutPanel: _toggleShortcutPanel,
+      isBatchMode: _isBatchSelectionMode,
+      isAllNodesSelected: batchAllNodesSelected,
+      isPartialNodesSelected: batchPartialNodesSelected,
+      onEnterBatchMode: enterBatchSelectionMode,
+      onExitBatchMode: exitBatchSelectionMode,
+      onToggleSelectAll: toggleSelectAllNodes,
+      settingsButtonKey: _settingsButtonKey,
+      isSettingsCardVisible: _isSettingsCardVisible,
+      onOpenSettings: _showSettingsCard,
+      onOpenBoard: _openBoardView,
+      topicPath: _breadcrumbTitles,
+      onTopicPathTap: _onBreadcrumbTap,
+    );
+  }
 
-                          final scrollContent = ScrollConfiguration(
-                            behavior: CleanEditorScrollBehavior(),
-                            child: _buildEditorScrollView(
-                              constraints: constraints,
-                              pageViewMode: settings.outlinePageViewMode,
-                              // 纸张相对整个窗口居中所需的横向偏移量
-                              paperCenterOffset: context.select<WorkspaceProvider, double>(
-                                (provider) => provider.paperCenterOffset,
-                              ),
-                              colorScheme: colorScheme,
-                              paperColor: editorBackgroundColor,
-                              displayRows: displayRows,
-                            ),
-                          );
+  /// 构建大纲编辑区堆叠层
+  ///
+  /// 自下而上依次为节点列表、加载指示、拖拽指示与浮层、快捷键提示与面板。
+  Widget _buildEditorStack({
+    required ColorScheme colorScheme,
+    required Color editorBackgroundColor,
+    required Color editorAreaColor,
+    required List<_OutlineDisplayRow> displayRows,
+    required bool enableEditorSelection,
+  }) {
+    return Stack(
+      key: _editorStackKey,
+      fit: StackFit.expand,
+      children: [
+        // 主内容区域：可滚动的大纲列表
+        _buildMainEditorArea(
+          colorScheme: colorScheme,
+          editorBackgroundColor: editorBackgroundColor,
+          displayRows: displayRows,
+          enableEditorSelection: enableEditorSelection,
+        ),
+        // 加载指示：仅在解析超过一定时长仍未完成时显示；
+        // 正常几十毫秒的解析不显示，避免编辑器背景闪动
+        if (_showLoadingIndicator)
+          _buildLoadingOverlay(colorScheme: colorScheme, backgroundColor: editorAreaColor),
+        // 拖拽排序的落点指示：浮在节点列表之上，不参与指针交互
+        ?_buildReorderIndicator(colorScheme),
+        // 拖拽排序时跟随指针的圆点，模拟被鼠标抓起的圆点
+        _buildReorderPointerDot(colorScheme, editorBackgroundColor),
+        // 拖拽期间覆盖整个编辑区，让鼠标全程保持抓取光标；
+        // 节点拖拽排序与表格行列拖拽共用该覆盖层，指针移出被拖动控件也不变样式
+        if (!PlatformCapabilities.isMobile) _buildDragCursorOverlay(),
+        // 底部快捷键提示：仅桌面端且设置中开启时显示
+        // 移动端没有物理键盘，隐藏提示，底部预留高度保持为 0
+        if (!PlatformCapabilities.isMobile && SettingsService.instance.outlineBottomHintEnabled)
+          _buildBottomHint(colorScheme: colorScheme),
+        // 快捷键列表面板：浮动在编辑器右侧，覆盖滚动条，不受内容滚动影响
+        if (_isShortcutPanelVisible)
+          _buildShortcutPanelOverlay(colorScheme: colorScheme, canvasColor: editorAreaColor),
+      ],
+    );
+  }
 
-                          // 移动端隐藏滚动条，避免遮挡窄屏下的编辑内容；桌面端保持原有滚动条表现
-                          final Widget contentView = PlatformCapabilities.isMobile
-                              ? scrollContent
-                              : Scrollbar(
-                                  key: _scrollbarKey,
-                                  controller: _scrollController,
-                                  thumbVisibility: settings.scrollbarAlwaysVisible ? true : null,
-                                  thickness: editorScrollbarThickness,
-                                  radius: Radius.circular(editorScrollbarThickness / 2),
-                                  child: scrollContent,
-                                );
-
-                          // 定位完成前不绘制节点列表：列表仍参与布局以便完成定位，
-                          // 定位结束后再一次性呈现，避免先闪出文档头部再跳转
-                          if (!_deferContentPaint) return contentView;
-                          return Opacity(opacity: 0, child: contentView);
+  /// 构建可滚动的大纲节点区域
+  ///
+  /// 承载编辑器级指针手势、节点列表滚动与定位完成前的延迟绘制。
+  Widget _buildMainEditorArea({
+    required ColorScheme colorScheme,
+    required Color editorBackgroundColor,
+    required List<_OutlineDisplayRow> displayRows,
+    required bool enableEditorSelection,
+  }) {
+    return Focus(
+      focusNode: _editorFocusNode,
+      onKeyEvent: onEditorKeyEvent,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        // 移动端不安装编辑器级指针处理，避免清除选区、抢占焦点等干扰输入框自身选区
+        onPointerDown: enableEditorSelection ? _onPointerDown : null,
+        onPointerUp: enableEditorSelection
+            ? _onPointerUp
+            // 批量选择模式下抬起指针结束竖条滑选
+            : (_isBatchSelectionMode ? _onBatchPointerUp : null),
+        // 批量选择模式下按住竖条滑动时按指针位置更新选区，
+        // 指针越出视口上下边缘时持续滚动视口
+        onPointerMove: _isBatchSelectionMode ? _onBatchPointerMove : null,
+        onPointerCancel: _isBatchSelectionMode ? _onBatchPointerUp : null,
+        child: RawGestureDetector(
+          behavior: HitTestBehavior.translucent,
+          // 移动端不注册自定义拖拽识别器，让垂直拖动交由滚动容器处理，
+          // 保证手指滑动屏幕可正常滚动而非触发节点选区
+          gestures: enableEditorSelection
+              ? {
+                  _EagerPanGestureRecognizer:
+                      GestureRecognizerFactoryWithHandlers<_EagerPanGestureRecognizer>(
+                        () => _EagerPanGestureRecognizer(),
+                        (instance) {
+                          instance.onStart = _onPanStart;
+                          instance.onUpdate = _onPanUpdate;
+                          instance.onEnd = _onPanEnd;
+                          instance.onCancel = _onPanCancel;
+                          instance.shouldYieldPointer = (position) =>
+                              _isPositionOnScrollbar(position) ||
+                              _isPositionOnTitle(position) ||
+                              _isPositionOnNodeDot(position) ||
+                              _isPositionOnNodeArrow(position) ||
+                              _isPositionOnNodeAttachment(position);
                         },
                       ),
-                    ),
-                  ),
-                ),
-                // 加载指示：仅在解析超过一定时长仍未完成时显示；
-                // 正常几十毫秒的解析不显示，避免编辑器背景闪动
-                if (_showLoadingIndicator)
-                  Positioned.fill(
-                    child: AbsorbPointer(
-                      child: ColoredBox(
-                        color: editorAreaColor,
-                        child: Center(
-                          child: CircularProgressIndicator(color: colorScheme.primary),
-                        ),
-                      ),
-                    ),
-                  ),
-                // 拖拽排序的落点指示：浮在节点列表之上，不参与指针交互
-                ?_buildReorderIndicator(colorScheme),
-                // 拖拽排序时跟随指针的圆点，模拟被鼠标抓起的圆点
-                _buildReorderPointerDot(colorScheme, editorBackgroundColor),
-                // 拖拽期间覆盖整个编辑区，让鼠标全程保持抓取光标；
-                // 节点拖拽排序与表格行列拖拽共用该覆盖层，指针移出被拖动控件也不变样式
-                if (!PlatformCapabilities.isMobile)
-                  ValueListenableBuilder<bool>(
-                    valueListenable: DragCursor.isDragging,
-                    builder: (context, dragging, _) {
-                      if (!dragging && _reorderNodeId == null) {
-                        return const SizedBox.shrink();
-                      }
-                      return Positioned.fill(
-                        child: ValueListenableBuilder<MouseCursor>(
-                          valueListenable: DragCursor.notifier,
-                          builder: (context, cursor, _) => MouseRegion(cursor: cursor),
-                        ),
-                      );
-                    },
-                  ),
-                // 底部快捷键提示：仅桌面端且设置中开启时显示
-                // 移动端没有物理键盘，隐藏提示，底部预留高度保持为 0
-                if (!PlatformCapabilities.isMobile && SettingsService.instance.outlineBottomHintEnabled)
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: MeasureSize(
-                      onSizeChanged: (size) {
-                        if (mounted && size.height != _bottomHintHeight) {
-                          setState(() => _bottomHintHeight = size.height);
-                        }
-                      },
-                      child: OutlineEditorBottomHint(
-                        colorScheme: colorScheme,
-                        // 点击关闭按钮时关闭快捷键提示，与设置面板中的开关保持同步
-                        onClose: () => SettingsService.instance.updateOutlineBottomHintEnabled(false),
-                      ),
-                    ),
-                  ),
-                // 快捷键列表面板：浮动在编辑器右侧，覆盖滚动条，不受内容滚动影响
-                if (_isShortcutPanelVisible)
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                    child: OutlineShortcutPanel(
-                      colorScheme: colorScheme,
-                      // 传入编辑器画布底色，面板据此叠加出层次化的浮层底色
-                      canvasColor: editorAreaColor,
-                      onClose: _toggleShortcutPanel,
-                    ),
-                  ),
-              ],
-            ),
+                }
+              : const <Type, GestureRecognizerFactory>{},
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final Widget contentView = _buildScrollViewWithScrollbar(
+                context,
+                constraints,
+                colorScheme: colorScheme,
+                editorBackgroundColor: editorBackgroundColor,
+                displayRows: displayRows,
+              );
+              // 定位完成前不绘制节点列表：列表仍参与布局以便完成定位，
+              // 定位结束后再一次性呈现，避免先闪出文档头部再跳转
+              if (!_deferContentPaint) return contentView;
+              return Opacity(opacity: 0, child: contentView);
+            },
           ),
-        ],
+        ),
       ),
     );
   }
 
+  /// 构建带滚动条包装的大纲滚动视图
+  ///
+  /// 移动端隐藏滚动条，避免遮挡窄屏下的编辑内容；桌面端保持原有滚动条表现。
+  Widget _buildScrollViewWithScrollbar(
+    BuildContext context,
+    BoxConstraints constraints, {
+    required ColorScheme colorScheme,
+    required Color editorBackgroundColor,
+    required List<_OutlineDisplayRow> displayRows,
+  }) {
+    final settings = SettingsService.instance;
+
+    final scrollContent = ScrollConfiguration(
+      behavior: CleanEditorScrollBehavior(),
+      child: _buildEditorScrollView(
+        constraints: constraints,
+        pageViewMode: settings.outlinePageViewMode,
+        // 纸张相对整个窗口居中所需的横向偏移量
+        paperCenterOffset: context.select<WorkspaceProvider, double>(
+          (provider) => provider.paperCenterOffset,
+        ),
+        colorScheme: colorScheme,
+        paperColor: editorBackgroundColor,
+        displayRows: displayRows,
+      ),
+    );
+
+    if (PlatformCapabilities.isMobile) return scrollContent;
+    return Scrollbar(
+      key: _scrollbarKey,
+      controller: _scrollController,
+      thumbVisibility: settings.scrollbarAlwaysVisible ? true : null,
+      thickness: editorScrollbarThickness,
+      radius: Radius.circular(editorScrollbarThickness / 2),
+      child: scrollContent,
+    );
+  }
+
+  /// 构建解析中的加载指示浮层
+  ///
+  /// 仅在解析超过一定时长仍未完成时显示，避免编辑器背景闪动。
+  Widget _buildLoadingOverlay({
+    required ColorScheme colorScheme,
+    required Color backgroundColor,
+  }) {
+    return Positioned.fill(
+      child: AbsorbPointer(
+        child: ColoredBox(
+          color: backgroundColor,
+          child: Center(
+            child: CircularProgressIndicator(color: colorScheme.primary),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 构建拖拽期间的全屏光标覆盖层
+  ///
+  /// 让鼠标全程保持抓取光标，指针移出被拖动控件也不变样式。
+  Widget _buildDragCursorOverlay() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: DragCursor.isDragging,
+      builder: (context, dragging, _) {
+        if (!dragging && _reorderNodeId == null) {
+          return const SizedBox.shrink();
+        }
+        return Positioned.fill(
+          child: ValueListenableBuilder<MouseCursor>(
+            valueListenable: DragCursor.notifier,
+            builder: (context, cursor, _) => MouseRegion(cursor: cursor),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 构建底部快捷键提示
+  Widget _buildBottomHint({required ColorScheme colorScheme}) {
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: MeasureSize(
+        onSizeChanged: (size) {
+          if (mounted && size.height != _bottomHintHeight) {
+            setState(() => _bottomHintHeight = size.height);
+          }
+        },
+        child: OutlineEditorBottomHint(
+          colorScheme: colorScheme,
+          // 点击关闭按钮时关闭快捷键提示，与设置面板中的开关保持同步
+          onClose: () => SettingsService.instance.updateOutlineBottomHintEnabled(false),
+        ),
+      ),
+    );
+  }
+
+  /// 构建快捷键列表面板
+  ///
+  /// 浮动在编辑器右侧，覆盖滚动条，不受内容滚动影响。
+  Widget _buildShortcutPanelOverlay({
+    required ColorScheme colorScheme,
+    required Color canvasColor,
+  }) {
+    return Positioned(
+      right: 0,
+      top: 0,
+      bottom: 0,
+      child: OutlineShortcutPanel(
+        colorScheme: colorScheme,
+        // 传入编辑器画布底色，面板据此叠加出层次化的浮层底色
+        canvasColor: canvasColor,
+        onClose: _toggleShortcutPanel,
+      ),
+    );
+  }
   /// 构建拖拽排序的落点指示
   ///
   /// 插入线贴在指针所在行的上边界（插到其之前）或下边界（落点在其后的间隙），
