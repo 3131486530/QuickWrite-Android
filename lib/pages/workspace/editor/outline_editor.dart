@@ -9725,6 +9725,19 @@ class OutlineEditorState extends State<OutlineEditor>
   /// [activeNodeId] 为当前编辑节点 ID，[siblingLineRange] 为连接线高亮范围，
   /// 二者共同决定该行圆点与同级连接线是否点亮。
   /// [displayRow] 额外携带折叠动画进度，用于让子节点行收进父节点圆点
+  /// 是否允许通过圆点相关手势修改节点结构
+  ///
+  /// 只读模式与批量选择模式下不修改节点结构，禁用长按拖拽排序与圆点跳转。
+  bool get _canReorderByDot => !widget.readOnly && !_isBatchSelectionMode;
+
+  /// 按住竖条开始拖动滑选
+  ///
+  /// 拖动过程中指针移出视口上下边缘时同样走边缘自动滚动。
+  void _handleTrailingBarDragStart(String nodeId) {
+    _batchSelectionController.onCheckboxDragStart(nodeId);
+    _autoScrollSelectionUpdater = _batchSelectionController.onPointerMoveTo;
+  }
+
   Widget _buildNodeTile(
     _OutlineDisplayRow displayRow, {
     required int index,
@@ -9739,9 +9752,6 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 当前编辑节点的圆点高亮
     final bool isActiveNode = flatNode.node.id == activeNodeId;
-
-    // 是否允许通过长按圆点拖拽排序：只读模式与批量选择模式下不修改节点结构
-    final bool canReorderByDot = !widget.readOnly && !_isBatchSelectionMode;
 
     // 当前编辑节点到下一个同级节点之间的连接线高亮列
     final int? highlightedLineColumn = _resolveHighlightedLineColumn(siblingLineRange, index);
@@ -9767,17 +9777,13 @@ class OutlineEditorState extends State<OutlineEditor>
       onBatchTap: () => toggleNodeSubtreeSelection(flatNode.node.id),
       onTrailingBarLongPress: _onTrailingBarLongPress,
       onTrailingBarLongPressMove: _onTrailingBarLongPressMove,
-      onTrailingBarDragStart: () {
-        _batchSelectionController.onCheckboxDragStart(flatNode.node.id);
-        // 按住竖条拖动滑选时同样支持视口边缘自动滚动
-        _autoScrollSelectionUpdater = _batchSelectionController.onPointerMoveTo;
-      },
+      onTrailingBarDragStart: () => _handleTrailingBarDragStart(flatNode.node.id),
       onTrailingBarDragEnd: _batchSelectionController.onPointerUp,
       // 圆点拖拽排序：只读模式与批量选择模式下不启用
-      onDotDragStart: canReorderByDot ? (position) => _onDotDragStart(flatNode.node.id, position) : null,
-      onDotDragMove: canReorderByDot ? _onDotDragMove : null,
-      onDotDragEnd: canReorderByDot ? _onDotDragEnd : null,
-      onDotDragCancel: canReorderByDot ? _onDotDragCancel : null,
+      onDotDragStart: _canReorderByDot ? (position) => _onDotDragStart(flatNode.node.id, position) : null,
+      onDotDragMove: _canReorderByDot ? _onDotDragMove : null,
+      onDotDragEnd: _canReorderByDot ? _onDotDragEnd : null,
+      onDotDragCancel: _canReorderByDot ? _onDotDragCancel : null,
       // 点击圆点进入该节点的主题视图，批量选择模式下不切换
       onDotTap: !_isBatchSelectionMode ? () => _enterNodeTopic(flatNode.node.id) : null,
       // 点击关联文本跳转到关联目标
