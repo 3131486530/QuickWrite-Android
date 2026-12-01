@@ -6894,73 +6894,29 @@ class OutlineEditorState extends State<OutlineEditor>
     final firstNode = pastedNodes.first;
 
     // 第一个节点的子节点追加为当前节点的子节点
-    if (firstNode.children.isNotEmpty) {
-      for (final child in firstNode.children) {
-        _ensureResourcesForNode(child);
-      }
-      currentNode.children.addAll(firstNode.children);
-      _invalidateFlatCache();
-      currentNode.isExpanded = true;
-      _invalidateFlatCache();
-    }
+    _appendPastedChildrenToNode(currentNode, firstNode);
 
-    // 其余根节点作为同级节点插入到当前节点之后
-    final pastedSiblings = <OutlineNode>[];
-    for (int i = 1; i < pastedNodes.length; i++) {
-      pastedSiblings.add(pastedNodes[i]);
-    }
-
-    // 光标后的剩余文本作为新节点追加到末尾（不属于粘贴内容）
-    final nodesToInsert = <OutlineNode>[];
-    nodesToInsert.addAll(pastedSiblings);
-    if (textAfter.isNotEmpty) {
-      final tailNode = _createNode(textAfter);
-      tailNode.styleRanges = tailRanges;
-      nodesToInsert.add(tailNode);
-    }
-
-    var insertIndex = location.index + 1;
-    for (final newNode in nodesToInsert) {
-      _ensureResourcesForNode(newNode);
-      siblings.insert(insertIndex, newNode);
-      insertIndex++;
-    }
+    // 其余根节点与光标后的剩余文本依次插入到当前节点之后
+    final nodesToInsert = _buildPastedInsertNodes(pastedNodes, textAfter, tailRanges);
+    _insertNodesAfter(siblings, location.index + 1, nodesToInsert);
 
     // 确定最后一个粘贴节点（文档顺序最末的粘贴节点，排除 textAfter 节点）
-    final OutlineNode lastPastedNode;
-    if (pastedSiblings.isNotEmpty) {
-      // 存在同级粘贴节点：取最后一个的最深右子孙
-      lastPastedNode = _lastDescendant(pastedSiblings.last);
-    } else if (firstNode.children.isNotEmpty) {
-      // 仅第一个节点的子节点被追加为当前节点的子节点
-      lastPastedNode = _lastDescendant(firstNode.children.last);
-    } else {
-      // 无独立粘贴节点，仅文本合并到当前节点
-      lastPastedNode = currentNode;
-    }
+    final lastPastedNode =
+        _resolveLastPastedNode(currentNode: currentNode, nodeId: nodeId, pastedNodes: pastedNodes, firstNode: firstNode);
 
     // 在修改当前节点文本前，先把焦点切换到最后一个粘贴节点
     // 这样当前节点失去焦点，光标不显示，避免光标先在当前节点末尾闪烁再跳到目标节点
-    if (lastPastedNode.id != nodeId) {
-      final lastFocusNode = _focusNodes[lastPastedNode.id];
-      if (lastFocusNode != null) {
-        lastFocusNode.requestFocus();
-      }
-    }
+    _focusPastedTailNode(lastPastedNode, nodeId);
 
     // 第一个节点的文本合并到当前节点光标位置，样式按插入位置拼接
-    // 空节点接收带标题级别的内容时沿用其标题级别
-    if (controller.text.isEmpty && firstNode.headingLevel > 0) {
-      currentNode.headingLevel = firstNode.headingLevel;
-    }
-    final currentNewText = textBefore + firstNode.text;
-    currentNode.styleRanges = TextStyleRangeUtils.mergeAdjacent(<TextStyleRange>[
-      ...prefixRanges,
-      ...TextStyleRangeUtils.shift(firstNode.styleRanges, selStart),
-    ]);
-    controller.text = currentNewText;
-    controller.styleRanges = currentNode.styleRanges;
-    currentNode.text = currentNewText;
+    _mergeFirstPastedNodeIntoCurrent(
+      controller: controller,
+      currentNode: currentNode,
+      firstNode: firstNode,
+      textBefore: textBefore,
+      selStart: selStart,
+      prefixRanges: prefixRanges,
+    );
 
     setState(() {});
 
@@ -6974,6 +6930,99 @@ class OutlineEditorState extends State<OutlineEditor>
         focusSelection: _selectionAtEnd(lastPastedId),
       );
     });
+  }
+
+  /// 把第一个粘贴节点的子节点追加到当前节点末尾并展开当前节点
+  void _appendPastedChildrenToNode(OutlineNode currentNode, OutlineNode firstNode) {
+    if (firstNode.children.isEmpty) return;
+
+    for (final child in firstNode.children) {
+      _ensureResourcesForNode(child);
+    }
+    currentNode.children.addAll(firstNode.children);
+    _invalidateFlatCache();
+    currentNode.isExpanded = true;
+    _invalidateFlatCache();
+  }
+
+  /// 组装需要插入为同级节点的粘贴内容
+  ///
+  /// 除第一个节点外的根节点按原顺序保留；光标后的剩余文本作为末尾新节点追加，
+  /// 不属于粘贴内容，样式单独裁剪。
+  List<OutlineNode> _buildPastedInsertNodes(
+    List<OutlineNode> pastedNodes,
+    String textAfter,
+    List<TextStyleRange> tailRanges,
+  ) {
+    final nodes = <OutlineNode>[];
+    for (int i = 1; i < pastedNodes.length; i++) {
+      nodes.add(pastedNodes[i]);
+    }
+    if (textAfter.isNotEmpty) {
+      final tailNode = _createNode(textAfter);
+      tailNode.styleRanges = tailRanges;
+      nodes.add(tailNode);
+    }
+    return nodes;
+  }
+
+  /// 自指定下标起依次插入节点，并为其补齐编辑资源
+  void _insertNodesAfter(List<OutlineNode> siblings, int insertIndex, List<OutlineNode> nodes) {
+    var index = insertIndex;
+    for (final node in nodes) {
+      _ensureResourcesForNode(node);
+      siblings.insert(index, node);
+      index++;
+    }
+  }
+
+  /// 计算文档顺序最末的粘贴节点
+  ///
+  /// 存在同级粘贴节点时取其最深右子孙；仅有第一个节点的子节点被追加时取该子树的
+  /// 最深右子孙；两者都没有时退回当前节点。
+  OutlineNode _resolveLastPastedNode({
+    required OutlineNode currentNode,
+    required String nodeId,
+    required List<OutlineNode> pastedNodes,
+    required OutlineNode firstNode,
+  }) {
+    if (pastedNodes.length > 1) {
+      return _lastDescendant(pastedNodes.last);
+    }
+    if (firstNode.children.isNotEmpty) {
+      return _lastDescendant(firstNode.children.last);
+    }
+    return currentNode;
+  }
+
+  /// 在当前节点文本被改写前抢先聚焦末尾粘贴节点，避免光标闪烁
+  void _focusPastedTailNode(OutlineNode lastPastedNode, String nodeId) {
+    if (lastPastedNode.id == nodeId) return;
+    _focusNodes[lastPastedNode.id]?.requestFocus();
+  }
+
+  /// 把第一个粘贴节点的文本按光标位置合并进当前节点
+  ///
+  /// 空节点接收带标题级别的内容时沿用其标题级别；样式按插入位置拼接。
+  void _mergeFirstPastedNodeIntoCurrent({
+    required RichTextEditingController controller,
+    required OutlineNode currentNode,
+    required OutlineNode firstNode,
+    required String textBefore,
+    required int selStart,
+    required List<TextStyleRange> prefixRanges,
+  }) {
+    if (controller.text.isEmpty && firstNode.headingLevel > 0) {
+      currentNode.headingLevel = firstNode.headingLevel;
+    }
+    final mergedText = textBefore + firstNode.text;
+    currentNode.styleRanges = TextStyleRangeUtils.mergeAdjacent(<TextStyleRange>[
+      ...prefixRanges,
+      ...TextStyleRangeUtils.shift(firstNode.styleRanges, selStart),
+    ]);
+    controller.text = mergedText;
+    controller.styleRanges = currentNode.styleRanges;
+    currentNode.text = mergedText;
   }
 
   /// 在控制器光标位置插入粘贴节点的文本（替换当前选区），保留文字样式
