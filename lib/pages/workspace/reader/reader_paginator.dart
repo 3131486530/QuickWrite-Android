@@ -112,6 +112,97 @@ class ReaderPaginator {
     required void Function(List<int> starts) onParagraphsResolved,
   }) {
     final List<String> paragraphs = content.split('\n');
+    final List<int> starts = _resolveParagraphStarts(
+      paragraphs,
+      onParagraphsResolved,
+    );
+    final int lastParagraph = _lastVisibleParagraphIndex(paragraphs);
+
+    final _PageBuilder builder = _createPageBuilder(
+      chapterTitle: chapterTitle,
+      titleStyle: titleStyle,
+      titleTopMargin: titleTopMargin,
+      showTitle: showTitle,
+      maxWidth: maxWidth,
+      pageHeight: pageHeight,
+    );
+
+    for (int i = 0; i <= lastParagraph; i++) {
+      final String raw = paragraphs[i];
+      final String text = raw.isEmpty ? blankLine : raw;
+      final String prefix = raw.isEmpty ? '' : firstLineIndent;
+      final double separator = showSeparator ? separatorHeight : 0;
+      final double height =
+          _measureParagraphHeight(
+            text: text,
+            startOffset: starts[i],
+            ranges: ranges,
+            bodyStyle: bodyStyle,
+            maxWidth: maxWidth,
+            indentPrefix: prefix,
+          ) +
+          separator;
+
+      // 分页以段落为最小单位：整段放得下就整段落到当前页
+      final ReaderBlock block = ReaderBlock(
+        paragraphIndex: i,
+        start: 0,
+        end: raw.length,
+        height: height,
+      );
+      if (builder.tryAppend(block)) continue;
+
+      // 整段放不下（含翻页后仍放不下）：按行切块
+      _splitOversizedParagraph(
+        builder: builder,
+        paragraphIndex: i,
+        raw: raw,
+        text: text,
+        startOffset: starts[i],
+        ranges: ranges,
+        bodyStyle: bodyStyle,
+        maxWidth: maxWidth,
+        prefix: prefix,
+        separator: separator,
+      );
+    }
+
+    if (builder.blocks.isNotEmpty || builder.pages.isEmpty) builder.flush();
+    return builder.pages;
+  }
+
+  /// 创建分页构建器，并预扣每页都会重复渲染的章节标题高度
+  ///
+  /// 可用高度向下取整到整像素：文本行的实际绘制高度会按设备像素对齐，
+  /// 若预算带小数，逐行累加后就会比真实渲染少几个像素，末行被挤出页面。
+  static _PageBuilder _createPageBuilder({
+    required String chapterTitle,
+    required TextStyle titleStyle,
+    required double titleTopMargin,
+    required bool showTitle,
+    required double maxWidth,
+    required double pageHeight,
+  }) {
+    final bool titleShown = showTitle && chapterTitle.trim().isNotEmpty;
+    final double titleHeight = titleShown
+        ? titleTopMargin +
+            measureSpan(
+              TextSpan(text: chapterTitle, style: titleStyle),
+              maxWidth: maxWidth,
+            )
+        : 0;
+    return _PageBuilder(
+      titleShown: titleShown,
+      titleHeight: titleHeight,
+      pageLimit: pageHeight.floorToDouble(),
+    );
+  }
+
+  /// 计算每个段落在整章正文中的起始偏移，并回调给调用方
+  static List<int> _resolveParagraphStarts(
+    List<String> paragraphs,
+    void Function(List<int> starts) onParagraphsResolved,
+  ) {
     final List<int> starts = List<int>.filled(paragraphs.length, 0);
     int offset = 0;
     for (int i = 0; i < paragraphs.length; i++) {
@@ -119,157 +210,186 @@ class ReaderPaginator {
       offset += paragraphs[i].length + 1;
     }
     onParagraphsResolved(starts);
+    return starts;
+  }
 
-    // 正文末尾的空段落不参与分页。
-    //
-    // 空段落按一整行高度排版，当正文刚好占满一页时，末尾的空行就会被推到
-    // 下一页，形成"只有章节标题、没有正文"的空白页；而尾部空行本身在视觉上
-    // 不可见，参与分页没有任何意义。这里只跳过尾部连续的空段落，中间的空行
-    // （段落间距）照常占位。
+  /// 正文末尾的空段落不参与分页。
+  ///
+  /// 空段落按一整行高度排版，当正文刚好占满一页时，末尾的空行就会被推到
+  /// 下一页，形成"只有章节标题、没有正文"的空白页；而尾部空行本身在视觉上
+  /// 不可见，参与分页没有任何意义。这里只跳过尾部连续的空段落，中间的空行
+  /// （段落间距）照常占位。
+  static int _lastVisibleParagraphIndex(List<String> paragraphs) {
     int lastParagraph = paragraphs.length - 1;
     while (lastParagraph > 0 && paragraphs[lastParagraph].trim().isEmpty) {
       lastParagraph--;
     }
+    return lastParagraph;
+  }
 
-    // 章节标题在每一页都显示，因此它的高度要在每一页扣掉
-    final bool titleShown = showTitle && chapterTitle.trim().isNotEmpty;
-    final double titleHeight = titleShown ? titleTopMargin + measureSpan(TextSpan(text: chapterTitle, style: titleStyle), maxWidth: maxWidth) : 0;
-    // 可用高度向下取整到整像素：文本行的实际绘制高度会按设备像素对齐，
-    // 若预算带小数，逐行累加后就会比真实渲染少几个像素，末行被挤出页面。
-    final double pageLimit = pageHeight.floorToDouble();
-    final List<ReaderPageSlice> pages = <ReaderPageSlice>[];
-    List<ReaderBlock> blocks = <ReaderBlock>[];
-    double used = titleHeight;
-    void flush() {
-      pages.add(ReaderPageSlice(blocks: blocks, hasTitle: titleShown));
-      blocks = <ReaderBlock>[];
-      used = titleHeight;
-    }
-
-    for (int i = 0; i < paragraphs.length; i++) {
-      // 尾部空段落已在上方裁掉：不生成文本块，也就不会占据新的一页
-      if (i > lastParagraph) break;
-      final String raw = paragraphs[i];
-      final String text = raw.isEmpty ? blankLine : raw;
-      final String prefix = raw.isEmpty ? '' : firstLineIndent;
-      final double separator = showSeparator ? separatorHeight : 0;
-      final InlineSpan span = TextSpan(
+  /// 实测单段文本的排版高度（含段首缩进与高亮样式）
+  static double _measureParagraphHeight({
+    required String text,
+    required int startOffset,
+    required List<HighlightRange> ranges,
+    required TextStyle bodyStyle,
+    required double maxWidth,
+    required String indentPrefix,
+  }) {
+    return measureSpan(
+      TextSpan(
         style: bodyStyle,
         children: buildSpans(
           text: text,
-          startOffset: starts[i],
+          startOffset: startOffset,
           ranges: ranges,
           baseStyle: bodyStyle,
-          indentPrefix: prefix,
+          indentPrefix: indentPrefix,
         ),
-      );
-      final double measured = measureSpan(span, maxWidth: maxWidth);
-      if (measured + separator <= pageLimit - used) {
-        blocks.add(ReaderBlock(paragraphIndex: i, start: 0, end: raw.length, height: measured + separator));
-        used += measured + separator;
-        continue;
-      }
+      ),
+      maxWidth: maxWidth,
+    );
+  }
 
-      // 分页以段落为最小单位：当前页剩余空间装不下这一整段，就整段推到下一页。
-      //
-      // 这样页尾最长会空出接近一整段（半页甚至大半页），但绝不会出现任何一行
-      // 被页面边缘截断的情况——可读性优先于版面利用率。
-      if (blocks.isNotEmpty) {
-        flush();
-        if (measured + separator <= pageLimit - used) {
-          blocks.add(ReaderBlock(paragraphIndex: i, start: 0, end: raw.length, height: measured + separator));
-          used += measured + separator;
+  /// 超长段落（单段比一整页还高）按行切块写入分页器
+  static void _splitOversizedParagraph({
+    required _PageBuilder builder,
+    required int paragraphIndex,
+    required String raw,
+    required String text,
+    required int startOffset,
+    required List<HighlightRange> ranges,
+    required TextStyle bodyStyle,
+    required double maxWidth,
+    required String prefix,
+    required double separator,
+  }) {
+    // 兜底：单段本身比一整页还高（极端超长段落），只能按行拆开，
+    // 否则这段内容永远无法显示。此处仍遵守"只切在行首、切块必实测"。
+    final _LineLayout layout = _layoutLines(
+      text: text,
+      startOffset: startOffset,
+      ranges: ranges,
+      bodyStyle: bodyStyle,
+      maxWidth: maxWidth,
+      firstLineIndent: prefix,
+    );
+    final int lineCount = layout.heights.length;
+    double measureChunk(int from, int to) => _measureParagraphHeight(
+      text: text.substring(from, to),
+      startOffset: startOffset + from,
+      ranges: ranges,
+      bodyStyle: bodyStyle,
+      maxWidth: maxWidth,
+      indentPrefix: from == 0 ? prefix : '',
+    );
+
+    int lineIndex = 0;
+    while (lineIndex < lineCount) {
+      // 先按整段行高做一次乐观估算，得到候选行数上限（估算偏高时由实测回退纠正）
+      int candidate = _estimateLineCandidate(
+        heights: layout.heights,
+        from: lineIndex,
+        remaining: builder.remaining,
+        separator: separator,
+      );
+      if (candidate == lineIndex) {
+        // 一行都放不下：当前页已有内容就翻页重试
+        if (builder.blocks.isNotEmpty) {
+          builder.flush();
           continue;
         }
+        candidate = lineIndex + 1;
       }
 
-      // 兜底：单段本身比一整页还高（极端超长段落），只能按行拆开，
-      // 否则这段内容永远无法显示。此处仍遵守"只切在行首、切块必实测"。
-      final _LineLayout layout = _layoutLines(
-        text: text,
-        startOffset: starts[i],
-        ranges: ranges,
-        bodyStyle: bodyStyle,
-        maxWidth: maxWidth,
-        firstLineIndent: prefix,
-      );
-      final int lineCount = layout.heights.length;
-      double measureChunk(int from, int to) => measureSpan(
-        TextSpan(
-          style: bodyStyle,
-          children: buildSpans(
-            text: text.substring(from, to),
-            startOffset: starts[i] + from,
-            ranges: ranges,
-            baseStyle: bodyStyle,
-            indentPrefix: from == 0 ? prefix : '',
-          ),
-        ),
-        maxWidth: maxWidth,
+      // 从候选行数开始逐行回退，实测直到装得下
+      final ({int chosen, double height}) choice = _chooseLineChunk(
+        candidate: candidate,
+        lineIndex: lineIndex,
+        lineCount: lineCount,
+        rawLength: raw.length,
+        lineStarts: layout.starts,
+        used: builder.used,
+        pageLimit: builder.pageLimit,
+        separator: separator,
+        measureChunk: measureChunk,
       );
 
-      int lineIndex = 0;
-      while (lineIndex < lineCount) {
-        final double remaining = pageLimit - used;
-        // 先按整段行高做一次乐观估算，得到候选行数上限（估算偏高时由实测回退纠正）
-        int candidate = lineIndex;
-        double estimate = 0;
-        while (candidate < lineCount) {
-          final bool last = candidate + 1 >= lineCount;
-          final double add = layout.heights[candidate] + (last ? separator : 0);
-          if (estimate + add > remaining) break;
-          estimate += add;
-          candidate++;
-        }
-        if (candidate == lineIndex) {
-          // 一行都放不下
-          if (blocks.isNotEmpty) {
-            flush();
-            continue;
-          }
-          candidate = lineIndex + 1;
-        }
-
-        // 从候选行数开始逐行回退，实测直到装得下
-        int chosen = candidate;
-        double chosenHeight = 0;
-        bool placed = false;
-        for (int end = candidate; end > lineIndex; end--) {
-          final bool last = end >= lineCount;
-          final int chunkEnd = last ? raw.length : layout.starts[end];
-          final double height = measureChunk(layout.starts[lineIndex], chunkEnd) + (last ? separator : 0);
-          if (used + height <= pageLimit) {
-            chosen = end;
-            chosenHeight = height;
-            placed = true;
-            break;
-          }
-        }
-        if (!placed) {
-          // 空页也放不下：强制放一行，避免死循环
-          final bool last = lineIndex + 1 >= lineCount;
-          final int chunkEnd = last ? raw.length : layout.starts[lineIndex + 1];
-          chosen = lineIndex + 1;
-          chosenHeight = measureChunk(layout.starts[lineIndex], chunkEnd) + (last ? separator : 0);
-        }
-
-        final bool reachesEnd = chosen >= lineCount;
-        blocks.add(ReaderBlock(
-          paragraphIndex: i,
+      final int chosen = choice.chosen;
+      final bool reachesEnd = chosen >= lineCount;
+      builder.addBlock(
+        ReaderBlock(
+          paragraphIndex: paragraphIndex,
           start: layout.starts[lineIndex],
           end: reachesEnd ? raw.length : layout.starts[chosen],
-          height: chosenHeight,
-        ));
-        used += chosenHeight;
-        lineIndex = chosen;
-        if (lineIndex < lineCount) {
-          flush();
-        }
+          height: choice.height,
+        ),
+      );
+      lineIndex = chosen;
+      if (lineIndex < lineCount) {
+        builder.flush();
       }
     }
+  }
 
-    if (blocks.isNotEmpty || pages.isEmpty) flush();
-    return pages;
+  /// 按整段行高乐观估算当前页还能放下的行数上限
+  static int _estimateLineCandidate({
+    required List<double> heights,
+    required int from,
+    required double remaining,
+    required double separator,
+  }) {
+    final int lineCount = heights.length;
+    int candidate = from;
+    double estimate = 0;
+    while (candidate < lineCount) {
+      final bool last = candidate + 1 >= lineCount;
+      final double add = heights[candidate] + (last ? separator : 0);
+      if (estimate + add > remaining) break;
+      estimate += add;
+      candidate++;
+    }
+    return candidate;
+  }
+
+  /// 从候选行数逐行回退，实测出真正装得下的切块位置
+  static ({int chosen, double height}) _chooseLineChunk({
+    required int candidate,
+    required int lineIndex,
+    required int lineCount,
+    required int rawLength,
+    required List<int> lineStarts,
+    required double used,
+    required double pageLimit,
+    required double separator,
+    required double Function(int from, int to) measureChunk,
+  }) {
+    bool placed = false;
+    int chosen = candidate;
+    double chosenHeight = 0;
+    for (int end = candidate; end > lineIndex; end--) {
+      final bool last = end >= lineCount;
+      final int chunkEnd = last ? rawLength : lineStarts[end];
+      final double height =
+          measureChunk(lineStarts[lineIndex], chunkEnd) +
+          (last ? separator : 0);
+      if (used + height <= pageLimit) {
+        chosen = end;
+        chosenHeight = height;
+        placed = true;
+        break;
+      }
+    }
+    if (placed) return (chosen: chosen, height: chosenHeight);
+
+    // 空页也放不下：强制放一行，避免死循环
+    final bool last = lineIndex + 1 >= lineCount;
+    final int chunkEnd = last ? rawLength : lineStarts[lineIndex + 1];
+    return (
+      chosen: lineIndex + 1,
+      height:
+          measureChunk(lineStarts[lineIndex], chunkEnd) + (last ? separator : 0),
+    );
   }
 
   /// 实测段落每一行的排版高度与行首字符偏移
@@ -383,4 +503,52 @@ class ReaderPageSlice {
 
   /// 本页首个文本块所属段落序号（为空表示无正文）
   int get firstParagraphIndex => blocks.isEmpty ? -1 : blocks.first.paragraphIndex;
+}
+
+/// 分页过程中的可变状态：已生成的页、当前页的文本块与已用高度
+class _PageBuilder {
+  _PageBuilder({
+    required this.titleShown,
+    required this.titleHeight,
+    required this.pageLimit,
+  }) : used = titleHeight;
+
+  final bool titleShown;
+  final double titleHeight;
+  final double pageLimit;
+  final List<ReaderPageSlice> pages = <ReaderPageSlice>[];
+  List<ReaderBlock> blocks = <ReaderBlock>[];
+  double used;
+
+  /// 当前页剩余可用高度
+  double get remaining => pageLimit - used;
+
+  /// 当前页追加一块
+  void addBlock(ReaderBlock block) {
+    blocks.add(block);
+    used += block.height;
+  }
+
+  /// 尝试整块放到当前页：放不下先翻页再试，仍放不下返回 false
+  bool tryAppend(ReaderBlock block) {
+    if (block.height <= remaining) {
+      addBlock(block);
+      return true;
+    }
+    if (blocks.isNotEmpty) {
+      flush();
+      if (block.height <= remaining) {
+        addBlock(block);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// 结束当前页，开启新的一页
+  void flush() {
+    pages.add(ReaderPageSlice(blocks: blocks, hasTitle: titleShown));
+    blocks = <ReaderBlock>[];
+    used = titleHeight;
+  }
 }
