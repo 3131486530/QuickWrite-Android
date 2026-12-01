@@ -163,6 +163,17 @@ class OutlineEditor extends StatefulWidget {
   State<OutlineEditor> createState() => OutlineEditorState();
 }
 
+/// 滚动视图的布局度量：内外边距、居中内缩量与底部预留高度
+typedef _ScrollLayoutMetrics = ({
+  double horizontalPadding,
+  double topPadding,
+  double bottomPadding,
+  double bottomHintHeight,
+  double viewportCenterInset,
+  double paperCenterShift,
+  double paddedCenterInset,
+});
+
 class OutlineEditorState extends State<OutlineEditor>
     with WidgetsBindingObserver, TickerProviderStateMixin,
         OutlineEditorKeyboardMixin
@@ -9054,6 +9065,75 @@ class OutlineEditorState extends State<OutlineEditor>
   }) {
     final settings = SettingsService.instance;
     final bool isPaperMode = pageViewMode == 'paper';
+    final _ScrollLayoutMetrics metrics = _computeScrollMetrics(
+      constraints: constraints,
+      pageViewMode: pageViewMode,
+      paperCenterOffset: paperCenterOffset,
+    );
+
+    // 当前编辑节点，及其到下一个同级节点之间连接线的高亮范围
+    final String? activeNodeId = _activeNodeId;
+    final List<FlatNode> flatList =
+        _displayRowsNodes ?? displayRows.map((row) => row.flatNode).toList(growable: false);
+    final ({int column, int startIndex, int endIndex})? siblingLineRange = _resolveActiveSiblingLine(
+      flatList,
+      activeNodeId,
+    );
+
+    final Widget nodeList = _buildNodeSliverList(
+      displayRows: displayRows,
+      activeNodeId: activeNodeId,
+      siblingLineRange: siblingLineRange,
+      horizontalPadding: metrics.horizontalPadding,
+    );
+
+    // 大纲标题距内容区左侧的内缩量：与一级节点的圆点左对齐；
+    // 桌面端由滚动容器统一施加左右边距，移动端边距由节点行自身承担，故需额外计入
+    final double titleLeftPadding = 2.0 +
+        (PlatformCapabilities.isMobile ? metrics.horizontalPadding : 0.0) +
+        OutlineNodeTile.dotLeftInsetForDepth(0, indentWidth: _indentWidth);
+
+    final Widget? titleSliver = _buildTitleSliver(
+      settings: settings,
+      colorScheme: colorScheme,
+      leftPadding: titleLeftPadding,
+    );
+    final Widget? emptyTopicHint = _buildEmptyTopicHintSliver(
+      displayRows: displayRows,
+      colorScheme: colorScheme,
+      leftPadding: titleLeftPadding,
+    );
+
+    final List<Widget> slivers = isPaperMode
+        ? _buildPaperModeSlivers(
+            metrics: metrics,
+            colorScheme: colorScheme,
+            paperColor: paperColor,
+            titleSliver: titleSliver,
+            emptyTopicHint: emptyTopicHint,
+            nodeList: nodeList,
+          )
+        : _buildPlainModeSlivers(
+            metrics: metrics,
+            pageViewMode: pageViewMode,
+            titleSliver: titleSliver,
+            emptyTopicHint: emptyTopicHint,
+            nodeList: nodeList,
+          );
+
+    return CustomScrollView(key: _scrollViewKey, controller: _scrollController, slivers: slivers);
+  }
+
+  /// 计算滚动视图的边距、居中内缩量与底部预留高度
+  ///
+  /// 期间一并登记底边距、底部提示预留高度与宽度变化锚点，供聚焦与定位节点复用。
+  _ScrollLayoutMetrics _computeScrollMetrics({
+    required BoxConstraints constraints,
+    required String pageViewMode,
+    required double paperCenterOffset,
+  }) {
+    final settings = SettingsService.instance;
+    final bool isPaperMode = pageViewMode == 'paper';
     // 节点文字换行依赖编辑区宽度，宽度变化后由帧末还原光标行的视口位置
     _captureResizeAnchor(constraints.maxWidth);
     final double horizontalBase = isPaperMode ? GlobalConstants.a4Width : constraints.maxWidth;
@@ -9085,18 +9165,27 @@ class OutlineEditorState extends State<OutlineEditor>
     final double paddedCenterRaw = (constraints.maxWidth - 2 * horizontalPadding - GlobalConstants.a4Width) / 2;
     final double paddedCenterInset = paddedCenterRaw > 0 ? paddedCenterRaw : 0.0;
 
-    // 当前编辑节点，及其到下一个同级节点之间连接线的高亮范围
-    final String? activeNodeId = _activeNodeId;
-    final List<FlatNode> flatList = _displayRowsNodes ??
-        displayRows.map((row) => row.flatNode).toList(growable: false);
-    final ({int column, int startIndex, int endIndex})? siblingLineRange = _resolveActiveSiblingLine(
-      flatList,
-      activeNodeId,
+    return (
+      horizontalPadding: horizontalPadding,
+      topPadding: topPadding,
+      bottomPadding: bottomPadding,
+      bottomHintHeight: bottomHintHeight,
+      viewportCenterInset: viewportCenterInset,
+      paperCenterShift: paperCenterShift,
+      paddedCenterInset: paddedCenterInset,
     );
+  }
 
-    // 构建节点列表，每个节点都用右键菜单包装；
-    // 移动端长按交还系统原生选择行为，不注册长按识别器
-    final Widget nodeList = SliverList.builder(
+  /// 构建懒加载的节点列表
+  ///
+  /// 每个节点都用右键菜单包装；移动端长按交还系统原生选择行为，不注册长按识别器。
+  Widget _buildNodeSliverList({
+    required List<_OutlineDisplayRow> displayRows,
+    required String? activeNodeId,
+    required ({int column, int startIndex, int endIndex})? siblingLineRange,
+    required double horizontalPadding,
+  }) {
+    return SliverList.builder(
       itemCount: displayRows.length,
       // 每行包一层 RepaintBoundary：行内输入框光标动画、hover 高亮等局部重绘
       // 只影响该行自身的图层，不再沿最近的共享图层把整屏节点行一起重绘。
@@ -9124,134 +9213,156 @@ class OutlineEditorState extends State<OutlineEditor>
         ),
       ),
     );
+  }
 
-    // 大纲标题距内容区左侧的内缩量：与一级节点的圆点左对齐；
-    // 桌面端由滚动容器统一施加左右边距，移动端边距由节点行自身承担，故需额外计入
-    final double titleLeftPadding = 2.0 +
-        (PlatformCapabilities.isMobile ? horizontalPadding : 0.0) +
-        OutlineNodeTile.dotLeftInsetForDepth(0, indentWidth: _indentWidth);
+  /// 构建随内容滚动的大纲标题
+  ///
+  /// 未进入主题时显示大纲文件标题，进入主题后显示当前主题节点自身的文本。
+  Widget? _buildTitleSliver({
+    required SettingsService settings,
+    required ColorScheme colorScheme,
+    required double leftPadding,
+  }) {
+    if (!settings.outlineShowTitle) return null;
 
-    // 标题显示在第一个节点上方，随内容一同滚动，不属于节点：
-    // 未进入主题时显示大纲文件标题，进入主题后显示当前主题节点自身的文本
     final OutlineNode? topicNode = _focusNode;
-    final Widget? titleSliver;
-    if (!settings.outlineShowTitle) {
-      titleSliver = null;
-    } else if (topicNode != null) {
+    if (topicNode != null) {
       // 主题标题以纯文本标签展示当前主题文本，不可编辑、不可选中；
       // 需要修改时返回上一级，在对应节点中输入
-      titleSliver = SliverToBoxAdapter(
+      return SliverToBoxAdapter(
         child: OutlineTopicTitleLabel(
           key: _titleFieldKey,
           node: topicNode,
           colorScheme: colorScheme,
-          leftPadding: titleLeftPadding,
-        ),
-      );
-    } else {
-      titleSliver = SliverToBoxAdapter(
-        child: OutlineTitleField(
-          key: _titleFieldKey,
-          controller: _titleController,
-          focusNode: _titleFocusNode,
-          colorScheme: colorScheme,
-          // 内容载入完成前不允许编辑标题，避免输入被随后同步的内容覆盖
-          readOnly: widget.readOnly || !_isContentReady,
-          leftPadding: titleLeftPadding,
-          onChanged: (value) => widget.onTitleChanged?.call(value),
+          leftPadding: leftPadding,
         ),
       );
     }
+    return SliverToBoxAdapter(
+      child: OutlineTitleField(
+        key: _titleFieldKey,
+        controller: _titleController,
+        focusNode: _titleFocusNode,
+        colorScheme: colorScheme,
+        // 内容载入完成前不允许编辑标题，避免输入被随后同步的内容覆盖
+        readOnly: widget.readOnly || !_isContentReady,
+        leftPadding: leftPadding,
+        onChanged: (value) => widget.onTitleChanged?.call(value),
+      ),
+    );
+  }
 
-    // 主题模式下当前主题暂无子节点时展示提示，避免出现无内容的空白视图
-    final Widget? emptyTopicHint = _focusNode != null && displayRows.isEmpty
-        ? SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.only(left: titleLeftPadding, right: 8, top: 8, bottom: 8),
-              child: Text(
-                '该主题暂无子主题，可通过顶部“添加节点”创建',
-                style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6)),
+  /// 主题模式下当前主题暂无子节点时的占位提示
+  Widget? _buildEmptyTopicHintSliver({
+    required List<_OutlineDisplayRow> displayRows,
+    required ColorScheme colorScheme,
+    required double leftPadding,
+  }) {
+    if (_focusNode == null || displayRows.isNotEmpty) return null;
+
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.only(left: leftPadding, right: 8, top: 8, bottom: 8),
+        child: Text(
+          '该主题暂无子主题，可通过顶部“添加节点”创建',
+          style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6)),
+        ),
+      ),
+    );
+  }
+
+  /// 纸张模式的 slivers：纸张按 A4 宽度相对整个窗口居中，边距作为纸张内边距
+  List<Widget> _buildPaperModeSlivers({
+    required _ScrollLayoutMetrics metrics,
+    required ColorScheme colorScheme,
+    required Color paperColor,
+    required Widget? titleSliver,
+    required Widget? emptyTopicHint,
+    required Widget nodeList,
+  }) {
+    // 滚动容器只保留查找替换浮窗的顶边距、纸张顶边距（防止顶部阴影被遮挡）与底部快捷键提示高度；
+    // 内容不足 A4 高度时在其后补足空白，使纸张始终保持 A4 尺寸
+    return [
+      SliverPadding(
+        padding: EdgeInsets.only(top: widget.extraTopPadding + 10.0, bottom: metrics.bottomHintHeight),
+        sliver: SliverPadding(
+          // 居中内缩量上叠加相对窗口的平移量，纸张宽度不变，故左增右减
+          padding: EdgeInsets.only(
+            left: metrics.viewportCenterInset + metrics.paperCenterShift,
+            right: metrics.viewportCenterInset - metrics.paperCenterShift,
+          ),
+          sliver: DecoratedSliver(
+            decoration: BoxDecoration(
+              color: paperColor,
+              boxShadow: [
+                BoxShadow(
+                  color: colorScheme.shadow.withValues(alpha: 0.15),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            sliver: SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                metrics.horizontalPadding,
+                metrics.topPadding,
+                metrics.horizontalPadding,
+                metrics.bottomPadding,
               ),
-            ),
-          )
-        : null;
-
-    final List<Widget> slivers;
-    if (isPaperMode) {
-      // 纸张模式：纸张按 A4 宽度相对整个窗口居中，水平/上下边距作为纸张内边距；
-      // 滚动容器只保留查找替换浮窗的顶边距、纸张顶边距（防止顶部阴影被遮挡）与底部快捷键提示高度；
-      // 内容不足 A4 高度时在其后补足空白，使纸张始终保持 A4 尺寸
-      slivers = [
-        SliverPadding(
-          padding: EdgeInsets.only(top: widget.extraTopPadding + 10.0, bottom: bottomHintHeight),
-          sliver: SliverPadding(
-            // 居中内缩量上叠加相对窗口的平移量，纸张宽度不变，故左增右减
-            padding: EdgeInsets.only(
-              left: viewportCenterInset + paperCenterShift,
-              right: viewportCenterInset - paperCenterShift,
-            ),
-            sliver: DecoratedSliver(
-              decoration: BoxDecoration(
-                color: paperColor,
-                boxShadow: [
-                  BoxShadow(
-                    color: colorScheme.shadow.withValues(alpha: 0.15),
-                    blurRadius: 16,
-                    offset: const Offset(0, 4),
-                  ),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  ?titleSliver,
+                  ?emptyTopicHint,
+                  nodeList,
+                  SliverFillRemaining(hasScrollBody: false, child: const SizedBox.shrink()),
                 ],
               ),
-              sliver: SliverPadding(
-                padding: EdgeInsets.fromLTRB(horizontalPadding, topPadding, horizontalPadding, bottomPadding),
-                sliver: SliverMainAxisGroup(
-                  slivers: [
-                    ?titleSliver,
-                    ?emptyTopicHint,
-                    nodeList,
-                    SliverFillRemaining(hasScrollBody: false, child: const SizedBox.shrink()),
-                  ],
-                ),
-              ),
             ),
           ),
         ),
-      ];
-    } else {
-      // 自适应模式不限制宽度、不居中，不施加居中内缩量
-      final bool isMobile = PlatformCapabilities.isMobile;
-      final double centerInset = pageViewMode == 'adaptive'
-          ? 0.0
-          : (isMobile ? viewportCenterInset : paddedCenterInset);
-      // 移动端不在滚动容器上施加左右内边距，左右边距改由节点行内容承担，
-      // 使行尾竖条始终贴到编辑区右边缘
-      final EdgeInsets scrollPadding = isMobile
-          ? EdgeInsets.only(
-              left: centerInset,
-              right: centerInset,
-              top: topPadding + widget.extraTopPadding,
-              bottom: bottomPadding + bottomHintHeight,
-            )
-          : EdgeInsets.only(
-              left: horizontalPadding + centerInset,
-              right: horizontalPadding + centerInset,
-              top: topPadding + widget.extraTopPadding,
-              bottom: bottomPadding + bottomHintHeight,
-            );
-      slivers = [
-        SliverPadding(
-          padding: scrollPadding,
-          sliver: SliverMainAxisGroup(
-            slivers: [
-              ?titleSliver,
-              ?emptyTopicHint,
-              nodeList,
-            ],
-          ),
-        ),
-      ];
-    }
+      ),
+    ];
+  }
 
-    return CustomScrollView(key: _scrollViewKey, controller: _scrollController, slivers: slivers);
+  /// 自适应模式的 slivers：不限制宽度、不居中，移动端左右边距由节点行承担
+  List<Widget> _buildPlainModeSlivers({
+    required _ScrollLayoutMetrics metrics,
+    required String pageViewMode,
+    required Widget? titleSliver,
+    required Widget? emptyTopicHint,
+    required Widget nodeList,
+  }) {
+    final bool isMobile = PlatformCapabilities.isMobile;
+    final double centerInset = pageViewMode == 'adaptive'
+        ? 0.0
+        : (isMobile ? metrics.viewportCenterInset : metrics.paddedCenterInset);
+    // 移动端不在滚动容器上施加左右内边距，左右边距改由节点行内容承担，
+    // 使行尾竖条始终贴到编辑区右边缘
+    final EdgeInsets scrollPadding = isMobile
+        ? EdgeInsets.only(
+            left: centerInset,
+            right: centerInset,
+            top: metrics.topPadding + widget.extraTopPadding,
+            bottom: metrics.bottomPadding + metrics.bottomHintHeight,
+          )
+        : EdgeInsets.only(
+            left: metrics.horizontalPadding + centerInset,
+            right: metrics.horizontalPadding + centerInset,
+            top: metrics.topPadding + widget.extraTopPadding,
+            bottom: metrics.bottomPadding + metrics.bottomHintHeight,
+          );
+    return [
+      SliverPadding(
+        padding: scrollPadding,
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            ?titleSliver,
+            ?emptyTopicHint,
+            nodeList,
+          ],
+        ),
+      ),
+    ];
   }
 
   /// 构建单个节点行
