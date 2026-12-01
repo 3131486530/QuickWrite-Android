@@ -1694,6 +1694,49 @@ class OutlineEditorState extends State<OutlineEditor>
     return OutlineCompanionStore.encode(data);
   }
 
+  /// 解析行首缩进，返回层级深度与剥离缩进后的文本
+  ///
+  /// 支持制表符与 4 空格两种缩进写法，深度上限为 _maxDepth，
+  /// 超出上限的缩进只剥离不计入深度。
+  ({int depth, String text}) _parseLineIndent(String rawLine) {
+    var depth = 0;
+    var line = rawLine;
+    while (line.startsWith('\t')) {
+      if (depth < _maxDepth) {
+        depth++;
+      }
+      line = line.substring(1);
+    }
+    // 兼容 4 空格缩进
+    while (line.startsWith('    ')) {
+      if (depth < _maxDepth) {
+        depth++;
+      }
+      line = line.substring(4);
+    }
+    return (depth: depth, text: line);
+  }
+
+  /// 由单行文本构建大纲节点
+  ///
+  /// 行尾节点 ID 注释用于稳定对应伴生数据：ID 首次出现时沿用，
+  /// 重复出现或缺失时生成新 ID。
+  OutlineNode _buildNodeFromLine(String line, Set<String> seenIds) {
+    // 从 Markdown 解析标题级别和样式区间
+    final lineParts = OutlineMarkdownCodec.splitNodeId(line);
+    final parsed = OutlineMarkdownCodec.deserialize(lineParts.text);
+    final String? storedId = lineParts.nodeId;
+    final String nodeId = storedId != null && seenIds.add(storedId)
+        ? storedId
+        : _generateId();
+    return OutlineNode(
+      id: nodeId,
+      text: parsed.text,
+      headingLevel: parsed.headingLevel,
+      styleRanges: parsed.styleRanges,
+    );
+  }
+
   /// 从纯文本解析大纲树
   ///
   /// 支持制表符和 4 空格缩进表示层级，行尾节点 ID 注释用于稳定对应伴生数据。
@@ -1717,50 +1760,23 @@ class OutlineEditorState extends State<OutlineEditor>
       lines.removeLast();
     }
     for (final rawLine in lines) {
-      // 计算行首制表符数量，确定层级深度
-      var depth = 0;
-      var line = rawLine;
-      while (line.startsWith('\t')) {
-        if (depth < _maxDepth) {
-          depth++;
-        }
-        line = line.substring(1);
-      }
-      // 兼容 4 空格缩进
-      while (line.startsWith('    ')) {
-        if (depth < _maxDepth) {
-          depth++;
-        }
-        line = line.substring(4);
-      }
-
-      // 从 Markdown 解析标题级别和样式区间
-      final lineParts = OutlineMarkdownCodec.splitNodeId(line);
-      final parsed = OutlineMarkdownCodec.deserialize(lineParts.text);
-      final String? storedId = lineParts.nodeId;
-      final String nodeId = storedId != null && seenIds.add(storedId)
-          ? storedId
-          : _generateId();
-      final node = OutlineNode(
-        id: nodeId,
-        text: parsed.text,
-        headingLevel: parsed.headingLevel,
-        styleRanges: parsed.styleRanges,
-      );
+      // 计算行首缩进确定层级深度，并从 Markdown 解析出节点
+      final indent = _parseLineIndent(rawLine);
+      final node = _buildNodeFromLine(indent.text, seenIds);
 
       // 弹出栈中深度大于等于当前深度的节点
-      while (stack.isNotEmpty && stack.last.$2 >= depth) {
+      while (stack.isNotEmpty && stack.last.$2 >= indent.depth) {
         stack.removeLast();
       }
 
       if (stack.isEmpty) {
         _roots.add(node);
-        _invalidateFlatCache();
       } else {
         stack.last.$1.children.add(node);
-        _invalidateFlatCache();
       }
-      stack.add((node, depth));
+      // 树结构已变化，扁平缓存置脏
+      _invalidateFlatCache();
+      stack.add((node, indent.depth));
     }
 
     // 解析结果为空时创建一个默认空节点，始终保证至少有一个节点存在
@@ -3816,6 +3832,64 @@ class OutlineEditorState extends State<OutlineEditor>
     });
   }
 
+  /// 统计已构建节点行的平均高度，用于估算目标节点的滚动偏移
+  ///
+  /// 没有可测量的节点行时回退到 40.0，与节点行默认高度保持一致。
+  double _averageBuiltNodeHeight(List<FlatNode> flatList) {
+    double totalHeight = 0;
+    int measuredCount = 0;
+    for (final flat in flatList) {
+      final box = _nodeTileKeys[flat.node.id]?.currentContext?.findRenderObject() as RenderBox?;
+      if (box != null && box.attached && box.size.height > 0) {
+        totalHeight += box.size.height;
+        measuredCount++;
+      }
+    }
+    return measuredCount > 0 ? totalHeight / measuredCount : 40.0;
+  }
+
+  /// 计算聚焦目标节点的滚动跳转偏移
+  ///
+  /// 返回 null 表示已到达底部仍无法构建目标节点，应放弃聚焦；
+  /// 连续两次估算结果一致说明估算失效，改用逐步滚动扫描。
+  double? _resolveFocusJumpTarget({
+    required int targetIndex,
+    required double estimatedHeight,
+    required double? lastJumpOffset,
+  }) {
+    final maxExtent = _scrollController.position.maxScrollExtent;
+    final currentOffset = _scrollController.offset;
+    final estimatedOffset = (targetIndex * estimatedHeight).clamp(0.0, maxExtent);
+
+    // 若估算偏移与上次跳转位置一致（说明估算无效，节点仍未构建），
+    // 改用逐步滚动扫描，确保目标区域节点被构建
+    if (lastJumpOffset != null && (estimatedOffset - lastJumpOffset).abs() < 1.0) {
+      final viewport = _scrollController.position.viewportDimension;
+      final jumpTarget = (currentOffset + viewport * 0.6).clamp(0.0, maxExtent);
+      // 已到达底部仍无法构建目标节点，放弃聚焦
+      if (jumpTarget <= currentOffset + 1.0) return null;
+      return jumpTarget;
+    }
+    return estimatedOffset;
+  }
+
+  /// 在下一帧重试聚焦与滚动，等待跳转后的目标节点完成构建
+  void _scheduleFocusRetry(
+    String nodeId, {
+    required bool moveCursorToEnd,
+    required int nextRetryCount,
+    required double lastJumpOffset,
+  }) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _focusAndScrollToNode(
+        nodeId,
+        moveCursorToEnd: moveCursorToEnd,
+        retryCount: nextRetryCount,
+        lastJumpOffset: lastJumpOffset,
+      );
+    });
+  }
+
   /// 聚焦指定节点并滚动到视口中可见
   ///
   /// 对于未构建的节点（位于视口外），先估算位置滚动使其进入构建范围，
@@ -3862,45 +3936,25 @@ class OutlineEditorState extends State<OutlineEditor>
     if (targetIndex == -1) return;
 
     // 测量已构建节点的平均高度作为估算基准
-    double totalHeight = 0;
-    int measuredCount = 0;
-    for (final flat in flatList) {
-      final k = _nodeTileKeys[flat.node.id];
-      final box = k?.currentContext?.findRenderObject() as RenderBox?;
-      if (box != null && box.attached && box.size.height > 0) {
-        totalHeight += box.size.height;
-        measuredCount++;
-      }
-    }
-    final estimatedHeight = measuredCount > 0 ? totalHeight / measuredCount : 40.0;
+    final estimatedHeight = _averageBuiltNodeHeight(flatList);
 
-    final maxExtent = _scrollController.position.maxScrollExtent;
-    final currentOffset = _scrollController.offset;
-    final estimatedOffset = (targetIndex * estimatedHeight).clamp(0.0, maxExtent);
-
-    double jumpTarget;
-    // 若估算偏移与上次跳转位置一致（说明估算无效，节点仍未构建），
-    // 改用逐步滚动扫描，确保目标区域节点被构建
-    if (lastJumpOffset != null && (estimatedOffset - lastJumpOffset).abs() < 1.0) {
-      final viewport = _scrollController.position.viewportDimension;
-      jumpTarget = (currentOffset + viewport * 0.6).clamp(0.0, maxExtent);
-      // 已到达底部仍无法构建目标节点，放弃聚焦
-      if (jumpTarget <= currentOffset + 1.0) return;
-    } else {
-      jumpTarget = estimatedOffset;
-    }
+    final jumpTarget = _resolveFocusJumpTarget(
+      targetIndex: targetIndex,
+      estimatedHeight: estimatedHeight,
+      lastJumpOffset: lastJumpOffset,
+    );
+    // 已无可用跳转空间：放弃聚焦
+    if (jumpTarget == null) return;
 
     _scrollController.position.jumpTo(jumpTarget);
 
     // 跳转后下一帧重试（目标节点应已构建）
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _focusAndScrollToNode(
-        nodeId,
-        moveCursorToEnd: moveCursorToEnd,
-        retryCount: retryCount + 1,
-        lastJumpOffset: jumpTarget,
-      );
-    });
+    _scheduleFocusRetry(
+      nodeId,
+      moveCursorToEnd: moveCursorToEnd,
+      nextRetryCount: retryCount + 1,
+      lastJumpOffset: jumpTarget,
+    );
   }
 
   // ================= 节点结构操作 =================
@@ -5795,6 +5849,19 @@ class OutlineEditorState extends State<OutlineEditor>
   /// - 起始位置在圆点、竖线之外的空白区域时，上下拖拽超过阈值后做节点选区
   /// - 起始位置在圆点与竖线指示区内时不唤起节点选区
   void _updateDragSelection(Offset globalPosition) {
+    if (!_beginDragSelection(globalPosition)) return;
+    if (_dragMode == _DragMode.text) {
+      _updateTextDragSelection(globalPosition);
+    } else if (_dragMode == _DragMode.node) {
+      _updateNodeDragSelection(globalPosition);
+    }
+  }
+
+  /// 确定拖拽起点索引并初始化拖拽模式
+  ///
+  /// 返回 false 表示本轮拖拽不产生选区变化：未落在节点行上、
+  /// 起始位置位于圆点与竖线指示区内、或空白区域尚未达到节点选区阈值。
+  bool _beginDragSelection(Offset globalPosition) {
     // 起始索引尚未确定时，用当前位置确定
     if (_dragStartIndex == null) {
       _dragStartIndex = _findNodeIndexAtPosition(globalPosition);
@@ -5803,76 +5870,81 @@ class OutlineEditorState extends State<OutlineEditor>
         _dragStartNodeId = flatList[_dragStartIndex!].node.id;
       }
     }
-    if (_dragStartIndex == null || _dragStartNodeId == null) return;
+    if (_dragStartIndex == null || _dragStartNodeId == null) return false;
 
-    // 尚未确定拖拽模式时，根据起始位置判断
-    if (_dragMode == _DragMode.none) {
-      final startPosition = _dragStartPosition;
-      final startInText = startPosition != null && _isPositionWithinNodeText(_dragStartNodeId!, startPosition);
-      if (startInText) {
-        // 起始位置在文本内：进入文本选区模式
-        _dragMode = _DragMode.text;
-        final renderEditable = _findRenderEditable(_dragStartNodeId!);
-        if (renderEditable != null && renderEditable.attached) {
-          _dragTextAnchor = renderEditable.getPositionForPoint(startPosition);
-        }
-        // 让起始节点获得焦点，确保文本选区可见
-        _focusNodes[_dragStartNodeId!]?.requestFocus();
-      } else if (startPosition != null && !_isPositionOnNodeIndicator(startPosition)) {
-        // 起始位置在圆点与竖线之外的空白区域：上下拖拽距离达到阈值后才进入节点选区模式
-        if (!_hasReachedNodeSelectionDragThreshold(globalPosition)) return;
-        _dragMode = _DragMode.node;
-        _selectAllLevel = 0;
-        _activateNodeSelectionFocus();
-      } else {
-        // 起始位置在圆点与竖线指示区内：不唤起节点选区
-        return;
+    // 已经确定过拖拽模式，直接进入选区更新
+    if (_dragMode != _DragMode.none) return true;
+
+    final startPosition = _dragStartPosition;
+    final startInText = startPosition != null && _isPositionWithinNodeText(_dragStartNodeId!, startPosition);
+    if (startInText) {
+      // 起始位置在文本内：进入文本选区模式
+      _dragMode = _DragMode.text;
+      final renderEditable = _findRenderEditable(_dragStartNodeId!);
+      if (renderEditable != null && renderEditable.attached) {
+        _dragTextAnchor = renderEditable.getPositionForPoint(startPosition);
       }
+      // 让起始节点获得焦点，确保文本选区可见
+      _focusNodes[_dragStartNodeId!]?.requestFocus();
+      return true;
     }
 
-    // 根据当前模式更新选区
-    if (_dragMode == _DragMode.text) {
-      if (_dragTextAnchor == null) {
-        // 无法获取文本锚点：回退到节点选区
-        _dragMode = _DragMode.node;
-        _selectAllLevel = 0;
-        _activateNodeSelectionFocus();
-      } else {
-        // 仅当指针完全进入其他节点的文字行时才从文本选区切换为节点选区，
-        // 停留在起始节点行内（含行下方的节点间距）时始终扩展文本选区
-        final currentIndex = _findNodeIndexAtPosition(globalPosition);
-        final int? otherNodeIndex = currentIndex != _dragStartIndex ? currentIndex : null;
-        final bool enteredOtherNode =
-            otherNodeIndex != null &&
-            _isPositionWithinNodeTextLine(_flatten()[otherNodeIndex].node.id, globalPosition);
-        if (!enteredOtherNode) {
-          _extendTextSelection(_dragStartNodeId!, _dragTextAnchor!, globalPosition);
-        } else {
-          // 完全进入其他节点的文字行：切换到节点选区
-          _dragMode = _DragMode.node;
-          _selectAllLevel = 0;
-          _activateNodeSelectionFocus();
-          _selectNodeRange(_dragStartIndex!, otherNodeIndex);
-        }
-      }
-    } else if (_dragMode == _DragMode.node) {
-      // 回到起始节点行时，从节点选区恢复到文本选区
-      final currentIndex = _findNodeIndexAtPosition(globalPosition);
-      final backToStartText = _dragTextAnchor != null && currentIndex == _dragStartIndex;
-      if (backToStartText) {
-        _dragMode = _DragMode.text;
-        _selectedNodeIds.clear();
-        _selectAllLevel = 0;
-        // 恢复焦点到起始节点的输入框
-        _focusNodes[_dragStartNodeId!]?.requestFocus();
-        _extendTextSelection(_dragStartNodeId!, _dragTextAnchor!, globalPosition);
-        setState(() {});
-      } else {
-        // 节点选区模式：根据当前位置扩展节点选区
-        if (currentIndex != null) {
-          _selectNodeRange(_dragStartIndex!, currentIndex);
-        }
-      }
+    // 起始位置在圆点与竖线指示区内：不唤起节点选区
+    if (startPosition == null || _isPositionOnNodeIndicator(startPosition)) return false;
+    // 起始位置在圆点与竖线之外的空白区域：上下拖拽距离达到阈值后才进入节点选区模式
+    if (!_hasReachedNodeSelectionDragThreshold(globalPosition)) return false;
+    _dragMode = _DragMode.node;
+    _selectAllLevel = 0;
+    _activateNodeSelectionFocus();
+    return true;
+  }
+
+  /// 按指针位置更新文本选区，指针完全进入其他节点文字行时切换为节点选区
+  void _updateTextDragSelection(Offset globalPosition) {
+    final anchor = _dragTextAnchor;
+    if (anchor == null) {
+      // 无法获取文本锚点：回退到节点选区
+      _dragMode = _DragMode.node;
+      _selectAllLevel = 0;
+      _activateNodeSelectionFocus();
+      return;
+    }
+    final startNodeId = _dragStartNodeId!;
+    // 仅当指针完全进入其他节点的文字行时才从文本选区切换为节点选区，
+    // 停留在起始节点行内（含行下方的节点间距）时始终扩展文本选区
+    final currentIndex = _findNodeIndexAtPosition(globalPosition);
+    final int? otherNodeIndex = currentIndex != _dragStartIndex ? currentIndex : null;
+    final bool enteredOtherNode =
+        otherNodeIndex != null &&
+        _isPositionWithinNodeTextLine(_flatten()[otherNodeIndex].node.id, globalPosition);
+    if (!enteredOtherNode) {
+      _extendTextSelection(startNodeId, anchor, globalPosition);
+      return;
+    }
+    // 完全进入其他节点的文字行：切换到节点选区
+    _dragMode = _DragMode.node;
+    _selectAllLevel = 0;
+    _activateNodeSelectionFocus();
+    _selectNodeRange(_dragStartIndex!, otherNodeIndex);
+  }
+
+  /// 按指针位置扩展节点选区，回到起始节点行时恢复为文本选区
+  void _updateNodeDragSelection(Offset globalPosition) {
+    final currentIndex = _findNodeIndexAtPosition(globalPosition);
+    // 回到起始节点行时，从节点选区恢复到文本选区
+    final backToStartText = _dragTextAnchor != null && currentIndex == _dragStartIndex;
+    if (backToStartText) {
+      _dragMode = _DragMode.text;
+      _selectedNodeIds.clear();
+      _selectAllLevel = 0;
+      // 恢复焦点到起始节点的输入框
+      _focusNodes[_dragStartNodeId!]?.requestFocus();
+      _extendTextSelection(_dragStartNodeId!, _dragTextAnchor!, globalPosition);
+      setState(() {});
+      return;
+    }
+    if (currentIndex != null) {
+      _selectNodeRange(_dragStartIndex!, currentIndex);
     }
   }
 
