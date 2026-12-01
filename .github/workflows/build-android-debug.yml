@@ -1,6 +1,7 @@
 name: Build Android debug
 # trigger: chapter undo focus handoff 2026-11-30
 # trigger-refresh: 关系图二期，思维导图自动布局（左右树/折叠/Tab 加子节点）
+# trigger-refresh: 节点行构建拆分（_buildNodeTile 子逻辑抽出）
 
 # 零 Secrets 出包：仓库里不配置任何签名材料，build.gradle.kts 会自动回退到
 # key.properties 指向的调试签名。本工作流自己生成一把固定的测试用密钥，
