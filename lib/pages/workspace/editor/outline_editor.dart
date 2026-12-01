@@ -9526,7 +9526,7 @@ class OutlineEditorState extends State<OutlineEditor>
   ///
   /// 按设定文件所在目录解析；备份预览按原设定项目录解析，
   /// 避免从备份目录中查找图片副本。无图片时返回空串。
-  String _resolveNodeImagePath(String? imageFileName) =>
+  String _resolveNodeImagePath(String imageFileName) =>
       BookFolderService.settingImageFilePath(widget.imageBaseFilePath ?? widget.filePath, imageFileName) ?? '';
 
   /// 处理节点文本变更
