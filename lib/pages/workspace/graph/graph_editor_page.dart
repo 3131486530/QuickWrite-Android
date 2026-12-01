@@ -7,6 +7,8 @@ import 'package:quick_write/core/services/graph_service.dart';
 import 'package:quick_write/core/utils/graph_undo_manager.dart';
 import 'package:quick_write/core/utils/mind_map_layout.dart';
 import 'package:quick_write/pages/workspace/graph/widgets/graph_canvas_painter.dart';
+import 'package:isar/isar.dart';
+import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/services/database_service.dart';
 
