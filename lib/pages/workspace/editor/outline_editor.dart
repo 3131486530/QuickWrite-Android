@@ -6948,6 +6948,39 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 优先读取剪贴板中的富文本 HTML，保留文字样式、标题级别与列表层级；
   /// 无 HTML 时按带缩进的纯文本解析。先删除所有选中节点，
   /// 在第一个选中节点的位置插入解析出的新节点。
+  /// 收集节点及其全部后代的 ID
+  void _collectSubtreeIdsInto(OutlineNode node, Set<String> ids) {
+    ids.add(node.id);
+    for (final child in node.children) {
+      _collectSubtreeIdsInto(child, ids);
+    }
+  }
+
+  /// 就地移除列表中所有处于选中状态的节点（连同其子树）
+  ///
+  /// removeWhere 经别名列表改结构，调用方需显式置脏扁平缓存。
+  void _removeSelectedFromList(List<OutlineNode> nodes) {
+    nodes.removeWhere((n) => _selectedNodeIds.contains(n.id));
+    for (final node in nodes) {
+      _removeSelectedFromList(node.children);
+    }
+  }
+
+  /// 释放已删除节点持有的控制器、焦点节点与行 key
+  void _disposeNodeResourcesByIds(Iterable<String> ids) {
+    for (final id in ids) {
+      final controller = _controllers[id];
+      if (controller != null) {
+        _undoManager.unregisterController(id, controller);
+        controller.dispose();
+        _controllers.remove(id);
+      }
+      _focusNodes[id]?.dispose();
+      _focusNodes.remove(id);
+      _nodeTileKeys.remove(id);
+    }
+  }
+
   Future<void> _pasteNodes() async {
     if (_selectedNodeIds.isEmpty) return;
 
@@ -6971,40 +7004,16 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 删除所有选中节点（连同子节点）
     final idsToDelete = <String>{};
-    void collectIds(OutlineNode node) {
-      idsToDelete.add(node.id);
-      for (final child in node.children) {
-        collectIds(child);
-      }
-    }
-
     for (final flat in selectedNodes) {
-      collectIds(flat.node);
+      _collectSubtreeIdsInto(flat.node, idsToDelete);
     }
 
-    void removeFromList(List<OutlineNode> nodes) {
-      nodes.removeWhere((n) => _selectedNodeIds.contains(n.id));
-      for (final node in nodes) {
-        removeFromList(node.children);
-      }
-    }
-
-    removeFromList(_roots);
+    _removeSelectedFromList(_roots);
     // removeWhere 走别名列表改结构，需显式置脏
     _invalidateFlatCache();
 
     // 释放被删除节点的资源
-    for (final id in idsToDelete) {
-      final controller = _controllers[id];
-      if (controller != null) {
-        _undoManager.unregisterController(id, controller);
-        controller.dispose();
-        _controllers.remove(id);
-      }
-      _focusNodes[id]?.dispose();
-      _focusNodes.remove(id);
-      _nodeTileKeys.remove(id);
-    }
+    _disposeNodeResourcesByIds(idsToDelete);
 
     _selectedNodeIds.clear();
     _selectAllLevel = 0;
@@ -8798,6 +8807,48 @@ class OutlineEditorState extends State<OutlineEditor>
     return _marginBasisHeight > 0 ? _marginBasisHeight : availableHeight;
   }
 
+  /// 计算查找匹配状态的哈希摘要
+  ///
+  /// 摘要只包含匹配区间与当前索引，使字数更新、自动保存等无关通知不触发重建。
+  int _watchFindSyncHash(BuildContext context) {
+    return context.select<WorkspaceProvider, int>((p) {
+      final matches = p.findMatches;
+      int hash = p.currentMatchIndex ^ matches.length;
+      for (final m in matches) {
+        hash = Object.hash(hash, m.baseOffset, m.extentOffset);
+      }
+      return hash;
+    });
+  }
+
+  /// 将查找匹配高亮同步到各节点控制器
+  ///
+  /// 同步需要遍历所有节点控制器并逐行设置 findMatches，开销与节点数成正比，
+  /// 因此只在匹配项或当前索引真正变化时执行。
+  void _syncFindHighlightsIfNeeded(BuildContext context) {
+    final int findSyncHash = _watchFindSyncHash(context);
+    if (findSyncHash == _lastFindSyncHash) return;
+    _lastFindSyncHash = findSyncHash;
+    final workspaceProvider = context.read<WorkspaceProvider>();
+    _syncFindHighlightsToControllers(
+      workspaceProvider.findMatches,
+      workspaceProvider.currentMatchIndex,
+    );
+  }
+
+  /// 解析编辑区底色
+  ///
+  /// 默认跟随主题；纸张模式下纸张外背景由淡化设置单独决定。
+  Color _resolveEditorAreaColor(
+    BuildContext context, {
+    required bool isPaperMode,
+    required Color editorBackgroundColor,
+  }) {
+    return isPaperMode
+        ? ColorUtils.getPaperOutsideBackgroundColor(context)
+        : editorBackgroundColor;
+  }
+
   /// 构建编辑器主体内容
   Widget _buildEditorBody(BuildContext context) {
     final colorScheme = widget.colorScheme;
@@ -8810,29 +8861,8 @@ class OutlineEditorState extends State<OutlineEditor>
     }
     _wasMinimized = isMinimized;
 
-    // 监听查找匹配状态变化，仅在匹配项或当前索引变化时重建
-    // 使用哈希摘要避免在字数更新等无关通知时重建整个大纲
-    final int findSyncHash = context.select<WorkspaceProvider, int>((p) {
-      final matches = p.findMatches;
-      int hash = p.currentMatchIndex ^ matches.length;
-      for (final m in matches) {
-        hash = Object.hash(hash, m.baseOffset, m.extentOffset);
-      }
-      return hash;
-    });
-
-    // 将查找匹配高亮同步到各节点控制器
-    // 同步需要遍历所有节点控制器并逐行设置 findMatches，开销与节点数成正比，
-    // 因此只在匹配项或当前索引真正变化时执行；字数更新、自动保存等无关通知
-    // 不应触发全量同步。
-    if (findSyncHash != _lastFindSyncHash) {
-      _lastFindSyncHash = findSyncHash;
-      final workspaceProvider = context.read<WorkspaceProvider>();
-      _syncFindHighlightsToControllers(
-        workspaceProvider.findMatches,
-        workspaceProvider.currentMatchIndex,
-      );
-    }
+    // 同步查找匹配高亮：仅在匹配项或当前索引变化时执行
+    _syncFindHighlightsIfNeeded(context);
 
     // 展示数据包含折叠动画中的子节点行，用于呈现子节点收进圆点的过渡
     final displayRows = _buildDisplayRows();
@@ -8840,9 +8870,11 @@ class OutlineEditorState extends State<OutlineEditor>
     // 编辑区底色：默认跟随主题，自定义时使用配置的颜色；纸张模式下纸张外背景由淡化设置决定
     final bool isPaperMode = SettingsService.instance.outlinePageViewMode == 'paper';
     final Color editorBackgroundColor = ColorUtils.getEditorBackgroundColorForTheme(context);
-    final Color editorAreaColor = isPaperMode
-        ? ColorUtils.getPaperOutsideBackgroundColor(context)
-        : editorBackgroundColor;
+    final Color editorAreaColor = _resolveEditorAreaColor(
+      context,
+      isPaperMode: isPaperMode,
+      editorBackgroundColor: editorBackgroundColor,
+    );
 
     // 文件读取失败：显示错误占位与重试入口，避免空内容被继续编辑或保存
     if (_loadErrorMessage != null) {
