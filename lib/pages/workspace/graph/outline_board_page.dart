@@ -7,11 +7,10 @@ import 'package:quick_write/core/utils/outline_board_layout.dart';
 
 import 'widgets/graph_canvas_painter.dart';
 
-/// 大纲的白板视图
+/// 大纲的只读白板视图
 ///
-/// 只读投影：画布上的一切都由大纲树算出来，画布本身不保存结构，
-/// 关闭页面不会写盘，也不会产生新的图谱文件。点击节点返回对应的
-/// 大纲节点标识，由调用方决定是否跳回大纲对应行。
+/// 内容完全由大纲树投影而来：不读也不写 `.qwgraph`，退出时无需保存。
+/// 点选节点后把大纲节点标识回传给编辑器，由编辑器负责滚动定位。
 class OutlineBoardPage extends StatefulWidget {
   const OutlineBoardPage({
     super.key,
@@ -19,10 +18,10 @@ class OutlineBoardPage extends StatefulWidget {
     required this.roots,
   });
 
-  /// 书籍（或当前主题所在层级）标题，用作页面标题
+  /// 书名，仅用于标题展示
   final String bookTitle;
 
-  /// 大纲根节点，仅用于投影，不在此页面修改
+  /// 打开视图时的大纲根节点快照
   final List<OutlineNode> roots;
 
   @override
@@ -30,27 +29,25 @@ class OutlineBoardPage extends StatefulWidget {
 }
 
 class _OutlineBoardPageState extends State<OutlineBoardPage> {
-  /// 由大纲投影出的只读文档，创建后不再变化
   late final GraphDocument _document = OutlineBoardLayout.build(
     bookTitle: widget.bookTitle,
     roots: widget.roots,
   );
+  final TransformationController _controller = TransformationController();
 
-  /// 当前缩放比例
-  double _scale = 1;
+  /// 画布可视区域尺寸，供「适配屏幕」换算
+  Size _viewport = Size.zero;
 
-  /// 当前平移偏移（屏幕坐标）
-  Offset _offset = Offset.zero;
+  /// 是否已完成首帧自动适配
+  bool _fitted = false;
 
-  /// 是否需要在下一帧按画布内容自适应
-  bool _needsFit = true;
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
-  /// 手势开始时的缩放与偏移，用于增量计算
-  double _gestureStartScale = 1;
-  Offset _gestureStartOffset = Offset.zero;
-  Offset _gestureFocal = Offset.zero;
-
-  /// 画布内容的宽高（由节点包围盒算出）
+  /// 投影内容的包围盒尺寸
   Size get _contentSize {
     double maxX = 0;
     double maxY = 0;
@@ -62,158 +59,144 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
   }
 
   /// 按视口尺寸把内容整体缩放到可见范围
-  void _fitToViewport(Size viewport) {
+  void _fitToViewport() {
     final Size content = _contentSize;
-    if (content.width <= 0 || content.height <= 0) {
-      _scale = 1;
-      _offset = Offset.zero;
-      return;
-    }
+    final Size viewport = _viewport;
+    if (content.isEmpty || viewport.isEmpty) return;
     const double margin = 32;
     final double scaleX = (viewport.width - margin * 2) / content.width;
     final double scaleY = (viewport.height - margin * 2) / content.height;
-    _scale = math.min(math.min(scaleX, scaleY), 1.0).clamp(0.18, 1.0);
-    _offset = Offset(
-      (viewport.width - content.width * _scale) / 2,
-      (viewport.height - content.height * _scale) / 2,
-    );
+    final double scale = math
+        .min(math.min(scaleX, scaleY), 1.0)
+        .clamp(0.18, 4.0);
+    final double dx = (viewport.width - content.width * scale) / 2;
+    final double dy = (viewport.height - content.height * scale) / 2;
+    // 直接构造缩放 + 平移矩阵，避免依赖 Matrix4 的便捷方法在版本间差异
+    _controller.value = Matrix4.identity()
+      ..setEntry(0, 0, scale)
+      ..setEntry(1, 1, scale)
+      ..setEntry(0, 3, dx)
+      ..setEntry(1, 3, dy);
   }
 
-  void _onScaleStart(ScaleStartDetails details) {
-    _gestureStartScale = _scale;
-    _gestureStartOffset = _offset;
-    _gestureFocal = details.localFocalPoint;
-  }
-
-  void _onScaleUpdate(ScaleUpdateDetails details) {
-    setState(() {
-      final double nextScale = (_gestureStartScale * details.scale).clamp(
-        0.18,
-        3.0,
-      );
-      // 以两指中心为锚点缩放，同时叠加平移量
-      final Offset focalDelta = details.localFocalPoint - _gestureFocal;
-      final Offset anchor = _gestureFocal - _gestureStartOffset;
-      _scale = nextScale;
-      _offset =
-          _gestureFocal +
-          focalDelta -
-          anchor * (nextScale / _gestureStartScale);
-    });
+  void _requestFit() {
+    if (!mounted) return;
+    setState(_fitToViewport);
   }
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
-
+    final Size content = _contentSize;
     return Scaffold(
+      backgroundColor: isDark
+          ? const Color(0xFF16181C)
+          : const Color(0xFFF7F8FA),
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text(
-              '白板视图',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
+          children: <Widget>[
+            const Text('白板视图', style: TextStyle(fontSize: 17)),
             Text(
               widget.bookTitle.isEmpty ? '大纲投影' : widget.bookTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 color: colorScheme.onSurfaceVariant,
               ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ],
         ),
-        actions: [
+        actions: <Widget>[
           IconButton(
             tooltip: '适配屏幕',
             icon: const Icon(Icons.fit_screen_outlined),
-            onPressed: () => setState(() => _needsFit = true),
+            onPressed: _requestFit,
           ),
-          const SizedBox(width: 4),
         ],
       ),
-      body: Container(
-        color: isDark ? const Color(0xFF16181C) : const Color(0xFFF7F8FA),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final Size viewport = Size(
-              constraints.maxWidth,
-              constraints.maxHeight,
-            );
-            if (_needsFit) {
-              _needsFit = false;
-              _fitToViewport(viewport);
-            }
-            final Size content = _contentSize;
-
-            return ClipRect(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onScaleStart: _onScaleStart,
-                onScaleUpdate: _onScaleUpdate,
-                onDoubleTap: () => setState(() => _needsFit = true),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: GraphCanvasPainter(
-                          nodes: <String, GraphNode>{
-                            for (final GraphNode node in _document.nodes)
-                              node.id: node,
-                          },
-                          edges: _document.edges,
-                          gridColor: colorScheme.outlineVariant.withValues(
-                            alpha: 0.45,
-                          ),
-                          edgeColor: colorScheme.outline.withValues(alpha: 0.6),
-                          labelColor: colorScheme.onSurfaceVariant,
-                          labelBackground: colorScheme.surface,
-                        ),
-                      ),
-                    ),
-                    Transform(
-                      transform: Matrix4.identity()
-                        ..translate(_offset.dx, _offset.dy)
-                        ..scale(_scale),
-                      child: SizedBox(
-                        width: content.width,
-                        height: content.height,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            for (final GraphNode node in _document.nodes)
-                              Positioned(
-                                left: node.x,
-                                top: node.y,
-                                width: node.width,
-                                height: node.height,
-                                child: _OutlineBoardNodeCard(
-                                  node: node,
-                                  onTap: () => Navigator.of(context).pop(
-                                    OutlineBoardLayout.outlineIdOf(node.id),
-                                  ),
+      body: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          _viewport = Size(constraints.maxWidth, constraints.maxHeight);
+          if (!_fitted) {
+            _fitted = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) => _requestFit());
+          }
+          return ClipRect(
+            child: Stack(
+              children: <Widget>[
+                Positioned.fill(
+                  child: InteractiveViewer(
+                    constrained: false,
+                    transformationController: _controller,
+                    minScale: 0.18,
+                    maxScale: 4,
+                    boundaryMargin: const EdgeInsets.all(800),
+                    child: SizedBox(
+                      width: math.max(content.width, 1),
+                      height: math.max(content.height, 1),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: <Widget>[
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: GraphCanvasPainter(
+                                nodes: <String, GraphNode>{
+                                  for (final GraphNode node in _document.nodes)
+                                    node.id: node,
+                                },
+                                edges: _document.edges,
+                                gridColor: colorScheme.outlineVariant
+                                    .withValues(alpha: 0.45),
+                                edgeColor: colorScheme.outline.withValues(
+                                  alpha: 0.6,
                                 ),
+                                labelColor: colorScheme.onSurfaceVariant,
+                                labelBackground: colorScheme.surface,
                               ),
-                          ],
-                        ),
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                          for (final GraphNode node in _document.nodes)
+                            Positioned(
+                              left: node.x,
+                              top: node.y,
+                              width: node.width,
+                              height: node.height,
+                              child: _OutlineBoardNodeCard(
+                                node: node,
+                                onTap: () => Navigator.of(
+                                  context,
+                                ).pop(OutlineBoardLayout.outlineIdOf(node.id)),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                    // 只读提示
-                    Positioned(
-                      left: 12,
-                      bottom: 12,
+                  ),
+                ),
+                if (_document.nodes.isEmpty)
+                  const Center(
+                    child: Text(
+                      '大纲内容为空',
+                      style: TextStyle(fontSize: 14, color: Colors.grey),
+                    ),
+                  )
+                else
+                  Positioned(
+                    left: 12,
+                    bottom: 12,
+                    child: SafeArea(
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: colorScheme.surface.withValues(alpha: 0.86),
+                          color: colorScheme.surface,
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(
                             color: colorScheme.outlineVariant.withValues(
@@ -230,19 +213,11 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
                         ),
                       ),
                     ),
-                    if (_document.nodes.isEmpty)
-                      Center(
-                        child: Text(
-                          '大纲内容为空',
-                          style: TextStyle(color: colorScheme.onSurfaceVariant),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
