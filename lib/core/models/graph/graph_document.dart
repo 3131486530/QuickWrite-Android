@@ -61,7 +61,6 @@ class GraphNode {
     this.height = 56,
     this.colorHex = '',
     this.parentId = '',
-    this.collapsed = false,
     this.groupId = '',
     this.settingUuid = '',
     this.detail = '',
@@ -101,9 +100,6 @@ class GraphNode {
   /// 白板等模板的节点该字段为空，按自由摆放处理。
   String parentId;
 
-  /// 是否折叠（折叠后其子树不参与布局与渲染）
-  bool collapsed;
-
   /// 所属分组标识（空表示不在分组中）
   String groupId;
 
@@ -138,7 +134,6 @@ class GraphNode {
     height: height,
     colorHex: colorHex,
     parentId: parentId,
-    collapsed: collapsed,
     groupId: groupId,
     settingUuid: settingUuid,
     detail: detail,
@@ -154,7 +149,6 @@ class GraphNode {
     'h': height,
     if (colorHex.isNotEmpty) 'color': colorHex,
     if (parentId.isNotEmpty) 'parent': parentId,
-    if (collapsed) 'collapsed': true,
     if (groupId.isNotEmpty) 'group': groupId,
     if (settingUuid.isNotEmpty) 'setting': settingUuid,
     if (detail.isNotEmpty) 'detail': detail,
@@ -170,7 +164,6 @@ class GraphNode {
     height: _doubleOf(json['h'], 56),
     colorHex: json['color'] as String? ?? '',
     parentId: json['parent'] as String? ?? '',
-    collapsed: json['collapsed'] as bool? ?? false,
     groupId: json['group'] as String? ?? '',
     settingUuid: json['setting'] as String? ?? '',
     detail: json['detail'] as String? ?? '',
