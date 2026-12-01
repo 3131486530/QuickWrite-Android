@@ -7907,17 +7907,15 @@ class OutlineEditorState extends State<OutlineEditor>
     }
     // 列表尚未挂载完成（撤销后列表重建期间），下一帧继续而不是直接放弃定位
     if (!_scrollController.hasClients) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _scrollToNodeWithRetry(
-          nodeId,
-          retryCount + 1,
-          lastJumpOffset,
-          margin: margin,
-          onDone: onDone,
-          center: center,
-          token: token,
-        );
-      });
+      _scheduleScrollRetry(
+        nodeId,
+        retryCount,
+        lastJumpOffset,
+        margin: margin,
+        onDone: onDone,
+        center: center,
+        token: token,
+      );
       return;
     }
 
@@ -7943,6 +7941,60 @@ class OutlineEditorState extends State<OutlineEditor>
     }
 
     // 累计目标节点之前所有已构建节点的实际高度，未构建节点用最近样本高度估算
+    final estimatedOffset = _estimateOffsetBefore(targetIndex, flatList);
+
+    final maxExtent = _scrollController.position.maxScrollExtent;
+    final clampedEstimate = estimatedOffset.clamp(0.0, maxExtent).toDouble();
+
+    final jumpTarget = _resolveRetryJumpTarget(clampedEstimate: clampedEstimate, lastJumpOffset: lastJumpOffset);
+    if (jumpTarget == null) {
+      onDone?.call();
+      return;
+    }
+
+    _scrollController.position.jumpTo(jumpTarget);
+
+    _scheduleScrollRetry(
+      nodeId,
+      retryCount,
+      jumpTarget,
+      margin: margin,
+      onDone: onDone,
+      center: center,
+      token: token,
+    );
+  }
+
+  /// 下一帧继续本轮定位
+  ///
+  /// 统一处理「重试次数 +1 并透传其余参数」的调度，避免调用点重复展开参数。
+  void _scheduleScrollRetry(
+    String nodeId,
+    int retryCount,
+    double? lastJumpOffset, {
+    double margin = 0,
+    VoidCallback? onDone,
+    bool center = false,
+    int? token,
+  }) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scrollToNodeWithRetry(
+        nodeId,
+        retryCount + 1,
+        lastJumpOffset,
+        margin: margin,
+        onDone: onDone,
+        center: center,
+        token: token,
+      );
+    });
+  }
+
+  /// 估算目标行之前所有节点的累计高度
+  ///
+  /// 已构建节点按实际渲染高度累计，未构建节点用最近一次样本高度估算，
+  /// 无任何样本时以 40 作为默认行高。
+  double _estimateOffsetBefore(int targetIndex, List<FlatNode> flatList) {
     double measuredHeight = 0;
     int unmeasuredCount = 0;
     double sampleHeight = 40.0;
@@ -7956,41 +8008,29 @@ class OutlineEditorState extends State<OutlineEditor>
         unmeasuredCount++;
       }
     }
-    final estimatedOffset = measuredHeight + unmeasuredCount * sampleHeight;
+    return measuredHeight + unmeasuredCount * sampleHeight;
+  }
 
+  /// 计算本轮定位的跳转偏移
+  ///
+  /// 估算偏移停滞（多为被 maxScrollExtent 限制或行高估算误差大）时按视口高度
+  /// 逐步推进；目标在当前位置上方时必须向上推进，只朝下扫描会让上方目标永远到不了。
+  /// 已无法再推进时返回 null，表示本轮定位结束。
+  double? _resolveRetryJumpTarget({
+    required double clampedEstimate,
+    required double? lastJumpOffset,
+  }) {
     final maxExtent = _scrollController.position.maxScrollExtent;
     final currentOffset = _scrollController.offset;
-    final clampedEstimate = estimatedOffset.clamp(0.0, maxExtent);
-
-    double jumpTarget;
-    // 估算偏移停滞（多为被 maxScrollExtent 限制或行高估算误差大）时逐步推进；
-    // 目标在当前位置上方时必须向上推进，只朝下扫描会让上方目标永远到不了
     if (lastJumpOffset != null && (clampedEstimate - lastJumpOffset).abs() < 1.0) {
       final double step = _scrollController.position.viewportDimension * 0.6;
-      jumpTarget = clampedEstimate < currentOffset
+      final jumpTarget = clampedEstimate < currentOffset
           ? (currentOffset - step).clamp(0.0, maxExtent)
           : (currentOffset + step).clamp(0.0, maxExtent);
-      if ((jumpTarget - currentOffset).abs() <= 1.0) {
-        onDone?.call();
-        return;
-      }
-    } else {
-      jumpTarget = clampedEstimate;
+      if ((jumpTarget - currentOffset).abs() <= 1.0) return null;
+      return jumpTarget;
     }
-
-    _scrollController.position.jumpTo(jumpTarget);
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _scrollToNodeWithRetry(
-        nodeId,
-        retryCount + 1,
-        jumpTarget,
-        margin: margin,
-        onDone: onDone,
-        center: center,
-        token: token,
-      );
-    });
+    return clampedEstimate;
   }
 
   /// 确保已构建的目标节点在视口内可见
