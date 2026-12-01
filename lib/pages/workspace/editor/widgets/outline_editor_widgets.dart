@@ -79,6 +79,9 @@ class OutlineEditorTopBar extends StatelessWidget {
   /// 打开布局设置卡片回调
   final VoidCallback onOpenSettings;
 
+  /// 打开白板视图回调（把当前大纲投影成只读画布）
+  final VoidCallback onOpenBoard;
+
   /// 当前主题路径名称列表（不含固定在最前面的“全部”）
   ///
   /// 为空时标题显示“大纲编辑器”，非空时按“全部 / 层级… / 当前主题”展示面包屑。
@@ -108,6 +111,7 @@ class OutlineEditorTopBar extends StatelessWidget {
     required this.settingsButtonKey,
     required this.isSettingsCardVisible,
     required this.onOpenSettings,
+    required this.onOpenBoard,
     required this.topicPath,
     required this.onTopicPathTap,
   });
@@ -173,6 +177,13 @@ class OutlineEditorTopBar extends StatelessWidget {
             // 批量选择模式：退出
             _buildIconButton(icon: Icons.close_rounded, tooltip: '退出批量选择', onTap: onExitBatchMode),
           ] else ...[
+            // 白板视图：把当前大纲投影成只读白板画布
+            _buildIconButton(
+              icon: Icons.dashboard_customize_outlined,
+              tooltip: '白板视图',
+              onTap: onOpenBoard,
+            ),
+            const SizedBox(width: 4),
             // 入口开关：与节点操作按钮以分隔线区分开
             // 桌面端提供快捷键查阅入口，移动端没有物理键盘，改为提供批量选择入口
             if (!PlatformCapabilities.isMobile)

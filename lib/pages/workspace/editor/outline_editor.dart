@@ -44,6 +44,7 @@ import 'package:quick_write/core/models/outline_keyword.dart';
 import 'package:quick_write/core/models/outline_link.dart';
 import 'package:quick_write/core/models/outline_note.dart';
 import 'package:quick_write/core/models/outline_table.dart';
+import 'package:quick_write/pages/workspace/graph/outline_board_page.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'utils/drag_cursor.dart';
 import 'utils/outline_shortcut_keys.dart';
@@ -8906,6 +8907,26 @@ class OutlineEditorState extends State<OutlineEditor>
     setState(() => _isSettingsCardVisible = false);
   }
 
+  /// 把当前大纲投影成只读白板视图
+  ///
+  /// 投影完全由大纲树算出，白板侧不保存结构；用户在白板上点选节点后返回，
+  /// 这里负责把大纲滚动定位到对应行。
+  Future<void> _openBoardView() async {
+    if (_roots.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('大纲内容为空')));
+      return;
+    }
+    // 先退出输入态，避免返回后输入框与滚动位置错位
+    FocusManager.instance.primaryFocus?.unfocus();
+    final String? nodeId = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (context) => OutlineBoardPage(bookTitle: widget.title, roots: _roots),
+      ),
+    );
+    if (!mounted || nodeId == null) return;
+    _scrollToNode(nodeId, center: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     // 编辑器内容不随应用界面字号缩放，保留编辑器自身的字体大小设置
@@ -9043,6 +9064,7 @@ class OutlineEditorState extends State<OutlineEditor>
             settingsButtonKey: _settingsButtonKey,
             isSettingsCardVisible: _isSettingsCardVisible,
             onOpenSettings: _showSettingsCard,
+            onOpenBoard: _openBoardView,
             topicPath: _breadcrumbTitles,
             onTopicPathTap: _onBreadcrumbTap,
           ),
