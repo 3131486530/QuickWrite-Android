@@ -375,23 +375,8 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
 
   /// 编辑器级键盘事件处理（节点选区激活时接收键盘事件）
   KeyEventResult onEditorKeyEvent(FocusNode node, KeyEvent event) {
-    // 拦截撤销/恢复的重复事件（长按 Ctrl/Cmd+Z、Ctrl+Y），与 onOutlineKeyEvent 保持一致
-    if (event is KeyRepeatEvent &&
-        (HardwareKeyboard.instance.isControlPressed ||
-            HardwareKeyboard.instance.isMetaPressed)) {
-      if (event.logicalKey == LogicalKeyboardKey.keyZ) {
-        if (HardwareKeyboard.instance.isShiftPressed) {
-          redo();
-        } else {
-          undo();
-        }
-        return KeyEventResult.handled;
-      }
-      if (event.logicalKey == LogicalKeyboardKey.keyY) {
-        redo();
-        return KeyEventResult.handled;
-      }
-    }
+    final repeatResult = _handleEditorRepeatUndoRedo(event);
+    if (repeatResult != null) return repeatResult;
 
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final isShift = HardwareKeyboard.instance.isShiftPressed;
@@ -401,27 +386,9 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
         HardwareKeyboard.instance.isMetaPressed;
     final isAlt = HardwareKeyboard.instance.isAltPressed;
 
-    // Ctrl+S / Cmd+S：保存
-    if (isCommand && event.logicalKey == LogicalKeyboardKey.keyS) {
-      widget.onSave?.call();
-      return KeyEventResult.handled;
-    }
-
-    // Ctrl+F / Cmd+F：打开查找
-    if (isCommand && !isAlt && event.logicalKey == LogicalKeyboardKey.keyF) {
-      context.read<WorkspaceProvider>().openFindReplace();
-      return KeyEventResult.handled;
-    }
-    // Cmd+Option+F：打开查找替换（macOS 习惯）
-    if (isCommand && isAlt && event.logicalKey == LogicalKeyboardKey.keyF) {
-      context.read<WorkspaceProvider>().openFindReplace(showReplace: true);
-      return KeyEventResult.handled;
-    }
-    // Ctrl+H：打开查找替换（Windows 习惯）
-    if (HardwareKeyboard.instance.isControlPressed && event.logicalKey == LogicalKeyboardKey.keyH) {
-      context.read<WorkspaceProvider>().openFindReplace(showReplace: true);
-      return KeyEventResult.handled;
-    }
+    final globalResult =
+        _handleEditorGlobalShortcuts(event, isCommand: isCommand, isAlt: isAlt);
+    if (globalResult != null) return globalResult;
 
     // 标题输入框聚焦时，其余按键交还给输入框默认处理，避免误作用到节点
     if (titleFocusNode.hasFocus) return KeyEventResult.ignored;
@@ -440,18 +407,126 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
 
     // 只读模式下禁用所有修改操作
     if (widget.readOnly) {
-      // Ctrl/Cmd+C：复制选中节点（只读模式下仍允许复制）
-      if (isCommand && event.logicalKey == LogicalKeyboardKey.keyC) {
-        if (selectedNodeIds.isNotEmpty) {
-          copySelectedNodes();
-          return KeyEventResult.handled;
-        }
-      }
-      return KeyEventResult.ignored;
+      return _handleEditorReadOnlyMode(event, isCommand: isCommand);
     }
 
+    final insertResult =
+        _handleEditorInsertShortcuts(event, isCommand: isCommand, isAlt: isAlt);
+    if (insertResult != null) return insertResult;
+
+    final historyResult = _handleEditorHistoryShortcuts(
+      event,
+      isCommand: isCommand,
+      isShift: isShift,
+    );
+    if (historyResult != null) return historyResult;
+
+    final styleResult = _handleEditorTextStyleShortcuts(
+      event,
+      isCommand: isCommand,
+      isAlt: isAlt,
+    );
+    if (styleResult != null) return styleResult;
+
+    // Tab：缩进全部选中节点；Shift+Tab：提升全部选中节点的层级
+    if (selectedNodeIds.isNotEmpty &&
+        event.logicalKey == LogicalKeyboardKey.tab) {
+      if (isShift) {
+        outdentSelectedNodes();
+      } else {
+        indentSelectedNodes();
+      }
+      return KeyEventResult.handled;
+    }
+
+    final selectAllResult =
+        _handleEditorSelectAllToggle(event, isCommand: isCommand);
+    if (selectAllResult != null) return selectAllResult;
+
+    final clipboardResult =
+        _handleEditorClipboardShortcuts(event, isCommand: isCommand);
+    if (clipboardResult != null) return clipboardResult;
+
+    return KeyEventResult.ignored;
+  }
+
+  /// 拦截撤销/恢复的重复事件（长按 Ctrl/Cmd+Z、Ctrl+Y）
+  KeyEventResult? _handleEditorRepeatUndoRedo(KeyEvent event) {
+    if (event is KeyRepeatEvent &&
+        (HardwareKeyboard.instance.isControlPressed ||
+            HardwareKeyboard.instance.isMetaPressed)) {
+      if (event.logicalKey == LogicalKeyboardKey.keyZ) {
+        if (HardwareKeyboard.instance.isShiftPressed) {
+          redo();
+        } else {
+          undo();
+        }
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.keyY) {
+        redo();
+        return KeyEventResult.handled;
+      }
+    }
+    return null;
+  }
+
+  /// 保存与查找替换类全局快捷键
+  KeyEventResult? _handleEditorGlobalShortcuts(
+    KeyEvent event, {
+    required bool isCommand,
+    required bool isAlt,
+  }) {
+    // Ctrl+S / Cmd+S：保存
+    if (isCommand && event.logicalKey == LogicalKeyboardKey.keyS) {
+      widget.onSave?.call();
+      return KeyEventResult.handled;
+    }
+
+    // Ctrl+F / Cmd+F：打开查找
+    if (isCommand && !isAlt && event.logicalKey == LogicalKeyboardKey.keyF) {
+      context.read<WorkspaceProvider>().openFindReplace();
+      return KeyEventResult.handled;
+    }
+    // Cmd+Option+F：打开查找替换（macOS 习惯）
+    if (isCommand && isAlt && event.logicalKey == LogicalKeyboardKey.keyF) {
+      context.read<WorkspaceProvider>().openFindReplace(showReplace: true);
+      return KeyEventResult.handled;
+    }
+    // Ctrl+H：打开查找替换（Windows 习惯）
+    if (HardwareKeyboard.instance.isControlPressed &&
+        event.logicalKey == LogicalKeyboardKey.keyH) {
+      context.read<WorkspaceProvider>().openFindReplace(showReplace: true);
+      return KeyEventResult.handled;
+    }
+    return null;
+  }
+
+  /// 只读模式下的按键处理（仅放行复制）
+  KeyEventResult _handleEditorReadOnlyMode(
+    KeyEvent event, {
+    required bool isCommand,
+  }) {
+    // Ctrl/Cmd+C：复制选中节点（只读模式下仍允许复制）
+    if (isCommand && event.logicalKey == LogicalKeyboardKey.keyC) {
+      if (selectedNodeIds.isNotEmpty) {
+        copySelectedNodes();
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// 关键词/关联/表格插入快捷键
+  KeyEventResult? _handleEditorInsertShortcuts(
+    KeyEvent event, {
+    required bool isCommand,
+    required bool isAlt,
+  }) {
     // Ctrl/Cmd+K：为活动节点打开关键词绑定卡片（存在节点选区时不响应）
-    if (isCommand && !isAlt && selectedNodeIds.isEmpty &&
+    if (isCommand &&
+        !isAlt &&
+        selectedNodeIds.isEmpty &&
         OutlineShortcutKeys.isKeywordKey(event.logicalKey)) {
       final String? activeNodeId = currentActiveNodeId;
       if (activeNodeId != null) {
@@ -461,7 +536,9 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
     }
 
     // Ctrl/Cmd+L：为活动节点选中的文字添加关联（存在节点选区时不响应）
-    if (isCommand && !isAlt && selectedNodeIds.isEmpty &&
+    if (isCommand &&
+        !isAlt &&
+        selectedNodeIds.isEmpty &&
         OutlineShortcutKeys.isLinkKey(event.logicalKey)) {
       final String? activeNodeId = currentActiveNodeId;
       if (activeNodeId != null) {
@@ -471,7 +548,9 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
     }
 
     // Ctrl/Cmd+Alt+T：为活动节点插入表格（存在节点选区时不响应）
-    if (isCommand && isAlt && selectedNodeIds.isEmpty &&
+    if (isCommand &&
+        isAlt &&
+        selectedNodeIds.isEmpty &&
         OutlineShortcutKeys.isTableKey(event.logicalKey)) {
       final String? activeNodeId = currentActiveNodeId;
       if (activeNodeId != null) {
@@ -479,7 +558,15 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
         return KeyEventResult.handled;
       }
     }
+    return null;
+  }
 
+  /// 撤销/重做快捷键
+  KeyEventResult? _handleEditorHistoryShortcuts(
+    KeyEvent event, {
+    required bool isCommand,
+    required bool isShift,
+  }) {
     // Ctrl/Cmd+Z：撤销；Ctrl/Cmd+Shift+Z：重做（macOS 习惯）；Ctrl+Y：重做（Windows 习惯）
     if (isCommand && event.logicalKey == LogicalKeyboardKey.keyZ) {
       if (isShift) {
@@ -489,97 +576,116 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
       }
       return KeyEventResult.handled;
     }
-    if (HardwareKeyboard.instance.isControlPressed && event.logicalKey == LogicalKeyboardKey.keyY) {
+    if (HardwareKeyboard.instance.isControlPressed &&
+        event.logicalKey == LogicalKeyboardKey.keyY) {
       redo();
       return KeyEventResult.handled;
     }
+    return null;
+  }
 
-    // ================= 文字样式快捷键（作用于节点选区）=================
+  /// 文字样式快捷键（作用于节点选区）
+  KeyEventResult? _handleEditorTextStyleShortcuts(
+    KeyEvent event, {
+    required bool isCommand,
+    required bool isAlt,
+  }) {
+    if (selectedNodeIds.isEmpty) return null;
+    final targetIds = selectedNodeIds.toList();
 
-    if (selectedNodeIds.isNotEmpty) {
-      final targetIds = selectedNodeIds.toList();
+    // Ctrl/Cmd+B：加粗；Ctrl/Cmd+I：斜体；Ctrl/Cmd+U：下划线；Ctrl/Cmd+Enter：删除线
+    if (isCommand && !isAlt) {
+      if (event.logicalKey == LogicalKeyboardKey.keyB) {
+        toggleTextStyleOnNodes(targetIds, TextStyleFlags.toggleBold);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.keyI) {
+        toggleTextStyleOnNodes(targetIds, TextStyleFlags.toggleItalic);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.keyU) {
+        toggleTextStyleOnNodes(targetIds, TextStyleFlags.toggleUnderline);
+        return KeyEventResult.handled;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.enter) {
+        toggleTextStyleOnNodes(targetIds, TextStyleFlags.toggleStrikethrough);
+        return KeyEventResult.handled;
+      }
+    }
 
-      // Ctrl/Cmd+B：加粗；Ctrl/Cmd+I：斜体；Ctrl/Cmd+U：下划线；Ctrl/Cmd+Enter：删除线
-      if (isCommand && !isAlt) {
-        if (event.logicalKey == LogicalKeyboardKey.keyB) {
-          toggleTextStyleOnNodes(targetIds, TextStyleFlags.toggleBold);
-          return KeyEventResult.handled;
-        }
-        if (event.logicalKey == LogicalKeyboardKey.keyI) {
-          toggleTextStyleOnNodes(targetIds, TextStyleFlags.toggleItalic);
-          return KeyEventResult.handled;
-        }
-        if (event.logicalKey == LogicalKeyboardKey.keyU) {
-          toggleTextStyleOnNodes(targetIds, TextStyleFlags.toggleUnderline);
-          return KeyEventResult.handled;
-        }
-        if (event.logicalKey == LogicalKeyboardKey.enter) {
-          toggleTextStyleOnNodes(targetIds, TextStyleFlags.toggleStrikethrough);
-          return KeyEventResult.handled;
-        }
+    // Alt+数字：设置标题级别
+    if (isAlt && !isCommand) {
+      final level = OutlineShortcutKeys.headingLevelFromKey(event.logicalKey);
+      if (level != null) {
+        setNodeHeadingLevel(targetIds, level);
+        return KeyEventResult.handled;
       }
 
-      // Alt+数字：设置标题级别
-      if (isAlt && !isCommand) {
-        final level = OutlineShortcutKeys.headingLevelFromKey(event.logicalKey);
-        if (level != null) {
-          setNodeHeadingLevel(targetIds, level);
-          return KeyEventResult.handled;
-        }
-
-        // Alt+字母：设置字体颜色（D 为清除）
-        if (OutlineShortcutKeys.isColorLetterKey(event.logicalKey)) {
-          if (OutlineShortcutKeys.isClearColorKey(event.logicalKey)) {
-            applyColorToNodes(targetIds, clearForeground: true);
-          } else {
-            applyColorToNodes(targetIds, foregroundColor: OutlineShortcutKeys.foregroundColor(event.logicalKey));
-          }
-          return KeyEventResult.handled;
-        }
-      }
-
-      // Ctrl/Cmd+Alt+字母：设置字底颜色（D 为清除）
-      if (isCommand && isAlt && OutlineShortcutKeys.isColorLetterKey(event.logicalKey)) {
+      // Alt+字母：设置字体颜色（D 为清除）
+      if (OutlineShortcutKeys.isColorLetterKey(event.logicalKey)) {
         if (OutlineShortcutKeys.isClearColorKey(event.logicalKey)) {
-          applyColorToNodes(targetIds, clearBackground: true);
+          applyColorToNodes(targetIds, clearForeground: true);
         } else {
-          applyColorToNodes(targetIds, backgroundColor: OutlineShortcutKeys.backgroundColor(event.logicalKey));
+          applyColorToNodes(
+            targetIds,
+            foregroundColor: OutlineShortcutKeys.foregroundColor(
+              event.logicalKey,
+            ),
+          );
         }
         return KeyEventResult.handled;
       }
     }
 
-    // Tab：缩进全部选中节点；Shift+Tab：提升全部选中节点的层级
-    if (selectedNodeIds.isNotEmpty && event.logicalKey == LogicalKeyboardKey.tab) {
-      if (isShift) {
-        outdentSelectedNodes();
+    // Ctrl/Cmd+Alt+字母：设置字底颜色（D 为清除）
+    if (isCommand &&
+        isAlt &&
+        OutlineShortcutKeys.isColorLetterKey(event.logicalKey)) {
+      if (OutlineShortcutKeys.isClearColorKey(event.logicalKey)) {
+        applyColorToNodes(targetIds, clearBackground: true);
       } else {
-        indentSelectedNodes();
+        applyColorToNodes(
+          targetIds,
+          backgroundColor: OutlineShortcutKeys.backgroundColor(
+            event.logicalKey,
+          ),
+        );
       }
       return KeyEventResult.handled;
     }
+    return null;
+  }
 
-    // Ctrl/Cmd+A：在主题选区与文档选区间切换
-    if (isCommand && event.logicalKey == LogicalKeyboardKey.keyA) {
-      if (selectAllLevel == 1) {
-        // 主题已选 → 全选文档
-        final flatList = flattenNodes();
-        selectedNodeIds
-          ..clear()
-          ..addAll(expandWithDescendants(flatList.map((f) => f.node.id)));
-        selectAllLevel = 2;
-        selectionAnchorIndex = 0;
-        setState(() {});
-        return KeyEventResult.handled;
-      } else if (selectAllLevel == 2) {
-        // 文档已选 → 取消全选
-        clearSelectionAndRefocus();
-        return KeyEventResult.handled;
-      }
-      // 无节点选区时放行，由输入框执行默认全选文本
-      return KeyEventResult.ignored;
+  /// Ctrl/Cmd+A：在主题选区与文档选区间切换
+  KeyEventResult? _handleEditorSelectAllToggle(
+    KeyEvent event, {
+    required bool isCommand,
+  }) {
+    if (!isCommand || event.logicalKey != LogicalKeyboardKey.keyA) return null;
+    if (selectAllLevel == 1) {
+      // 主题已选 → 全选文档
+      final flatList = flattenNodes();
+      selectedNodeIds
+        ..clear()
+        ..addAll(expandWithDescendants(flatList.map((f) => f.node.id)));
+      selectAllLevel = 2;
+      selectionAnchorIndex = 0;
+      setState(() {});
+      return KeyEventResult.handled;
+    } else if (selectAllLevel == 2) {
+      // 文档已选 → 取消全选
+      clearSelectionAndRefocus();
+      return KeyEventResult.handled;
     }
+    // 无节点选区时放行，由输入框执行默认全选文本
+    return KeyEventResult.ignored;
+  }
 
+  /// 复制/剪切/粘贴/删除选中节点
+  KeyEventResult? _handleEditorClipboardShortcuts(
+    KeyEvent event, {
+    required bool isCommand,
+  }) {
     // Ctrl/Cmd+C：复制选中节点
     if (isCommand && event.logicalKey == LogicalKeyboardKey.keyC) {
       if (selectedNodeIds.isNotEmpty) {
@@ -605,13 +711,13 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
     }
 
     // Delete/Backspace：删除选中节点
-    if (event.logicalKey == LogicalKeyboardKey.delete || event.logicalKey == LogicalKeyboardKey.backspace) {
+    if (event.logicalKey == LogicalKeyboardKey.delete ||
+        event.logicalKey == LogicalKeyboardKey.backspace) {
       if (selectedNodeIds.isNotEmpty) {
         deleteSelectedNodes();
         return KeyEventResult.handled;
       }
     }
-
-    return KeyEventResult.ignored;
+    return null;
   }
 }
