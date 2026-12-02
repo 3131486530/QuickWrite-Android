@@ -820,18 +820,20 @@ class BookshelfProvider extends ChangeNotifier {
   /// [groupUuid] 目标分组 UUID，空字符串表示"未分组"
   Future<void> moveBooksToGroup(List<String> bookUuids, String groupUuid) async {
     // 更新修改时间，使分组变更能被同步识别
+    // 用 firstOrNull 收集实际存在的书籍：UUID 可能已因删除或云端同步而失效
     final now = DateTime.now();
+    final movedBooks = <BookModel>[];
     for (final uuid in bookUuids) {
-      final book = _allBooks.firstWhere((b) => b.uuid == uuid);
+      final book = _allBooks.where((b) => b.uuid == uuid).firstOrNull;
+      if (book == null) continue;
       book.groupId = groupUuid;
       book.updatedAt = now;
+      movedBooks.add(book);
     }
+    if (movedBooks.isEmpty) return;
 
     await _isar.writeTxn(() async {
-      for (final uuid in bookUuids) {
-        final book = _allBooks.firstWhere((b) => b.uuid == uuid);
-        await _isar.bookModels.put(book);
-      }
+      await _isar.bookModels.putAll(movedBooks);
     });
 
     notifyListeners();
@@ -852,7 +854,9 @@ class BookshelfProvider extends ChangeNotifier {
     required String synopsis,
     required String coverFileName,
   }) async {
-    final book = _allBooks.firstWhere((b) => b.uuid == bookUuid);
+    // 书籍可能已被删除或回收，此时无需再更新
+    final book = _allBooks.where((b) => b.uuid == bookUuid).firstOrNull;
+    if (book == null) return;
     final bookFolderService = BookFolderService();
 
     // 清除旧封面缓存（书名变化时封面文件随之移动到新的作品目录）
