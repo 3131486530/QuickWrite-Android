@@ -403,6 +403,46 @@ mixin BookDataMixin on WorkspaceStateBase {
     return fileName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
   }
 
+  /// 目标路径已被占用时另取文件名，返回实际路径与所用序号
+  ///
+  /// 序号为 1 表示沿用目标路径。重命名正文时若目标位置已存在同名文件，
+  /// 直接 rename 会静默覆盖对方内容，必须绕开
+  ({String path, int suffix}) _resolveUniqueTargetPath({
+    required String desiredPath,
+    required String currentPath,
+  }) {
+    if (desiredPath == currentPath || !File(desiredPath).existsSync()) {
+      return (path: desiredPath, suffix: 1);
+    }
+    final int sepIndex = desiredPath.lastIndexOf(Platform.pathSeparator);
+    final String dir = sepIndex >= 0 ? desiredPath.substring(0, sepIndex + 1) : '';
+    final String name = sepIndex >= 0 ? desiredPath.substring(sepIndex + 1) : desiredPath;
+    final int dotIndex = name.lastIndexOf('.');
+    final String stem = dotIndex > 0 ? name.substring(0, dotIndex) : name;
+    final String ext = dotIndex > 0 ? name.substring(dotIndex) : '';
+    for (int index = 2; index < 1000; index++) {
+      final String candidate = '$dir$stem ($index)$ext';
+      if (!File(candidate).existsSync()) {
+        return (path: candidate, suffix: index);
+      }
+    }
+    final int fallback = DateTime.now().microsecondsSinceEpoch;
+    return (path: '$dir$stem ($fallback)$ext', suffix: fallback);
+  }
+
+  /// 给相对路径的文件名追加序号，保留扩展名
+  ///
+  /// `正文/第一章.txt` + 2 -> `正文/第一章 (2).txt`
+  String _withNameSuffix(String relativePath, int index) {
+    final int slashIndex = relativePath.lastIndexOf('/');
+    final String dir = slashIndex >= 0 ? relativePath.substring(0, slashIndex + 1) : '';
+    final String name = slashIndex >= 0 ? relativePath.substring(slashIndex + 1) : relativePath;
+    final int dotIndex = name.lastIndexOf('.');
+    final String stem = dotIndex > 0 ? name.substring(0, dotIndex) : name;
+    final String ext = dotIndex > 0 ? name.substring(dotIndex) : '';
+    return '$dir$stem ($index)$ext';
+  }
+
   /// 更新章节标题
   /// 返回是否更新成功
   Future<bool> _updateChapterTitle(ChapterModel chapter, String newTitle) async {
@@ -445,8 +485,17 @@ mixin BookDataMixin on WorkspaceStateBase {
         if (!await parentDir.exists()) {
           await parentDir.create(recursive: true);
         }
+        // 同分卷下已有同名章节时，rename 会静默覆盖对方正文，
+        // 这里追加「 (n)」另取文件名，并把实际路径写回章节
+        final ({String path, int suffix}) target = _resolveUniqueTargetPath(
+          desiredPath: newFilePath,
+          currentPath: oldFilePath,
+        );
+        if (target.suffix > 1) {
+          chapter.filePath = _withNameSuffix(chapter.filePath, target.suffix);
+        }
         // 重命名文件
-        await oldFile.rename(newFilePath);
+        await oldFile.rename(target.path);
       }
     } catch (e) {
       debugPrint('重命名章节文件失败: $e');
@@ -836,7 +885,15 @@ mixin BookDataMixin on WorkspaceStateBase {
       if (!await parentDir.exists()) {
         await parentDir.create(recursive: true);
       }
-      await oldFile.rename(newFile.path);
+      // 目标分卷下可能残留同名文件，直接 rename 会覆盖它，按「 (n)」另取文件名
+      final ({String path, int suffix}) target = _resolveUniqueTargetPath(
+        desiredPath: newFile.path,
+        currentPath: oldFilePath,
+      );
+      if (target.suffix > 1) {
+        chapter.filePath = _withNameSuffix(chapter.filePath, target.suffix);
+      }
+      await oldFile.rename(target.path);
       return true;
     } catch (e) {
       debugPrint('移动章节文件失败: $e');
@@ -985,55 +1042,6 @@ mixin BookDataMixin on WorkspaceStateBase {
     _notifyBookshelfRefresh();
 
     return movedCount;
-  }
-
-  /// 批量导出章节
-  /// [chapterUuids] 要导出的章节UUID列表
-  /// [outputDir] 导出目录路径
-  /// 返回成功导出的数量
-  Future<int> exportChapters({
-    required List<String> chapterUuids,
-    required String outputDir,
-  }) async {
-    if (_currentBook == null) return 0;
-
-    int exportedCount = 0;
-
-    // 确保输出目录存在
-    final outputDirectory = Directory(outputDir);
-    if (!await outputDirectory.exists()) {
-      await outputDirectory.create(recursive: true);
-    }
-
-    for (final chapterUuid in chapterUuids) {
-      final chapter = _chapters.where((c) => c.uuid == chapterUuid).firstOrNull;
-      if (chapter == null) continue;
-
-      try {
-        // 读取章节内容
-        final content = await readChapterContent(chapter);
-        // 生成导出文件名（包含分卷名作为子目录）
-        final volumeName = getVolumeName(chapter.volumeUuid);
-        String exportFilePath;
-        if (volumeName.isNotEmpty) {
-          final volumeDir = Directory('$outputDir${Platform.pathSeparator}${_sanitizeFileName(volumeName)}');
-          if (!await volumeDir.exists()) {
-            await volumeDir.create(recursive: true);
-          }
-          exportFilePath = '$outputDir${Platform.pathSeparator}${_sanitizeFileName(volumeName)}${Platform.pathSeparator}${_sanitizeFileName(chapter.title)}.txt';
-        } else {
-          exportFilePath = '$outputDir${Platform.pathSeparator}${_sanitizeFileName(chapter.title)}.txt';
-        }
-        // 写入文件
-        final exportFile = File(exportFilePath);
-        await exportFile.writeAsString(content);
-        exportedCount++;
-      } catch (e) {
-        debugPrint('导出章节失败: ${chapter.title}, 错误: $e');
-      }
-    }
-
-    return exportedCount;
   }
 
   /// 移动章节到指定分卷
@@ -1880,17 +1888,27 @@ mixin BookDataMixin on WorkspaceStateBase {
         if (!await newFile.parent.exists()) {
           await newFile.parent.create(recursive: true);
         }
-        await oldFile.rename(newFilePath);
+        // 同分组下已有同名设定项时不能直接 rename，否则覆盖对方正文
+        final ({String path, int suffix}) target = _resolveUniqueTargetPath(
+          desiredPath: newFilePath,
+          currentPath: oldFilePath,
+        );
+        if (target.suffix > 1) {
+          item.filePath = _withNameSuffix(item.filePath, target.suffix);
+        }
+        await oldFile.rename(target.path);
       }
     } catch (e) {
       debugPrint('重命名设定项文件失败: $e');
       return false;
     }
 
+    // 正文可能因重名追加了序号，伴生文件必须跟着实际落盘路径走
+    final String actualFilePath = getSettingItemFilePath(item);
     // 伴生文件随正文一同迁移
-    await _moveSettingCompanionFile(oldFilePath, newFilePath);
+    await _moveSettingCompanionFile(oldFilePath, actualFilePath);
     // 折叠状态为本地专用文件，随正文一同迁移
-    await _moveSettingFoldStateFile(oldFilePath, newFilePath);
+    await _moveSettingFoldStateFile(oldFilePath, actualFilePath);
 
     // 重命名备份目录（沿用标题变更后的新目录名）
     await BackupService.instance.renameSettingBackupDir(
@@ -2355,17 +2373,27 @@ mixin BookDataMixin on WorkspaceStateBase {
         if (!await newFile.parent.exists()) {
           await newFile.parent.create(recursive: true);
         }
-        await oldFile.rename(newFilePath);
+        // 目标分组下若残留在同名文件，rename 会把它覆盖掉，先另取文件名
+        final ({String path, int suffix}) target = _resolveUniqueTargetPath(
+          desiredPath: newFilePath,
+          currentPath: oldFilePath,
+        );
+        if (target.suffix > 1) {
+          item.filePath = _withNameSuffix(item.filePath, target.suffix);
+        }
+        await oldFile.rename(target.path);
       }
     } catch (e) {
       debugPrint('移动设定项文件失败: $e');
       return false;
     }
 
+    // 正文可能因重名追加了序号，伴生文件必须跟着实际落盘路径走
+    final String actualFilePath = getSettingItemFilePath(item);
     // 伴生文件随正文一同迁移
-    await _moveSettingCompanionFile(oldFilePath, newFilePath);
+    await _moveSettingCompanionFile(oldFilePath, actualFilePath);
     // 折叠状态为本地专用文件，随正文一同迁移
-    await _moveSettingFoldStateFile(oldFilePath, newFilePath);
+    await _moveSettingFoldStateFile(oldFilePath, actualFilePath);
 
     // 更新组内序号
     final targetGroupItems = _settingItems.where((i) => i.groupUuid == targetGroupUuid && i.uuid != itemUuid).toList();
