@@ -13,7 +13,6 @@ import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/custom_highlight_regex.dart';
 import 'package:quick_write/core/utils/highlight_range_resolver.dart';
 import 'package:quick_write/pages/workspace/reader/reader_paginator.dart';
-import 'package:quick_write/shared/widgets/qw_text_field.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
 /// 阅读模式中的一章
@@ -1054,158 +1053,32 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
     );
   }
 
-  /// 编辑选中的段落：弹窗改完写回正文与章节文件
+  /// 编辑选中的段落：面板改完写回正文与章节文件
   ///
-  /// 位置逻辑与长按浮动栏完全同源：取长按点在栈内的局部坐标换算成全局坐标，
-  /// 胶囊面板贴在该点上方（空间不足贴下方），并夹在可视区与键盘之间。
+  /// 不再锚定在长按点附近，统一走公共输入弹窗：移动端与随机取名面板同款
+  /// （贴底浮出、四周留白、圆角 14、elevation 4、随输入法整体上移、淡入）；
+  /// trimInput 置否，保留段落原有的首尾空白（如首行缩进）。
   Future<void> _editSelectedParagraph() async {
     final int? index = _selectedParagraph;
-    final RenderBox? box = _rootKey.currentContext?.findRenderObject() as RenderBox?;
-    final Offset anchor = box == null
-        ? Offset(MediaQuery.sizeOf(context).width / 2,
-            MediaQuery.sizeOf(context).height / 2)
-        : box.localToGlobal(_selectionAnchor);
     _hideSelectionBar();
     if (index == null || index >= _paragraphs.length) return;
-    final TextEditingController controller =
-        TextEditingController(text: _paragraphs[index]);
-    final String? edited = await showGeneralDialog<String>(
+    String? edited;
+    await showInputDialog(
       context: context,
-      barrierDismissible: true,
-      barrierLabel: '关闭段落编辑',
-      barrierColor: Colors.black.withValues(alpha: 0.12),
-      transitionDuration: const Duration(milliseconds: 120),
-      pageBuilder: (
-        BuildContext dialogContext,
-        Animation<double> animation,
-        Animation<double> secondaryAnimation,
-      ) {
-        return CustomSingleChildLayout(
-          delegate: _CapsulePanelLayout(
-            anchor: anchor,
-            gap: 10,
-            keyboard: MediaQuery.viewInsetsOf(dialogContext).bottom,
-          ),
-          child: _buildParagraphEditorPanel(dialogContext, controller, index),
-        );
+      title: '编辑第 ${index + 1} 段',
+      hintText: '请输入段落内容',
+      confirmText: '保存',
+      initialValue: _paragraphs[index],
+      maxLines: 6,
+      allowEmpty: true,
+      trimInput: false,
+      onConfirm: (String value) async {
+        edited = value;
+        return null;
       },
     );
-    controller.dispose();
     if (!mounted || edited == null) return;
-    await _replaceParagraph(index, edited);
-  }
-
-  /// 段落编辑面板：照搬长按浮动胶囊栏的材质与控件样式
-  ///
-  /// 同背景色、同 elevation 4、同字号 accent 图标动作（按钮自身不带圆角，靠外层裁切），
-  /// 动作之间同样用 0.5×18 的细竖线分隔，只是把动作换成取消 / 保存；
-  /// 外层圆角取小一号的 14，不用高度一半的胶囊。
-  Widget _buildParagraphEditorPanel(
-    BuildContext dialogContext,
-    TextEditingController controller,
-    int index,
-  ) {
-    final SettingsService settings = SettingsService.instance;
-    final Color background =
-        ColorUtils.getEditorBackgroundColorForTheme(dialogContext);
-    final Color contentColor = ColorUtils.getFontColorForTheme(dialogContext);
-    final Color accent = Theme.of(dialogContext).colorScheme.primary;
-
-    Widget action({
-      required IconData icon,
-      required String label,
-      required VoidCallback onTap,
-    }) {
-      return InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(icon, size: 16, color: accent),
-              const SizedBox(width: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: settings.fontFamily,
-                  fontSize: 13,
-                  color: contentColor,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 220, maxWidth: 560),
-      child: Material(
-        color: background,
-        elevation: 4,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(14)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 10, 18, 6),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              // 用 QwTextField 而非原生 TextField：光标颜色走「自定义光标色 → 主题主色」，
-              // 光标样式（常驻 / 呼吸）也随设置生效，与编辑器内的光标表现一致
-              QwTextField(
-                controller: controller,
-                autofocus: true,
-                minLines: 2,
-                maxLines: 6,
-                keyboardType: TextInputType.multiline,
-                textInputAction: TextInputAction.newline,
-                style: TextStyle(
-                  fontFamily: settings.fontFamily,
-                  fontSize: settings.fontSize,
-                  height: settings.lineHeight,
-                  color: contentColor,
-                ),
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: '编辑第 ${index + 1} 段',
-                  hintStyle: TextStyle(
-                    fontFamily: settings.fontFamily,
-                    fontSize: settings.fontSize,
-                    color: contentColor.withValues(alpha: 0.35),
-                  ),
-                ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: <Widget>[
-                  action(
-                    icon: Icons.close_rounded,
-                    label: '取消',
-                    onTap: () => Navigator.of(dialogContext).pop(),
-                  ),
-                  SizedBox(
-                    width: 0.5,
-                    height: 18,
-                    child: ColoredBox(color: contentColor.withValues(alpha: 0.2)),
-                  ),
-                  action(
-                    icon: Icons.check_rounded,
-                    label: '保存',
-                    onTap: () =>
-                        Navigator.of(dialogContext).pop(controller.text),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+    await _replaceParagraph(index, edited!);
   }
 
   /// 用 [text] 替换当前章第 [index] 段，并写回章节文件
@@ -1604,42 +1477,3 @@ class _DashedLinePainter extends CustomPainter {
   bool shouldRepaint(covariant _DashedLinePainter oldDelegate) => oldDelegate.color != color;
 }
 
-/// 胶囊浮层定位委托：与长按浮动栏同一套算法
-/// （贴锚点上方，上方不够贴下方，左右夹在可视区内，且不压键盘）。
-class _CapsulePanelLayout extends SingleChildLayoutDelegate {
-  _CapsulePanelLayout({
-    required this.anchor,
-    required this.gap,
-    required this.keyboard,
-  });
-
-  final Offset anchor;
-  final double gap;
-  final double keyboard;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
-    return BoxConstraints(
-      minWidth: 220,
-      maxWidth: math.min(560, constraints.maxWidth - 32),
-    );
-  }
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
-    final double left = (anchor.dx - childSize.width / 2)
-        .clamp(16.0, math.max(16.0, size.width - childSize.width - 16));
-    final double maxBottom = size.height - keyboard - 8;
-    double top = anchor.dy - childSize.height - gap;
-    if (top < 8) top = anchor.dy + 22;
-    if (top + childSize.height > maxBottom) {
-      top = math.max(8.0, maxBottom - childSize.height);
-    }
-    return Offset(left, top);
-  }
-
-  @override
-  bool shouldRelayout(_CapsulePanelLayout oldDelegate) {
-    return oldDelegate.anchor != anchor || oldDelegate.keyboard != keyboard;
-  }
-}

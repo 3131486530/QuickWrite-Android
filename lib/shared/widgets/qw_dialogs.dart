@@ -885,6 +885,7 @@ class _DraggableDialogState extends State<_DraggableDialog> {
 /// [initialValue] 初始值（用于编辑场景）
 /// [maxLines] 输入框最大行数，大于 1 时为多行编辑
 /// [allowEmpty] 是否允许提交空内容（如清空连线说明），默认不允许
+/// [trimInput] 是否去除输入内容的首尾空白，默认去除；正文段落等需保留缩进时置否
 /// [onConfirm] 确认回调，参数为输入的值，返回错误信息（null 表示成功）
 Future<void> showInputDialog({
   required BuildContext context,
@@ -896,6 +897,7 @@ Future<void> showInputDialog({
   String? subtitle,
   int maxLines = 1,
   bool allowEmpty = false,
+  bool trimInput = true,
   required Future<String?> Function(String) onConfirm,
 }) {
   return showDialogBase(
@@ -913,6 +915,7 @@ Future<void> showInputDialog({
       subtitle: subtitle,
       maxLines: maxLines,
       allowEmpty: allowEmpty,
+      trimInput: trimInput,
       onConfirm: onConfirm,
     ),
   );
@@ -927,6 +930,7 @@ class _InputDialogContent extends StatefulWidget {
   final String? subtitle;
   final int maxLines;
   final bool allowEmpty;
+  final bool trimInput;
   final Future<String?> Function(String) onConfirm;
 
   const _InputDialogContent({
@@ -937,6 +941,7 @@ class _InputDialogContent extends StatefulWidget {
     this.subtitle,
     this.maxLines = 1,
     this.allowEmpty = false,
+    this.trimInput = true,
     required this.onConfirm,
   });
 
@@ -965,9 +970,11 @@ class _InputDialogContentState extends State<_InputDialogContent> {
   }
 
   Future<void> _handleConfirm() async {
-    final value = _controller.text.trim();
+    final String raw = _controller.text;
+    // 正文段落可保留首尾空白（如首行缩进），空值校验仍按去空白后的内容判断
+    final String value = widget.trimInput ? raw.trim() : raw;
 
-    if (value.isEmpty && !widget.allowEmpty) {
+    if (value.trim().isEmpty && !widget.allowEmpty) {
       setState(() => _errorMessage = '请输入内容');
       return;
     }
