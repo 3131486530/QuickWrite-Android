@@ -205,7 +205,17 @@ class OutlineNoteService {
       if (!await candidate.exists()) return candidateName;
       if (await candidate.length() == sourceSize) return candidateName;
     }
-    return primary;
+
+    // 序号被占满（同摘要不同内容，理论上只会来自摘要碰撞）时改用带时间戳的名字：
+    // 此处绝不能退回 primary —— 调用方在目标文件已存在时会跳过复制，
+    // 返回一个内容不一致的既有文件名，会让该设定项显示成别人的图片。
+    final String fallbackStem = '$digest-${DateTime.now().microsecondsSinceEpoch}';
+    for (int index = 0; index < 100; index++) {
+      final String candidateName = index == 0 ? '$fallbackStem$extension' : '$fallbackStem-$index$extension';
+      final File candidate = File('${targetDir.path}$separator$candidateName');
+      if (!await candidate.exists()) return candidateName;
+    }
+    return '${fallbackStem}-${DateTime.now().microsecondsSinceEpoch}$extension';
   }
 
   /// 判断图片是否仍被所在目录的其它设定项引用
