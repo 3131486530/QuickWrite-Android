@@ -7,6 +7,7 @@ import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/utils/clipboard_state_cache.dart';
 import 'package:quick_write/core/utils/code_line_selection_utils.dart';
+import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/core/utils/paragraph_formatter.dart';
 import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
 import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
@@ -417,7 +418,7 @@ void _openGraph(BuildContext context, WorkspaceProvider provider) {
     return;
   }
   Navigator.of(context).push(
-    MaterialPageRoute<bool>(
+    NoTransitionPageRoute<bool>(
       builder: (_) => GraphListPage(bookTitle: bookTitle),
     ),
   );

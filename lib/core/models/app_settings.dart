@@ -311,6 +311,14 @@ class AppSettings {
   /// 'none' 表示不占用位置
   final String quickInputBarThirdAction;
 
+  /// 快捷输入栏右侧操作区第四个图标的动作标识，取值同 [quickInputBarLeftAction]，
+  /// 'none' 表示不占用位置
+  final String quickInputBarFourthAction;
+
+  /// 快捷输入栏右侧操作区第五个图标的动作标识，取值同 [quickInputBarLeftAction]，
+  /// 'none' 表示不占用位置
+  final String quickInputBarFifthAction;
+
   /// 大纲编辑器底部快捷输入（自定义符号栏）面板是否默认展开
   ///
   /// 关掉后唤起键盘不再自动弹出该面板，需要时点工具栏图标手动展开
@@ -509,6 +517,8 @@ class AppSettings {
     this.quickInputBarLeftAction = 'quickPhrase', // 快捷输入栏右侧操作区左侧图标
     this.quickInputBarRightAction = 'settings',
     this.quickInputBarThirdAction = 'none',
+    this.quickInputBarFourthAction = 'none',
+    this.quickInputBarFifthAction = 'none',
     this.outlineQuickInputPanelOpen = false, // 快捷输入栏右侧操作区右侧图标
     this.quickInputSymbolsText, // 快捷输入栏自定义符号列表（null 表示使用默认列表）
     this.quickPhrases = const [], // 快捷短语列表（移动端）
@@ -665,6 +675,10 @@ class AppSettings {
       quickInputBarLeftAction: autoBackupJson['quickInputBarLeftAction'] as String? ?? defaults.quickInputBarLeftAction,
       quickInputBarRightAction: autoBackupJson['quickInputBarRightAction'] as String? ?? defaults.quickInputBarRightAction,
       quickInputBarThirdAction: autoBackupJson['quickInputBarThirdAction'] as String? ?? defaults.quickInputBarThirdAction,
+      quickInputBarFourthAction:
+          autoBackupJson['quickInputBarFourthAction'] as String? ?? defaults.quickInputBarFourthAction,
+      quickInputBarFifthAction:
+          autoBackupJson['quickInputBarFifthAction'] as String? ?? defaults.quickInputBarFifthAction,
       outlineQuickInputPanelOpen: autoBackupJson['outlineQuickInputPanelOpen'] as bool? ?? defaults.outlineQuickInputPanelOpen,
       quickInputSymbolsText: autoBackupJson['quickInputSymbolsText'] as String?,
       quickPhrases: _parseQuickPhrases(autoBackupJson['quickPhrases']),
@@ -837,6 +851,8 @@ class AppSettings {
           'quickInputBarLeftAction': quickInputBarLeftAction,
           'quickInputBarRightAction': quickInputBarRightAction,
           'quickInputBarThirdAction': quickInputBarThirdAction,
+          'quickInputBarFourthAction': quickInputBarFourthAction,
+          'quickInputBarFifthAction': quickInputBarFifthAction,
           'outlineQuickInputPanelOpen': outlineQuickInputPanelOpen,
           'quickInputSymbolsText': quickInputSymbolsText,
           'quickPhrases': quickPhrases.map((phrase) => phrase.toJson()).toList(growable: false),
@@ -967,6 +983,8 @@ class AppSettings {
     String? quickInputBarLeftAction,
     String? quickInputBarRightAction,
     String? quickInputBarThirdAction,
+    String? quickInputBarFourthAction,
+    String? quickInputBarFifthAction,
     bool? outlineQuickInputPanelOpen,
     // 快捷输入栏自定义符号列表（传入 null 表示恢复默认列表）
     Object? quickInputSymbolsText = _unset,
@@ -1094,6 +1112,8 @@ class AppSettings {
       quickInputBarLeftAction: quickInputBarLeftAction ?? this.quickInputBarLeftAction,
       quickInputBarRightAction: quickInputBarRightAction ?? this.quickInputBarRightAction,
       quickInputBarThirdAction: quickInputBarThirdAction ?? this.quickInputBarThirdAction,
+      quickInputBarFourthAction: quickInputBarFourthAction ?? this.quickInputBarFourthAction,
+      quickInputBarFifthAction: quickInputBarFifthAction ?? this.quickInputBarFifthAction,
       outlineQuickInputPanelOpen: outlineQuickInputPanelOpen ?? this.outlineQuickInputPanelOpen,
       // 快捷输入栏自定义符号列表
       quickInputSymbolsText: quickInputSymbolsText == _unset ? this.quickInputSymbolsText : quickInputSymbolsText as String?,
@@ -1244,6 +1264,8 @@ class AppSettings {
            other.quickInputBarLeftAction == quickInputBarLeftAction &&
            other.quickInputBarRightAction == quickInputBarRightAction &&
            other.quickInputBarThirdAction == quickInputBarThirdAction &&
+           other.quickInputBarFourthAction == quickInputBarFourthAction &&
+           other.quickInputBarFifthAction == quickInputBarFifthAction &&
            other.outlineQuickInputPanelOpen == outlineQuickInputPanelOpen &&
            other.quickInputSymbolsText == quickInputSymbolsText &&
            // 快捷短语列表
@@ -1374,6 +1396,8 @@ class AppSettings {
         quickInputBarRightAction,
         Object.hash(
           quickInputBarThirdAction,
+          quickInputBarFourthAction,
+          quickInputBarFifthAction,
           outlineQuickInputPanelOpen,
           quickInputSymbolsText,
         ),

@@ -85,6 +85,8 @@ class _OtherPanelState extends State<OtherPanel> {
     final quickInputBarLeftAction = settingsService.quickInputBarLeftAction;
     final quickInputBarRightAction = settingsService.quickInputBarRightAction;
     final quickInputBarThirdAction = settingsService.quickInputBarThirdAction;
+    final quickInputBarFourthAction = settingsService.quickInputBarFourthAction;
+    final quickInputBarFifthAction = settingsService.quickInputBarFifthAction;
     final wordCountFloatingEnabled = settingsService.wordCountFloatingEnabled;
     final wordCountFloatingPosition = settingsService.wordCountFloatingPosition;
     final wordCountFloatingSpeedEnabled = settingsService.wordCountFloatingSpeedEnabled;
@@ -147,6 +149,8 @@ class _OtherPanelState extends State<OtherPanel> {
                       quickInputBarLeftAction,
                       quickInputBarRightAction,
                       quickInputBarThirdAction,
+                      quickInputBarFourthAction,
+                      quickInputBarFifthAction,
                     ),
                   ],
 
@@ -426,6 +430,8 @@ class _OtherPanelState extends State<OtherPanel> {
     QuickInputAction leftAction,
     QuickInputAction rightAction,
     QuickInputAction thirdAction,
+    QuickInputAction fourthAction,
+    QuickInputAction fifthAction,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -485,6 +491,28 @@ class _OtherPanelState extends State<OtherPanel> {
               action: QuickInputAction.fromId(value, fallback: thirdAction),
             ),
           ),
+          _buildDropdownSettingItem(
+            context,
+            icon: fourthAction.icon,
+            label: '右侧图标四',
+            value: fourthAction.id,
+            items: _quickInputActionItems,
+            onChanged: (value) => _updateQuickInputAction(
+              slot: 3,
+              action: QuickInputAction.fromId(value, fallback: fourthAction),
+            ),
+          ),
+          _buildDropdownSettingItem(
+            context,
+            icon: fifthAction.icon,
+            label: '右侧图标五',
+            value: fifthAction.id,
+            items: _quickInputActionItems,
+            onChanged: (value) => _updateQuickInputAction(
+              slot: 4,
+              action: QuickInputAction.fromId(value, fallback: fifthAction),
+            ),
+          ),
         ],
         SwitchSettingItem(
           icon: Icons.keyboard_alt_outlined,
@@ -527,8 +555,8 @@ class _OtherPanelState extends State<OtherPanel> {
 
   /// 更新快捷输入栏右侧操作区某一个图标槽位的动作
   ///
-  /// [slot] 0/1/2 依次对应「右侧图标一/二/三」。
-  /// 普通动作三个槽位互斥：所选动作已出现在其它槽位时与当前槽位交换位置；
+  /// [slot] 0/1/2/3/4 依次对应「右侧图标一/二/三/四/五」。
+  /// 普通动作在全部槽位中互斥：所选动作已出现在其它槽位时与当前槽位交换位置；
   /// 「无」允许重复设置（该槽位不显示图标），不参与互斥交换。
   void _updateQuickInputAction({required int slot, required QuickInputAction action}) {
     final service = SettingsService.instance;
@@ -536,6 +564,8 @@ class _OtherPanelState extends State<OtherPanel> {
       service.quickInputBarLeftAction,
       service.quickInputBarRightAction,
       service.quickInputBarThirdAction,
+      service.quickInputBarFourthAction,
+      service.quickInputBarFifthAction,
     ];
     if (slot < 0 || slot >= slots.length) return;
 
@@ -546,14 +576,14 @@ class _OtherPanelState extends State<OtherPanel> {
         final QuickInputAction old = slots[slot];
         slots[slot] = action;
         slots[occupied] = old;
-        service.updateQuickInputBarActions(slots[0], slots[1], slots[2]);
+        service.updateQuickInputBarActions(slots[0], slots[1], slots[2], slots[3], slots[4]);
         setState(() {});
         return;
       }
     }
 
     slots[slot] = action;
-    service.updateQuickInputBarActions(slots[0], slots[1], slots[2]);
+    service.updateQuickInputBarActions(slots[0], slots[1], slots[2], slots[3], slots[4]);
     setState(() {});
   }
 

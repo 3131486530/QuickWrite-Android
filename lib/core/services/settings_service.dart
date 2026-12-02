@@ -919,6 +919,28 @@ class SettingsService extends ChangeNotifier {
         fallback: QuickInputAction.none,
       );
 
+  /// 获取快捷输入栏右侧操作区第四个图标的动作
+  ///
+  /// 与第三个图标一样默认「无」，只有设为具体动作时才会多出一个图标位
+  QuickInputAction get quickInputBarFourthAction => _normalizeQuickInputAction(
+        QuickInputAction.fromId(
+          _settings.quickInputBarFourthAction,
+          fallback: QuickInputAction.none,
+        ),
+        fallback: QuickInputAction.none,
+      );
+
+  /// 获取快捷输入栏右侧操作区第五个图标的动作
+  ///
+  /// 与第四个图标一样默认「无」，只有设为具体动作时才会多出一个图标位
+  QuickInputAction get quickInputBarFifthAction => _normalizeQuickInputAction(
+        QuickInputAction.fromId(
+          _settings.quickInputBarFifthAction,
+          fallback: QuickInputAction.none,
+        ),
+        fallback: QuickInputAction.none,
+      );
+
   /// 大纲编辑器底部快捷输入（自定义符号栏）面板是否默认展开
   bool get outlineQuickInputPanelOpen => _settings.outlineQuickInputPanelOpen;
 
@@ -1297,16 +1319,21 @@ class SettingsService extends ChangeNotifier {
 
   /// 更新快捷输入栏右侧操作区图标的动作
   ///
-  /// [third] 为空时保留原有的第三个图标设置，避免两图标的调用方误清空第三位
+  /// [third]、[fourth]、[fifth] 为空时保留原有的对应图标设置，
+  /// 避免只关心前两个图标的调用方误清空后面的图标位
   Future<bool> updateQuickInputBarActions(
     QuickInputAction left,
     QuickInputAction right, [
     QuickInputAction? third,
+    QuickInputAction? fourth,
+    QuickInputAction? fifth,
   ]) async {
     final newSettings = _settings.copyWith(
       quickInputBarLeftAction: left.id,
       quickInputBarRightAction: right.id,
       quickInputBarThirdAction: third?.id,
+      quickInputBarFourthAction: fourth?.id,
+      quickInputBarFifthAction: fifth?.id,
     );
     return updateSettings(newSettings);
   }
@@ -1477,6 +1504,8 @@ class SettingsService extends ChangeNotifier {
       quickInputBarLeftAction: AppSettings.defaults.quickInputBarLeftAction,
       quickInputBarRightAction: AppSettings.defaults.quickInputBarRightAction,
       quickInputBarThirdAction: AppSettings.defaults.quickInputBarThirdAction,
+      quickInputBarFourthAction: AppSettings.defaults.quickInputBarFourthAction,
+      quickInputBarFifthAction: AppSettings.defaults.quickInputBarFifthAction,
       outlineQuickInputPanelOpen: AppSettings.defaults.outlineQuickInputPanelOpen,
       quickInputSymbolsText: AppSettings.defaults.quickInputSymbolsText,
       quickPhrases: AppSettings.defaults.quickPhrases,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
+import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/pages/workspace/graph/graph_editor_page.dart';
 
 /// 白板列表页
@@ -49,7 +50,7 @@ class _GraphListPageState extends State<GraphListPage> {
 
   Future<void> _openEditor(GraphDocument doc) async {
     await Navigator.of(context).push(
-      MaterialPageRoute<bool>(
+      NoTransitionPageRoute<bool>(
         builder: (_) => GraphEditorPage(
           bookTitle: widget.bookTitle,
           document: doc,

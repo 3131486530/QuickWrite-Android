@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
+import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
 import 'package:quick_write/pages/workspace/name_gen/name_generator_dialog.dart';
@@ -175,7 +176,7 @@ class _ToolsPanelState extends State<ToolsPanel> {
   void _openGraph() {
     final provider = context.read<WorkspaceProvider>();
     Navigator.of(context).push(
-      MaterialPageRoute<bool>(
+      NoTransitionPageRoute<bool>(
         builder: (_) => GraphListPage(bookTitle: provider.bookTitle),
       ),
     );

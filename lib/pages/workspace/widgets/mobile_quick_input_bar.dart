@@ -5,6 +5,7 @@ import 'package:quick_write/core/constants/quick_input_action.dart';
 import 'package:quick_write/core/models/quick_phrase.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
+import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
 import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
 import 'package:quick_write/pages/workspace/name_gen/name_generator_dialog_mobile.dart';
@@ -214,7 +215,7 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
     final provider = context.read<WorkspaceProvider>();
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).push(
-      MaterialPageRoute<bool>(builder: (_) => GraphListPage(bookTitle: provider.bookTitle)),
+      NoTransitionPageRoute<bool>(builder: (_) => GraphListPage(bookTitle: provider.bookTitle)),
     );
   }
 
@@ -307,6 +308,8 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
       settings.quickInputBarLeftAction,
       settings.quickInputBarRightAction,
       settings.quickInputBarThirdAction,
+      settings.quickInputBarFourthAction,
+      settings.quickInputBarFifthAction,
     ].where((action) => !action.isNone).toList(growable: false);
   }
 

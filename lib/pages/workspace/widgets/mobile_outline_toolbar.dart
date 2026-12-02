@@ -7,6 +7,7 @@ import 'package:quick_write/core/models/outline_table.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/cache_services/custom_color_cache_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
+import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/core/utils/text_style_range.dart';
 import 'package:quick_write/pages/workspace/editor/outline_editor.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/outline_color_palette.dart';
@@ -721,6 +722,8 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
       settings.quickInputBarLeftAction,
       settings.quickInputBarRightAction,
       settings.quickInputBarThirdAction,
+      settings.quickInputBarFourthAction,
+      settings.quickInputBarFifthAction,
     ].where((action) => !action.isNone).toList(growable: false);
   }
 
@@ -795,7 +798,7 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
             final provider = context.read<WorkspaceProvider>();
             FocusManager.instance.primaryFocus?.unfocus();
             Navigator.of(context).push(
-              MaterialPageRoute<bool>(builder: (_) => GraphListPage(bookTitle: provider.bookTitle)),
+              NoTransitionPageRoute<bool>(builder: (_) => GraphListPage(bookTitle: provider.bookTitle)),
             );
           },
         );

@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
+import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/constants/material_icons.dart';
 import 'package:quick_write/core/constants/punctuation_symbols.dart';
@@ -8796,7 +8797,7 @@ class OutlineEditorState extends State<OutlineEditor>
     // 先退出输入态，避免返回后输入框与滚动位置错位
     FocusManager.instance.primaryFocus?.unfocus();
     final String? nodeId = await Navigator.of(context).push<String>(
-      MaterialPageRoute<String>(
+      NoTransitionPageRoute<String>(
         builder: (context) => OutlineBoardPage(bookTitle: widget.title, roots: _roots),
       ),
     );
