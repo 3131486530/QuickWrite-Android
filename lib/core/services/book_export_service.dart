@@ -345,7 +345,7 @@ class BookExportService {
       tracker.tick(chapter.title);
     }
 
-    await File(chapterFilePath).writeAsString(buffer.toString());
+    await _writeTextAtomically(chapterFilePath, buffer.toString());
   }
 
   /// 正文合并导出为 DOCX
@@ -478,7 +478,7 @@ class BookExportService {
       tracker.tick(item.title);
     }
 
-    await File(settingFilePath).writeAsString(buffer.toString());
+    await _writeTextAtomically(settingFilePath, buffer.toString());
   }
 
   /// 设定合并导出为 DOCX
@@ -524,7 +524,7 @@ class BookExportService {
     await docx.save(settingFilePath);
   }
 
-  /// 按目录结构导出  /// 按目录结构导出
+  /// 按目录结构导出
   ///
   /// 在导出目录下创建以书名命名的文件夹，
   /// 章节放在"正文"子文件夹（按分卷建子目录），设定放在"设定相关"子文件夹（按分组建子目录）
@@ -544,108 +544,144 @@ class BookExportService {
     int processedItems = 0;
     onProgress?.call(0, totalItems, '正在准备导出...');
 
-    // 创建以书名命名的导出文件夹
-    final bookExportDir = p.join(exportDir, _sanitizeFileName(book.title));
-    await Directory(bookExportDir).create(recursive: true);
-
-    // 分卷 UUID -> 分卷名称 的映射
-    final volumeMap = <String, String>{};
-    for (final v in volumes) {
-      volumeMap[v.uuid] = v.name;
-    }
-
-    // 分组 UUID -> 分组名称 的映射
-    final groupMap = <String, String>{};
-    for (final g in settingGroups) {
-      groupMap[g.uuid] = g.name;
-    }
-
-    // ========== 导出正文（按分卷建子文件夹） ==========
-    if (chapters.isNotEmpty) {
-      for (final chapter in chapters) {
-        // 确定章节文件的存放目录
-        String chapterDir;
-        if (chapter.volumeUuid.isNotEmpty) {
-          final volumeName = volumeMap[chapter.volumeUuid] ?? '未命名分卷';
-          chapterDir = p.join(bookExportDir, '正文', _sanitizeFileName(volumeName));
-        } else {
-          chapterDir = p.join(bookExportDir, '正文');
-        }
-
-        await Directory(chapterDir).create(recursive: true);
-
-        final content = await _readChapterContent(bookFolderPath, chapter.filePath);
-        final fileName = _sanitizeFileName(chapter.title) + extension;
-        final filePath = p.join(chapterDir, fileName);
-
-        if (format == ExportFormat.txt) {
-          await File(filePath).writeAsString(content);
-        } else {
-          final docx = DocxBuilder();
-          docx.addHeading(chapter.title, level: 3);
-          if (content.isNotEmpty) {
-            for (final line in content.split('\n')) {
-              docx.addParagraph(line);
-            }
-          }
-          await docx.save(filePath);
-        }
-
-        processedItems++;
-        onProgress?.call(processedItems, totalItems, '正在导出: ${chapter.title}');
-      }
-    }
-
-    // ========== 导出设定（按分组建子文件夹） ==========
-    if (settingItems.isNotEmpty) {
-      for (final item in settingItems) {
-        // 确定设定项文件的存放目录
-        String settingDir;
-        if (item.groupUuid.isNotEmpty) {
-          final groupName = groupMap[item.groupUuid] ?? '未命名分组';
-          settingDir = p.join(bookExportDir, '设定相关', _sanitizeFileName(groupName));
-        } else {
-          settingDir = p.join(bookExportDir, '设定相关');
-        }
-
-        await Directory(settingDir).create(recursive: true);
-
-        final content = await _readSettingContent(bookFolderPath, item.filePath);
-        final fileName = _sanitizeFileName(item.title) + extension;
-        final filePath = p.join(settingDir, fileName);
-
-        if (format == ExportFormat.txt) {
-          await File(filePath).writeAsString(content);
-        } else {
-          final docx = DocxBuilder();
-          docx.addHeading(item.title, level: 3);
-          if (content.isNotEmpty) {
-            for (final line in content.split('\n')) {
-              docx.addParagraph(line);
-            }
-          }
-          await docx.save(filePath);
-        }
-
-        // 伴生文件与导出的设定文件同名同目录，保证关键词、关联、
-        // 备注、表格与图片在归档后仍能与正文配对
-        await _exportSettingCompanion(
-          bookFolderPath: bookFolderPath,
-          relativePath: item.filePath,
-          targetDir: settingDir,
-          targetBaseName: _sanitizeFileName(item.title),
-        );
-
-        processedItems++;
-        onProgress?.call(processedItems, totalItems, '正在导出: ${item.title}');
-      }
-    }
-
-    return ExportResult(
-      success: true,
-      exportPath: bookExportDir,
-      bookCount: 1,
+    // 导出目录以书名命名，重名时追加「 (n)」，
+    // 避免覆盖用户已有导出结果，也避免旧文件与本次结果混在同一目录
+    final String bookExportDir = _resolveUniqueDirPathSync(
+      exportDir,
+      _sanitizeFileName(book.title).isEmpty ? '未命名书籍' : _sanitizeFileName(book.title),
     );
+    final Directory bookExportDirRef = Directory(bookExportDir);
+    await bookExportDirRef.create(recursive: true);
+
+    try {
+
+      // 分卷 UUID -> 分卷名称 的映射
+      final volumeMap = <String, String>{};
+      for (final v in volumes) {
+        volumeMap[v.uuid] = v.name;
+      }
+
+      // 分组 UUID -> 分组名称 的映射
+      final groupMap = <String, String>{};
+      for (final g in settingGroups) {
+        groupMap[g.uuid] = g.name;
+      }
+
+      // ========== 导出正文（按分卷建子文件夹） ==========
+      if (chapters.isNotEmpty) {
+        for (final chapter in chapters) {
+          // 确定章节文件的存放目录
+          String chapterDir;
+          if (chapter.volumeUuid.isNotEmpty) {
+            final volumeName = volumeMap[chapter.volumeUuid] ?? '未命名分卷';
+            chapterDir = p.join(bookExportDir, '正文', _sanitizeFileName(volumeName));
+          } else {
+            chapterDir = p.join(bookExportDir, '正文');
+          }
+
+          await Directory(chapterDir).create(recursive: true);
+
+          final content = await _readChapterContent(bookFolderPath, chapter.filePath);
+          // 章节标题清洗后可能重名（同标题章节、全非法字符标题），
+          // 重名时追加「 (n)」，避免同一目录下的正文互相覆盖
+          final String chapterBaseName =
+              _sanitizeFileName(chapter.title).isEmpty
+                  ? '未命名章节'
+                  : _sanitizeFileName(chapter.title);
+          final String fileName = _resolveUniqueFileNameSync(
+            chapterDir,
+            chapterBaseName + extension,
+          );
+          final filePath = p.join(chapterDir, fileName);
+
+          if (format == ExportFormat.txt) {
+            await _writeTextAtomically(filePath, content);
+          } else {
+            final docx = DocxBuilder();
+            docx.addHeading(chapter.title, level: 3);
+            if (content.isNotEmpty) {
+              for (final line in content.split('\n')) {
+                docx.addParagraph(line);
+              }
+            }
+            await docx.save(filePath);
+          }
+
+          processedItems++;
+          onProgress?.call(processedItems, totalItems, '正在导出: ${chapter.title}');
+        }
+      }
+
+      // ========== 导出设定（按分组建子文件夹） ==========
+      if (settingItems.isNotEmpty) {
+        for (final item in settingItems) {
+          // 确定设定项文件的存放目录
+          String settingDir;
+          if (item.groupUuid.isNotEmpty) {
+            final groupName = groupMap[item.groupUuid] ?? '未命名分组';
+            settingDir = p.join(bookExportDir, '设定相关', _sanitizeFileName(groupName));
+          } else {
+            settingDir = p.join(bookExportDir, '设定相关');
+          }
+
+          await Directory(settingDir).create(recursive: true);
+
+          final content = await _readSettingContent(bookFolderPath, item.filePath);
+          // 设定项标题同样可能清洗后重名，重名追加「 (n)」避免互相覆盖
+          final String settingBaseName =
+              _sanitizeFileName(item.title).isEmpty
+                  ? '未命名设定'
+                  : _sanitizeFileName(item.title);
+          final String fileName = _resolveUniqueFileNameSync(
+            settingDir,
+            settingBaseName + extension,
+          );
+          final filePath = p.join(settingDir, fileName);
+
+          if (format == ExportFormat.txt) {
+            await _writeTextAtomically(filePath, content);
+          } else {
+            final docx = DocxBuilder();
+            docx.addHeading(item.title, level: 3);
+            if (content.isNotEmpty) {
+              for (final line in content.split('\n')) {
+                docx.addParagraph(line);
+              }
+            }
+            await docx.save(filePath);
+          }
+
+          // 伴生文件与导出的设定文件同名同目录，保证关键词、关联、
+          // 备注、表格与图片在归档后仍能与正文配对
+          await _exportSettingCompanion(
+            bookFolderPath: bookFolderPath,
+            relativePath: item.filePath,
+            targetDir: settingDir,
+            targetBaseName: _sanitizeFileName(item.title),
+          );
+
+          processedItems++;
+          onProgress?.call(processedItems, totalItems, '正在导出: ${item.title}');
+        }
+      }
+
+      return ExportResult(
+        success: true,
+        exportPath: bookExportDir,
+        bookCount: 1,
+      );
+    } catch (_) {
+      // 导出中断时本次目录只有半套内容（缺章节或设定项），整目录清理掉，
+      // 否则用户拿到的是一份看起来完整、实际缺内容的归档
+      try {
+        if (bookExportDirRef.existsSync()) {
+          await bookExportDirRef.delete(recursive: true);
+        }
+      } catch (cleanupError) {
+        debugPrint('清理导出目录失败: $cleanupError');
+      }
+      rethrow;
+    }
   }
 
   /// 合并导出时按分卷顺序、卷内序号排列章节，未分卷置于末尾
@@ -872,7 +908,7 @@ class BookExportService {
     final filePath = p.join(exportDir, fileName);
 
     if (format == ExportFormat.txt) {
-      await File(filePath).writeAsString(content);
+      await _writeTextAtomically(filePath, content);
     } else {
       final docx = DocxBuilder();
       docx.addHeading(chapter.title, level: 3);
@@ -956,7 +992,7 @@ class BookExportService {
         onProgress?.call(i + 1, sortedChapters.length, '正在导出: ${chapter.title}');
       }
 
-      await File(filePath).writeAsString(buffer.toString());
+      await _writeTextAtomically(filePath, buffer.toString());
     } else {
       final docx = DocxBuilder();
       // 如果有分卷名称，写入分卷标题
@@ -1021,8 +1057,11 @@ class BookExportService {
   }) async {
     onProgress?.call(0, chapters.length, '正在准备导出...');
 
-    // 创建以书名命名的导出文件夹
-    final bookExportDir = p.join(exportDir, _sanitizeFileName(bookTitle));
+    // 创建以书名命名的导出文件夹，重名时追加「 (n)」避免与旧导出混在一起
+    final String bookExportDir = _resolveUniqueDirPathSync(
+      exportDir,
+      _sanitizeFileName(bookTitle).isEmpty ? '未命名书籍' : _sanitizeFileName(bookTitle),
+    );
     await Directory(bookExportDir).create(recursive: true);
 
     for (int i = 0; i < chapters.length; i++) {
@@ -1048,12 +1087,19 @@ class BookExportService {
       // 读取章节内容
       final content = await _readChapterContent(bookFolderPath, chapter.filePath);
 
-      // 写入章节文件
-      final fileName = _sanitizeFileName(chapter.title) + extension;
+      // 写入章节文件；清洗后重名时追加「 (n)」，避免互相覆盖
+      final String chapterBaseName =
+          _sanitizeFileName(chapter.title).isEmpty
+              ? '未命名章节'
+              : _sanitizeFileName(chapter.title);
+      final String fileName = _resolveUniqueFileNameSync(
+        chapterDir,
+        chapterBaseName + extension,
+      );
       final filePath = p.join(chapterDir, fileName);
 
       if (format == ExportFormat.txt) {
-        await File(filePath).writeAsString(content);
+        await _writeTextAtomically(filePath, content);
       } else {
         final docx = DocxBuilder();
         docx.addHeading(chapter.title, level: 3);
@@ -1194,7 +1240,7 @@ class BookExportService {
     final filePath = p.join(exportDir, fileName);
 
     if (format == ExportFormat.txt) {
-      await File(filePath).writeAsString(content);
+      await _writeTextAtomically(filePath, content);
     } else {
       final docx = DocxBuilder();
       docx.addHeading(settingItem.title, level: 3);
@@ -1285,7 +1331,7 @@ class BookExportService {
         onProgress?.call(i + 1, sortedSettings.length, '正在导出: ${item.title}');
       }
 
-      await File(filePath).writeAsString(buffer.toString());
+      await _writeTextAtomically(filePath, buffer.toString());
     } else {
       final docx = DocxBuilder();
       if (groupName != null && groupName.isNotEmpty) {
@@ -1354,8 +1400,11 @@ class BookExportService {
   }) async {
     onProgress?.call(0, settingItems.length, '正在准备导出...');
 
-    // 创建以书名命名的导出文件夹
-    final bookExportDir = p.join(exportDir, _sanitizeFileName(bookTitle));
+    // 创建以书名命名的导出文件夹，重名时追加「 (n)」避免与旧导出混在一起
+    final String bookExportDir = _resolveUniqueDirPathSync(
+      exportDir,
+      _sanitizeFileName(bookTitle).isEmpty ? '未命名书籍' : _sanitizeFileName(bookTitle),
+    );
     await Directory(bookExportDir).create(recursive: true);
 
     for (int i = 0; i < settingItems.length; i++) {
@@ -1378,11 +1427,19 @@ class BookExportService {
       await Directory(settingDir).create(recursive: true);
 
       final content = await _readSettingContent(bookFolderPath, item.filePath);
-      final fileName = _sanitizeFileName(item.title) + extension;
+      // 清洗后重名时追加「 (n)」，避免同目录下设定正文互相覆盖
+      final String settingBaseName =
+          _sanitizeFileName(item.title).isEmpty
+              ? '未命名设定'
+              : _sanitizeFileName(item.title);
+      final String fileName = _resolveUniqueFileNameSync(
+        settingDir,
+        settingBaseName + extension,
+      );
       final filePath = p.join(settingDir, fileName);
 
       if (format == ExportFormat.txt) {
-        await File(filePath).writeAsString(content);
+        await _writeTextAtomically(filePath, content);
       } else {
         final docx = DocxBuilder();
         docx.addHeading(item.title, level: 3);
@@ -1467,7 +1524,60 @@ class BookExportService {
       );
     }
   }
+
+  /// 在父目录下返回不冲突的子目录路径（重名追加「 (2)」「 (3)」）
+  ///
+  /// 连续导出同一本书时直接复用同名目录，旧导出文件会与新结果混在一起，
+  /// 已删除章节的旧文件也会被误认为本次结果
+  String _resolveUniqueDirPathSync(String parentDir, String baseName) {
+    final String base = baseName.isEmpty ? '未命名' : baseName;
+    String candidate = p.join(parentDir, base);
+    int suffix = 2;
+    while (Directory(candidate).existsSync() || File(candidate).existsSync()) {
+      candidate = p.join(parentDir, '$base ($suffix)');
+      suffix++;
+    }
+    return candidate;
+  }
+
+  /// 在目标目录内生成不冲突的文件名（重名追加「 (2)」「 (3)」）
+  ///
+  /// 章节/设定项标题清洗后可能撞车（同标题章节、全非法字符标题），
+  /// 直接拼接会互相覆盖，导出结果只剩最后一个
+  String _resolveUniqueFileNameSync(String dirPath, String baseName) {
+    final int dotIndex = baseName.lastIndexOf('.');
+    final String stem = dotIndex > 0 ? baseName.substring(0, dotIndex) : baseName;
+    final String ext = dotIndex > 0 ? baseName.substring(dotIndex) : '';
+    String candidate = baseName;
+    int suffix = 2;
+    while (File(p.join(dirPath, candidate)).existsSync()) {
+      candidate = '$stem ($suffix)$ext';
+      suffix++;
+    }
+    return candidate;
+  }
+
+  /// 文本导出先落临时文件再改名，避免中途失败留下内容残缺的正式文件
+  Future<void> _writeTextAtomically(String filePath, String content) async {
+    final File tempFile = File('$filePath$kExportTempSuffix');
+    try {
+      await tempFile.writeAsString(content, flush: true);
+      await tempFile.rename(filePath);
+    } catch (_) {
+      if (tempFile.existsSync()) {
+        try {
+          await tempFile.delete();
+        } catch (cleanupError) {
+          debugPrint('清理导出临时文件失败: $cleanupError');
+        }
+      }
+      rethrow;
+    }
+  }
 }
+
+/// 导出临时文件后缀，写盘中断时可据此识别残留
+const String kExportTempSuffix = '.qwexport';
 
 /// 合并导出的进度计数：正文与设定共用一份已处理数量
 class _ExportProgressTracker {
