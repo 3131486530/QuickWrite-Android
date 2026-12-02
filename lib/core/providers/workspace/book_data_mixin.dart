@@ -1340,7 +1340,12 @@ mixin BookDataMixin on WorkspaceStateBase {
     required String volumeUuid,
     required String newName,
   }) async {
-    if (_currentBook == null) return false;
+    // 固定当前书籍引用：后续 await 期间用户可能切换或关闭书籍
+    final bookAtStart = _currentBook;
+    final bookFolderAtStart = bookFolderPath;
+    if (bookAtStart == null) return false;
+    // 章节列表同样快照，避免 await 期间切换书籍后改到别的书的章节
+    final chaptersAtStart = List<ChapterModel>.from(_chapters);
     if (newName.trim().isEmpty) return false;
 
     // 查找分卷
@@ -1354,7 +1359,7 @@ mixin BookDataMixin on WorkspaceStateBase {
     final oldName = volume.name;
 
     // 重命名分卷目录
-    final chaptersDir = '$bookFolderPath${Platform.pathSeparator}chapters';
+    final chaptersDir = '$bookFolderAtStart${Platform.pathSeparator}chapters';
     final oldDir = Directory('$chaptersDir${Platform.pathSeparator}${_sanitizeFileName(oldName)}');
     final newDir = Directory('$chaptersDir${Platform.pathSeparator}${_sanitizeFileName(newName)}');
 
@@ -1372,8 +1377,8 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     // 重命名备份目录
     final backupPath = await AppPaths.instance.getBackupPath();
-    final oldBackupDir = Directory('$backupPath${Platform.pathSeparator}${_currentBook!.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}${_sanitizeFileName(oldName)}');
-    final newBackupDir = Directory('$backupPath${Platform.pathSeparator}${_currentBook!.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}${_sanitizeFileName(newName)}');
+    final oldBackupDir = Directory('$backupPath${Platform.pathSeparator}${bookAtStart.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}${_sanitizeFileName(oldName)}');
+    final newBackupDir = Directory('$backupPath${Platform.pathSeparator}${bookAtStart.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}${_sanitizeFileName(newName)}');
 
     try {
       if (await oldBackupDir.exists()) {
@@ -1386,7 +1391,7 @@ mixin BookDataMixin on WorkspaceStateBase {
     }
 
     // 获取该分卷下的所有章节
-    final volumeChapters = _chapters.where((c) => c.volumeUuid == volumeUuid).toList();
+    final volumeChapters = chaptersAtStart.where((c) => c.volumeUuid == volumeUuid).toList();
 
     // 更新所有章节的 filePath（volumeUuid 不变，只需更新路径中的分卷名部分）
     for (final chapter in volumeChapters) {
@@ -1416,9 +1421,11 @@ mixin BookDataMixin on WorkspaceStateBase {
       }
     });
 
-    // 刷新列表
-    await _loadVolumes();
-    await _loadChapters();
+    // 刷新列表；若 await 期间已切换书籍则跳过，避免覆盖新书状态
+    if (identical(_currentBook, bookAtStart)) {
+      await _loadVolumes();
+      await _loadChapters();
+    }
 
     // 更新已打开标签页中的分卷信息
     for (final tab in _openedTabs) {
@@ -1426,7 +1433,7 @@ mixin BookDataMixin on WorkspaceStateBase {
       if (chapter != null) {
         BackupService.instance.startTabBackupTimer(
           tabId: tab.id,
-          bookUuid: _currentBook!.uuid,
+          bookUuid: bookAtStart.uuid,
           chapterTitle: tab.title,
           volumeName: newName,
           contentGetter: () => tab.textController?.text ?? '',
@@ -1445,7 +1452,10 @@ mixin BookDataMixin on WorkspaceStateBase {
   /// [volumeUuid] 分卷 UUID
   /// 返回是否删除成功
   Future<bool> deleteVolume({required String volumeUuid}) async {
-    if (_currentBook == null) return false;
+    // 固定当前书籍引用：后续 await 期间用户可能切换或关闭书籍
+    final bookAtStart = _currentBook;
+    final bookFolderAtStart = bookFolderPath;
+    if (bookAtStart == null) return false;
 
     // 查找分卷
     final volume = _volumes.where((v) => v.uuid == volumeUuid).firstOrNull;
@@ -1468,8 +1478,8 @@ mixin BookDataMixin on WorkspaceStateBase {
       final movedCount = await RecycleItemService.instance
           .moveChaptersToRecycleBinBatch(
             chapters: volumeChapters,
-            bookTitle: _currentBook!.title,
-            bookFolderPath: bookFolderPath,
+            bookTitle: bookAtStart.title,
+            bookFolderAtStart: bookFolderAtStart,
             volumeNameOf: getVolumeName,
           );
       // 任一章节搬入失败即整批回滚，此时不能删记录与备份
@@ -1485,7 +1495,7 @@ mixin BookDataMixin on WorkspaceStateBase {
         try {
           final sanitizedChapter = _sanitizeFileName(chapter.title);
           final chapterBackupPath =
-              '$backupPath${Platform.pathSeparator}${_currentBook!.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume${Platform.pathSeparator}$sanitizedChapter';
+              '$backupPath${Platform.pathSeparator}${bookAtStart.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume${Platform.pathSeparator}$sanitizedChapter';
           final backupDir = Directory(chapterBackupPath);
           if (await backupDir.exists()) {
             await backupDir.delete(recursive: true);
@@ -1504,28 +1514,28 @@ mixin BookDataMixin on WorkspaceStateBase {
         // 重新查询剩余章节并累计总字数
         final remainingChapters = await _isar.chapterModels
             .where()
-            .bookUuidEqualTo(_currentBook!.uuid)
+            .bookUuidEqualTo(bookAtStart.uuid)
             .findAll();
         final totalWordCount = remainingChapters.fold<int>(
           0,
           (sum, c) => sum + c.wordCount,
         );
-        _currentBook!.wordCount = totalWordCount;
-        _currentBook!.updatedAt = DateTime.now();
-        await _isar.bookModels.put(_currentBook!);
+        bookAtStart.wordCount = totalWordCount;
+        bookAtStart.updatedAt = DateTime.now();
+        await _isar.bookModels.put(bookAtStart);
       });
 
       // 集中清理章节光标位置缓存
       for (final chapter in volumeChapters) {
         await ChapterCursorCacheService.instance.removeChapter(
-          bookUuid: _currentBook!.uuid,
+          bookUuid: bookAtStart.uuid,
           chapterUuid: chapter.uuid,
         );
       }
     }
 
     // 删除分卷目录（如果还有残留）
-    final chaptersDir = '$bookFolderPath${Platform.pathSeparator}chapters';
+    final chaptersDir = '$bookFolderAtStart${Platform.pathSeparator}chapters';
     final volumeDir = Directory('$chaptersDir${Platform.pathSeparator}${_sanitizeFileName(volumeName)}');
     try {
       if (await volumeDir.exists()) {
@@ -1537,7 +1547,7 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     // 删除分卷备份目录
     final backupPath = await AppPaths.instance.getBackupPath();
-    final backupDir = Directory('$backupPath${Platform.pathSeparator}${_currentBook!.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}${_sanitizeFileName(volumeName)}');
+    final backupDir = Directory('$backupPath${Platform.pathSeparator}${bookAtStart.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}${_sanitizeFileName(volumeName)}');
     try {
       if (await backupDir.exists()) {
         await backupDir.delete(recursive: true);
@@ -1551,9 +1561,11 @@ mixin BookDataMixin on WorkspaceStateBase {
       await _isar.volumeModels.delete(volume.id);
     });
 
-    // 一次性刷新章节和分卷列表
-    await _loadChapters();
-    await _loadVolumes();
+    // 一次性刷新章节和分卷列表；若已切换书籍则跳过
+    if (identical(_currentBook, bookAtStart)) {
+      await _loadChapters();
+      await _loadVolumes();
+    }
 
     // 通知 UI 刷新并同步书架最近编辑/字数
     notifyListeners();
@@ -1829,7 +1841,9 @@ mixin BookDataMixin on WorkspaceStateBase {
     required String itemUuid,
     required String newTitle,
   }) async {
-    if (_currentBook == null) return false;
+    // 固定当前书籍引用：后续 await 期间用户可能切换或关闭书籍
+    final bookAtStart = _currentBook;
+    if (bookAtStart == null) return false;
 
     final item = _settingItems.where((i) => i.uuid == itemUuid).firstOrNull;
     if (item == null) return false;
@@ -1880,7 +1894,7 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     // 重命名备份目录（沿用标题变更后的新目录名）
     await BackupService.instance.renameSettingBackupDir(
-      bookUuid: _currentBook!.uuid,
+      bookUuid: bookAtStart.uuid,
       oldSettingTitle: oldTitle,
       newSettingTitle: newTitle,
     );
@@ -1889,13 +1903,13 @@ mixin BookDataMixin on WorkspaceStateBase {
     await _isar.writeTxn(() async {
       await _isar.settingItemModels.put(item);
 
-      if (_currentBook != null) {
-        _currentBook!.updatedAt = DateTime.now();
-        await _isar.bookModels.put(_currentBook!);
-      }
+      bookAtStart.updatedAt = DateTime.now();
+      await _isar.bookModels.put(bookAtStart);
     });
 
-    await _loadSettingItems();
+    if (identical(_currentBook, bookAtStart)) {
+      await _loadSettingItems();
+    }
 
     // 更新已打开标签页的标题及备份计时器中的标题
     final tab = _openedTabs.where((t) => t.id == itemUuid).firstOrNull;
@@ -1915,7 +1929,10 @@ mixin BookDataMixin on WorkspaceStateBase {
   /// [groupUuid] 分组 UUID
   /// 返回是否删除成功
   Future<bool> deleteSettingGroup({required String groupUuid}) async {
-    if (_currentBook == null) return false;
+    // 固定当前书籍引用：后续 await 期间用户可能切换或关闭书籍
+    final bookAtStart = _currentBook;
+    final bookFolderAtStart = bookFolderPath;
+    if (bookAtStart == null) return false;
 
     final group = _settingGroups.where((g) => g.uuid == groupUuid).firstOrNull;
     if (group == null) return false;
@@ -1937,8 +1954,8 @@ mixin BookDataMixin on WorkspaceStateBase {
       final movedCount = await RecycleItemService.instance
           .moveSettingItemsToRecycleBinBatch(
             items: groupItems,
-            bookTitle: _currentBook!.title,
-            bookFolderPath: bookFolderPath,
+            bookTitle: bookAtStart.title,
+            bookFolderAtStart: bookFolderAtStart,
             groupNameOf: getSettingGroupName,
           );
       // 任一项搬入失败即整批回滚，此时不能删记录与备份
@@ -1950,7 +1967,7 @@ mixin BookDataMixin on WorkspaceStateBase {
       // 集中删除设定项备份目录
       for (final item in groupItems) {
         await BackupService.instance.deleteSettingBackups(
-          _currentBook!.uuid,
+          bookAtStart.uuid,
           item.title,
         );
       }
@@ -1961,14 +1978,14 @@ mixin BookDataMixin on WorkspaceStateBase {
           await _isar.settingItemModels.delete(item.id);
         }
 
-        _currentBook!.updatedAt = DateTime.now();
-        await _isar.bookModels.put(_currentBook!);
+        bookAtStart.updatedAt = DateTime.now();
+        await _isar.bookModels.put(bookAtStart);
       });
 
       // 清理分组内设定项的上次编辑节点缓存
       for (final item in groupItems) {
         await OutlineLastEditCacheService.instance.removeSettingItem(
-          bookUuid: _currentBook!.uuid,
+          bookUuid: bookAtStart.uuid,
           settingItemUuid: item.uuid,
         );
       }
@@ -1979,7 +1996,7 @@ mixin BookDataMixin on WorkspaceStateBase {
     }
 
     // 删除分组目录
-    final settingsDir = '$bookFolderPath${Platform.pathSeparator}settings';
+    final settingsDir = '$bookFolderAtStart${Platform.pathSeparator}settings';
     final groupDir = Directory('$settingsDir${Platform.pathSeparator}${_sanitizeFileName(groupName)}');
     try {
       if (await groupDir.exists()) {
@@ -1995,8 +2012,10 @@ mixin BookDataMixin on WorkspaceStateBase {
     });
 
     // 一次性刷新设定项和分组列表
-    await _loadSettingItems();
-    await _loadSettingGroups();
+    if (identical(_currentBook, bookAtStart)) {
+      await _loadSettingItems();
+      await _loadSettingGroups();
+    }
 
     // 通知 UI 刷新并同步书架最近编辑/字数
     notifyListeners();
@@ -2008,7 +2027,9 @@ mixin BookDataMixin on WorkspaceStateBase {
   /// [itemUuid] 设定项 UUID
   /// 返回是否删除成功
   Future<bool> deleteSettingItem({required String itemUuid}) async {
-    if (_currentBook == null) return false;
+    // 固定当前书籍引用：后续 await 期间用户可能切换或关闭书籍
+    final bookAtStart = _currentBook;
+    if (bookAtStart == null) return false;
 
     final item = _settingItems.where((i) => i.uuid == itemUuid).firstOrNull;
     if (item == null) return false;
@@ -2027,7 +2048,7 @@ mixin BookDataMixin on WorkspaceStateBase {
     final movedToRecycleBin = await RecycleItemService.instance
         .moveSettingItemToRecycleBin(
           item: item,
-          bookTitle: _currentBook!.title,
+          bookTitle: bookAtStart.title,
           groupName: groupName,
           itemFilePath: getSettingItemFilePath(item),
         );
@@ -2037,14 +2058,14 @@ mixin BookDataMixin on WorkspaceStateBase {
     }
 
     // 删除对应的设定备份目录
-    await BackupService.instance.deleteSettingBackups(_currentBook!.uuid, itemTitle);
+    await BackupService.instance.deleteSettingBackups(bookAtStart.uuid, itemTitle);
 
     // 删除设定项的折叠状态文件
     await _deleteSettingFoldStateFile(item);
 
     // 清理设定项的上次编辑节点缓存
     await OutlineLastEditCacheService.instance.removeSettingItem(
-      bookUuid: _currentBook!.uuid,
+      bookUuid: bookAtStart.uuid,
       settingItemUuid: itemUuid,
     );
 
@@ -2052,10 +2073,8 @@ mixin BookDataMixin on WorkspaceStateBase {
     await _isar.writeTxn(() async {
       await _isar.settingItemModels.delete(item.id);
 
-      if (_currentBook != null) {
-        _currentBook!.updatedAt = DateTime.now();
-        await _isar.bookModels.put(_currentBook!);
-      }
+      bookAtStart.updatedAt = DateTime.now();
+      await _isar.bookModels.put(bookAtStart);
     });
 
     // 清除该设定项在书籍级关键词索引中的条目：
@@ -2063,7 +2082,9 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 会一直残留到重新进入工作台（重新 load）为止；此处即时移除并通知监听者。
     purgeSettingItemKeywords(<String>[itemUuid]);
 
-    await _loadSettingItems();
+    if (identical(_currentBook, bookAtStart)) {
+      await _loadSettingItems();
+    }
     notifyListeners();
     // 同步书架最近编辑与字数显示
     _notifyBookshelfRefresh();
@@ -2373,7 +2394,10 @@ mixin BookDataMixin on WorkspaceStateBase {
   /// [itemUuids] 要删除的设定项UUID列表
   /// 返回成功删除的数量
   Future<int> batchDeleteSettingItems({required List<String> itemUuids}) async {
-    if (_currentBook == null || itemUuids.isEmpty) return 0;
+    // 固定当前书籍引用：后续 await 期间用户可能切换或关闭书籍
+    final bookAtStart = _currentBook;
+    final bookFolderAtStart = bookFolderPath;
+    if (bookAtStart == null || itemUuids.isEmpty) return 0;
 
     // 取出待删除的设定项对象
     final itemsToDelete = _settingItems
@@ -2392,8 +2416,8 @@ mixin BookDataMixin on WorkspaceStateBase {
     final movedCount = await RecycleItemService.instance
         .moveSettingItemsToRecycleBinBatch(
           items: itemsToDelete,
-          bookTitle: _currentBook!.title,
-          bookFolderPath: bookFolderPath,
+          bookTitle: bookAtStart.title,
+          bookFolderAtStart: bookFolderAtStart,
           groupNameOf: getSettingGroupName,
         );
     // 任一项搬入失败即整批回滚，此时不能继续删记录与备份
@@ -2405,7 +2429,7 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 集中删除设定项备份目录
     for (final item in itemsToDelete) {
       await BackupService.instance.deleteSettingBackups(
-        _currentBook!.uuid,
+        bookAtStart.uuid,
         item.title,
       );
     }
@@ -2418,7 +2442,7 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 集中清理设定项的上次编辑节点缓存
     for (final item in itemsToDelete) {
       await OutlineLastEditCacheService.instance.removeSettingItem(
-        bookUuid: _currentBook!.uuid,
+        bookUuid: bookAtStart.uuid,
         settingItemUuid: item.uuid,
       );
     }
@@ -2429,14 +2453,14 @@ mixin BookDataMixin on WorkspaceStateBase {
         await _isar.settingItemModels.delete(item.id);
       }
 
-      if (_currentBook != null) {
-        _currentBook!.updatedAt = DateTime.now();
-        await _isar.bookModels.put(_currentBook!);
-      }
+      bookAtStart.updatedAt = DateTime.now();
+      await _isar.bookModels.put(bookAtStart);
     });
 
     // 一次性刷新设定项列表
-    await _loadSettingItems();
+    if (identical(_currentBook, bookAtStart)) {
+      await _loadSettingItems();
+    }
 
     // 通知 UI 刷新并同步书架最近编辑/字数
     notifyListeners();

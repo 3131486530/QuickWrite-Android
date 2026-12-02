@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 /// 打开工作台窗口的结果
@@ -294,9 +295,17 @@ class MultiWindowService {
       await controller.invokeMethod(_methodFocusWindow, null);
       final confirmed = await controller.invokeMethod(_methodRequestClose, null);
       return confirmed == true;
-    } catch (e) {
-      debugPrint('请求工作台窗口关闭失败（窗口可能已不存在）: $e');
+    } on PlatformException catch (e) {
+      // 通道异常说明子窗口所在引擎已销毁，视为已关闭
+      debugPrint('工作台窗口通道已失效，视为已关闭: $e');
       return true;
+    } on MissingPluginException catch (e) {
+      debugPrint('工作台窗口插件不可用，视为已关闭: $e');
+      return true;
+    } catch (e) {
+      // 其它异常无法确认窗口状态，按未关闭处理，避免丢弃未保存内容
+      debugPrint('请求工作台窗口关闭失败，按未关闭处理: $e');
+      return false;
     }
   }
 
