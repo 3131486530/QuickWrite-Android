@@ -700,12 +700,18 @@ mixin BookDataMixin on WorkspaceStateBase {
     }
 
     // 批量将章节移入回收站
-    await RecycleItemService.instance.moveChaptersToRecycleBinBatch(
-      chapters: chaptersToDelete,
-      bookTitle: _currentBook!.title,
-      bookFolderPath: bookFolderPath,
-      volumeNameOf: getVolumeName,
-    );
+    final movedCount = await RecycleItemService.instance
+        .moveChaptersToRecycleBinBatch(
+          chapters: chaptersToDelete,
+          bookTitle: _currentBook!.title,
+          bookFolderPath: bookFolderPath,
+          volumeNameOf: getVolumeName,
+        );
+    // 任一章节搬入失败即整批回滚，此时不能继续删记录与备份
+    if (movedCount < chaptersToDelete.length) {
+      debugPrint('批量移入回收站失败，已整批回滚，取消后续删除');
+      return 0;
+    }
 
     // 集中删除章节备份目录
     final backupPath = await AppPaths.instance.getBackupPath();
@@ -1451,12 +1457,18 @@ mixin BookDataMixin on WorkspaceStateBase {
       }
 
       // 批量将章节移入回收站
-      await RecycleItemService.instance.moveChaptersToRecycleBinBatch(
-        chapters: volumeChapters,
-        bookTitle: _currentBook!.title,
-        bookFolderPath: bookFolderPath,
-        volumeNameOf: getVolumeName,
-      );
+      final movedCount = await RecycleItemService.instance
+          .moveChaptersToRecycleBinBatch(
+            chapters: volumeChapters,
+            bookTitle: _currentBook!.title,
+            bookFolderPath: bookFolderPath,
+            volumeNameOf: getVolumeName,
+          );
+      // 任一章节搬入失败即整批回滚，此时不能删记录与备份
+      if (movedCount < volumeChapters.length) {
+        debugPrint('批量移入回收站失败，已整批回滚，取消删除分卷');
+        return false;
+      }
 
       // 集中删除章节备份目录（同分卷下的章节共享分卷备份子目录）
       final backupPath = await AppPaths.instance.getBackupPath();
@@ -1914,12 +1926,18 @@ mixin BookDataMixin on WorkspaceStateBase {
       }
 
       // 批量将设定项移入回收站
-      await RecycleItemService.instance.moveSettingItemsToRecycleBinBatch(
-        items: groupItems,
-        bookTitle: _currentBook!.title,
-        bookFolderPath: bookFolderPath,
-        groupNameOf: getSettingGroupName,
-      );
+      final movedCount = await RecycleItemService.instance
+          .moveSettingItemsToRecycleBinBatch(
+            items: groupItems,
+            bookTitle: _currentBook!.title,
+            bookFolderPath: bookFolderPath,
+            groupNameOf: getSettingGroupName,
+          );
+      // 任一项搬入失败即整批回滚，此时不能删记录与备份
+      if (movedCount < groupItems.length) {
+        debugPrint('批量移入回收站失败，已整批回滚，取消删除分组');
+        return false;
+      }
 
       // 集中删除设定项备份目录
       for (final item in groupItems) {
@@ -2363,12 +2381,18 @@ mixin BookDataMixin on WorkspaceStateBase {
     }
 
     // 批量将设定项移入回收站
-    await RecycleItemService.instance.moveSettingItemsToRecycleBinBatch(
-      items: itemsToDelete,
-      bookTitle: _currentBook!.title,
-      bookFolderPath: bookFolderPath,
-      groupNameOf: getSettingGroupName,
-    );
+    final movedCount = await RecycleItemService.instance
+        .moveSettingItemsToRecycleBinBatch(
+          items: itemsToDelete,
+          bookTitle: _currentBook!.title,
+          bookFolderPath: bookFolderPath,
+          groupNameOf: getSettingGroupName,
+        );
+    // 任一项搬入失败即整批回滚，此时不能继续删记录与备份
+    if (movedCount < itemsToDelete.length) {
+      debugPrint('批量移入回收站失败，已整批回滚，取消后续删除');
+      return 0;
+    }
 
     // 集中删除设定项备份目录
     for (final item in itemsToDelete) {

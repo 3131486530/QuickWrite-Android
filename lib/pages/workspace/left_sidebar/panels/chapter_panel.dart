@@ -1155,6 +1155,8 @@ class _ChapterPanelState extends State<ChapterPanel>
                       ? '分卷「$volumeName」已删除'
                       : '分卷「$volumeName」已删除，${volumeChapters.length} 个章节已移入回收站',
                 );
+              } else {
+                SnackBarService.show(context, '删除失败，分卷未变更，请重试');
               }
             } finally {
               dismissLoading();
@@ -1943,6 +1945,8 @@ class _ChapterPanelState extends State<ChapterPanel>
           if (deletedCount > 0) {
             SnackBarService.show(context, '已删除 $deletedCount 个章节');
             _exitBatchMode();
+          } else {
+            SnackBarService.show(context, '删除失败，章节未变更，请重试');
           }
         } finally {
           dismissLoading();

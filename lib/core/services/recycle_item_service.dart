@@ -229,6 +229,9 @@ class RecycleItemService {
   }) async {
     if (chapters.isEmpty) return 0;
 
+    // 记录已搬入回收站的正文位置，失败时逐项搬回
+    final movedFiles =
+        <({String sourceFilePath, String recycleFileFullPath})>[];
     try {
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
       // 确保 items 子目录存在（一次性创建）
@@ -256,6 +259,10 @@ class RecycleItemService {
         final sourceFile = File(sourceFilePath);
         if (sourceFile.existsSync()) {
           await sourceFile.rename(recycleFileFullPath);
+          movedFiles.add((
+            sourceFilePath: sourceFilePath,
+            recycleFileFullPath: recycleFileFullPath,
+          ));
         }
 
         // 创建回收项记录
@@ -277,6 +284,17 @@ class RecycleItemService {
       return recycleItems.length;
     } catch (e) {
       debugPrint('批量章节移入回收站失败: $e');
+      // 批量写入失败时逐项搬回，避免整批正文变成回收站里看不到的孤儿文件
+      for (final moved in movedFiles.reversed) {
+        try {
+          final File recycled = File(moved.recycleFileFullPath);
+          if (await recycled.exists()) {
+            await recycled.rename(moved.sourceFilePath);
+          }
+        } catch (e2) {
+          debugPrint('回收站回滚章节文件失败: ${moved.sourceFilePath}，$e2');
+        }
+      }
       return 0;
     }
   }
@@ -299,6 +317,16 @@ class RecycleItemService {
   }) async {
     if (items.isEmpty) return 0;
 
+    // 记录已搬入回收站的正文与伴生文件位置，失败时逐项搬回
+    final movedItems =
+        <
+          ({
+            String sourceFilePath,
+            String recycleFileFullPath,
+            String recycleFilePath,
+          })
+        >[];
+    String? rollbackRecycleBinPath;
     try {
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
       // 确保 items 子目录存在（一次性创建）
@@ -329,6 +357,12 @@ class RecycleItemService {
         }
 
         // 伴生文件随正文一同移入回收站，恢复时才能与正文重新配对
+        rollbackRecycleBinPath = recycleBinPath;
+        movedItems.add((
+          sourceFilePath: sourceFilePath,
+          recycleFileFullPath: recycleFileFullPath,
+          recycleFilePath: recycleFilePath,
+        ));
         await _moveSettingCompanionFilesToRecycleBin(
           itemFilePath: sourceFilePath,
           recycleBinPath: recycleBinPath,
@@ -354,6 +388,28 @@ class RecycleItemService {
       return recycleItems.length;
     } catch (e) {
       debugPrint('批量设定项移入回收站失败: $e');
+      // 批量写入失败时逐项搬回正文与伴生文件，避免整批设定项变成孤儿数据
+      for (final moved in movedItems.reversed) {
+        try {
+          final File recycled = File(moved.recycleFileFullPath);
+          if (await recycled.exists()) {
+            await recycled.rename(moved.sourceFilePath);
+          }
+        } catch (e2) {
+          debugPrint('回收站回滚设定项文件失败: ${moved.sourceFilePath}，$e2');
+        }
+        final String? binPath = rollbackRecycleBinPath;
+        if (binPath == null) continue;
+        try {
+          await _restoreSettingCompanionFiles(
+            recycleBinPath: binPath,
+            recycleFilePath: moved.recycleFilePath,
+            targetFilePath: moved.sourceFilePath,
+          );
+        } catch (e3) {
+          debugPrint('回收站回滚设定项伴生文件失败: ${moved.sourceFilePath}，$e3');
+        }
+      }
       return 0;
     }
   }

@@ -1145,6 +1145,8 @@ class _SettingPanelState extends State<SettingPanel>
                   ? '分组「$groupName」已删除'
                   : '分组「$groupName」已删除，${groupItems.length} 个设定项已移入回收站',
             );
+          } else {
+            SnackBarService.show(context, '删除失败，分组未变更，请重试');
           }
         } finally {
           dismissLoading();
@@ -1843,6 +1845,8 @@ class _SettingPanelState extends State<SettingPanel>
           if (deletedCount > 0) {
             SnackBarService.show(context, '已删除 $deletedCount 个设定项');
             _exitBatchMode();
+          } else {
+            SnackBarService.show(context, '删除失败，设定未变更，请重试');
           }
         } finally {
           dismissLoading();
