@@ -88,6 +88,8 @@ class BookImportService {
     String? bookTitle,
     ProgressCallback? onProgress,
   }) async {
+    // 本次导入新建的书籍目录，失败时用于清理残留
+    String? createdFolderPath;
     try {
       // 1-3. 校验文件、读取正文并解析出章节结构
       final prepared = await _prepareParsedBook(
@@ -102,7 +104,12 @@ class BookImportService {
       onProgress?.call(20, 100, '正在创建书籍目录...');
       
       // 4. 创建书籍目录结构
-      final bookFolderPath = await _createBookDirectory(title);
+      final bookDir = await _createBookDirectory(title);
+      final bookFolderPath = bookDir.path;
+      // 同名时目录名会被改成唯一的「书名 (n)」，书名必须跟着改，
+      // 否则书架标题与磁盘目录对不上，删除和同步都会找不到文件
+      final String finalTitle = bookDir.title;
+      createdFolderPath = bookFolderPath;
       
       onProgress?.call(25, 100, '正在导入章节文件...');
       
@@ -126,7 +133,7 @@ class BookImportService {
       
       return ImportResult(
         success: true,
-        bookTitle: title,
+        bookTitle: finalTitle,
         bookFolderPath: bookFolderPath,
         chapterCount: chapters.length,
         volumeCount: parseResult.volumes.length,
@@ -136,6 +143,7 @@ class BookImportService {
       );
     } catch (e) {
       debugPrint('导入书籍失败: $e');
+      await _cleanupFailedImport(createdFolderPath);
       return ImportResult(
         success: false,
         errorMessage: '导入失败: $e',
@@ -282,27 +290,34 @@ class BookImportService {
   }
   
   /// 创建书籍目录结构
-  Future<String> _createBookDirectory(String bookTitle) async {
+  ///
+  /// 书名即目录名（删除、回收站恢复都按书名拼路径），所以同名导入必须换一个
+  /// 未被占用的目录名。否则新书的章节文件会写进已有的那本书目录里，
+  /// 同名章节还会把旧书正文直接覆盖掉。返回实际使用的目录路径与书名。
+  Future<({String path, String title})> _createBookDirectory(String bookTitle) async {
     final worksPath = await AppPaths.instance.getBooksPath();
-    final bookFolderPath = '$worksPath${Platform.pathSeparator}$bookTitle';
-    
-    final bookDirectory = Directory(bookFolderPath);
-    if (!bookDirectory.existsSync()) {
-      bookDirectory.createSync(recursive: true);
+
+    String finalTitle = bookTitle;
+    String bookFolderPath = '$worksPath${Platform.pathSeparator}$finalTitle';
+    int suffix = 1;
+    while (Directory(bookFolderPath).existsSync()) {
+      finalTitle = '$bookTitle ($suffix)';
+      bookFolderPath = '$worksPath${Platform.pathSeparator}$finalTitle';
+      suffix++;
     }
-    
+
+    final bookDirectory = Directory(bookFolderPath);
+    bookDirectory.createSync(recursive: true);
+
     // 创建 chapters 文件夹
     final chaptersPath = '$bookFolderPath${Platform.pathSeparator}chapters';
-    final chaptersDir = Directory(chaptersPath);
-    if (!chaptersDir.existsSync()) {
-      chaptersDir.createSync(recursive: true);
-    }
-    
-    return bookFolderPath;
+    Directory(chaptersPath).createSync(recursive: true);
+
+    return (path: bookFolderPath, title: finalTitle);
   }
-  
+
   /// 保存章节文件
-  /// 
+  ///
   /// 返回相对于书籍 chapters 目录的相对路径
   Future<String> _saveChapterFile({
     required String bookFolderPath,
@@ -311,38 +326,68 @@ class BookImportService {
     required String content,
   }) async {
     final chaptersPath = '$bookFolderPath${Platform.pathSeparator}chapters';
-    
-    // 如果有分卷，创建分卷目录
-    String targetPath;
-    String relativePath;
-    
+
+    // 标题可能为空或整串都是非法字符，兜底一个可读名字，避免生成隐藏文件
+    final String sanitizedTitle = _sanitizeFileName(chapterTitle);
+    final String safeChapterTitle = sanitizedTitle.isEmpty ? '未命名章节' : sanitizedTitle;
+
+    // 同名章节不能互相覆盖：解析出的标题可能重复，或被清洗成同一个名字，
+    // 直接写会让后一章把前一章正文覆盖掉，导入后多章内容变成同一份
     if (volumeName.isNotEmpty) {
-      // 清理分卷名中的非法文件名字符
       final safeVolumeName = _sanitizeFileName(volumeName);
-      targetPath = '$chaptersPath${Platform.pathSeparator}$safeVolumeName';
-      relativePath = joinRelativePath([
-        safeVolumeName,
-        '${_sanitizeFileName(chapterTitle)}${GlobalConstants.chapterFileExtension}',
-      ]);
-    } else {
-      targetPath = chaptersPath;
-      relativePath = '${_sanitizeFileName(chapterTitle)}${GlobalConstants.chapterFileExtension}';
+      final targetPath = '$chaptersPath${Platform.pathSeparator}$safeVolumeName';
+      await Directory(targetPath).create(recursive: true);
+      final fileName = _resolveUniqueFileName(
+        targetPath,
+        safeChapterTitle,
+        GlobalConstants.chapterFileExtension,
+      );
+      final chapterFile = File('$targetPath${Platform.pathSeparator}$fileName');
+      await chapterFile.writeAsString(content);
+      return joinRelativePath([safeVolumeName, fileName]);
     }
 
-    // 确保目录存在
-    final targetDir = Directory(targetPath);
-    if (!targetDir.existsSync()) {
-      targetDir.createSync(recursive: true);
-    }
-
-    // 保存章节文件
-    final filePath = '$targetPath${Platform.pathSeparator}${_sanitizeFileName(chapterTitle)}${GlobalConstants.chapterFileExtension}';
-    final chapterFile = File(filePath);
+    await Directory(chaptersPath).create(recursive: true);
+    final fileName = _resolveUniqueFileName(
+      chaptersPath,
+      safeChapterTitle,
+      GlobalConstants.chapterFileExtension,
+    );
+    final chapterFile = File('$chaptersPath${Platform.pathSeparator}$fileName');
     await chapterFile.writeAsString(content);
-    
-    return relativePath;
+    return fileName;
   }
-  
+
+  /// 在目标目录里取一个未被占用的文件名
+  ///
+  /// 从「标题.扩展名」开始，冲突时依次尝试「标题 (2).扩展名」「标题 (3).扩展名」
+  String _resolveUniqueFileName(String dirPath, String baseName, String extension) {
+    var candidate = '$baseName$extension';
+    var index = 2;
+    while (File('$dirPath${Platform.pathSeparator}$candidate').existsSync()) {
+      candidate = '$baseName ($index)$extension';
+      index++;
+    }
+    return candidate;
+  }
+
+  /// 导入失败时清理本次新建的书籍目录
+  ///
+  /// 不清会留下书架看不到、又会被下次同名导入当成「已存在目录」复用的孤儿文件
+  Future<void> _cleanupFailedImport(String? bookFolderPath) async {
+    if (bookFolderPath == null) {
+      return;
+    }
+    try {
+      final dir = Directory(bookFolderPath);
+      if (await dir.exists()) {
+        await dir.delete(recursive: true);
+      }
+    } catch (e) {
+      debugPrint('清理导入残留目录失败: $bookFolderPath, 错误: $e');
+    }
+  }
+
   /// 清理文件名中的非法字符
   String _sanitizeFileName(String fileName) {
     // 移除 Windows 文件名中不允许的字符: \ / : * ? " < > |
@@ -398,6 +443,8 @@ class BookImportService {
     String? bookTitle,
     ProgressCallback? onProgress,
   }) async {
+    // 本次导入新建的书籍目录，失败时用于清理残留
+    String? createdFolderPath;
     try {
       // 使用传入的书名或文件夹名
       final title = bookTitle ?? source.folderName;
@@ -416,7 +463,10 @@ class BookImportService {
       onProgress?.call(10, 100, '正在创建书籍目录...');
 
       // 2. 创建书籍目录结构
-      final bookFolderPath = await _createBookDirectory(title);
+      final bookDir = await _createBookDirectory(title);
+      final bookFolderPath = bookDir.path;
+      final String finalTitle = bookDir.title;
+      createdFolderPath = bookFolderPath;
 
       onProgress?.call(15, 100, '正在导入章节文件...');
 
@@ -434,6 +484,8 @@ class BookImportService {
       );
 
       if (chapters.isEmpty) {
+        // 目录已建但没有任何章节落盘，撤掉避免留空目录
+        await _cleanupFailedImport(createdFolderPath);
         return ImportResult(
           success: false,
           errorMessage: '所有章节文件内容为空',
@@ -447,7 +499,7 @@ class BookImportService {
 
       return ImportResult(
         success: true,
-        bookTitle: title,
+        bookTitle: finalTitle,
         bookFolderPath: bookFolderPath,
         chapterCount: chapters.length,
         volumeCount: volumeInfo.names.length,
@@ -462,6 +514,7 @@ class BookImportService {
       );
     } catch (e) {
       debugPrint('从文件夹导入书籍失败: $e');
+      await _cleanupFailedImport(createdFolderPath);
       return ImportResult(
         success: false,
         errorMessage: '导入失败: $e',
