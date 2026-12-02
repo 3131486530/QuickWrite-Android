@@ -520,10 +520,33 @@ class OutlineCompanionStore {
     try {
       if (!await file.exists()) return null;
       final dynamic decoded = jsonDecode(await file.readAsString());
-      return _asMap(decoded);
+      final Map<String, dynamic>? map = _asMap(decoded);
+      // 内容不是 JSON 对象同样视为损坏，先留副本再降级
+      if (map == null) await _backupCorruptedFile(file);
+      return map;
     } catch (e) {
       debugPrint('解析大纲伴生文件失败: ${file.path}，$e');
+      await _backupCorruptedFile(file);
       return null;
+    }
+  }
+
+  /// 把损坏的伴生文件另存为副本
+  ///
+  /// 解析失败后内存会降级为空数据，下一次写入将整体覆盖原文件，
+  /// 因此先把损坏内容留档，避免用户的关键词、关联与备注不可恢复。
+  Future<void> _backupCorruptedFile(File file) async {
+    try {
+      final String path = file.path;
+      if (path.toLowerCase().endsWith('.corrupt')) return;
+      String target = '$path.corrupt';
+      if (await File(target).exists()) {
+        target = '$path.${DateTime.now().millisecondsSinceEpoch}.corrupt';
+      }
+      await file.copy(target);
+      debugPrint('损坏大纲伴生文件已备份: $target');
+    } catch (e) {
+      debugPrint('备份损坏大纲伴生文件失败: ${file.path}，$e');
     }
   }
 
