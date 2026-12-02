@@ -1479,7 +1479,7 @@ mixin BookDataMixin on WorkspaceStateBase {
           .moveChaptersToRecycleBinBatch(
             chapters: volumeChapters,
             bookTitle: bookAtStart.title,
-            bookFolderAtStart: bookFolderAtStart,
+            bookFolderPath: bookFolderAtStart,
             volumeNameOf: getVolumeName,
           );
       // 任一章节搬入失败即整批回滚，此时不能删记录与备份
@@ -1955,7 +1955,7 @@ mixin BookDataMixin on WorkspaceStateBase {
           .moveSettingItemsToRecycleBinBatch(
             items: groupItems,
             bookTitle: bookAtStart.title,
-            bookFolderAtStart: bookFolderAtStart,
+            bookFolderPath: bookFolderAtStart,
             groupNameOf: getSettingGroupName,
           );
       // 任一项搬入失败即整批回滚，此时不能删记录与备份
@@ -2417,7 +2417,7 @@ mixin BookDataMixin on WorkspaceStateBase {
         .moveSettingItemsToRecycleBinBatch(
           items: itemsToDelete,
           bookTitle: bookAtStart.title,
-          bookFolderAtStart: bookFolderAtStart,
+          bookFolderPath: bookFolderAtStart,
           groupNameOf: getSettingGroupName,
         );
     // 任一项搬入失败即整批回滚，此时不能继续删记录与备份
