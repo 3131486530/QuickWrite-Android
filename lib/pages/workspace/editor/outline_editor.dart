@@ -7201,6 +7201,8 @@ class OutlineEditorState extends State<OutlineEditor>
       ...TextStyleRangeUtils.shift(firstNode.styleRanges, selStart),
     ]);
     controller.text = mergedText;
+    // 直接赋值 text 会把光标重置为 -1，粘贴合并后需把光标放回合并文本末尾
+    controller.selection = TextSelection.collapsed(offset: mergedText.length);
     controller.styleRanges = currentNode.styleRanges;
     currentNode.text = mergedText;
   }

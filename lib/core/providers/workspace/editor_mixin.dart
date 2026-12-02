@@ -688,7 +688,19 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     if (target == null) return;
     if (_findMatches.isEmpty || _findText.isEmpty) return;
 
+    final cursorBeforeReplace = target.selection.isValid
+        ? target.selection.extentOffset
+        : -1;
     target.replaceAll(_findMatches, _replaceText);
+
+    // 替换全部会重建编辑器文本，直接赋值 text 会把光标重置为 -1，
+    // 此处按替换前光标位置夹取后恢复，避免替换后光标消失、后续输入落点异常
+    if (cursorBeforeReplace >= 0) {
+      final textLength = target.text.length;
+      final restoredOffset =
+          cursorBeforeReplace > textLength ? textLength : cursorBeforeReplace;
+      target.selection = TextSelection.collapsed(offset: restoredOffset);
+    }
 
     // 通知内容变化（大纲编辑器由此触发自动保存和字数统计）
     target.notifyContentChanged();
