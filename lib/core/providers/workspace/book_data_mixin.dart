@@ -605,7 +605,9 @@ mixin BookDataMixin on WorkspaceStateBase {
   /// [chapterUuid] 章节UUID
   /// 返回是否删除成功
   Future<bool> deleteChapter({required String chapterUuid}) async {
-    if (_currentBook == null) return false;
+    // 固定当前书籍引用：后续 await 期间用户可能切换或关闭书籍
+    final bookAtStart = _currentBook;
+    if (bookAtStart == null) return false;
 
     final chapter = _chapters.where((c) => c.uuid == chapterUuid).firstOrNull;
     if (chapter == null) return false;
@@ -621,7 +623,7 @@ mixin BookDataMixin on WorkspaceStateBase {
     final movedToRecycleBin = await RecycleItemService.instance
         .moveChapterToRecycleBin(
           chapter: chapter,
-          bookTitle: _currentBook!.title,
+          bookTitle: bookAtStart.title,
           volumeName: volumeName,
           chapterFilePath: getChapterFilePath(chapter),
         );
@@ -637,9 +639,9 @@ mixin BookDataMixin on WorkspaceStateBase {
       String chapterBackupPath;
       if (volumeName.isNotEmpty) {
         final sanitizedVolume = _sanitizeFileName(volumeName);
-        chapterBackupPath = '$backupPath${Platform.pathSeparator}${_currentBook!.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume${Platform.pathSeparator}$sanitizedChapter';
+        chapterBackupPath = '$backupPath${Platform.pathSeparator}${bookAtStart.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume${Platform.pathSeparator}$sanitizedChapter';
       } else {
-        chapterBackupPath = '$backupPath${Platform.pathSeparator}${_currentBook!.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedChapter';
+        chapterBackupPath = '$backupPath${Platform.pathSeparator}${bookAtStart.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedChapter';
       }
       final backupDir = Directory(chapterBackupPath);
       if (await backupDir.exists()) {
@@ -656,20 +658,22 @@ mixin BookDataMixin on WorkspaceStateBase {
       // 更新书籍总字数
       final allChapters = await _isar.chapterModels
           .where()
-          .bookUuidEqualTo(_currentBook!.uuid)
+          .bookUuidEqualTo(bookAtStart.uuid)
           .findAll();
       final totalWordCount = allChapters.fold<int>(0, (sum, c) => sum + c.wordCount);
-      _currentBook!.wordCount = totalWordCount;
-      _currentBook!.updatedAt = DateTime.now();
-      await _isar.bookModels.put(_currentBook!);
+      bookAtStart.wordCount = totalWordCount;
+      bookAtStart.updatedAt = DateTime.now();
+      await _isar.bookModels.put(bookAtStart);
     });
 
-    // 刷新章节列表
-    await _loadChapters();
+    // 刷新章节列表（期间若已切换到其它书籍则跳过，避免覆盖其章节列表）
+    if (identical(_currentBook, bookAtStart)) {
+      await _loadChapters();
+    }
 
     // 清理章节光标位置缓存
     await ChapterCursorCacheService.instance.removeChapter(
-      bookUuid: _currentBook!.uuid,
+      bookUuid: bookAtStart.uuid,
       chapterUuid: chapterUuid,
     );
 
@@ -684,7 +688,9 @@ mixin BookDataMixin on WorkspaceStateBase {
   /// [chapterUuids] 要删除的章节UUID列表
   /// 返回成功删除的数量
   Future<int> batchDeleteChapters({required List<String> chapterUuids}) async {
-    if (_currentBook == null || chapterUuids.isEmpty) return 0;
+    // 固定当前书籍引用：后续 await 期间用户可能切换或关闭书籍
+    final bookAtStart = _currentBook;
+    if (bookAtStart == null || chapterUuids.isEmpty) return 0;
 
     // 取出待删除的章节对象
     final chaptersToDelete = _chapters
@@ -703,7 +709,7 @@ mixin BookDataMixin on WorkspaceStateBase {
     final movedCount = await RecycleItemService.instance
         .moveChaptersToRecycleBinBatch(
           chapters: chaptersToDelete,
-          bookTitle: _currentBook!.title,
+          bookTitle: bookAtStart.title,
           bookFolderPath: bookFolderPath,
           volumeNameOf: getVolumeName,
         );
@@ -722,9 +728,9 @@ mixin BookDataMixin on WorkspaceStateBase {
         String chapterBackupPath;
         if (volumeName.isNotEmpty) {
           final sanitizedVolume = _sanitizeFileName(volumeName);
-          chapterBackupPath = '$backupPath${Platform.pathSeparator}${_currentBook!.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume${Platform.pathSeparator}$sanitizedChapter';
+          chapterBackupPath = '$backupPath${Platform.pathSeparator}${bookAtStart.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume${Platform.pathSeparator}$sanitizedChapter';
         } else {
-          chapterBackupPath = '$backupPath${Platform.pathSeparator}${_currentBook!.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedChapter';
+          chapterBackupPath = '$backupPath${Platform.pathSeparator}${bookAtStart.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedChapter';
         }
         final backupDir = Directory(chapterBackupPath);
         if (await backupDir.exists()) {
@@ -744,24 +750,26 @@ mixin BookDataMixin on WorkspaceStateBase {
       // 重新查询剩余章节并累计总字数
       final remainingChapters = await _isar.chapterModels
           .where()
-          .bookUuidEqualTo(_currentBook!.uuid)
+          .bookUuidEqualTo(bookAtStart.uuid)
           .findAll();
       final totalWordCount = remainingChapters.fold<int>(
         0,
         (sum, c) => sum + c.wordCount,
       );
-      _currentBook!.wordCount = totalWordCount;
-      _currentBook!.updatedAt = DateTime.now();
-      await _isar.bookModels.put(_currentBook!);
+      bookAtStart.wordCount = totalWordCount;
+      bookAtStart.updatedAt = DateTime.now();
+      await _isar.bookModels.put(bookAtStart);
     });
 
-    // 刷新章节列表
-    await _loadChapters();
+    // 刷新章节列表（期间若已切换到其它书籍则跳过，避免覆盖其章节列表）
+    if (identical(_currentBook, bookAtStart)) {
+      await _loadChapters();
+    }
 
     // 集中清理章节光标位置缓存
     for (final chapter in chaptersToDelete) {
       await ChapterCursorCacheService.instance.removeChapter(
-        bookUuid: _currentBook!.uuid,
+        bookUuid: bookAtStart.uuid,
         chapterUuid: chapter.uuid,
       );
     }
