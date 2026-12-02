@@ -29,6 +29,77 @@ class TextParser {
     multiLine: true,
   );
 
+  /// 处理分卷标题行，命中返回 true
+  bool _applyVolumeLine(_ParseState state, String line) {
+    final volumeMatch = _volumePattern.firstMatch(line);
+    if (volumeMatch == null) return false;
+
+    // 保存上一个章节
+    state.flush();
+
+    // 提取分卷信息
+    state.currentVolume = _extractVolumeTitle(volumeMatch);
+    if (state.currentVolume.isNotEmpty) {
+      state.volumes.add(state.currentVolume);
+    }
+
+    // 重置章节相关状态
+    state.currentChapter = null;
+    state.currentContent = null;
+    state.volumeOrderIndex = 0;
+    // 切换分卷时清空章节标题集合，因为不同分卷的章节标题可以相同
+    state.chapterTitleSet.clear();
+    return true;
+  }
+
+  /// 处理章节标题行，命中返回 true
+  bool _applyChapterLine(_ParseState state, String line) {
+    final chapterMatch = _chapterPattern.firstMatch(line);
+    final numericMatch = chapterMatch != null
+        ? null
+        : _numericChapterPattern.firstMatch(line);
+    if (chapterMatch == null && numericMatch == null) return false;
+
+    // 提取章节信息
+    final chapterInfo = chapterMatch != null
+        ? _extractChapterInfo(chapterMatch, line)
+        : _extractNumericChapterInfo(numericMatch!);
+
+    // 生成唯一标识（分卷名|章节标题）
+    final chapterKey = '${state.currentVolume}|${chapterInfo.title}';
+
+    // 重复的章节标题跳过，后续内容追加到当前章节
+    if (state.chapterTitleSet.contains(chapterKey)) return true;
+
+    // 保存上一个章节
+    state.flush();
+
+    state.chapterTitleSet.add(chapterKey);
+    state.globalOrderIndex++;
+    state.volumeOrderIndex++;
+    state.currentChapter = ParsedChapter(
+      title: chapterInfo.title,
+      volumeName: state.currentVolume,
+      orderIndex: state.globalOrderIndex,
+      volumeOrderIndex: state.volumeOrderIndex,
+      chapterNumber: chapterInfo.number,
+    );
+    state.currentContent = StringBuffer();
+    return true;
+  }
+
+  /// 未识别到任何章节时，将整篇文本作为第一章
+  ParsedChapter _fallbackChapter(String content) {
+    return ParsedChapter(
+      title: '第一章',
+      volumeName: '',
+      orderIndex: 1,
+      volumeOrderIndex: 1,
+      chapterNumber: 1,
+      content: content.trim(),
+    );
+  }
+
   /// 纯数字章节识别（如 "1、章节名" 或 "001 章节名"）
   static final RegExp _numericChapterPattern = RegExp(
     r'^[\s]*(\d{1,5})[\s.、．]+(.+)$',
@@ -41,122 +112,33 @@ class TextParser {
   /// 返回解析结果，包含分卷列表和章节列表
   ParseResult parse(String content) {
     final lines = content.split('\n');
-    final chapters = <ParsedChapter>[];
-    final volumes = <String>{}; // 收集所有分卷名
-    
-    // 用于检测重复章节标题的集合（格式：分卷名|章节标题）
-    final chapterTitleSet = <String>{};
-    
-    String currentVolume = ''; // 当前分卷名
-    int globalOrderIndex = 0; // 全局章节序号
-    int volumeOrderIndex = 0; // 卷内章节序号
-    StringBuffer? currentContent; // 当前章节内容缓存
-    ParsedChapter? currentChapter; // 当前正在处理的章节
-    
+    final state = _ParseState();
+
     for (int i = 0; i < lines.length; i++) {
       final line = lines[i].trim();
-      
       // 跳过空行（但如果是章节内容的一部分则保留）
       if (line.isEmpty) {
-        if (currentContent != null) {
-          currentContent.writeln();
-        }
+        state.appendBlank();
         continue;
       }
-      
-      // 检查是否是分卷标题
-      final volumeMatch = _volumePattern.firstMatch(line);
-      if (volumeMatch != null) {
-        // 保存上一个章节
-        if (currentChapter != null && currentContent != null) {
-          currentChapter.content = currentContent.toString().trim();
-          chapters.add(currentChapter);
-        }
-        
-        // 提取分卷信息
-        currentVolume = _extractVolumeTitle(volumeMatch);
-        if (currentVolume.isNotEmpty) {
-          volumes.add(currentVolume);
-        }
-        
-        // 重置章节相关状态
-        currentChapter = null;
-        currentContent = null;
-        volumeOrderIndex = 0;
-        // 切换分卷时清空章节标题集合，因为不同分卷的章节标题可以相同
-        chapterTitleSet.clear();
-        continue;
-      }
-      
-      // 检查是否是章节标题
-      final chapterMatch = _chapterPattern.firstMatch(line);
-      final numericMatch = _numericChapterPattern.firstMatch(line);
-      
-      if (chapterMatch != null || numericMatch != null) {
-        // 提取章节信息
-        final chapterInfo = chapterMatch != null
-            ? _extractChapterInfo(chapterMatch, line)
-            : _extractNumericChapterInfo(numericMatch!);
-        
-        // 生成唯一标识（分卷名|章节标题）
-        final chapterKey = '$currentVolume|${chapterInfo.title}';
-        
-        // 检查是否是重复的章节标题
-        if (chapterTitleSet.contains(chapterKey)) {
-          // 重复标题，跳过此标题行，后续内容追加到当前章节
-          // debugPrint('检测到重复章节标题: ${chapterInfo.title}，内容将合并到已有章节');
-          continue;
-        }
-        
-        // 保存上一个章节
-        if (currentChapter != null && currentContent != null) {
-          currentChapter.content = currentContent.toString().trim();
-          chapters.add(currentChapter);
-        }
-        
-        // 记录章节标题
-        chapterTitleSet.add(chapterKey);
-        
-        globalOrderIndex++;
-        volumeOrderIndex++;
-        
-        currentChapter = ParsedChapter(
-          title: chapterInfo.title,
-          volumeName: currentVolume,
-          orderIndex: globalOrderIndex,
-          volumeOrderIndex: volumeOrderIndex,
-          chapterNumber: chapterInfo.number,
-        );
-        currentContent = StringBuffer();
-        continue;
-      }
-      
+      // 分卷标题行
+      if (_applyVolumeLine(state, line)) continue;
+      // 章节标题行
+      if (_applyChapterLine(state, line)) continue;
       // 普通文本行，添加到当前章节内容
-      if (currentContent != null) {
-        currentContent.writeln(line);
-      }
+      state.appendText(line);
     }
-    
+
     // 保存最后一个章节
-    if (currentChapter != null && currentContent != null) {
-      currentChapter.content = currentContent.toString().trim();
-      chapters.add(currentChapter);
-    }
-    
+    state.flush();
+
     // 如果没有识别到任何章节，将整个文本作为第一章
-    if (chapters.isEmpty && content.trim().isNotEmpty) {
-      chapters.add(ParsedChapter(
-        title: '第一章',
-        volumeName: '',
-        orderIndex: 1,
-        volumeOrderIndex: 1,
-        chapterNumber: 1,
-        content: content.trim(),
-      ));
-    }
-    
+    final chapters = state.chapters.isEmpty && content.trim().isNotEmpty
+        ? <ParsedChapter>[_fallbackChapter(content)]
+        : state.chapters;
+
     return ParseResult(
-      volumes: volumes.toList(),
+      volumes: state.volumes.toList(),
       chapters: chapters,
     );
   }
@@ -414,4 +396,46 @@ class _ChapterInfo {
   final String originalNumberStr; // 保留原始数字字符串（包括前导零）
   
   _ChapterInfo({required this.number, required this.title, this.originalNumberStr = ''});
+}
+
+
+/// 文本解析过程中的可变状态，集中承载游标与缓存，避免拆分后方法间传递大量参数
+class _ParseState {
+  final List<ParsedChapter> chapters = <ParsedChapter>[];
+  final Set<String> volumes = <String>{}; // 收集所有分卷名
+
+  /// 用于检测重复章节标题的集合（格式：分卷名|章节标题）
+  final Set<String> chapterTitleSet = <String>{};
+
+  String currentVolume = ''; // 当前分卷名
+  int globalOrderIndex = 0; // 全局章节序号
+  int volumeOrderIndex = 0; // 卷内章节序号
+  StringBuffer? currentContent; // 当前章节内容缓存
+  ParsedChapter? currentChapter; // 当前正在处理的章节
+
+  /// 空行：若正在收集章节内容则保留一个换行
+  void appendBlank() {
+    final content = currentContent;
+    if (content != null) {
+      content.writeln();
+    }
+  }
+
+  /// 普通文本行追加到当前章节内容
+  void appendText(String line) {
+    final content = currentContent;
+    if (content != null) {
+      content.writeln(line);
+    }
+  }
+
+  /// 落盘当前正在收集的章节
+  void flush() {
+    final chapter = currentChapter;
+    final content = currentContent;
+    if (chapter != null && content != null) {
+      chapter.content = content.toString().trim();
+      chapters.add(chapter);
+    }
+  }
 }
