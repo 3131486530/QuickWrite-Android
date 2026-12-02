@@ -909,9 +909,16 @@ mixin BookDataMixin on WorkspaceStateBase {
     final String bookUuid = _currentBook!.uuid;
 
     // 逐个移动文件和备份目录（文件系统操作无法批量）
+    int movedCount = 0;
     for (final chapter in chaptersToMove) {
       final oldVolumeName = getVolumeName(chapter.volumeUuid);
       final oldFilePath = getChapterFilePath(chapter);
+
+      // 记录回滚所需的旧状态：正文文件搬移失败时整个章节要回到原分卷
+      final String oldVolumeUuid = chapter.volumeUuid;
+      final int oldVolumeOrderIndex = chapter.volumeOrderIndex;
+      final String oldRelativePath = chapter.filePath;
+      final DateTime oldUpdatedAt = chapter.updatedAt;
 
       // 更新章节的分卷归属和排序
       chapter.volumeUuid = targetVolumeUuid;
@@ -922,7 +929,15 @@ mixin BookDataMixin on WorkspaceStateBase {
         chapter.title,
       );
 
-      await _moveChapterDataFile(chapter: chapter, oldFilePath: oldFilePath);
+      // 正文文件没搬成功就整体回滚并跳过，否则章节记录会指向不存在的文件
+      if (!await _moveChapterDataFile(chapter: chapter, oldFilePath: oldFilePath)) {
+        chapter.volumeUuid = oldVolumeUuid;
+        chapter.volumeOrderIndex = oldVolumeOrderIndex;
+        chapter.filePath = oldRelativePath;
+        chapter.updatedAt = oldUpdatedAt;
+        nextVolumeOrderIndex--;
+        continue;
+      }
       await _moveChapterBackupDir(
         chapter: chapter,
         oldVolumeName: oldVolumeName,
@@ -930,7 +945,11 @@ mixin BookDataMixin on WorkspaceStateBase {
         bookUuid: bookUuid,
       );
       _updateChapterBackupInfo(chapter, targetVolumeName);
+      movedCount++;
     }
+
+    // 一个都没搬成功时不必写库，也不触发同步
+    if (movedCount == 0) return 0;
 
     // 单事务批量更新所有章节记录和书籍修改时间
     await _isar.writeTxn(() async {
@@ -946,7 +965,7 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 章节移动已落盘，交由云同步服务安排一次同步
     _notifyBookshelfRefresh();
 
-    return chaptersToMove.length;
+    return movedCount;
   }
 
   /// 批量导出章节
@@ -1028,6 +1047,12 @@ mixin BookDataMixin on WorkspaceStateBase {
     final oldVolumeName = getVolumeName(chapter.volumeUuid);
     final newVolumeName = getVolumeName(targetVolumeUuid);
 
+    // 记录回滚所需的旧状态
+    final String oldVolumeUuid = chapter.volumeUuid;
+    final int oldVolumeOrderIndex = chapter.volumeOrderIndex;
+    final String oldRelativePath = chapter.filePath;
+    final DateTime oldUpdatedAt = chapter.updatedAt;
+
     // 更新章节的分卷归属、排序与文件路径
     chapter.volumeUuid = targetVolumeUuid;
     chapter.updatedAt = DateTime.now();
@@ -1040,8 +1065,12 @@ mixin BookDataMixin on WorkspaceStateBase {
       excludeUuid: chapterUuid,
     );
 
-    // 移动章节文件，失败直接终止
+    // 移动章节文件，失败时回滚内存状态后终止，避免 UI 与磁盘不一致
     if (!await _moveChapterDataFile(chapter: chapter, oldFilePath: oldFilePath)) {
+      chapter.volumeUuid = oldVolumeUuid;
+      chapter.volumeOrderIndex = oldVolumeOrderIndex;
+      chapter.filePath = oldRelativePath;
+      chapter.updatedAt = oldUpdatedAt;
       return false;
     }
     await _moveChapterBackupDir(
