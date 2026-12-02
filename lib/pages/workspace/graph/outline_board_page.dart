@@ -38,7 +38,7 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
   /// 画布可视区域尺寸，供「适配屏幕」换算
   Size _viewport = Size.zero;
 
-  /// 是否已完成首帧自动适配
+  /// 是否已完成首帧定位
   bool _fitted = false;
 
   @override
@@ -74,13 +74,32 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
     final double scaleY = availHeight / content.height;
     final double scale = math
         .min(math.min(scaleX, scaleY), 1.0)
-        .clamp(0.18, 4.0);
+        .clamp(0.1, 4.0);
     final double dx = (viewport.width - content.width * scale) / 2;
     final double dy = topMargin + (availHeight - content.height * scale) / 2;
     // 直接构造缩放 + 平移矩阵，避免依赖 Matrix4 的便捷方法在版本间差异
     _controller.value = Matrix4.identity()
       ..setEntry(0, 0, scale)
       ..setEntry(1, 1, scale)
+      ..setEntry(0, 3, dx)
+      ..setEntry(1, 3, dy);
+  }
+
+  /// 首帧定位：按 1:1 显示，节点与新建白板保持同样大小
+  ///
+  /// 内容小于视口时居中，大于视口时从左上留白处开始，超出部分靠拖动查看
+  void _centerContent() {
+    final Size content = _contentSize;
+    final Size viewport = _viewport;
+    if (content.isEmpty || viewport.isEmpty) return;
+    const double margin = 24;
+    final double dx = content.width + margin * 2 <= viewport.width
+        ? (viewport.width - content.width) / 2
+        : margin;
+    final double dy = content.height + margin * 2 <= viewport.height
+        ? (viewport.height - content.height) / 2
+        : margin;
+    _controller.value = Matrix4.identity()
       ..setEntry(0, 3, dx)
       ..setEntry(1, 3, dy);
   }
@@ -117,7 +136,9 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
           _viewport = Size(constraints.maxWidth, constraints.maxHeight);
           if (!_fitted) {
             _fitted = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) => _requestFit());
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) setState(_centerContent);
+            });
           }
           return ClipRect(
             child: Stack(
@@ -126,9 +147,10 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
                   child: InteractiveViewer(
                     constrained: false,
                     transformationController: _controller,
-                    minScale: 0.18,
+                    minScale: 0.1,
                     maxScale: 4,
-                    boundaryMargin: const EdgeInsets.all(800),
+                    // 与工具白板一致：留足边界，拖到内容外也不至于立刻卡住
+                    boundaryMargin: const EdgeInsets.all(1600),
                     child: SizedBox(
                       width: math.max(content.width, 1),
                       height: math.max(content.height, 1),

@@ -48,6 +48,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   /// 当前画布可视区域尺寸（由 LayoutBuilder 写入，用于「适配屏幕」换算缩放）
   Size _viewport = const Size(360, 640);
 
+  /// 是否已完成首帧定位（避免每次重建都重置视图）
+  bool _viewInitialized = false;
+
   Timer? _saveTimer;
   bool _dirty = false;
 
@@ -160,11 +163,14 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       return;
     }
     final int index = _doc.nodes.length;
+    // 新节点落在当前视野正中间，连续添加时轻微错开，避免完全重叠
+    final Offset center = _viewCenterInCanvas();
+    final double shift = (index % 6) * 18;
     final node = GraphNode(
       id: GraphService.instance.newNodeId(),
       text: '新节点',
-      x: 300 + (index % 4) * 60,
-      y: 300 + (index % 6) * 70,
+      x: math.max(0, center.dx - _nodeWidth / 2 + shift),
+      y: math.max(0, center.dy - _nodeHeight / 2 + shift),
       width: _nodeWidth,
       height: _nodeHeight,
     );
@@ -509,6 +515,12 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           _viewport = Size(constraints.maxWidth, constraints.maxHeight);
+          if (!_viewInitialized && !_viewport.isEmpty) {
+            _viewInitialized = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _centerInitialView();
+            });
+          }
           return InteractiveViewer(
             constrained: false,
             transformationController: _transform,
@@ -836,6 +848,44 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   }
 
   // ===================== 视图 =====================
+
+  /// 当前视口中心在画布坐标系下的位置
+  ///
+  /// 画布变换只有缩放与平移，直接按矩阵分量反算，无需构造求逆矩阵
+  Offset _viewCenterInCanvas() {
+    final Matrix4 matrix = _transform.value;
+    final double scale = matrix[0] == 0 ? 1 : matrix[0];
+    return Offset(
+      (_viewport.width / 2 - matrix[12]) / scale,
+      (_viewport.height / 2 - matrix[13]) / scale,
+    );
+  }
+
+  /// 首帧定位：空白白板对齐画布中心，已有节点时居中到节点范围
+  ///
+  /// 这里只做 1:1 平移、不改缩放，保证新建白板与再次打开时节点都是原始大小
+  void _centerInitialView() {
+    if (_viewport.isEmpty) return;
+    double cx = _canvasWidth / 2;
+    double cy = _canvasHeight / 2;
+    if (_doc.nodes.isNotEmpty) {
+      double minX = double.infinity;
+      double minY = double.infinity;
+      double maxX = -double.infinity;
+      double maxY = -double.infinity;
+      for (final node in _doc.nodes) {
+        minX = math.min(minX, node.x);
+        minY = math.min(minY, node.y);
+        maxX = math.max(maxX, node.x + node.width);
+        maxY = math.max(maxY, node.y + node.height);
+      }
+      cx = (minX + maxX) / 2;
+      cy = (minY + maxY) / 2;
+    }
+    _transform.value = Matrix4.identity()
+      ..setEntry(0, 3, _viewport.width / 2 - cx)
+      ..setEntry(1, 3, _viewport.height / 2 - cy);
+  }
 
   /// 适配屏幕：把全部节点缩放到当前视口内并居中
   void _fitScreen() {
