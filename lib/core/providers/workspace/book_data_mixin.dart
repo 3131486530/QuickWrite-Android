@@ -762,6 +762,126 @@ mixin BookDataMixin on WorkspaceStateBase {
     return chaptersToDelete.length;
   }
 
+  /// 收集可移动到目标分卷的章节（跳过已在目标分卷与目标分卷下重名的）
+  List<ChapterModel> _collectMovableChapters(
+    List<String> chapterUuids,
+    String targetVolumeUuid,
+  ) {
+    final chaptersToMove = <ChapterModel>[];
+    for (final chapterUuid in chapterUuids) {
+      final chapter = _chapters.where((c) => c.uuid == chapterUuid).firstOrNull;
+      if (chapter == null) continue;
+      if (chapter.volumeUuid == targetVolumeUuid) continue;
+      // 检查目标分卷下是否已存在同名章节
+      final existing = _chapters.where(
+        (c) => c.title == chapter.title && c.volumeUuid == targetVolumeUuid,
+      );
+      if (existing.isNotEmpty) continue;
+      chaptersToMove.add(chapter);
+    }
+    return chaptersToMove;
+  }
+
+  /// 目标分卷内下一个可用的分卷内排序序号
+  int _nextVolumeOrderIndex(String volumeUuid, {String? excludeUuid}) {
+    final sameVolume = _chapters.where(
+      (c) =>
+          c.volumeUuid == volumeUuid &&
+          (excludeUuid == null || c.uuid != excludeUuid),
+    );
+    final int maxOrder = sameVolume.fold<int>(
+      0,
+      (max, c) => c.volumeOrderIndex > max ? c.volumeOrderIndex : max,
+    );
+    return maxOrder + 1;
+  }
+
+  /// 生成移动后章节的文件相对路径
+  String _buildMovedChapterRelativePath(String volumeName, String chapterTitle) {
+    final String fileName =
+        '\${_sanitizeFileName(chapterTitle)}\${GlobalConstants.chapterFileExtension}';
+    if (volumeName.isEmpty) return fileName;
+    return joinRelativePath([_sanitizeFileName(volumeName), fileName]);
+  }
+
+  /// 移动章节正文文件到新路径，失败只记录日志
+  Future<bool> _moveChapterDataFile({
+    required ChapterModel chapter,
+    required String oldFilePath,
+  }) async {
+    try {
+      final File oldFile = File(oldFilePath);
+      if (!await oldFile.exists()) return true;
+      final File newFile = File(getChapterFilePath(chapter));
+      final Directory parentDir = newFile.parent;
+      if (!await parentDir.exists()) {
+        await parentDir.create(recursive: true);
+      }
+      await oldFile.rename(newFile.path);
+      return true;
+    } catch (e) {
+      debugPrint('移动章节文件失败: \$e');
+      return false;
+    }
+  }
+
+  /// 拼出章节备份目录路径（分卷名为空时直接落在 chapters 下）
+  String _chapterBackupPath({
+    required String backupPath,
+    required String bookUuid,
+    required String volumeName,
+    required String sanitizedChapter,
+  }) {
+    final String sep = Platform.pathSeparator;
+    final String base = '\$backupPath\$sep\$bookUuid\${sep}chapters\$sep';
+    if (volumeName.isEmpty) return '\$base\$sanitizedChapter';
+    return '\$base\${_sanitizeFileName(volumeName)}\$sep\$sanitizedChapter';
+  }
+
+  /// 移动章节备份目录到目标分卷目录下，失败只记录日志
+  Future<void> _moveChapterBackupDir({
+    required ChapterModel chapter,
+    required String oldVolumeName,
+    required String newVolumeName,
+    required String bookUuid,
+  }) async {
+    try {
+      final String backupPath = await AppPaths.instance.getBackupPath();
+      final String sanitizedChapter = _sanitizeFileName(chapter.title);
+      final String oldBackupPath = _chapterBackupPath(
+        backupPath: backupPath,
+        bookUuid: bookUuid,
+        volumeName: oldVolumeName,
+        sanitizedChapter: sanitizedChapter,
+      );
+      final String newBackupPath = _chapterBackupPath(
+        backupPath: backupPath,
+        bookUuid: bookUuid,
+        volumeName: newVolumeName,
+        sanitizedChapter: sanitizedChapter,
+      );
+      final Directory oldBackupDir = Directory(oldBackupPath);
+      if (!await oldBackupDir.exists()) return;
+      final Directory newBackupDir = Directory(newBackupPath);
+      if (await newBackupDir.exists()) return;
+      if (!await newBackupDir.parent.exists()) {
+        await newBackupDir.parent.create(recursive: true);
+      }
+      await oldBackupDir.rename(newBackupPath);
+    } catch (e) {
+      debugPrint('移动章节备份目录失败: \$e');
+    }
+  }
+
+  /// 同步备份服务中记录的章节分卷信息
+  void _updateChapterBackupInfo(ChapterModel chapter, String volumeName) {
+    BackupService.instance.updateTabBackupInfo(
+      tabId: chapter.uuid,
+      chapterTitle: chapter.title,
+      volumeName: volumeName,
+    );
+  }
+
   /// 批量移动章节到指定分卷
   /// [chapterUuids] 要移动的章节UUID列表
   /// [targetVolumeUuid] 目标分卷UUID，空字符串表示未分卷
@@ -775,32 +895,18 @@ mixin BookDataMixin on WorkspaceStateBase {
     final targetVolumeName = getVolumeName(targetVolumeUuid);
 
     // 收集可移动的章节（跳过目标分卷相同和目标分卷下重名的）
-    final chaptersToMove = <ChapterModel>[];
-    for (final chapterUuid in chapterUuids) {
-      final chapter = _chapters.where((c) => c.uuid == chapterUuid).firstOrNull;
-      if (chapter == null) continue;
-      if (chapter.volumeUuid == targetVolumeUuid) continue;
-      // 检查目标分卷下是否已存在同名章节
-      final existing = _chapters.where(
-        (c) => c.title == chapter.title && c.volumeUuid == targetVolumeUuid,
-      );
-      if (existing.isNotEmpty) continue;
-      chaptersToMove.add(chapter);
-    }
-
+    final chaptersToMove = _collectMovableChapters(
+      chapterUuids,
+      targetVolumeUuid,
+    );
     if (chaptersToMove.isEmpty) return 0;
 
     // 按全局 orderIndex 排序，确保移动项在目标分卷中的相对顺序与原始顺序一致
     chaptersToMove.sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
 
     // 计算目标分卷内的起始排序序号
-    final targetVolumeChapters = _chapters.where((c) => c.volumeUuid == targetVolumeUuid).toList();
-    int nextVolumeOrderIndex = targetVolumeChapters.fold<int>(
-      0, (max, c) => c.volumeOrderIndex > max ? c.volumeOrderIndex : max,
-    ) + 1;
-
-    final backupPath = await AppPaths.instance.getBackupPath();
-    final bookUuid = _currentBook!.uuid;
+    int nextVolumeOrderIndex = _nextVolumeOrderIndex(targetVolumeUuid);
+    final String bookUuid = _currentBook!.uuid;
 
     // 逐个移动文件和备份目录（文件系统操作无法批量）
     for (final chapter in chaptersToMove) {
@@ -811,71 +917,19 @@ mixin BookDataMixin on WorkspaceStateBase {
       chapter.volumeUuid = targetVolumeUuid;
       chapter.updatedAt = DateTime.now();
       chapter.volumeOrderIndex = nextVolumeOrderIndex++;
-
-      // 生成新的文件相对路径
-      final String newRelativePath = targetVolumeName.isNotEmpty
-          ? joinRelativePath([
-              _sanitizeFileName(targetVolumeName),
-              '${_sanitizeFileName(chapter.title)}${GlobalConstants.chapterFileExtension}',
-            ])
-          : '${_sanitizeFileName(chapter.title)}${GlobalConstants.chapterFileExtension}';
-      chapter.filePath = newRelativePath;
-
-      // 移动章节文件
-      try {
-        final oldFile = File(oldFilePath);
-        if (await oldFile.exists()) {
-          final newFilePath = getChapterFilePath(chapter);
-          final parentDir = Directory(newFilePath).parent;
-          if (!await parentDir.exists()) {
-            await parentDir.create(recursive: true);
-          }
-          await oldFile.rename(newFilePath);
-        }
-      } catch (e) {
-        debugPrint('移动章节文件失败: $e');
-      }
-
-      // 移动备份目录
-      try {
-        final sanitizedChapter = _sanitizeFileName(chapter.title);
-        String oldBackupPath;
-        String newBackupPath;
-
-        if (oldVolumeName.isNotEmpty) {
-          final sanitizedVolume = _sanitizeFileName(oldVolumeName);
-          oldBackupPath = '$backupPath${Platform.pathSeparator}$bookUuid${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume${Platform.pathSeparator}$sanitizedChapter';
-        } else {
-          oldBackupPath = '$backupPath${Platform.pathSeparator}$bookUuid${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedChapter';
-        }
-
-        if (targetVolumeName.isNotEmpty) {
-          final sanitizedVolume = _sanitizeFileName(targetVolumeName);
-          newBackupPath = '$backupPath${Platform.pathSeparator}$bookUuid${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume${Platform.pathSeparator}$sanitizedChapter';
-        } else {
-          newBackupPath = '$backupPath${Platform.pathSeparator}$bookUuid${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedChapter';
-        }
-
-        final oldBackupDir = Directory(oldBackupPath);
-        if (await oldBackupDir.exists()) {
-          final newBackupDir = Directory(newBackupPath);
-          if (!await newBackupDir.exists()) {
-            if (!await newBackupDir.parent.exists()) {
-              await newBackupDir.parent.create(recursive: true);
-            }
-            await oldBackupDir.rename(newBackupPath);
-          }
-        }
-      } catch (e) {
-        debugPrint('移动章节备份目录失败: $e');
-      }
-
-      // 更新备份服务中的分卷信息
-      BackupService.instance.updateTabBackupInfo(
-        tabId: chapter.uuid,
-        chapterTitle: chapter.title,
-        volumeName: targetVolumeName,
+      chapter.filePath = _buildMovedChapterRelativePath(
+        targetVolumeName,
+        chapter.title,
       );
+
+      await _moveChapterDataFile(chapter: chapter, oldFilePath: oldFilePath);
+      await _moveChapterBackupDir(
+        chapter: chapter,
+        oldVolumeName: oldVolumeName,
+        newVolumeName: targetVolumeName,
+        bookUuid: bookUuid,
+      );
+      _updateChapterBackupInfo(chapter, targetVolumeName);
     }
 
     // 单事务批量更新所有章节记录和书籍修改时间
@@ -962,99 +1016,41 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     // 检查目标分卷下是否已存在同名章节
     final existing = _chapters.where(
-      (c) => c.title == chapter.title && c.volumeUuid == targetVolumeUuid && c.uuid != chapterUuid,
+      (c) =>
+          c.title == chapter.title &&
+          c.volumeUuid == targetVolumeUuid &&
+          c.uuid != chapterUuid,
     );
     if (existing.isNotEmpty) return false;
 
-    // 保存旧的文件路径
+    // 保存旧的文件路径与分卷名
     final oldFilePath = getChapterFilePath(chapter);
     final oldVolumeName = getVolumeName(chapter.volumeUuid);
     final newVolumeName = getVolumeName(targetVolumeUuid);
 
-    // 更新章节的分卷归属
+    // 更新章节的分卷归属、排序与文件路径
     chapter.volumeUuid = targetVolumeUuid;
     chapter.updatedAt = DateTime.now();
+    chapter.filePath = _buildMovedChapterRelativePath(
+      newVolumeName,
+      chapter.title,
+    );
+    chapter.volumeOrderIndex = _nextVolumeOrderIndex(
+      targetVolumeUuid,
+      excludeUuid: chapterUuid,
+    );
 
-    // 生成新的文件路径
-    String newRelativePath;
-    if (newVolumeName.isNotEmpty) {
-      newRelativePath = joinRelativePath([
-        _sanitizeFileName(newVolumeName),
-        '${_sanitizeFileName(chapter.title)}${GlobalConstants.chapterFileExtension}',
-      ]);
-    } else {
-      newRelativePath = '${_sanitizeFileName(chapter.title)}${GlobalConstants.chapterFileExtension}';
-    }
-    chapter.filePath = newRelativePath;
-
-    // 计算目标分卷内的排序序号
-    final targetVolumeChapters = _chapters.where((c) => c.volumeUuid == targetVolumeUuid && c.uuid != chapterUuid).toList();
-    final maxVolumeOrder = targetVolumeChapters.fold<int>(0, (max, c) => c.volumeOrderIndex > max ? c.volumeOrderIndex : max);
-    chapter.volumeOrderIndex = maxVolumeOrder + 1;
-
-    // 生成新的完整文件路径
-    final newFilePath = getChapterFilePath(chapter);
-
-    // 移动章节文件
-    try {
-      final oldFile = File(oldFilePath);
-      if (await oldFile.exists()) {
-        final newFile = File(newFilePath);
-        // 确保目标目录存在
-        final parentDir = newFile.parent;
-        if (!await parentDir.exists()) {
-          await parentDir.create(recursive: true);
-        }
-        await oldFile.rename(newFilePath);
-      }
-    } catch (e) {
-      debugPrint('移动章节文件失败: $e');
+    // 移动章节文件，失败直接终止
+    if (!await _moveChapterDataFile(chapter: chapter, oldFilePath: oldFilePath)) {
       return false;
     }
-
-    // 移动备份目录
-    try {
-      final backupPath = await AppPaths.instance.getBackupPath();
-      final sanitizedChapter = _sanitizeFileName(chapter.title);
-
-      String oldBackupPath;
-      String newBackupPath;
-
-      if (oldVolumeName.isNotEmpty) {
-        final sanitizedVolume = _sanitizeFileName(oldVolumeName);
-        oldBackupPath = '$backupPath${Platform.pathSeparator}${_currentBook!.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume${Platform.pathSeparator}$sanitizedChapter';
-      } else {
-        oldBackupPath = '$backupPath${Platform.pathSeparator}${_currentBook!.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedChapter';
-      }
-
-      if (newVolumeName.isNotEmpty) {
-        final sanitizedVolume = _sanitizeFileName(newVolumeName);
-        newBackupPath = '$backupPath${Platform.pathSeparator}${_currentBook!.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume${Platform.pathSeparator}$sanitizedChapter';
-      } else {
-        newBackupPath = '$backupPath${Platform.pathSeparator}${_currentBook!.uuid}${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedChapter';
-      }
-
-      final oldBackupDir = Directory(oldBackupPath);
-      if (await oldBackupDir.exists()) {
-        final newBackupDir = Directory(newBackupPath);
-        if (!await newBackupDir.exists()) {
-          // 确保目标父目录存在
-          if (!await newBackupDir.parent.exists()) {
-            await newBackupDir.parent.create(recursive: true);
-          }
-          await oldBackupDir.rename(newBackupPath);
-        }
-      }
-    } catch (e) {
-      debugPrint('移动章节备份目录失败: $e');
-    }
-
-    // 更新备份服务中的分卷信息
-    BackupService.instance.updateTabBackupInfo(
-      tabId: chapter.uuid,
-      chapterTitle: chapter.title,
-      volumeName: newVolumeName,
+    await _moveChapterBackupDir(
+      chapter: chapter,
+      oldVolumeName: oldVolumeName,
+      newVolumeName: newVolumeName,
+      bookUuid: _currentBook!.uuid,
     );
+    _updateChapterBackupInfo(chapter, newVolumeName);
 
     // 更新数据库
     await _isar.writeTxn(() async {
@@ -1063,7 +1059,6 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     // 重建全局 orderIndex 并刷新章节列表
     await _rebuildGlobalOrderIndex();
-
     notifyListeners();
 
     // 章节移动已落盘，交由云同步服务安排一次同步
