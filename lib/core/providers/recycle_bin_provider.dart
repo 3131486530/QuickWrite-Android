@@ -539,8 +539,9 @@ class RecycleBinProvider extends ChangeNotifier {
   /// [books] bookUuid -> BookModel 映射
   /// [existingChaptersByBook] bookUuid -> 该书现有章节列表
   /// [existingVolumesByBook] bookUuid -> 该书现有分卷列表
-  /// 返回 (成功数量, 失败数量)
-  Future<({int success, int fail})> restoreChaptersFromRecycleBatch({
+  /// 返回 (成功数量, 失败数量, 成功恢复的回收项 UUID)
+  Future<({int success, int fail, List<String> restoredUuids})>
+  restoreChaptersFromRecycleBatch({
     required List<RecycleItemModel> items,
     required Map<String, BookModel> books,
     required Map<String, List<ChapterModel>> existingChaptersByBook,
@@ -575,8 +576,9 @@ class RecycleBinProvider extends ChangeNotifier {
   /// [books] bookUuid -> BookModel 映射
   /// [existingItemsByBook] bookUuid -> 该书现有设定项列表
   /// [existingGroupsByBook] bookUuid -> 该书现有分组列表
-  /// 返回 (成功数量, 失败数量)
-  Future<({int success, int fail})> restoreSettingItemsFromRecycleBatch({
+  /// 返回 (成功数量, 失败数量, 成功恢复的回收项 UUID)
+  Future<({int success, int fail, List<String> restoredUuids})>
+  restoreSettingItemsFromRecycleBatch({
     required List<RecycleItemModel> items,
     required Map<String, BookModel> books,
     required Map<String, List<SettingItemModel>> existingItemsByBook,
