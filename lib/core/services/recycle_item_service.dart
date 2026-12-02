@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:isar/isar.dart';
 import 'package:uuid/uuid.dart';
@@ -62,14 +63,18 @@ class RecycleItemService {
     try {
       // 生成回收站中的文件相对路径（items/{uuid}.txt）
       final recycleFileUuid = const Uuid().v4();
-      final recycleFilePath = 'items${Platform.pathSeparator}$recycleFileUuid.txt';
+      final recycleFilePath =
+          'items${Platform.pathSeparator}$recycleFileUuid.txt';
 
       // 将章节文件移动到回收站
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-      final recycleFileFullPath = '$recycleBinPath${Platform.pathSeparator}$recycleFilePath';
+      final recycleFileFullPath =
+          '$recycleBinPath${Platform.pathSeparator}$recycleFilePath';
 
       // 确保回收站 items 子目录存在
-      final itemsDir = Directory('$recycleBinPath${Platform.pathSeparator}items');
+      final itemsDir = Directory(
+        '$recycleBinPath${Platform.pathSeparator}items',
+      );
       if (!itemsDir.existsSync()) {
         await itemsDir.create(recursive: true);
       }
@@ -116,14 +121,18 @@ class RecycleItemService {
     try {
       // 生成回收站中的文件相对路径（items/{uuid}.txt）
       final recycleFileUuid = const Uuid().v4();
-      final recycleFilePath = 'items${Platform.pathSeparator}$recycleFileUuid.txt';
+      final recycleFilePath =
+          'items${Platform.pathSeparator}$recycleFileUuid.txt';
 
       // 将设定项文件移动到回收站
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-      final recycleFileFullPath = '$recycleBinPath${Platform.pathSeparator}$recycleFilePath';
+      final recycleFileFullPath =
+          '$recycleBinPath${Platform.pathSeparator}$recycleFilePath';
 
       // 确保回收站 items 子目录存在
-      final itemsDir = Directory('$recycleBinPath${Platform.pathSeparator}items');
+      final itemsDir = Directory(
+        '$recycleBinPath${Platform.pathSeparator}items',
+      );
       if (!itemsDir.existsSync()) {
         await itemsDir.create(recursive: true);
       }
@@ -179,7 +188,9 @@ class RecycleItemService {
     try {
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
       // 确保 items 子目录存在（一次性创建）
-      final itemsDir = Directory('$recycleBinPath${Platform.pathSeparator}items');
+      final itemsDir = Directory(
+        '$recycleBinPath${Platform.pathSeparator}items',
+      );
       if (!itemsDir.existsSync()) {
         await itemsDir.create(recursive: true);
       }
@@ -189,8 +200,10 @@ class RecycleItemService {
       for (final chapter in chapters) {
         // 生成回收站中的文件相对路径（items/{uuid}.txt）
         final recycleFileUuid = const Uuid().v4();
-        final recycleFilePath = 'items${Platform.pathSeparator}$recycleFileUuid.txt';
-        final recycleFileFullPath = '$recycleBinPath${Platform.pathSeparator}$recycleFilePath';
+        final recycleFilePath =
+            'items${Platform.pathSeparator}$recycleFileUuid.txt';
+        final recycleFileFullPath =
+            '$recycleBinPath${Platform.pathSeparator}$recycleFilePath';
 
         // 移动章节文件到回收站
         final sourceFilePath =
@@ -202,12 +215,14 @@ class RecycleItemService {
         }
 
         // 创建回收项记录
-        recycleItems.add(RecycleItemModel.fromChapter(
-          chapter: chapter,
-          bookTitle: bookTitle,
-          containerName: volumeNameOf(chapter.volumeUuid),
-          recycleFilePath: recycleFilePath,
-        ));
+        recycleItems.add(
+          RecycleItemModel.fromChapter(
+            chapter: chapter,
+            bookTitle: bookTitle,
+            containerName: volumeNameOf(chapter.volumeUuid),
+            recycleFilePath: recycleFilePath,
+          ),
+        );
       }
 
       // 单事务批量写入所有回收项记录
@@ -243,7 +258,9 @@ class RecycleItemService {
     try {
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
       // 确保 items 子目录存在（一次性创建）
-      final itemsDir = Directory('$recycleBinPath${Platform.pathSeparator}items');
+      final itemsDir = Directory(
+        '$recycleBinPath${Platform.pathSeparator}items',
+      );
       if (!itemsDir.existsSync()) {
         await itemsDir.create(recursive: true);
       }
@@ -253,8 +270,10 @@ class RecycleItemService {
       for (final item in items) {
         // 生成回收站中的文件相对路径（items/{uuid}.txt）
         final recycleFileUuid = const Uuid().v4();
-        final recycleFilePath = 'items${Platform.pathSeparator}$recycleFileUuid.txt';
-        final recycleFileFullPath = '$recycleBinPath${Platform.pathSeparator}$recycleFilePath';
+        final recycleFilePath =
+            'items${Platform.pathSeparator}$recycleFileUuid.txt';
+        final recycleFileFullPath =
+            '$recycleBinPath${Platform.pathSeparator}$recycleFilePath';
 
         // 移动设定项文件到回收站
         final sourceFilePath =
@@ -273,12 +292,14 @@ class RecycleItemService {
         );
 
         // 创建回收项记录
-        recycleItems.add(RecycleItemModel.fromSettingItem(
-          item: item,
-          bookTitle: bookTitle,
-          containerName: groupNameOf(item.groupUuid),
-          recycleFilePath: recycleFilePath,
-        ));
+        recycleItems.add(
+          RecycleItemModel.fromSettingItem(
+            item: item,
+            bookTitle: bookTitle,
+            containerName: groupNameOf(item.groupUuid),
+            recycleFilePath: recycleFilePath,
+          ),
+        );
       }
 
       // 单事务批量写入所有回收项记录
@@ -313,6 +334,59 @@ class RecycleItemService {
 
   // ================= 恢复操作 =================
 
+  /// 打开回收项对应的回收站文件
+  ///
+  /// 返回回收站根路径与文件句柄；文件不存在时返回 null。
+  Future<({String recycleBinPath, File recycleFile})?> _openRecycleItemFile(
+    RecycleItemModel item,
+  ) async {
+    final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
+    final recycleFileFullPath =
+        '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}';
+    final recycleFile = File(recycleFileFullPath);
+    if (!recycleFile.existsSync()) {
+      debugPrint('回收站文件不存在: $recycleFileFullPath');
+      return null;
+    }
+    return (recycleBinPath: recycleBinPath, recycleFile: recycleFile);
+  }
+
+  /// 解析章节恢复的目标分卷与排序索引
+  ///
+  /// 原分卷已被删除时恢复到“未分卷”下，避免出现指向不存在分卷的幽灵记录。
+  ({
+    String targetVolumeUuid,
+    String volumeName,
+    int newOrderIndex,
+    int newVolumeOrderIndex,
+  })
+  _resolveChapterRestorePlacement({
+    required RecycleItemModel item,
+    required List<ChapterModel> existingChapters,
+    required List<VolumeModel> existingVolumes,
+  }) {
+    String targetVolumeUuid = '';
+    String volumeName = '';
+    if (item.containerUuid.isNotEmpty) {
+      final volume = existingVolumes
+          .where((v) => v.uuid == item.containerUuid)
+          .firstOrNull;
+      if (volume != null) {
+        targetVolumeUuid = volume.uuid;
+        volumeName = volume.name;
+      }
+    }
+    final sameContainerChapters = existingChapters
+        .where((c) => c.volumeUuid == targetVolumeUuid)
+        .toList();
+    return (
+      targetVolumeUuid: targetVolumeUuid,
+      volumeName: volumeName,
+      newOrderIndex: existingChapters.length,
+      newVolumeOrderIndex: sameContainerChapters.length,
+    );
+  }
+
   /// 恢复章节到指定书籍
   ///
   /// [item] 回收项记录
@@ -329,78 +403,51 @@ class RecycleItemService {
     required List<VolumeModel> existingVolumes,
   }) async {
     try {
-      // 从回收站读取文件内容
-      final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-      final recycleFileFullPath = '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}';
-      final recycleFile = File(recycleFileFullPath);
-      if (!recycleFile.existsSync()) {
-        debugPrint('回收站文件不存在: $recycleFileFullPath');
-        return null;
-      }
+      // 打开回收站中的回收文件
+      final source = await _openRecycleItemFile(item);
+      if (source == null) return null;
+      final recycleBinPath = source.recycleBinPath;
+      final recycleFile = source.recycleFile;
 
-      // 原 UUID 已被同书章节占用时说明它已通过其他途径重新存在，
-      // 恢复副本改用新 UUID，避免写入时与现有章节冲突
-      final bool uuidOccupied = existingChapters.any((c) => c.uuid == item.itemUuid);
-      final String restoredUuid = uuidOccupied ? const Uuid().v4() : item.itemUuid;
+      // 处理 UUID 冲突与重名后缀
+      final naming = _resolveChapterRestoreNaming(
+        item: item,
+        existingChapters: existingChapters,
+      );
+      final String restoredUuid = naming.restoredUuid;
+      final String finalTitle = naming.finalTitle;
 
-      // 检测重名，必要时添加后缀
-      String finalTitle = item.title;
-      int suffix = 1;
-      while (existingChapters.any((c) => c.title == finalTitle)) {
-        finalTitle = '${item.title} ($suffix)';
-        suffix++;
-      }
+      // 解析目标分卷与排序索引
+      final placement = _resolveChapterRestorePlacement(
+        item: item,
+        existingChapters: existingChapters,
+        existingVolumes: existingVolumes,
+      );
+      final String targetVolumeUuid = placement.targetVolumeUuid;
+      final String volumeName = placement.volumeName;
+      final int newOrderIndex = placement.newOrderIndex;
+      final int newVolumeOrderIndex = placement.newVolumeOrderIndex;
 
-      // 检测原分卷是否还存在
-      // 若分卷已被删除，恢复到"未分卷"下，避免出现指向不存在分卷的幽灵记录
-      String targetVolumeUuid = '';
-      String volumeName = '';
-      if (item.containerUuid.isNotEmpty) {
-        final volume = existingVolumes.where((v) => v.uuid == item.containerUuid).firstOrNull;
-        if (volume != null) {
-          targetVolumeUuid = volume.uuid;
-          volumeName = volume.name;
-        }
-      }
-
-      // 计算新的排序索引
-      // 恢复到目标分卷末尾（或未分卷末尾）
-      final sameContainerChapters = existingChapters
-          .where((c) => c.volumeUuid == targetVolumeUuid)
-          .toList();
-      final newVolumeOrderIndex = sameContainerChapters.length;
-      final newOrderIndex = existingChapters.length;
-
-      // 生成新的文件相对路径
-      final String sanitizedTitle = _sanitizeFileName(finalTitle);
-      final String sanitizedVolume = _sanitizeFileName(volumeName);
-      final String newRelativePath = volumeName.isNotEmpty
-          ? joinRelativePath([sanitizedVolume, '$sanitizedTitle.txt'])
-          : '$sanitizedTitle.txt';
-
-      // 确保目标目录存在
-      final String targetDirPath = volumeName.isNotEmpty
-          ? '$bookFolderPath${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume'
-          : '$bookFolderPath${Platform.pathSeparator}chapters';
-      final targetDir = Directory(targetDirPath);
-      if (!targetDir.existsSync()) {
-        await targetDir.create(recursive: true);
-      }
-
-      // 移动文件到原位置
-      final targetFilePath = '$bookFolderPath${Platform.pathSeparator}chapters'
-          '${Platform.pathSeparator}${relativePathToPlatform(newRelativePath)}';
+      // 生成文件路径并确保目标目录存在
+      final target = await _prepareChapterRestoreTarget(
+        bookFolderPath: bookFolderPath,
+        finalTitle: finalTitle,
+        volumeName: volumeName,
+      );
+      final String newRelativePath = target.newRelativePath;
+      final String targetFilePath = target.targetFilePath;
       await recycleFile.rename(targetFilePath);
 
       // 创建恢复后的 ChapterModel
-      final restoredChapter = item.toChapterModel(
-        uuid: restoredUuid,
-        filePath: newRelativePath,
-        orderIndex: newOrderIndex,
-        volumeOrderIndex: newVolumeOrderIndex,
-      )
-        ..title = finalTitle
-        ..volumeUuid = targetVolumeUuid;
+      final restoredChapter =
+          item.toChapterModel(
+              uuid: restoredUuid,
+              filePath: newRelativePath,
+              orderIndex: newOrderIndex,
+              volumeOrderIndex: newVolumeOrderIndex,
+            )
+            ..title = finalTitle
+            ..volumeUuid = targetVolumeUuid;
 
       // 写入数据库：删除回收项记录，存入章节记录
       await _db.writeTxn(() async {
@@ -413,6 +460,84 @@ class RecycleItemService {
       debugPrint('恢复章节失败: $e');
       return null;
     }
+  }
+
+  /// 解析设定项恢复的目标分组与排序索引
+  ///
+  /// 原分组已被删除时恢复到“未分组”下，避免出现指向不存在分组的幽灵记录。
+  ({
+    String targetGroupUuid,
+    String groupName,
+    int newOrderIndex,
+    int newGroupOrderIndex,
+  })
+  _resolveSettingRestorePlacement({
+    required RecycleItemModel item,
+    required List<SettingItemModel> existingItems,
+    required List<SettingGroupModel> existingGroups,
+  }) {
+    String targetGroupUuid = '';
+    String groupName = '';
+    if (item.containerUuid.isNotEmpty) {
+      final group = existingGroups
+          .where((g) => g.uuid == item.containerUuid)
+          .firstOrNull;
+      if (group != null) {
+        targetGroupUuid = group.uuid;
+        groupName = group.name;
+      }
+    }
+    final sameContainerItems = existingItems
+        .where((i) => i.groupUuid == targetGroupUuid)
+        .toList();
+    return (
+      targetGroupUuid: targetGroupUuid,
+      groupName: groupName,
+      newOrderIndex: existingItems.length,
+      newGroupOrderIndex: sameContainerItems.length,
+    );
+  }
+
+  /// 将回收站文件与伴生文件移动到设定项目标路径
+  Future<void> _moveSettingItemFiles({
+    required File recycleFile,
+    required String recycleBinPath,
+    required RecycleItemModel item,
+    required String targetFilePath,
+  }) async {
+    await recycleFile.rename(targetFilePath);
+    // 伴生文件按恢复后的正文路径重新落位
+    await _restoreSettingCompanionFiles(
+      recycleBinPath: recycleBinPath,
+      recycleFilePath: item.recycleFilePath,
+      targetFilePath: targetFilePath,
+    );
+  }
+
+  /// 构建恢复后的设定项并写入数据库（删除回收项记录 + 存入设定项记录）
+  Future<SettingItemModel> _persistRestoredSettingItem({
+    required RecycleItemModel item,
+    required String restoredUuid,
+    required String finalTitle,
+    required String newRelativePath,
+    required int newOrderIndex,
+    required int newGroupOrderIndex,
+    required String targetGroupUuid,
+  }) async {
+    final restoredItem =
+        item.toSettingItemModel(
+            uuid: restoredUuid,
+            filePath: newRelativePath,
+            orderIndex: newOrderIndex,
+            groupOrderIndex: newGroupOrderIndex,
+          )
+          ..title = finalTitle
+          ..groupUuid = targetGroupUuid;
+    await _db.writeTxn(() async {
+      await _db.recycleItemModels.delete(item.id);
+      await _db.settingItemModels.put(restoredItem);
+    });
+    return restoredItem;
   }
 
   /// 恢复设定项到指定书籍
@@ -431,98 +556,191 @@ class RecycleItemService {
     required List<SettingGroupModel> existingGroups,
   }) async {
     try {
-      // 从回收站读取文件内容
-      final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-      final recycleFileFullPath = '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}';
+      // 打开回收站中的回收文件
+      final source = await _openRecycleItemFile(item);
+      if (source == null) return null;
+      final recycleBinPath = source.recycleBinPath;
+      final recycleFile = source.recycleFile;
+
+      // 处理 UUID 冲突与重名后缀
+      final naming = _resolveSettingRestoreNaming(
+        item: item,
+        existingItems: existingItems,
+      );
+      final String restoredUuid = naming.restoredUuid;
+      final String finalTitle = naming.finalTitle;
+
+      // 解析目标分组与排序索引
+      final placement = _resolveSettingRestorePlacement(
+        item: item,
+        existingItems: existingItems,
+        existingGroups: existingGroups,
+      );
+      final String targetGroupUuid = placement.targetGroupUuid;
+      final String groupName = placement.groupName;
+      final int newOrderIndex = placement.newOrderIndex;
+      final int newGroupOrderIndex = placement.newGroupOrderIndex;
+
+      // 生成文件路径并确保目标目录存在
+      final target = await _prepareSettingRestoreTarget(
+        bookFolderPath: bookFolderPath,
+        finalTitle: finalTitle,
+        groupName: groupName,
+      );
+      final String newRelativePath = target.newRelativePath;
+      final String targetFilePath = target.targetFilePath;
+      // 移动正文与伴生文件到目标路径
+      await _moveSettingItemFiles(
+        recycleFile: recycleFile,
+        recycleBinPath: recycleBinPath,
+        item: item,
+        targetFilePath: targetFilePath,
+      );
+
+      // 构建恢复后的设定项并写入数据库
+      return await _persistRestoredSettingItem(
+        item: item,
+        restoredUuid: restoredUuid,
+        finalTitle: finalTitle,
+        newRelativePath: newRelativePath,
+        newOrderIndex: newOrderIndex,
+        newGroupOrderIndex: newGroupOrderIndex,
+        targetGroupUuid: targetGroupUuid,
+      );
+    } catch (e) {
+      debugPrint('恢复设定项失败: $e');
+      return null;
+    }
+  }
+
+  /// 计算章节恢复的目标相对路径与绝对路径，并确保目标目录存在
+  Future<({String newRelativePath, String targetFilePath})>
+  _prepareChapterRestoreTarget({
+    required String bookFolderPath,
+    required String finalTitle,
+    required String volumeName,
+  }) async {
+    final String sanitizedTitle = _sanitizeFileName(finalTitle);
+    final String sanitizedVolume = _sanitizeFileName(volumeName);
+    final String newRelativePath = volumeName.isNotEmpty
+        ? joinRelativePath([sanitizedVolume, '$sanitizedTitle.txt'])
+        : '$sanitizedTitle.txt';
+
+    final String targetDirPath = volumeName.isNotEmpty
+        ? '$bookFolderPath${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume'
+        : '$bookFolderPath${Platform.pathSeparator}chapters';
+    final targetDir = Directory(targetDirPath);
+    if (!targetDir.existsSync()) {
+      await targetDir.create(recursive: true);
+    }
+
+    final targetFilePath =
+        '$bookFolderPath${Platform.pathSeparator}chapters'
+        '${Platform.pathSeparator}${relativePathToPlatform(newRelativePath)}';
+    return (newRelativePath: newRelativePath, targetFilePath: targetFilePath);
+  }
+
+  /// 解析章节恢复时使用的 UUID 与唯一标题（处理 UUID 冲突与重名后缀）
+  ({String restoredUuid, String finalTitle}) _resolveChapterRestoreNaming({
+    required RecycleItemModel item,
+    required List<ChapterModel> existingChapters,
+  }) {
+    final bool uuidOccupied = existingChapters.any(
+      (c) => c.uuid == item.itemUuid,
+    );
+    final String restoredUuid = uuidOccupied
+        ? const Uuid().v4()
+        : item.itemUuid;
+
+    String finalTitle = item.title;
+    int suffix = 1;
+    while (existingChapters.any((c) => c.title == finalTitle)) {
+      finalTitle = '${item.title} ($suffix)';
+      suffix++;
+    }
+    return (restoredUuid: restoredUuid, finalTitle: finalTitle);
+  }
+
+  /// 恢复单个章节：移动回收文件、计算重名/顺序并生成章节模型
+  ///
+  /// 文件缺失或恢复异常时返回 null，由调用方统计失败数量。
+  Future<ChapterModel?> _tryRestoreChapter({
+    required String recycleBinPath,
+    required RecycleItemModel item,
+    required String bookFolderPath,
+    required List<ChapterModel> existingChapters,
+    required List<VolumeModel> existingVolumes,
+  }) async {
+    try {
+      // 从回收站读取文件
+      final recycleFileFullPath =
+          '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}';
       final recycleFile = File(recycleFileFullPath);
       if (!recycleFile.existsSync()) {
-        debugPrint('回收站文件不存在: $recycleFileFullPath');
         return null;
       }
 
-      // 原 UUID 已被同书设定项占用时说明它已通过其他途径重新存在，
-      // 恢复副本改用新 UUID，避免写入时与现有设定项冲突
-      final bool uuidOccupied = existingItems.any((i) => i.uuid == item.itemUuid);
-      final String restoredUuid = uuidOccupied ? const Uuid().v4() : item.itemUuid;
+      // 原 UUID 已被同书章节占用时说明它已通过其他途径重新存在，
+      // 恢复副本改用新 UUID，避免写入时与现有章节冲突
+      final bool uuidOccupied = existingChapters.any(
+        (c) => c.uuid == item.itemUuid,
+      );
+      final String restoredUuid = uuidOccupied
+          ? const Uuid().v4()
+          : item.itemUuid;
 
       // 检测重名，必要时添加后缀
       String finalTitle = item.title;
       int suffix = 1;
-      while (existingItems.any((i) => i.title == finalTitle)) {
+      while (existingChapters.any((c) => c.title == finalTitle)) {
         finalTitle = '${item.title} ($suffix)';
         suffix++;
       }
 
-      // 检测原分组是否还存在
-      // 若分组已被删除，恢复到"未分组"下，避免出现指向不存在分组的幽灵记录
-      String targetGroupUuid = '';
-      String groupName = '';
+      // 检测原分卷是否还存在
+      String targetVolumeUuid = '';
+      String volumeName = '';
       if (item.containerUuid.isNotEmpty) {
-        final group = existingGroups.where((g) => g.uuid == item.containerUuid).firstOrNull;
-        if (group != null) {
-          targetGroupUuid = group.uuid;
-          groupName = group.name;
+        final volume = existingVolumes
+            .where((v) => v.uuid == item.containerUuid)
+            .firstOrNull;
+        if (volume != null) {
+          targetVolumeUuid = volume.uuid;
+          volumeName = volume.name;
         }
       }
 
-      // 计算新的排序索引
-      // 恢复到目标分组末尾（或未分组末尾）
-      final sameContainerItems = existingItems
-          .where((i) => i.groupUuid == targetGroupUuid)
+      // 计算排序索引
+      final sameContainerChapters = existingChapters
+          .where((c) => c.volumeUuid == targetVolumeUuid)
           .toList();
-      final newGroupOrderIndex = sameContainerItems.length;
-      final newOrderIndex = existingItems.length;
+      final newVolumeOrderIndex = sameContainerChapters.length;
+      final newOrderIndex = existingChapters.length;
 
-      // 生成新的文件相对路径
-      final String sanitizedTitle = _sanitizeFileName(finalTitle);
-      final String sanitizedGroup = _sanitizeFileName(groupName);
-      final String newRelativePath = groupName.isNotEmpty
-          ? joinRelativePath([
-              sanitizedGroup,
-              '$sanitizedTitle${GlobalConstants.settingFileExtension}',
-            ])
-          : '$sanitizedTitle${GlobalConstants.settingFileExtension}';
-
-      // 确保目标目录存在
-      final String targetDirPath = groupName.isNotEmpty
-          ? '$bookFolderPath${Platform.pathSeparator}settings${Platform.pathSeparator}$sanitizedGroup'
-          : '$bookFolderPath${Platform.pathSeparator}settings';
-      final targetDir = Directory(targetDirPath);
-      if (!targetDir.existsSync()) {
-        await targetDir.create(recursive: true);
-      }
-
-      // 移动文件到原位置
-      final targetFilePath = '$bookFolderPath${Platform.pathSeparator}settings'
-          '${Platform.pathSeparator}${relativePathToPlatform(newRelativePath)}';
+      // 生成文件路径并确保目标目录存在
+      final target = await _prepareChapterRestoreTarget(
+        bookFolderPath: bookFolderPath,
+        finalTitle: finalTitle,
+        volumeName: volumeName,
+      );
+      final String newRelativePath = target.newRelativePath;
+      final String targetFilePath = target.targetFilePath;
       await recycleFile.rename(targetFilePath);
 
-      // 伴生文件按恢复后的正文路径重新落位
-      await _restoreSettingCompanionFiles(
-        recycleBinPath: recycleBinPath,
-        recycleFilePath: item.recycleFilePath,
-        targetFilePath: targetFilePath,
-      );
+      // 创建恢复后的 ChapterModel
+      final restoredChapter =
+          item.toChapterModel(
+              uuid: restoredUuid,
+              filePath: newRelativePath,
+              orderIndex: newOrderIndex,
+              volumeOrderIndex: newVolumeOrderIndex,
+            )
+            ..title = finalTitle
+            ..volumeUuid = targetVolumeUuid;
 
-      // 创建恢复后的 SettingItemModel
-      final restoredItem = item.toSettingItemModel(
-        uuid: restoredUuid,
-        filePath: newRelativePath,
-        orderIndex: newOrderIndex,
-        groupOrderIndex: newGroupOrderIndex,
-      )
-        ..title = finalTitle
-        ..groupUuid = targetGroupUuid;
-
-      // 写入数据库：删除回收项记录，存入设定项记录
-      await _db.writeTxn(() async {
-        await _db.recycleItemModels.delete(item.id);
-        await _db.settingItemModels.put(restoredItem);
-      });
-
-      return restoredItem;
+      return restoredChapter;
     } catch (e) {
-      debugPrint('恢复设定项失败: $e');
+      debugPrint('批量恢复章节失败: $e');
       return null;
     }
   }
@@ -559,93 +777,27 @@ class RecycleItemService {
       final bookItems = entry.value;
       final bookFolderPath = bookFolderPathOf(bookUuid);
       // 复制一份现有章节列表，后续恢复的章节会追加进去用于重名检测
-      final existingChapters = List<ChapterModel>.from(existingChaptersOf(bookUuid));
+      final existingChapters = List<ChapterModel>.from(
+        existingChaptersOf(bookUuid),
+      );
       final existingVolumes = existingVolumesOf(bookUuid);
 
       for (final item in bookItems) {
-        try {
-          // 从回收站读取文件
-          final recycleFileFullPath =
-              '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}';
-          final recycleFile = File(recycleFileFullPath);
-          if (!recycleFile.existsSync()) {
-            failCount++;
-            continue;
-          }
-
-          // 原 UUID 已被同书章节占用时说明它已通过其他途径重新存在，
-          // 恢复副本改用新 UUID，避免写入时与现有章节冲突
-          final bool uuidOccupied = existingChapters.any((c) => c.uuid == item.itemUuid);
-          final String restoredUuid = uuidOccupied ? const Uuid().v4() : item.itemUuid;
-
-          // 检测重名，必要时添加后缀
-          String finalTitle = item.title;
-          int suffix = 1;
-          while (existingChapters.any((c) => c.title == finalTitle)) {
-            finalTitle = '${item.title} ($suffix)';
-            suffix++;
-          }
-
-          // 检测原分卷是否还存在
-          String targetVolumeUuid = '';
-          String volumeName = '';
-          if (item.containerUuid.isNotEmpty) {
-            final volume =
-                existingVolumes.where((v) => v.uuid == item.containerUuid).firstOrNull;
-            if (volume != null) {
-              targetVolumeUuid = volume.uuid;
-              volumeName = volume.name;
-            }
-          }
-
-          // 计算排序索引
-          final sameContainerChapters = existingChapters
-              .where((c) => c.volumeUuid == targetVolumeUuid)
-              .toList();
-          final newVolumeOrderIndex = sameContainerChapters.length;
-          final newOrderIndex = existingChapters.length;
-
-          // 生成文件路径
-          final String sanitizedTitle = _sanitizeFileName(finalTitle);
-          final String sanitizedVolume = _sanitizeFileName(volumeName);
-          final String newRelativePath = volumeName.isNotEmpty
-              ? joinRelativePath([sanitizedVolume, '$sanitizedTitle.txt'])
-              : '$sanitizedTitle.txt';
-
-          // 确保目标目录存在
-          final String targetDirPath = volumeName.isNotEmpty
-              ? '$bookFolderPath${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume'
-              : '$bookFolderPath${Platform.pathSeparator}chapters';
-          final targetDir = Directory(targetDirPath);
-          if (!targetDir.existsSync()) {
-            await targetDir.create(recursive: true);
-          }
-
-          // 移动文件
-          final targetFilePath =
-              '$bookFolderPath${Platform.pathSeparator}chapters'
-              '${Platform.pathSeparator}${relativePathToPlatform(newRelativePath)}';
-          await recycleFile.rename(targetFilePath);
-
-          // 创建恢复后的 ChapterModel
-          final restoredChapter = item.toChapterModel(
-            uuid: restoredUuid,
-            filePath: newRelativePath,
-            orderIndex: newOrderIndex,
-            volumeOrderIndex: newVolumeOrderIndex,
-          )
-            ..title = finalTitle
-            ..volumeUuid = targetVolumeUuid;
-
-          restoredChapters.add(restoredChapter);
-          itemIdsToDelete.add(item.id);
-          // 动态更新现有章节列表，以便后续项的重名检测
-          existingChapters.add(restoredChapter);
-          successCount++;
-        } catch (e) {
-          debugPrint('批量恢复章节失败: $e');
+        final restored = await _tryRestoreChapter(
+          recycleBinPath: recycleBinPath,
+          item: item,
+          bookFolderPath: bookFolderPath,
+          existingChapters: existingChapters,
+          existingVolumes: existingVolumes,
+        );
+        if (restored == null) {
           failCount++;
+          continue;
         }
+        restoredChapters.add(restored);
+        itemIdsToDelete.add(item.id);
+        existingChapters.add(restored);
+        successCount++;
       }
     }
 
@@ -662,6 +814,161 @@ class RecycleItemService {
     }
 
     return (success: successCount, fail: failCount);
+  }
+
+  /// 解析设定项恢复时使用的 UUID 与唯一标题（处理 UUID 冲突与重名后缀）
+  ({String restoredUuid, String finalTitle}) _resolveSettingRestoreNaming({
+    required RecycleItemModel item,
+    required List<SettingItemModel> existingItems,
+  }) {
+    final bool uuidOccupied = existingItems.any((i) => i.uuid == item.itemUuid);
+    final String restoredUuid = uuidOccupied
+        ? const Uuid().v4()
+        : item.itemUuid;
+
+    String finalTitle = item.title;
+    int suffix = 1;
+    while (existingItems.any((i) => i.title == finalTitle)) {
+      finalTitle = '${item.title} ($suffix)';
+      suffix++;
+    }
+    return (restoredUuid: restoredUuid, finalTitle: finalTitle);
+  }
+
+  /// 恢复单个设定项：移动回收文件与伴生文件并生成设定项模型
+  ///
+  /// 文件缺失或恢复异常时返回 null，由调用方统计失败数量。
+  Future<SettingItemModel?> _tryRestoreSettingItem({
+    required String recycleBinPath,
+    required RecycleItemModel item,
+    required String bookFolderPath,
+    required List<SettingItemModel> existingItems,
+    required List<SettingGroupModel> existingGroups,
+  }) async {
+    try {
+      // 从回收站读取文件
+      final recycleFileFullPath =
+          '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}';
+      final recycleFile = File(recycleFileFullPath);
+      if (!recycleFile.existsSync()) {
+        return null;
+      }
+
+      // 原 UUID 已被同书设定项占用时说明它已通过其他途径重新存在，
+      // 恢复副本改用新 UUID，避免写入时与现有设定项冲突
+      final bool uuidOccupied = existingItems.any(
+        (i) => i.uuid == item.itemUuid,
+      );
+      final String restoredUuid = uuidOccupied
+          ? const Uuid().v4()
+          : item.itemUuid;
+
+      // 检测重名，必要时添加后缀
+      String finalTitle = item.title;
+      int suffix = 1;
+      while (existingItems.any((i) => i.title == finalTitle)) {
+        finalTitle = '${item.title} ($suffix)';
+        suffix++;
+      }
+
+      // 检测原分组是否还存在
+      String targetGroupUuid = '';
+      String groupName = '';
+      if (item.containerUuid.isNotEmpty) {
+        final group = existingGroups
+            .where((g) => g.uuid == item.containerUuid)
+            .firstOrNull;
+        if (group != null) {
+          targetGroupUuid = group.uuid;
+          groupName = group.name;
+        }
+      }
+
+      // 计算排序索引
+      final sameContainerItems = existingItems
+          .where((i) => i.groupUuid == targetGroupUuid)
+          .toList();
+      final newGroupOrderIndex = sameContainerItems.length;
+      final newOrderIndex = existingItems.length;
+
+      // 生成文件路径
+      final String sanitizedTitle = _sanitizeFileName(finalTitle);
+      final String sanitizedGroup = _sanitizeFileName(groupName);
+      final String newRelativePath = groupName.isNotEmpty
+          ? joinRelativePath([
+              sanitizedGroup,
+              '$sanitizedTitle${GlobalConstants.settingFileExtension}',
+            ])
+          : '$sanitizedTitle${GlobalConstants.settingFileExtension}';
+
+      // 确保目标目录存在
+      final String targetDirPath = groupName.isNotEmpty
+          ? '$bookFolderPath${Platform.pathSeparator}settings${Platform.pathSeparator}$sanitizedGroup'
+          : '$bookFolderPath${Platform.pathSeparator}settings';
+      final targetDir = Directory(targetDirPath);
+      if (!targetDir.existsSync()) {
+        await targetDir.create(recursive: true);
+      }
+
+      // 移动文件
+      final targetFilePath =
+          '$bookFolderPath${Platform.pathSeparator}settings'
+          '${Platform.pathSeparator}${relativePathToPlatform(newRelativePath)}';
+      await recycleFile.rename(targetFilePath);
+
+      // 伴生文件按恢复后的正文路径重新落位
+      await _restoreSettingCompanionFiles(
+        recycleBinPath: recycleBinPath,
+        recycleFilePath: item.recycleFilePath,
+        targetFilePath: targetFilePath,
+      );
+
+      // 创建恢复后的 SettingItemModel
+      final restoredItem =
+          item.toSettingItemModel(
+              uuid: restoredUuid,
+              filePath: newRelativePath,
+              orderIndex: newOrderIndex,
+              groupOrderIndex: newGroupOrderIndex,
+            )
+            ..title = finalTitle
+            ..groupUuid = targetGroupUuid;
+
+      return restoredItem;
+    } catch (e) {
+      debugPrint('批量恢复设定项失败: $e');
+      return null;
+    }
+  }
+
+  /// 计算设定项恢复的目标相对路径与绝对路径，并确保目标目录存在
+  Future<({String newRelativePath, String targetFilePath})>
+  _prepareSettingRestoreTarget({
+    required String bookFolderPath,
+    required String finalTitle,
+    required String groupName,
+  }) async {
+    final String sanitizedTitle = _sanitizeFileName(finalTitle);
+    final String sanitizedGroup = _sanitizeFileName(groupName);
+    final String newRelativePath = groupName.isNotEmpty
+        ? joinRelativePath([
+            sanitizedGroup,
+            '$sanitizedTitle${GlobalConstants.settingFileExtension}',
+          ])
+        : '$sanitizedTitle${GlobalConstants.settingFileExtension}';
+
+    final String targetDirPath = groupName.isNotEmpty
+        ? '$bookFolderPath${Platform.pathSeparator}settings${Platform.pathSeparator}$sanitizedGroup'
+        : '$bookFolderPath${Platform.pathSeparator}settings';
+    final targetDir = Directory(targetDirPath);
+    if (!targetDir.existsSync()) {
+      await targetDir.create(recursive: true);
+    }
+
+    final targetFilePath =
+        '$bookFolderPath${Platform.pathSeparator}settings'
+        '${Platform.pathSeparator}${relativePathToPlatform(newRelativePath)}';
+    return (newRelativePath: newRelativePath, targetFilePath: targetFilePath);
   }
 
   /// 批量恢复设定项
@@ -696,103 +1003,27 @@ class RecycleItemService {
       final bookItems = entry.value;
       final bookFolderPath = bookFolderPathOf(bookUuid);
       // 复制一份现有设定项列表，后续恢复的设定项会追加进去用于重名检测
-      final existingItems = List<SettingItemModel>.from(existingItemsOf(bookUuid));
+      final existingItems = List<SettingItemModel>.from(
+        existingItemsOf(bookUuid),
+      );
       final existingGroups = existingGroupsOf(bookUuid);
 
       for (final item in bookItems) {
-        try {
-          // 从回收站读取文件
-          final recycleFileFullPath =
-              '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}';
-          final recycleFile = File(recycleFileFullPath);
-          if (!recycleFile.existsSync()) {
-            failCount++;
-            continue;
-          }
-
-          // 原 UUID 已被同书设定项占用时说明它已通过其他途径重新存在，
-          // 恢复副本改用新 UUID，避免写入时与现有设定项冲突
-          final bool uuidOccupied = existingItems.any((i) => i.uuid == item.itemUuid);
-          final String restoredUuid = uuidOccupied ? const Uuid().v4() : item.itemUuid;
-
-          // 检测重名，必要时添加后缀
-          String finalTitle = item.title;
-          int suffix = 1;
-          while (existingItems.any((i) => i.title == finalTitle)) {
-            finalTitle = '${item.title} ($suffix)';
-            suffix++;
-          }
-
-          // 检测原分组是否还存在
-          String targetGroupUuid = '';
-          String groupName = '';
-          if (item.containerUuid.isNotEmpty) {
-            final group =
-                existingGroups.where((g) => g.uuid == item.containerUuid).firstOrNull;
-            if (group != null) {
-              targetGroupUuid = group.uuid;
-              groupName = group.name;
-            }
-          }
-
-          // 计算排序索引
-          final sameContainerItems = existingItems
-              .where((i) => i.groupUuid == targetGroupUuid)
-              .toList();
-          final newGroupOrderIndex = sameContainerItems.length;
-          final newOrderIndex = existingItems.length;
-
-          // 生成文件路径
-          final String sanitizedTitle = _sanitizeFileName(finalTitle);
-          final String sanitizedGroup = _sanitizeFileName(groupName);
-          final String newRelativePath = groupName.isNotEmpty
-              ? joinRelativePath([
-                  sanitizedGroup,
-                  '$sanitizedTitle${GlobalConstants.settingFileExtension}',
-                ])
-              : '$sanitizedTitle${GlobalConstants.settingFileExtension}';
-
-          // 确保目标目录存在
-          final String targetDirPath = groupName.isNotEmpty
-              ? '$bookFolderPath${Platform.pathSeparator}settings${Platform.pathSeparator}$sanitizedGroup'
-              : '$bookFolderPath${Platform.pathSeparator}settings';
-          final targetDir = Directory(targetDirPath);
-          if (!targetDir.existsSync()) {
-            await targetDir.create(recursive: true);
-          }
-
-          // 移动文件
-          final targetFilePath =
-              '$bookFolderPath${Platform.pathSeparator}settings'
-              '${Platform.pathSeparator}${relativePathToPlatform(newRelativePath)}';
-          await recycleFile.rename(targetFilePath);
-
-          // 伴生文件按恢复后的正文路径重新落位
-          await _restoreSettingCompanionFiles(
-            recycleBinPath: recycleBinPath,
-            recycleFilePath: item.recycleFilePath,
-            targetFilePath: targetFilePath,
-          );
-
-          // 创建恢复后的 SettingItemModel
-          final restoredItem = item.toSettingItemModel(
-            uuid: restoredUuid,
-            filePath: newRelativePath,
-            orderIndex: newOrderIndex,
-            groupOrderIndex: newGroupOrderIndex,
-          )
-            ..title = finalTitle
-            ..groupUuid = targetGroupUuid;
-
-          restoredItems.add(restoredItem);
-          itemIdsToDelete.add(item.id);
-          // 动态更新现有设定项列表，以便后续项的重名检测
-          existingItems.add(restoredItem);
-          successCount++;
-        } catch (e) {
-          debugPrint('批量恢复设定项失败: $e');
+        final restored = await _tryRestoreSettingItem(
+          recycleBinPath: recycleBinPath,
+          item: item,
+          bookFolderPath: bookFolderPath,
+          existingItems: existingItems,
+          existingGroups: existingGroups,
+        );
+        if (restored == null) {
           failCount++;
+          continue;
         }
+        restoredItems.add(restored);
+        itemIdsToDelete.add(item.id);
+        existingItems.add(restored);
+        successCount++;
       }
     }
 
@@ -820,7 +1051,8 @@ class RecycleItemService {
     try {
       // 删除回收站中的文件
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-      final recycleFileFullPath = '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}';
+      final recycleFileFullPath =
+          '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}';
       final file = File(recycleFileFullPath);
       if (file.existsSync()) {
         await file.delete();
@@ -828,7 +1060,10 @@ class RecycleItemService {
 
       // 设定项的伴生文件随正文一同彻底删除
       if (item.isSetting) {
-        await _deleteSettingCompanionFiles(recycleBinPath, item.recycleFilePath);
+        await _deleteSettingCompanionFiles(
+          recycleBinPath,
+          item.recycleFilePath,
+        );
       }
 
       // 删除数据库记录
@@ -852,7 +1087,8 @@ class RecycleItemService {
 
       // 删除所有文件
       for (final item in items) {
-        final recycleFileFullPath = '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}';
+        final recycleFileFullPath =
+            '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}';
         final file = File(recycleFileFullPath);
         if (file.existsSync()) {
           await file.delete();
@@ -860,7 +1096,10 @@ class RecycleItemService {
 
         // 设定项的伴生文件随正文一同彻底删除
         if (item.isSetting) {
-          await _deleteSettingCompanionFiles(recycleBinPath, item.recycleFilePath);
+          await _deleteSettingCompanionFiles(
+            recycleBinPath,
+            item.recycleFilePath,
+          );
         }
       }
 
@@ -879,7 +1118,9 @@ class RecycleItemService {
   Future<void> emptyItems() async {
     try {
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-      final itemsDir = Directory('$recycleBinPath${Platform.pathSeparator}items');
+      final itemsDir = Directory(
+        '$recycleBinPath${Platform.pathSeparator}items',
+      );
 
       // 删除整个 items 目录
       if (itemsDir.existsSync()) {
@@ -923,8 +1164,12 @@ class RecycleItemService {
     required String recycleBinPath,
     required String recycleFilePath,
   }) async {
-    for (final String suffix in BookFolderService.settingCompanionFileSuffixes) {
-      final String? sourcePath = BookFolderService.companionFilePath(itemFilePath, suffix);
+    for (final String suffix
+        in BookFolderService.settingCompanionFileSuffixes) {
+      final String? sourcePath = BookFolderService.companionFilePath(
+        itemFilePath,
+        suffix,
+      );
       if (sourcePath == null) continue;
 
       final File sourceFile = File(sourcePath);
@@ -950,13 +1195,17 @@ class RecycleItemService {
     required String recycleFilePath,
     required String targetFilePath,
   }) async {
-    for (final String suffix in BookFolderService.settingCompanionFileSuffixes) {
+    for (final String suffix
+        in BookFolderService.settingCompanionFileSuffixes) {
       final File sourceFile = File(
         '$recycleBinPath${Platform.pathSeparator}${_recycleCompanionPath(recycleFilePath, suffix)}',
       );
       if (!sourceFile.existsSync()) continue;
 
-      final String? targetPath = BookFolderService.companionFilePath(targetFilePath, suffix);
+      final String? targetPath = BookFolderService.companionFilePath(
+        targetFilePath,
+        suffix,
+      );
       if (targetPath == null) continue;
 
       final File targetFile = File(targetPath);
@@ -978,7 +1227,8 @@ class RecycleItemService {
     String recycleBinPath,
     String recycleFilePath,
   ) async {
-    for (final String suffix in BookFolderService.settingCompanionFileSuffixes) {
+    for (final String suffix
+        in BookFolderService.settingCompanionFileSuffixes) {
       final File file = File(
         '$recycleBinPath${Platform.pathSeparator}${_recycleCompanionPath(recycleFilePath, suffix)}',
       );
