@@ -183,9 +183,6 @@ class GraphDocument {
     required this.updatedAt,
     List<GraphNode>? nodes,
     List<GraphEdge>? edges,
-    this.backgroundKey = '',
-    this.backgroundWidth = 0,
-    this.backgroundHeight = 0,
   }) : nodes = nodes ?? <GraphNode>[],
        edges = edges ?? <GraphEdge>[];
 
@@ -209,22 +206,6 @@ class GraphDocument {
 
   /// 全部连线
   final List<GraphEdge> edges;
-
-  /// 底图存储键（空表示没有底图）
-  ///
-  /// 底图是独立文件，与本 JSON 分开存放：换图只重传这张图，
-  /// 不会因为图形结构变化而整包重传，避免同步配额被图片吃掉。
-  String backgroundKey;
-
-  /// 底图在画布坐标系下的宽度
-  double backgroundWidth;
-
-  /// 底图在画布坐标系下的高度
-  double backgroundHeight;
-
-  /// 是否已设置底图
-  bool get hasBackground =>
-      backgroundKey.isNotEmpty && backgroundWidth > 0 && backgroundHeight > 0;
 
   /// 按标识查找节点，找不到返回 null
   GraphNode? findNode(String id) {
@@ -269,9 +250,6 @@ class GraphDocument {
     'updatedAt': updatedAt.toIso8601String(),
     'nodes': nodes.map((n) => n.toJson()).toList(),
     'edges': edges.map((e) => e.toJson()).toList(),
-    if (backgroundKey.isNotEmpty) 'bg': backgroundKey,
-    if (backgroundWidth > 0) 'bgW': backgroundWidth,
-    if (backgroundHeight > 0) 'bgH': backgroundHeight,
   });
 
   /// 从 JSON 文本还原，格式不合法时抛出 [FormatException]
@@ -302,9 +280,6 @@ class GraphDocument {
       updatedAt: _dateOf(raw['updatedAt']),
       nodes: nodes,
       edges: edges,
-      backgroundKey: raw['bg'] as String? ?? '',
-      backgroundWidth: _doubleOf(raw['bgW']),
-      backgroundHeight: _doubleOf(raw['bgH']),
     );
   }
 }

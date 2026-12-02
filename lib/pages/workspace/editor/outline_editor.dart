@@ -8784,9 +8784,9 @@ class OutlineEditorState extends State<OutlineEditor>
     setState(() => _isSettingsCardVisible = false);
   }
 
-  /// 把当前大纲投影成只读白板视图
+  /// 把当前设定投影成只读白板
   ///
-  /// 投影完全由大纲树算出，白板侧不保存结构；用户在白板上点选节点后返回，
+  /// 投影完全由设定结构算出，白板侧不保存结构；用户在白板上点选节点后返回，
   /// 这里负责把大纲滚动定位到对应行。
   Future<void> _openBoardView() async {
     if (_roots.isEmpty) {

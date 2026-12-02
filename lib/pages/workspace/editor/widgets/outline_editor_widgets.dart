@@ -79,7 +79,7 @@ class OutlineEditorTopBar extends StatelessWidget {
   /// 打开布局设置卡片回调
   final VoidCallback onOpenSettings;
 
-  /// 打开白板视图回调（把当前大纲投影成只读画布）
+  /// 打开只读白板回调（把当前大纲投影成只读画布）
   final VoidCallback onOpenBoard;
 
   /// 当前主题路径名称列表（不含固定在最前面的“全部”）
@@ -177,10 +177,10 @@ class OutlineEditorTopBar extends StatelessWidget {
             // 批量选择模式：退出
             _buildIconButton(icon: Icons.close_rounded, tooltip: '退出批量选择', onTap: onExitBatchMode),
           ] else ...[
-            // 白板视图：把当前大纲投影成只读白板画布
+            // 只读白板：把当前设定投影成只读白板画布
             _buildIconButton(
               icon: Icons.dashboard_customize_outlined,
-              tooltip: '白板视图',
+              tooltip: '白板',
               onTap: onOpenBoard,
             ),
             const SizedBox(width: 4),

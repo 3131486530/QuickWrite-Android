@@ -6,11 +6,11 @@ import 'package:quick_write/pages/workspace/graph/graph_editor_page.dart';
 /// 白板列表页
 ///
 /// 从侧滑栏「工具」进入：上方新建空白画布，
-/// 下方列出该书已有的图谱，点击进入画布编辑。
+/// 下方列出该书已有的白板，点击进入画布编辑。
 class GraphListPage extends StatefulWidget {
   const GraphListPage({super.key, required this.bookTitle});
 
-  /// 当前书籍标题（图谱存放在该书目录下的 graphs 子目录）
+  /// 当前书籍标题（白板存放在该书目录下的 graphs 子目录）
   final String bookTitle;
 
   @override
@@ -63,8 +63,8 @@ class _GraphListPageState extends State<GraphListPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('删除图谱'),
-        content: Text('确定删除「${doc.title}」？删除后该图谱的节点与连线将一并移除。'),
+        title: const Text('删除白板'),
+        content: Text('确定删除「${doc.title}」？删除后该白板的节点与连线将一并移除。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
@@ -121,7 +121,7 @@ class _GraphListPageState extends State<GraphListPage> {
                   const SizedBox(height: 20),
                   Row(
                     children: [
-                      Text('我的图谱', style: theme.textTheme.titleSmall),
+                      Text('我的白板', style: theme.textTheme.titleSmall),
                       const SizedBox(width: 8),
                       Text(
                         '${_documents.length}',

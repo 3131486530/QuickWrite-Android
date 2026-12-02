@@ -37,7 +37,7 @@ class GraphCanvasPainter extends CustomPainter {
   /// 连线说明底色
   final Color labelBackground;
 
-  /// 是否绘制点状网格（有底图时关掉，避免压花图片）
+  /// 是否绘制点状网格
   final bool showGrid;
 
   /// 网格间距

@@ -29,7 +29,7 @@ const String _chaptersDirName = 'chapters';
 /// 书籍的设定项目录名
 const String _settingsDirName = 'settings';
 
-/// 书籍的关系图目录名（图谱 JSON 与底图图片都放在这里，各自独立成文件）
+/// 书籍的白板目录名
 const String _graphsDirName = 'graphs';
 
 /// 以当前平台的分隔符拼接路径片段
@@ -445,7 +445,7 @@ class WorkspaceIndexer {
       localPath: _joinPath([bookFolder, kCustomHighlightFileName]),
     );
 
-    // 关系图：图谱 JSON 与底图图片各自独立成文件
+    // 白板：每份白板一个 JSON 文件
     await _collectGraphFiles(
       bookUuid: bookUuid,
       graphsDirPath: _joinPath([bookFolder, _graphsDirName]),
@@ -456,10 +456,9 @@ class WorkspaceIndexer {
     );
   }
 
-  /// 收集一本书的关系图目录（含按书名的子目录）
+  /// 收集一本书的白板目录（含按书名的子目录）
   ///
-  /// 图谱 JSON（.qwgraph）与底图图片（.qwbg）分开存放、各自登记逻辑键：
-  /// 换底图时只重传这一张图片，不会带着整份图谱一起重传，避免同步配额被瞬间吃光。
+  /// 每份白板一个 `.qwgraph` 文件，按相对路径登记逻辑键。
   Future<void> _collectGraphFiles({
     required String bookUuid,
     required String graphsDirPath,

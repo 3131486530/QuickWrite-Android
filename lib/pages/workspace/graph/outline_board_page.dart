@@ -7,7 +7,7 @@ import 'package:quick_write/core/utils/outline_board_layout.dart';
 
 import 'widgets/graph_canvas_painter.dart';
 
-/// 大纲的只读白板视图
+/// 大纲的只读白板
 ///
 /// 内容完全由大纲树投影而来：不读也不写 `.qwgraph`，退出时无需保存。
 /// 点选节点后把大纲节点标识回传给编辑器，由编辑器负责滚动定位。
@@ -18,7 +18,7 @@ class OutlineBoardPage extends StatefulWidget {
     required this.roots,
   });
 
-  /// 书名，仅用于标题展示
+  /// 设定名，白板标题只显示该名称
   final String bookTitle;
 
   /// 打开视图时的大纲根节点快照
@@ -98,21 +98,11 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
       // 与工具白板一致：画布底色跟随主题 surface
       backgroundColor: colorScheme.surface,
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            const Text('白板视图', style: TextStyle(fontSize: 17)),
-            Text(
-              widget.bookTitle.isEmpty ? '大纲投影' : widget.bookTitle,
-              style: TextStyle(
-                fontSize: 12,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+        title: Text(
+          widget.bookTitle,
+          style: const TextStyle(fontSize: 17),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         actions: <Widget>[
           IconButton(
@@ -208,7 +198,7 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
                           ),
                         ),
                         child: Text(
-                          '只读投影 · 结构以大纲为准 · 点击节点回到大纲',
+                          '只读白板 · 结构以设定为准 · 点击节点回到大纲',
                           style: TextStyle(
                             fontSize: 11,
                             color: colorScheme.onSurfaceVariant,

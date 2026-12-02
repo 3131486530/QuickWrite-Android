@@ -1,20 +1,16 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
 import 'package:quick_write/pages/workspace/graph/widgets/graph_canvas_painter.dart';
 
-/// 关系图编辑页
+/// 白板编辑页
 ///
-/// 画布内核：节点自由摆放、连线、拖拽、缩放平移、文本与详情编辑，
-/// 以及基于命令栈的撤销/重做。节点的移动、删除、改文本都记为一条命令，
-/// 撤销时直接还原文档对象，不做整份文档快照。节点高度按文本实测自适应。
+/// 画布内核：节点自由摆放、连线、拖拽、缩放平移、文本与详情编辑。
+/// 节点高度按文本实测自适应，连线锚点与卡片同高。
 class GraphEditorPage extends StatefulWidget {
   const GraphEditorPage({
     super.key,
@@ -25,7 +21,7 @@ class GraphEditorPage extends StatefulWidget {
   /// 所属书籍（用于定位 graphs 目录）
   final String bookTitle;
 
-  /// 待编辑的图谱文档
+  /// 待编辑的白板文档
   final GraphDocument document;
 
   @override
@@ -46,16 +42,10 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   late GraphDocument _doc;
   final Set<String> _selected = <String>{};
 
-  /// 画布缩放平移控制器（用于「适配视图」一键定位到底图或全部节点）
+  /// 画布缩放平移控制器（用于「适配屏幕」一键定位到全部节点）
   final TransformationController _transform = TransformationController();
 
-  /// 底图字节（为空表示当前没有加载到图片）
-  Uint8List? _bgBytes;
-
-  /// 底图导入中的提示锁，避免重复点选
-  bool _importingBackground = false;
-
-  /// 当前画布可视区域尺寸（由 LayoutBuilder 写入，用于「适配视图」换算缩放）
+  /// 当前画布可视区域尺寸（由 LayoutBuilder 写入，用于「适配屏幕」换算缩放）
   Size _viewport = const Size(360, 640);
 
   Timer? _saveTimer;
@@ -83,10 +73,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
           _toast('节点数已超过 ${GraphService.softNodeLimit}，编辑可能卡顿');
         }
       });
-    }
-    if (_doc.hasBackground) {
-      // 底图是独立文件，异步读入内存后再交给画布渲染
-      unawaited(_loadBackground());
     }
   }
 
@@ -122,7 +108,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     if (!mounted) return;
     if (!_saveFailureNotified) {
       _saveFailureNotified = true;
-      _toast('关系图保存失败，稍后自动重试');
+      _toast('白板保存失败，稍后自动重试');
     }
     _saveTimer = Timer(const Duration(seconds: 2), _saveNow);
   }
@@ -141,10 +127,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   /// 画布宽度：至少 [_minCanvasSize]，节点超出时向外扩张
   double get _canvasWidth {
     double width = _minCanvasSize;
-    // 底图可能比默认画布大，画布随之外扩，避免底图被裁掉
-    if (_doc.backgroundWidth > 0 && _doc.backgroundWidth + 200 > width) {
-      width = _doc.backgroundWidth + 200;
-    }
     for (final node in _doc.nodes) {
       final right = node.x + node.width + 400;
       if (right > width) width = right;
@@ -155,9 +137,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   /// 画布高度：至少 [_minCanvasSize]，节点超出时向外扩张
   double get _canvasHeight {
     double height = _minCanvasSize;
-    if (_doc.backgroundHeight > 0 && _doc.backgroundHeight + 200 > height) {
-      height = _doc.backgroundHeight + 200;
-    }
     for (final node in _doc.nodes) {
       final bottom = node.y + node.height + 400;
       if (bottom > height) height = bottom;
@@ -166,7 +145,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   }
 
   void _toast(String message) {
-    // 异步流程（导入底图、保存失败重试等）可能在页面销毁后回到这里
+    // 异步流程（保存失败重试等）可能在页面销毁后回到这里
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -177,7 +156,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
 
   void _addNode() {
     if (_doc.nodes.length >= GraphService.softNodeLimit * 2) {
-      _toast('节点数量已达上限，请拆分图谱');
+      _toast('节点数量已达上限，请拆分白板');
       return;
     }
     final int index = _doc.nodes.length;
@@ -420,7 +399,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     final result = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('重命名图谱'),
+        title: const Text('重命名白板'),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -486,7 +465,19 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
             ),
           ),
         ),
-        actions: [_buildMoreMenu(theme), const SizedBox(width: 4)],
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.subject_rounded),
+            tooltip: '编辑选中节点详情',
+            onPressed: _editSelectedDetail,
+          ),
+          IconButton(
+            icon: const Icon(Icons.fit_screen_outlined),
+            tooltip: '适配屏幕',
+            onPressed: _fitScreen,
+          ),
+          const SizedBox(width: 4),
+        ],
       ),
       body: Focus(
         autofocus: true,
@@ -531,20 +522,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
               height: _canvasHeight,
               child: Stack(
                 children: [
-                  // 底图作为最底层，随画布一起缩放平移
-                  if (_bgBytes != null && _doc.hasBackground)
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      width: _doc.backgroundWidth,
-                      height: _doc.backgroundHeight,
-                      child: Image.memory(
-                        _bgBytes!,
-                        fit: BoxFit.fill,
-                        gaplessPlayback: true,
-                        filterQuality: FilterQuality.medium,
-                      ),
-                    ),
                   Positioned.fill(
                     child: CustomPaint(
                       painter: GraphCanvasPainter(
@@ -559,7 +536,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                         edgeColor: theme.colorScheme.outline,
                         labelColor: theme.colorScheme.onSurfaceVariant,
                         labelBackground: theme.colorScheme.surface,
-                        showGrid: !_doc.hasBackground,
                       ),
                     ),
                   ),
@@ -859,131 +835,22 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     );
   }
 
-  // ===================== 底图与视图 =====================
+  // ===================== 视图 =====================
 
-  /// 底图大小上限：超过就先压缩，避免一次同步把配额吃光
-  static const int _maxBackgroundBytes = 12 * 1024 * 1024;
-
-  Future<void> _loadBackground() async {
-    if (!_doc.hasBackground) return;
-    final bytes = await GraphService.instance.loadBackground(
-      widget.bookTitle,
-      _doc.backgroundKey,
-    );
-    if (!mounted) return;
-    setState(() => _bgBytes = bytes);
-    if (bytes == null) {
-      _toast('底图文件丢失，可重新导入');
+  /// 适配屏幕：把全部节点缩放到当前视口内并居中
+  void _fitScreen() {
+    double maxX = 0;
+    double maxY = 0;
+    for (final node in _doc.nodes) {
+      maxX = math.max(maxX, node.x + node.width);
+      maxY = math.max(maxY, node.y + node.height);
     }
-  }
-
-  /// 导入底图：图片单独存为一个键，图形 JSON 只记录键与画布尺寸
-  Future<void> _importBackground() async {
-    if (_importingBackground) return;
-    _importingBackground = true;
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        withData: true,
-      );
-      if (result == null || result.files.isEmpty) return;
-      final picked = result.files.first;
-      final bytes = picked.bytes;
-      if (bytes == null) {
-        _toast('读取图片失败，请换一张');
-        return;
-      }
-      if (bytes.lengthInBytes > _maxBackgroundBytes) {
-        _toast('图片超过 ${_maxBackgroundBytes ~/ (1024 * 1024)} MB，请先压缩');
-        return;
-      }
-      final size = await _decodeImageSize(bytes);
-      if (size == null) {
-        _toast('无法识别的图片格式');
-        return;
-      }
-      // 键固定为图谱标识：换图覆盖同一个键，远端不会残留旧图片
-      final key = _doc.backgroundKey.isEmpty ? _doc.id : _doc.backgroundKey;
-      final ok = await GraphService.instance.saveBackground(
-        widget.bookTitle,
-        key,
-        bytes,
-      );
-      if (!ok) {
-        _toast('底图保存失败');
-        return;
-      }
-      if (!mounted) return;
-      setState(() {
-        _bgBytes = bytes;
-        _doc
-          ..backgroundKey = key
-          ..backgroundWidth = size.width
-          ..backgroundHeight = size.height;
-      });
-      _markDirty();
-      _toast('底图已导入 ${size.width.toInt()}×${size.height.toInt()}');
-      WidgetsBinding.instance.addPostFrameCallback((_) => _fitView());
-    } catch (e) {
-      debugPrint('导入底图失败: $e');
-      _toast('导入底图失败');
-    } finally {
-      _importingBackground = false;
+    if (maxX <= 0 || maxY <= 0) {
+      _transform.value = Matrix4.identity();
+      return;
     }
-  }
-
-  /// 移除底图（连同独立存储的图片文件一起删掉）
-  Future<void> _removeBackground() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('移除底图'),
-        content: const Text('底图图片会被删除，画布上的节点与区域保留。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('移除'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    if (!mounted) return;
-    final key = _doc.backgroundKey;
-    setState(() {
-      _bgBytes = null;
-      _doc
-        ..backgroundKey = ''
-        ..backgroundWidth = 0
-        ..backgroundHeight = 0;
-    });
-    _markDirty();
-    await GraphService.instance.deleteBackground(widget.bookTitle, key);
-    if (mounted) _toast('底图已移除');
-  }
-
-  /// 适配视图：有底图时铺满底图，否则铺满全部节点范围
-  void _fitView() {
-    double contentW = _doc.hasBackground ? _doc.backgroundWidth : 0;
-    double contentH = _doc.hasBackground ? _doc.backgroundHeight : 0;
-    if (contentW <= 0 || contentH <= 0) {
-      double maxX = 0;
-      double maxY = 0;
-      for (final node in _doc.nodes) {
-        maxX = math.max(maxX, node.x + node.width);
-        maxY = math.max(maxY, node.y + node.height);
-      }
-      if (maxX <= 0 || maxY <= 0) {
-        _transform.value = Matrix4.identity();
-        return;
-      }
-      contentW = maxX + 80;
-      contentH = maxY + 80;
-    }
+    final double contentW = maxX + 80;
+    final double contentH = maxY + 80;
     final double scale = math
         .min(
           _viewport.width / (contentW + 80),
@@ -999,25 +866,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       ..setEntry(1, 1, scale)
       ..setEntry(0, 3, dx)
       ..setEntry(1, 3, dy);
-  }
-
-  /// 解码图片像素尺寸，失败返回 null
-  Future<Size?> _decodeImageSize(Uint8List bytes) async {
-    ui.Codec? codec;
-    try {
-      codec = await ui.instantiateImageCodec(bytes);
-      final frame = await codec.getNextFrame();
-      final image = frame.image;
-      final Size size = Size(image.width.toDouble(), image.height.toDouble());
-      image.dispose();
-      if (size.width <= 0 || size.height <= 0) return null;
-      return size;
-    } catch (e) {
-      debugPrint('解析底图尺寸失败: $e');
-      return null;
-    } finally {
-      codec?.dispose();
-    }
   }
 
   // ===================== 节点详情 =====================
@@ -1092,43 +940,13 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     _commit(() => node.detail = result);
   }
 
-  /// 右上角更多菜单：底图、视图与节点详情
-  Widget _buildMoreMenu(ThemeData theme) {
-    return PopupMenuButton<String>(
-      icon: const Icon(Icons.more_vert),
-      tooltip: '更多',
-      onSelected: (value) {
-        switch (value) {
-          case 'importBg':
-            _importBackground();
-            break;
-          case 'removeBg':
-            _removeBackground();
-            break;
-          case 'fitView':
-            _fitView();
-            break;
-          case 'detail':
-            final node = _singleSelected;
-            if (node == null) {
-              _toast('先选中一个节点');
-            } else {
-              _showNodeDetail(node);
-            }
-            break;
-        }
-      },
-      itemBuilder: (context) => <PopupMenuEntry<String>>[
-        PopupMenuItem<String>(
-          value: 'importBg',
-          child: Text(_doc.hasBackground ? '更换底图' : '导入底图'),
-        ),
-        if (_doc.hasBackground)
-          const PopupMenuItem<String>(value: 'removeBg', child: Text('移除底图')),
-        const PopupMenuItem<String>(value: 'fitView', child: Text('适配视图')),
-        const PopupMenuDivider(),
-        const PopupMenuItem<String>(value: 'detail', child: Text('编辑选中节点详情')),
-      ],
-    );
+  /// 顶部入口：编辑当前选中节点的详情
+  void _editSelectedDetail() {
+    final node = _singleSelected;
+    if (node == null) {
+      _toast('先选中一个节点');
+      return;
+    }
+    unawaited(_showNodeDetail(node));
   }
 }
