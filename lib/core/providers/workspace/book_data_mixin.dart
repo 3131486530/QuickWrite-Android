@@ -799,7 +799,7 @@ mixin BookDataMixin on WorkspaceStateBase {
   /// 生成移动后章节的文件相对路径
   String _buildMovedChapterRelativePath(String volumeName, String chapterTitle) {
     final String fileName =
-        '\${_sanitizeFileName(chapterTitle)}\${GlobalConstants.chapterFileExtension}';
+        '${_sanitizeFileName(chapterTitle)}${GlobalConstants.chapterFileExtension}';
     if (volumeName.isEmpty) return fileName;
     return joinRelativePath([_sanitizeFileName(volumeName), fileName]);
   }
@@ -820,7 +820,7 @@ mixin BookDataMixin on WorkspaceStateBase {
       await oldFile.rename(newFile.path);
       return true;
     } catch (e) {
-      debugPrint('移动章节文件失败: \$e');
+      debugPrint('移动章节文件失败: $e');
       return false;
     }
   }
@@ -833,9 +833,9 @@ mixin BookDataMixin on WorkspaceStateBase {
     required String sanitizedChapter,
   }) {
     final String sep = Platform.pathSeparator;
-    final String base = '\$backupPath\$sep\$bookUuid\${sep}chapters\$sep';
-    if (volumeName.isEmpty) return '\$base\$sanitizedChapter';
-    return '\$base\${_sanitizeFileName(volumeName)}\$sep\$sanitizedChapter';
+    final String base = '$backupPath$sep$bookUuid${sep}chapters$sep';
+    if (volumeName.isEmpty) return '$base$sanitizedChapter';
+    return '$base${_sanitizeFileName(volumeName)}$sep$sanitizedChapter';
   }
 
   /// 移动章节备份目录到目标分卷目录下，失败只记录日志
@@ -869,7 +869,7 @@ mixin BookDataMixin on WorkspaceStateBase {
       }
       await oldBackupDir.rename(newBackupPath);
     } catch (e) {
-      debugPrint('移动章节备份目录失败: \$e');
+      debugPrint('移动章节备份目录失败: $e');
     }
   }
 
