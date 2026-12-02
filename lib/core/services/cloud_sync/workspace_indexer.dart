@@ -218,7 +218,9 @@ class WorkspaceIndexer {
       files: files,
       plainPaths: plainPaths,
       key: isMobile ? _mobileAppSettingsKey : _desktopAppSettingsKey,
-      localPath: isMobile ? AppPaths.instance.mobileConfigFilePath : AppPaths.instance.desktopConfigFilePath,
+      localPath: isMobile
+          ? AppPaths.instance.mobileConfigFilePath
+          : AppPaths.instance.desktopConfigFilePath,
     );
 
     // 敏感词词库：全局共用，与书籍无关，因此作为应用级文件同步
@@ -272,120 +274,186 @@ class WorkspaceIndexer {
       if (book.uuid.isEmpty || book.title.isEmpty) continue;
       final bookFolder = _joinPath([worksPath, book.title]);
 
-      // 章节正文：坚果云等限制请求次数的平台按每 kChapterChunkSize 章合并为一个归档包，
-      // 其余平台逐章作为独立文件同步，改动一章只需传输一章
-      if (packChapters) {
-        await _collectChapterChunks(
-          bookUuid: book.uuid,
-          chapters: chaptersByBook[book.uuid] ?? const <ChapterModel>[],
-          bookFolder: bookFolder,
-          baselines: baselines,
-          cachedHashes: cachedHashes,
-          files: files,
-          archiveMembers: archiveMembers,
-          collectedHashes: collectedHashes,
-        );
-      } else {
-        await _collectChapterFiles(
-          bookUuid: book.uuid,
-          chapters: chaptersByBook[book.uuid] ?? const <ChapterModel>[],
-          bookFolder: bookFolder,
-          baselines: baselines,
-          cachedHashes: cachedHashes,
-          files: files,
-          plainPaths: plainPaths,
-          collectedHashes: collectedHashes,
-        );
-      }
+      await _collectBookChapters(
+        bookUuid: book.uuid,
+        bookFolder: bookFolder,
+        chapters: chaptersByBook[book.uuid] ?? const <ChapterModel>[],
+        baselines: baselines,
+        cachedHashes: cachedHashes,
+        files: files,
+        plainPaths: plainPaths,
+        archiveMembers: archiveMembers,
+        collectedHashes: collectedHashes,
+        packChapters: packChapters,
+      );
 
       // 备注图片统一登记「书籍/图片目录」前缀映射，
       // 使远端新增的图片也能定位到本机的 settings 目录
       dirMappings['$_booksKeyPrefix${book.uuid}/$kSettingImagesKeySegment/'] =
           _joinPath([bookFolder, _settingsDirName]);
 
-      // 备注图片按目录扫描，同一目录下的多个设定项只需扫描一次
-      final Set<String> scannedImageDirs = {};
-
-      // 设定项正文
-      for (final item
-          in settingItemsByBook[book.uuid] ?? const <SettingItemModel>[]) {
-        if (item.filePath.isEmpty) continue;
-        final String settingLocalPath = _joinPath([
-          bookFolder,
-          _settingsDirName,
-          relativePathToPlatform(item.filePath),
-        ]);
-        await _collectPlainFile(
-          baselines: baselines,
-          files: files,
-          plainPaths: plainPaths,
-          key: settingSyncKeyOf(book.uuid, item.uuid),
-          localPath: settingLocalPath,
-        );
-
-        // 大纲合并伴生文件：关键词、关联与备注统一存放
-        final String? metaLocalPath =
-            BookFolderService.outlineMetaFilePath(settingLocalPath);
-        if (metaLocalPath != null) {
-          await _collectPlainFile(
-            baselines: baselines,
-            files: files,
-            plainPaths: plainPaths,
-            key: settingCompanionSyncKeyOf(
-              book.uuid,
-              item.uuid,
-              BookFolderService.outlineMetaFileSuffix,
-            ),
-            localPath: metaLocalPath,
-          );
-        }
-
-        // 节点附加图片：设定项文件所在目录下的 image 文件夹
-        final String? imageDirPath =
-            BookFolderService.settingImageDirectory(settingLocalPath);
-        if (imageDirPath != null && scannedImageDirs.add(imageDirPath)) {
-          await _collectSettingImages(
-            bookUuid: book.uuid,
-            settingsDirPath: _joinPath([bookFolder, _settingsDirName]),
-            imageDirPath: imageDirPath,
-            baselines: baselines,
-            files: files,
-            plainPaths: plainPaths,
-          );
-        }
-      }
-
-      // 封面（远端保留原扩展名，避免不同格式互相覆盖）
-      if (book.coverFileName.isNotEmpty) {
-        await _collectPlainFile(
-          baselines: baselines,
-          files: files,
-          plainPaths: plainPaths,
-          key:
-              '$_booksKeyPrefix${book.uuid}/cover${_extensionOf(book.coverFileName)}',
-          localPath: _joinPath([bookFolder, book.coverFileName]),
-        );
-      }
-
-      // 自定义高亮配置
-      await _collectPlainFile(
+      await _collectBookSettingItems(
+        bookUuid: book.uuid,
+        bookFolder: bookFolder,
+        items: settingItemsByBook[book.uuid] ?? const <SettingItemModel>[],
         baselines: baselines,
         files: files,
         plainPaths: plainPaths,
-        key: '$_booksKeyPrefix${book.uuid}/$kCustomHighlightFileName',
-        localPath: _joinPath([bookFolder, kCustomHighlightFileName]),
       );
 
-      // 关系图：图谱 JSON 与底图图片各自独立成文件
-      await _collectGraphFiles(
+      await _collectBookExtraFiles(
         bookUuid: book.uuid,
-        graphsDirPath: _joinPath([bookFolder, _graphsDirName]),
+        coverFileName: book.coverFileName,
+        bookFolder: bookFolder,
         baselines: baselines,
         files: files,
         plainPaths: plainPaths,
         dirMappings: dirMappings,
       );
     }
+  }
+
+  /// 收集一本书的章节正文（按平台策略决定合并分块或逐章独立文件）
+  Future<void> _collectBookChapters({
+    required String bookUuid,
+    required String bookFolder,
+    required List<ChapterModel> chapters,
+    required Map<String, SyncBaselineRecord> baselines,
+    required Map<String, LocalHashCacheEntry> cachedHashes,
+    required List<LocalSyncFile> files,
+    required Map<String, String> plainPaths,
+    required Map<String, List<ChapterArchiveMember>> archiveMembers,
+    required Map<String, LocalHashCacheEntry> collectedHashes,
+    required bool packChapters,
+  }) async {
+    // 章节正文：坚果云等限制请求次数的平台按每 kChapterChunkSize 章合并为一个归档包，
+    // 其余平台逐章作为独立文件同步，改动一章只需传输一章
+    if (packChapters) {
+      await _collectChapterChunks(
+        bookUuid: bookUuid,
+        chapters: chapters,
+        bookFolder: bookFolder,
+        baselines: baselines,
+        cachedHashes: cachedHashes,
+        files: files,
+        archiveMembers: archiveMembers,
+        collectedHashes: collectedHashes,
+      );
+    } else {
+      await _collectChapterFiles(
+        bookUuid: bookUuid,
+        chapters: chapters,
+        bookFolder: bookFolder,
+        baselines: baselines,
+        cachedHashes: cachedHashes,
+        files: files,
+        plainPaths: plainPaths,
+        collectedHashes: collectedHashes,
+      );
+    }
+  }
+
+  /// 收集一本书的设定项正文、大纲伴生文件与节点附加图片
+  Future<void> _collectBookSettingItems({
+    required String bookUuid,
+    required String bookFolder,
+    required List<SettingItemModel> items,
+    required Map<String, SyncBaselineRecord> baselines,
+    required List<LocalSyncFile> files,
+    required Map<String, String> plainPaths,
+  }) async {
+    final Set<String> scannedImageDirs = {};
+
+    // 设定项正文
+    for (final item in items) {
+      if (item.filePath.isEmpty) continue;
+      final String settingLocalPath = _joinPath([
+        bookFolder,
+        _settingsDirName,
+        relativePathToPlatform(item.filePath),
+      ]);
+      await _collectPlainFile(
+        baselines: baselines,
+        files: files,
+        plainPaths: plainPaths,
+        key: settingSyncKeyOf(bookUuid, item.uuid),
+        localPath: settingLocalPath,
+      );
+
+      // 大纲合并伴生文件：关键词、关联与备注统一存放
+      final String? metaLocalPath = BookFolderService.outlineMetaFilePath(
+        settingLocalPath,
+      );
+      if (metaLocalPath != null) {
+        await _collectPlainFile(
+          baselines: baselines,
+          files: files,
+          plainPaths: plainPaths,
+          key: settingCompanionSyncKeyOf(
+            bookUuid,
+            item.uuid,
+            BookFolderService.outlineMetaFileSuffix,
+          ),
+          localPath: metaLocalPath,
+        );
+      }
+
+      // 节点附加图片：设定项文件所在目录下的 image 文件夹
+      final String? imageDirPath = BookFolderService.settingImageDirectory(
+        settingLocalPath,
+      );
+      if (imageDirPath != null && scannedImageDirs.add(imageDirPath)) {
+        await _collectSettingImages(
+          bookUuid: bookUuid,
+          settingsDirPath: _joinPath([bookFolder, _settingsDirName]),
+          imageDirPath: imageDirPath,
+          baselines: baselines,
+          files: files,
+          plainPaths: plainPaths,
+        );
+      }
+    }
+  }
+
+  /// 收集一本书的封面、自定义高亮配置与关系图文件
+  Future<void> _collectBookExtraFiles({
+    required String bookUuid,
+    required String coverFileName,
+    required String bookFolder,
+    required Map<String, SyncBaselineRecord> baselines,
+    required List<LocalSyncFile> files,
+    required Map<String, String> plainPaths,
+    required Map<String, String> dirMappings,
+  }) async {
+    // 封面（远端保留原扩展名，避免不同格式互相覆盖）
+    if (coverFileName.isNotEmpty) {
+      await _collectPlainFile(
+        baselines: baselines,
+        files: files,
+        plainPaths: plainPaths,
+        key: '$_booksKeyPrefix${bookUuid}/cover${_extensionOf(coverFileName)}',
+        localPath: _joinPath([bookFolder, coverFileName]),
+      );
+    }
+
+    // 自定义高亮配置
+    await _collectPlainFile(
+      baselines: baselines,
+      files: files,
+      plainPaths: plainPaths,
+      key: '$_booksKeyPrefix${bookUuid}/$kCustomHighlightFileName',
+      localPath: _joinPath([bookFolder, kCustomHighlightFileName]),
+    );
+
+    // 关系图：图谱 JSON 与底图图片各自独立成文件
+    await _collectGraphFiles(
+      bookUuid: bookUuid,
+      graphsDirPath: _joinPath([bookFolder, _graphsDirName]),
+      baselines: baselines,
+      files: files,
+      plainPaths: plainPaths,
+      dirMappings: dirMappings,
+    );
   }
 
   /// 收集一本书的关系图目录（含按书名的子目录）
@@ -424,10 +492,6 @@ class WorkspaceIndexer {
     }
   }
 
-  /// 收集一本书的章节归档包
-  ///
-  /// 章节按顺序每 [kChapterChunkSize] 章划分为一块，
-  /// 两端依据同一份章节顺序能够推导出完全相同的分块，无需额外的分块元数据
   Future<void> _collectChapterChunks({
     required String bookUuid,
     required List<ChapterModel> chapters,
@@ -458,82 +522,110 @@ class WorkspaceIndexer {
       );
       final chunkKey = chapterChunkKey(bookUuid, chunkIndex);
 
-      var allExist = true;
-      var totalSize = 0;
-      DateTime? latestModified;
-      final members = <ChapterArchiveMember>[];
+      final chunkResult = await _collectChunkMembers(
+        bookUuid: bookUuid,
+        chaptersDirPath: chaptersDirPath,
+        slice: slice,
+        baselines: baselines,
+        cachedHashes: cachedHashes,
+        collectedHashes: collectedHashes,
+      );
 
-      for (final chapter in slice) {
-        if (chapter.uuid.isEmpty || chapter.filePath.isEmpty) {
-          allExist = false;
-          continue;
-        }
-
-        final localPath = _joinPath([
-          chaptersDirPath,
-          relativePathToPlatform(chapter.filePath),
-        ]);
-        final cacheKey = chapterSyncKeyOf(bookUuid, chapter.uuid);
-        final resolved = await _resolveFileContent(
-          cacheKey,
-          localPath,
-          baselines,
-          cachedHashes: cachedHashes,
-        );
-
-        if (resolved == null) {
-          allExist = false;
-          members.add(
-            ChapterArchiveMember(
-              uuid: chapter.uuid,
-              localPath: localPath,
-              contentHash: '',
-              size: 0,
-            ),
-          );
-          continue;
-        }
-
-        members.add(
-          ChapterArchiveMember(
-            uuid: chapter.uuid,
-            localPath: localPath,
-            contentHash: resolved.hash,
-            size: resolved.size,
-          ),
-        );
-        collectedHashes[cacheKey] = LocalHashCacheEntry(
-          hash: resolved.hash,
-          size: resolved.size,
-          modifiedMs: resolved.modifiedAt.millisecondsSinceEpoch,
-        );
-
-        totalSize += resolved.size;
-        if (latestModified == null ||
-            resolved.modifiedAt.isAfter(latestModified)) {
-          latestModified = resolved.modifiedAt;
-        }
-      }
-
-      archiveMembers[chunkKey] = members;
+      archiveMembers[chunkKey] = chunkResult.members;
 
       // 仅在全部章节正文均存在时才把归档包视为本地文件；
       // 任一章缺失说明本地归档不完整，交由比对阶段按「本地不存在」处理
-      if (!allExist || members.isEmpty) continue;
+      if (!chunkResult.allExist || chunkResult.members.isEmpty) continue;
 
       final manifest = buildManifest([
-        for (final member in members) member.toSource(),
+        for (final member in chunkResult.members) member.toSource(),
       ]);
       files.add(
         LocalSyncFile(
           key: chunkKey,
           localPath: chaptersDirPath,
-          size: totalSize,
-          modifiedAt: latestModified!,
+          size: chunkResult.totalSize,
+          modifiedAt: chunkResult.latestModified!,
           contentHash: manifestHashOf(manifest),
         ),
       );
     }
+  }
+
+  /// 收集一个分块内各章节的成员信息与哈希缓存
+  ///
+  /// 逐章解析正文，缺失的章节仍登记为空成员以便比对阶段识别不完整分块
+  Future<_ChapterChunkCollectResult> _collectChunkMembers({
+    required String bookUuid,
+    required String chaptersDirPath,
+    required List<ChapterModel> slice,
+    required Map<String, SyncBaselineRecord> baselines,
+    required Map<String, LocalHashCacheEntry> cachedHashes,
+    required Map<String, LocalHashCacheEntry> collectedHashes,
+  }) async {
+    var allExist = true;
+    var totalSize = 0;
+    DateTime? latestModified;
+    final members = <ChapterArchiveMember>[];
+
+    for (final chapter in slice) {
+      if (chapter.uuid.isEmpty || chapter.filePath.isEmpty) {
+        allExist = false;
+        continue;
+      }
+
+      final localPath = _joinPath([
+        chaptersDirPath,
+        relativePathToPlatform(chapter.filePath),
+      ]);
+      final cacheKey = chapterSyncKeyOf(bookUuid, chapter.uuid);
+      final resolved = await _resolveFileContent(
+        cacheKey,
+        localPath,
+        baselines,
+        cachedHashes: cachedHashes,
+      );
+
+      if (resolved == null) {
+        allExist = false;
+        members.add(
+          ChapterArchiveMember(
+            uuid: chapter.uuid,
+            localPath: localPath,
+            contentHash: '',
+            size: 0,
+          ),
+        );
+        continue;
+      }
+
+      members.add(
+        ChapterArchiveMember(
+          uuid: chapter.uuid,
+          localPath: localPath,
+          contentHash: resolved.hash,
+          size: resolved.size,
+        ),
+      );
+      collectedHashes[cacheKey] = LocalHashCacheEntry(
+        hash: resolved.hash,
+        size: resolved.size,
+        modifiedMs: resolved.modifiedAt.millisecondsSinceEpoch,
+      );
+
+      totalSize += resolved.size;
+      if (latestModified == null ||
+          resolved.modifiedAt.isAfter(latestModified)) {
+        latestModified = resolved.modifiedAt;
+      }
+    }
+
+    return _ChapterChunkCollectResult(
+      allExist: allExist,
+      totalSize: totalSize,
+      latestModified: latestModified,
+      members: members,
+    );
   }
 
   /// 逐章收集章节正文
@@ -710,8 +802,9 @@ class WorkspaceIndexer {
       // 跳过空的以及同步过程产生的临时文件
       if (fileName.isEmpty || fileName.endsWith(kSyncTempSuffix)) continue;
 
-      final String relativeKey =
-          relativeDir.isEmpty ? fileName : '$relativeDir/$fileName';
+      final String relativeKey = relativeDir.isEmpty
+          ? fileName
+          : '$relativeDir/$fileName';
       await _collectPlainFile(
         baselines: baselines,
         files: files,
@@ -823,4 +916,26 @@ class _ResolvedContent {
     required this.size,
     required this.modifiedAt,
   });
+}
+
+/// 单个章节分块的收集结果
+class _ChapterChunkCollectResult {
+  const _ChapterChunkCollectResult({
+    required this.allExist,
+    required this.totalSize,
+    required this.latestModified,
+    required this.members,
+  });
+
+  /// 分块内所有章节正文是否都存在
+  final bool allExist;
+
+  /// 分块内章节正文的总字节数
+  final int totalSize;
+
+  /// 分块内最近一次修改时间
+  final DateTime? latestModified;
+
+  /// 分块成员清单
+  final List<ChapterArchiveMember> members;
 }
