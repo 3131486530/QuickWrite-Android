@@ -616,14 +616,19 @@ mixin BookDataMixin on WorkspaceStateBase {
       closeTab(chapterUuid);
     }
 
-    // 将章节移入回收站
+    // 将章节移入回收站，失败时中止删除，避免出现章节记录已删而正文已移走的不可恢复状态
     final volumeName = getVolumeName(chapter.volumeUuid);
-    await RecycleItemService.instance.moveChapterToRecycleBin(
-      chapter: chapter,
-      bookTitle: _currentBook!.title,
-      volumeName: volumeName,
-      chapterFilePath: getChapterFilePath(chapter),
-    );
+    final movedToRecycleBin = await RecycleItemService.instance
+        .moveChapterToRecycleBin(
+          chapter: chapter,
+          bookTitle: _currentBook!.title,
+          volumeName: volumeName,
+          chapterFilePath: getChapterFilePath(chapter),
+        );
+    if (!movedToRecycleBin) {
+      debugPrint('章节移入回收站失败，已取消删除: $chapterUuid');
+      return false;
+    }
 
     // 删除章节备份目录
     try {

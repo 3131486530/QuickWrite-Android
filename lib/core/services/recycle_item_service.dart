@@ -60,6 +60,8 @@ class RecycleItemService {
     required String volumeName,
     required String chapterFilePath,
   }) async {
+    bool moved = false;
+    String? recycleFileFullPath;
     try {
       // 生成回收站中的文件相对路径（items/{uuid}.txt）
       final recycleFileUuid = const Uuid().v4();
@@ -68,7 +70,7 @@ class RecycleItemService {
 
       // 将章节文件移动到回收站
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-      final recycleFileFullPath =
+      recycleFileFullPath =
           '$recycleBinPath${Platform.pathSeparator}$recycleFilePath';
 
       // 确保回收站 items 子目录存在
@@ -83,6 +85,7 @@ class RecycleItemService {
       final sourceFile = File(chapterFilePath);
       if (sourceFile.existsSync()) {
         await sourceFile.rename(recycleFileFullPath);
+        moved = true;
       }
 
       // 创建回收项记录
@@ -101,6 +104,17 @@ class RecycleItemService {
       return true;
     } catch (e) {
       debugPrint('章节移入回收站失败: $e');
+      // 记录没写成功时把文件搬回原位，避免回收站里出现看不到的孤儿文件
+      if (moved && recycleFileFullPath != null) {
+        try {
+          final File recycled = File(recycleFileFullPath);
+          if (await recycled.exists()) {
+            await recycled.rename(chapterFilePath);
+          }
+        } catch (e2) {
+          debugPrint('回收站回滚章节文件失败: $e2');
+        }
+      }
       return false;
     }
   }

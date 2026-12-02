@@ -1334,6 +1334,8 @@ class _ChapterPanelState extends State<ChapterPanel>
               if (!mounted) return;
               if (success) {
                 SnackBarService.show(context, '章节「${chapter.title}」已移入回收站');
+              } else {
+                SnackBarService.show(context, '删除失败，章节未变更，请重试');
               }
             },
           );
