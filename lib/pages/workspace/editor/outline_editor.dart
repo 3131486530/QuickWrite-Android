@@ -8468,6 +8468,12 @@ class OutlineEditorState extends State<OutlineEditor>
       controller.styleRanges = node.styleRanges;
     }
     controller.text = newText;
+    // 直接赋值 text 会把光标重置为 -1，替换后需把光标放回替换内容末尾
+    controller.selection = TextSelection.collapsed(
+      offset: (localStart + replacement.length)
+          .clamp(0, newText.length)
+          .toInt(),
+    );
     node.text = newText;
     _undoManager.endBatch(description: '替换');
   }
@@ -8501,6 +8507,7 @@ class OutlineEditorState extends State<OutlineEditor>
       final sortedMatches = entry.value.toList()..sort((a, b) => b.start.compareTo(a.start));
 
       final oldText = controller.text;
+      final TextSelection oldSelection = controller.selection;
       var newText = oldText;
       for (final match in sortedMatches) {
         final localStart = match.start - nodeStart;
@@ -8517,6 +8524,15 @@ class OutlineEditorState extends State<OutlineEditor>
         controller.styleRanges = node.styleRanges;
       }
       controller.text = newText;
+      // 直接赋值 text 会把光标重置为 -1：按原光标位置收敛回新文本，
+      // 无有效原光标时退到文本末尾，避免键盘光标消失
+      final TextSelection restored = oldSelection.isValid
+          ? oldSelection
+          : TextSelection.collapsed(offset: newText.length);
+      controller.selection = TextSelection(
+        baseOffset: restored.baseOffset.clamp(0, newText.length).toInt(),
+        extentOffset: restored.extentOffset.clamp(0, newText.length).toInt(),
+      );
       node.text = newText;
     }
 

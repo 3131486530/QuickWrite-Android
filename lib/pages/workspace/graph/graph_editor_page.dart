@@ -259,7 +259,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     if (result == null) return;
     final text = result.trim();
     if (text.isEmpty || text == node.text) return;
-    final before = node.text;
     node.text = text;
     _commit(() {});
   }
@@ -326,7 +325,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     if (result == null) return;
     final label = result.trim();
     if (label == edge.label) return;
-    final before = edge.label;
     edge.label = label;
     _commit(() {});
   }

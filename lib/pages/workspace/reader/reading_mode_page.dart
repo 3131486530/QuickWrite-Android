@@ -1239,7 +1239,8 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
     final Future<bool> Function(String content)? save =
         widget.chapters[_chapterIndex].saveContent;
     if (save == null) {
-      SnackBarService.show(context, '段落已修改');
+      // 停止朗读是异步的，期间页面可能已被销毁，提示前需确认仍挂载
+      if (mounted) SnackBarService.show(context, '段落已修改');
       return;
     }
     bool ok;
