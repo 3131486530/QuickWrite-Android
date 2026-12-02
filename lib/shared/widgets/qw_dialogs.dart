@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/utils/bottom_overlay.dart';
@@ -81,7 +82,8 @@ Future<T?> showDialogBase<T>({
   double effectiveWidth = width;
   bool effectiveDraggable = draggable;
   if (PlatformCapabilities.isMobile) {
-    final double maxWidth = MediaQuery.sizeOf(context).width - _mobileDialogHorizontalMargin * 2;
+    final double maxWidth =
+        MediaQuery.sizeOf(context).width - _mobileDialogHorizontalMargin * 2;
     if (effectiveWidth > maxWidth) effectiveWidth = maxWidth;
     effectiveDraggable = false;
   }
@@ -89,21 +91,16 @@ Future<T?> showDialogBase<T>({
   // 弹层弹出会接管焦点，记录当前焦点（通常是编辑器光标）以便关闭后恢复
   final FocusNode? previousFocus = EditorFocusKeep.capture();
 
-  // 移动端统一改为底部操作面板：从屏幕底部滑出，单手可达，关闭后光标归位
-  // 所有底部面板统一走焦点保护：先挂起输入框的取焦能力、收起输入法并等
+  // 移动端统一改为底部浮动面板：样式与随机取名面板完全一致（贴底、四周留白、
+  // 圆角 14、elevation 4、淡入），从屏幕底部浮出，单手可达，关闭后光标归位。
+  // 所有浮层统一走焦点保护：先挂起输入框的取焦能力、收起输入法并等
   // 键盘占位真正归零再弹，否则面板会被输入法顶起又落下；关闭后按打开前的
   // 节点归还焦点，避免退回正文把标题刚拿到的焦点抢走。
   if (PlatformCapabilities.isMobile) {
-    return showFocusSafeBottomSheet<T>(
+    return _showMobileFloatingPanel<T>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      // 底部面板用 isDismissible / enableDrag 表达"遮罩点击关闭"
-      isDismissible: barrierDismissible,
-      enableDrag: barrierDismissible,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.5),
-      builder: (sheetContext) => _MobileDialogSheet(
+      barrierDismissible: barrierDismissible,
+      child: _MobileDialogSheet(
         title: title,
         content: content,
         titleIcon: titleIcon,
@@ -112,7 +109,6 @@ Future<T?> showDialogBase<T>({
         height: height,
         showCloseButton: showCloseButton,
         adaptiveHeight: adaptiveHeight,
-        borderRadius: borderRadius,
         titleFontSize: titleFontSize,
         dialogInteractiveNotifier: dialogInteractiveNotifier,
       ),
@@ -147,7 +143,92 @@ Future<T?> showDialogBase<T>({
   return result;
 }
 
-/// 移动端底部操作面板外壳
+/// 移动端浮动面板的四周留白
+///
+/// 面板不贴边，左右与底部各留出该间距，与随机取名面板保持一致
+const double _mobilePanelMargin = 12;
+
+/// 移动端浮动面板的圆角
+const double _mobilePanelRadius = 14;
+
+/// 移动端浮动面板的最大宽度
+const double _mobilePanelMaxWidth = 520;
+
+/// 移动端浮动面板的最大高度占屏幕高度的比例
+const double _mobilePanelMaxHeightRatio = 0.68;
+
+/// 移动端浮动面板的开合动画时长
+const Duration _mobilePanelTransition = Duration(milliseconds: 160);
+
+/// 显示移动端浮动面板
+///
+/// 外观与随机取名面板完全一致：贴底浮出、四周留白 [_mobilePanelMargin]、
+/// 圆角 [_mobilePanelRadius]、elevation 4、160ms 淡入、黑色 12% 浅遮罩，
+/// 并随输入法高度整体上移，保证输入框与底部按钮不被遮挡。
+Future<T?> _showMobileFloatingPanel<T>({
+  required BuildContext context,
+  required Widget child,
+  bool barrierDismissible = true,
+}) {
+  return runWithOverlayFocusGuard<T>(
+    context: context,
+    present: (BuildContext overlayContext) => showGeneralDialog<T>(
+      context: overlayContext,
+      barrierDismissible: barrierDismissible,
+      barrierLabel: '关闭面板',
+      barrierColor: Colors.black.withValues(alpha: 0.12),
+      transitionDuration: _mobilePanelTransition,
+      pageBuilder:
+          (
+            BuildContext dialogContext,
+            Animation<double> animation,
+            Animation<double> secondaryAnimation,
+          ) {
+            final Size screen = MediaQuery.sizeOf(dialogContext);
+            final double keyboard = MediaQuery.viewInsetsOf(dialogContext)
+                .bottom;
+            return Align(
+              alignment: Alignment.bottomCenter,
+              child: AnimatedPadding(
+                duration: _mobilePanelTransition,
+                curve: Curves.easeOut,
+                padding: EdgeInsets.only(
+                  left: _mobilePanelMargin,
+                  right: _mobilePanelMargin,
+                  // 键盘弹起时整体上移到键盘顶部之上
+                  bottom: _mobilePanelMargin + keyboard,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: _mobilePanelMaxWidth,
+                    maxHeight: screen.height * _mobilePanelMaxHeightRatio,
+                  ),
+                  child: Material(
+                    color: Theme.of(dialogContext).colorScheme.surface,
+                    elevation: 4,
+                    borderRadius: BorderRadius.circular(_mobilePanelRadius),
+                    clipBehavior: Clip.antiAlias,
+                    child: child,
+                  ),
+                ),
+              ),
+            );
+          },
+      transitionBuilder:
+          (
+            BuildContext context,
+            Animation<double> animation,
+            Animation<double> secondaryAnimation,
+            Widget dialogChild,
+          ) => FadeTransition(
+            opacity: Curves.easeOut.transform(animation),
+            child: dialogChild,
+          ),
+    ),
+  );
+}
+
+/// 移动端底部浮动面板外壳
 ///
 /// 由 [showDialogBase] 在移动端使用：从屏幕底部滑出、顶部圆角、带拖拽指示条，
 /// 标题栏与桌面端弹窗保持一致（标题、图标、副标题、右侧操作与关闭按钮），
@@ -161,7 +242,6 @@ class _MobileDialogSheet extends StatelessWidget {
   final double height;
   final bool showCloseButton;
   final bool adaptiveHeight;
-  final double borderRadius;
   final double titleFontSize;
   final ValueListenable<bool>? dialogInteractiveNotifier;
 
@@ -174,7 +254,6 @@ class _MobileDialogSheet extends StatelessWidget {
     required this.height,
     required this.showCloseButton,
     required this.adaptiveHeight,
-    required this.borderRadius,
     required this.titleFontSize,
     this.dialogInteractiveNotifier,
   });
@@ -183,27 +262,23 @@ class _MobileDialogSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final Size screenSize = MediaQuery.sizeOf(context);
-    final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    final double panelRadius = borderRadius < 16 ? 16 : borderRadius;
 
-    // 面板最高不超过屏幕的 88%，键盘弹起时再让出键盘高度，保证内容与按钮可见
-    final double maxHeight = math.max(120, screenSize.height * 0.88 - keyboardInset);
+    // 面板最高不超过屏幕的 68%，与外壳（随机取名面板同款）的高度上限保持一致
+    final double maxHeight = math.max(
+      120,
+      screenSize.height * _mobilePanelMaxHeightRatio,
+    );
     final double panelHeight = math.min(height, maxHeight);
+
     /// 按交互状态组装面板：生成中禁用关闭，避免中途关掉面板
     Widget buildShell(bool interactive) {
-      return Container(
+      return SizedBox(
         width: double.infinity,
-        constraints: BoxConstraints(maxHeight: maxHeight),
         height: adaptiveHeight ? null : panelHeight,
-        decoration: BoxDecoration(
-          color: colorScheme.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(panelRadius)),
-        ),
         child: Column(
           mainAxisSize: adaptiveHeight ? MainAxisSize.min : MainAxisSize.max,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const _SheetDragHandle(),
             _buildTitleBar(context, colorScheme, interactive),
             Flexible(
               child: adaptiveHeight
@@ -218,7 +293,8 @@ class _MobileDialogSheet extends StatelessWidget {
       );
     }
 
-    final ValueListenable<bool>? interactiveNotifier = dialogInteractiveNotifier;
+    final ValueListenable<bool>? interactiveNotifier =
+        dialogInteractiveNotifier;
     final Widget body = interactiveNotifier == null
         ? buildShell(true)
         : ValueListenableBuilder<bool>(
@@ -226,27 +302,30 @@ class _MobileDialogSheet extends StatelessWidget {
             builder: (builderContext, value, _) => buildShell(value),
           );
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: keyboardInset),
-      child: SafeArea(top: false, child: body),
-    );
+    // 外壳（浮动面板）已处理四周留白与输入法让位，这里只需避开底部系统手势区
+    return SafeArea(top: false, child: body);
   }
 
   /// 标题栏
   ///
   /// 无标题时仅保留关闭按钮，避免出现空白横条
-  Widget _buildTitleBar(BuildContext context, ColorScheme colorScheme, bool interactive) {
-    final bool hasTitleArea = title.isNotEmpty || titleIcon != null || subtitle != null;
+  Widget _buildTitleBar(
+    BuildContext context,
+    ColorScheme colorScheme,
+    bool interactive,
+  ) {
+    final bool hasTitleArea =
+        title.isNotEmpty || titleIcon != null || subtitle != null;
     final VoidCallback? closeAction = showCloseButton && interactive
         ? () => Navigator.of(context).maybePop()
         : null;
 
     if (!hasTitleArea) {
-      if (!showCloseButton) return const SizedBox(height: 4);
+      if (!showCloseButton) return const SizedBox(height: 12);
       return Align(
         alignment: Alignment.centerRight,
         child: Padding(
-          padding: const EdgeInsets.only(right: 8),
+          padding: const EdgeInsets.fromLTRB(0, 8, 8, 0),
           child: DialogCloseButton(onPressed: closeAction),
         ),
       );
@@ -268,14 +347,17 @@ class _MobileDialogSheet extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             subtitle!,
-            style: TextStyle(fontSize: titleFontSize - 4, color: colorScheme.onSurfaceVariant),
+            style: TextStyle(
+              fontSize: titleFontSize - 4,
+              color: colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ],
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 8, 12),
+      padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
       child: Row(
         children: [
           if (titleIcon != null) ...[
@@ -284,31 +366,9 @@ class _MobileDialogSheet extends StatelessWidget {
           ],
           Expanded(child: titleText),
           if (titleAction != null) titleAction!,
-          if (showCloseButton) DialogCloseButton(onPressed: closeAction, large: subtitle != null),
+          if (showCloseButton)
+            DialogCloseButton(onPressed: closeAction, large: subtitle != null),
         ],
-      ),
-    );
-  }
-}
-
-/// 底部面板顶部的拖拽指示条
-class _SheetDragHandle extends StatelessWidget {
-  const _SheetDragHandle();
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 8),
-      child: Center(
-        child: Container(
-          width: 36,
-          height: 4,
-          decoration: BoxDecoration(
-            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
       ),
     );
   }
@@ -410,7 +470,9 @@ class _DraggableDialogState extends State<_DraggableDialog> {
   ///
   /// 节点自身不接受焦点，仅作为子树焦点状态的汇总点，
   /// 用于判断输入法是否由本弹窗内的输入框唤起
-  final FocusNode _dialogFocusNode = FocusNode(debugLabel: 'dialog_content_focus');
+  final FocusNode _dialogFocusNode = FocusNode(
+    debugLabel: 'dialog_content_focus',
+  );
 
   @override
   void initState() {
@@ -441,7 +503,8 @@ class _DraggableDialogState extends State<_DraggableDialog> {
   }
 
   /// 键盘弹出时输入法占用的底部高度
-  double _keyboardInset(BuildContext context) => MediaQuery.viewInsetsOf(context).bottom;
+  double _keyboardInset(BuildContext context) =>
+      MediaQuery.viewInsetsOf(context).bottom;
 
   /// 计算本弹窗实际需要避让的输入法高度
   ///
@@ -452,7 +515,8 @@ class _DraggableDialogState extends State<_DraggableDialog> {
     if (!isTopmost) return 0;
     final double inset = _keyboardInset(context);
     if (inset <= 0) return 0;
-    final bool keyboardBelongsToDialog = _dialogFocusNode.hasFocus || _keyboardShift > 0;
+    final bool keyboardBelongsToDialog =
+        _dialogFocusNode.hasFocus || _keyboardShift > 0;
     return keyboardBelongsToDialog ? inset : 0;
   }
 
@@ -462,7 +526,8 @@ class _DraggableDialogState extends State<_DraggableDialog> {
   /// （后台弹窗不受输入法影响，传入 0）；可用高度据此扣减，
   /// 弹窗收窄后仍能完整显示在输入法上方（内容超出时自动转为滚动）
   double _screenAvailableHeight(double usableHeight, double keyboardInset) {
-    final double visible = usableHeight - keyboardInset - _dialogVerticalMargin * 2;
+    final double visible =
+        usableHeight - keyboardInset - _dialogVerticalMargin * 2;
     return math.max(0, visible);
   }
 
@@ -472,7 +537,8 @@ class _DraggableDialogState extends State<_DraggableDialog> {
   /// 移动端上限放宽到可用高度，使窄屏下文字换行导致内容变高时弹窗能随之增高；
   /// 其余情况以声明高度为准，仅在高度不足时收窄，避免弹窗超出可视区域
   double _resolveMaxHeight(double available) {
-    if (widget.adaptiveHeight && PlatformCapabilities.isMobile) return available;
+    if (widget.adaptiveHeight && PlatformCapabilities.isMobile)
+      return available;
     return math.min(widget.height, available);
   }
 
@@ -480,7 +546,11 @@ class _DraggableDialogState extends State<_DraggableDialog> {
   ///
   /// 偏移依赖弹窗与输入框的实际布局结果，需在当前帧布局完成后读取，
   /// 因此推迟到帧末执行，并保证同一帧只调度一次
-  void _scheduleKeyboardShiftUpdate(double viewHeight, double keyboardInset, double safeTop) {
+  void _scheduleKeyboardShiftUpdate(
+    double viewHeight,
+    double keyboardInset,
+    double safeTop,
+  ) {
     if (_shiftUpdateScheduled) return;
     _shiftUpdateScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -496,10 +566,15 @@ class _DraggableDialogState extends State<_DraggableDialog> {
   /// 同时限制上移量，避免弹窗顶部越过安全区顶部留白而被顶出屏幕
   ///
   /// [viewHeight] 为包含系统安全区的整屏高度，[safeTop] 为顶部安全区高度
-  void _updateKeyboardShift(double viewHeight, double keyboardInset, double safeTop) {
+  void _updateKeyboardShift(
+    double viewHeight,
+    double keyboardInset,
+    double safeTop,
+  ) {
     if (!mounted) return;
 
-    final RenderBox? dialogBox = _dialogKey.currentContext?.findRenderObject() as RenderBox?;
+    final RenderBox? dialogBox =
+        _dialogKey.currentContext?.findRenderObject() as RenderBox?;
     // 弹窗尚未完成布局时无法测量位置，无需避让
     if (dialogBox == null || !dialogBox.hasSize) {
       if (_keyboardShift != 0) setState(() => _keyboardShift = 0);
@@ -508,13 +583,18 @@ class _DraggableDialogState extends State<_DraggableDialog> {
 
     final double keyboardTop = viewHeight - keyboardInset;
     // 实测坐标已包含当前上移量，还原后得到弹窗不受避让影响的自然位置
-    final double naturalDialogTop = dialogBox.localToGlobal(Offset.zero).dy + _keyboardShift;
+    final double naturalDialogTop =
+        dialogBox.localToGlobal(Offset.zero).dy + _keyboardShift;
     final double naturalDialogBottom = naturalDialogTop + dialogBox.size.height;
 
     // 弹窗底部需保持在输入法顶部上方 [_keyboardDialogGap] 处，据此得到所需上移量
-    final double desiredShift = naturalDialogBottom + _keyboardDialogGap - keyboardTop;
+    final double desiredShift =
+        naturalDialogBottom + _keyboardDialogGap - keyboardTop;
     // 上移量上限：确保弹窗顶部不会越过安全区顶部留白而被顶出屏幕
-    final double maxShift = math.max(0, naturalDialogTop - safeTop - _dialogVerticalMargin);
+    final double maxShift = math.max(
+      0,
+      naturalDialogTop - safeTop - _dialogVerticalMargin,
+    );
     final double shift = desiredShift.clamp(0, maxShift).toDouble();
 
     if ((shift - _keyboardShift).abs() > 0.5) {
@@ -548,7 +628,8 @@ class _DraggableDialogState extends State<_DraggableDialog> {
   ///
   /// 带图标或副标题时标题区域纵向较高，使用大号关闭按钮保持视觉平衡；
   /// 只有一行纯文字的标题栏保持小号关闭按钮，避免标题栏被撑高
-  bool get _hasLargeCloseButton => widget.titleIcon != null || widget.subtitle != null;
+  bool get _hasLargeCloseButton =>
+      widget.titleIcon != null || widget.subtitle != null;
 
   @override
   Widget build(BuildContext context) {
@@ -563,10 +644,20 @@ class _DraggableDialogState extends State<_DraggableDialog> {
     // 系统安全区留白（状态栏、导航栏等）：弹窗需在其内部居中并避开这些区域
     final EdgeInsets safePadding = MediaQuery.paddingOf(context);
     // 安全区高度：弹窗的居中位置与最大高度均以安全区为参照，保证弹窗上下留白一致
-    final double usableHeight = math.max(0, screenSize.height - safePadding.top - safePadding.bottom);
-    _scheduleKeyboardShiftUpdate(screenSize.height, keyboardInset, safePadding.top);
+    final double usableHeight = math.max(
+      0,
+      screenSize.height - safePadding.top - safePadding.bottom,
+    );
+    _scheduleKeyboardShiftUpdate(
+      screenSize.height,
+      keyboardInset,
+      safePadding.top,
+    );
 
-    final double available = _screenAvailableHeight(usableHeight, keyboardInset);
+    final double available = _screenAvailableHeight(
+      usableHeight,
+      keyboardInset,
+    );
     final double maxHeight = _resolveMaxHeight(available);
     // 绝对定位模式（固定高度/锚定顶部）计算基础位置所参照的高度：
     // 以「声明高度与可用高度中的较小值」为参照，使弹窗按设计高度居中，
@@ -581,20 +672,35 @@ class _DraggableDialogState extends State<_DraggableDialog> {
       key: _dialogKey,
       width: widget.width,
       height: widget.adaptiveHeight ? null : maxHeight,
-      constraints: widget.adaptiveHeight ? BoxConstraints(maxHeight: maxHeight) : null,
+      constraints: widget.adaptiveHeight
+          ? BoxConstraints(maxHeight: maxHeight)
+          : null,
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(widget.borderRadius),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.3), blurRadius: 20, offset: const Offset(0, 10))],
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.3),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          ),
+        ],
       ),
       child: Column(
-        mainAxisSize: widget.adaptiveHeight ? MainAxisSize.min : MainAxisSize.max,
+        mainAxisSize: widget.adaptiveHeight
+            ? MainAxisSize.min
+            : MainAxisSize.max,
         children: [
           // 标题栏（拖拽区域）- 仅当标题不为空时显示
           if (widget.title.isNotEmpty)
             Padding(
               // 副标题存在时在标题栏下方留出间距，避免与内容贴得过近
-              padding: EdgeInsets.fromLTRB(20, 16, 12, widget.subtitle == null ? 0 : 12),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                16,
+                12,
+                widget.subtitle == null ? 0 : 12,
+              ),
               child: Row(
                 children: [
                   // 图标：圆角方块底色 + 主题色图标，作为弹窗的视觉标识
@@ -606,7 +712,11 @@ class _DraggableDialogState extends State<_DraggableDialog> {
                         color: colorScheme.primary.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Icon(widget.titleIcon, size: 18, color: colorScheme.primary),
+                      child: Icon(
+                        widget.titleIcon,
+                        size: 18,
+                        color: colorScheme.primary,
+                      ),
                     ),
                     const SizedBox(width: 12),
                   ],
@@ -656,7 +766,9 @@ class _DraggableDialogState extends State<_DraggableDialog> {
                       offset: Offset(0, _hasSubtitle ? -_subtitleCloseRise : 0),
                       child: DialogCloseButton(
                         large: _hasLargeCloseButton,
-                        onPressed: interactive ? () => Navigator.of(context).pop() : null,
+                        onPressed: interactive
+                            ? () => Navigator.of(context).pop()
+                            : null,
                       ),
                     ),
                 ],
@@ -680,7 +792,9 @@ class _DraggableDialogState extends State<_DraggableDialog> {
           Flexible(
             child: Material(
               color: Colors.transparent,
-              child: widget.adaptiveHeight ? SingleChildScrollView(child: widget.content) : widget.content,
+              child: widget.adaptiveHeight
+                  ? SingleChildScrollView(child: widget.content)
+                  : widget.content,
             ),
           ),
         ],
@@ -769,6 +883,8 @@ class _DraggableDialogState extends State<_DraggableDialog> {
 /// [confirmText] 确认按钮文字
 /// [cancelText] 取消按钮文字
 /// [initialValue] 初始值（用于编辑场景）
+/// [maxLines] 输入框最大行数，大于 1 时为多行编辑
+/// [allowEmpty] 是否允许提交空内容（如清空连线说明），默认不允许
 /// [onConfirm] 确认回调，参数为输入的值，返回错误信息（null 表示成功）
 Future<void> showInputDialog({
   required BuildContext context,
@@ -778,6 +894,8 @@ Future<void> showInputDialog({
   String cancelText = '取消',
   String? initialValue,
   String? subtitle,
+  int maxLines = 1,
+  bool allowEmpty = false,
   required Future<String?> Function(String) onConfirm,
 }) {
   return showDialogBase(
@@ -793,6 +911,8 @@ Future<void> showInputDialog({
       cancelText: cancelText,
       initialValue: initialValue,
       subtitle: subtitle,
+      maxLines: maxLines,
+      allowEmpty: allowEmpty,
       onConfirm: onConfirm,
     ),
   );
@@ -805,6 +925,8 @@ class _InputDialogContent extends StatefulWidget {
   final String cancelText;
   final String? initialValue;
   final String? subtitle;
+  final int maxLines;
+  final bool allowEmpty;
   final Future<String?> Function(String) onConfirm;
 
   const _InputDialogContent({
@@ -813,6 +935,8 @@ class _InputDialogContent extends StatefulWidget {
     required this.cancelText,
     this.initialValue,
     this.subtitle,
+    this.maxLines = 1,
+    this.allowEmpty = false,
     required this.onConfirm,
   });
 
@@ -843,7 +967,7 @@ class _InputDialogContentState extends State<_InputDialogContent> {
   Future<void> _handleConfirm() async {
     final value = _controller.text.trim();
 
-    if (value.isEmpty) {
+    if (value.isEmpty && !widget.allowEmpty) {
       setState(() => _errorMessage = '请输入内容');
       return;
     }
@@ -879,7 +1003,16 @@ class _InputDialogContentState extends State<_InputDialogContent> {
               controller: _controller,
               focusNode: _focusNode,
               autofocus: true,
-              decoration: InputDecoration(hintText: widget.hintText, errorText: _errorMessage),
+              minLines: 1,
+              maxLines: widget.maxLines,
+              // 多行编辑时回车用于换行，单行时回车直接提交
+              textInputAction: widget.maxLines > 1
+                  ? TextInputAction.newline
+                  : TextInputAction.done,
+              decoration: InputDecoration(
+                hintText: widget.hintText,
+                errorText: _errorMessage,
+              ),
               onChanged: (_) {
                 if (_errorMessage != null) {
                   setState(() => _errorMessage = null);
@@ -897,7 +1030,8 @@ class _InputDialogContentState extends State<_InputDialogContent> {
                 child: Text(
                   widget.subtitle!,
                   style: context.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant
+                        .withValues(alpha: 0.6),
                   ),
                 ),
               ),
@@ -910,12 +1044,18 @@ class _InputDialogContentState extends State<_InputDialogContent> {
               FilledButton(
                 onPressed: _isLoading ? null : _handleConfirm,
                 child: _isLoading
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : Text(widget.confirmText, textAlign: TextAlign.center),
               ),
               const SizedBox(width: 12),
               TextButton(
-                onPressed: _isLoading ? null : () => Navigator.of(context).pop(),
+                onPressed: _isLoading
+                    ? null
+                    : () => Navigator.of(context).pop(),
                 child: Text(widget.cancelText),
               ),
             ],
@@ -1056,18 +1196,31 @@ class _ConfirmDialogContent extends StatelessWidget {
           Container(
             width: 48,
             height: 48,
-            decoration: BoxDecoration(color: _getIconBackgroundColor(colorScheme), shape: BoxShape.circle),
-            child: Icon(_getIcon(), size: 24, color: _getIconColor(colorScheme)),
+            decoration: BoxDecoration(
+              color: _getIconBackgroundColor(colorScheme),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              _getIcon(),
+              size: 24,
+              color: _getIconColor(colorScheme),
+            ),
           ),
           const SizedBox(height: 16),
           // 标题
-          Text(title, style: context.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+          Text(
+            title,
+            style: context.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+          ),
           const SizedBox(height: 16),
           // 描述
           Text(
             description,
             textAlign: TextAlign.center,
-            style: context.bodyLarge?.copyWith(height: 1.5, color: colorScheme.onSurface.withValues(alpha: 0.85)),
+            style: context.bodyLarge?.copyWith(
+              height: 1.5,
+              color: colorScheme.onSurface.withValues(alpha: 0.85),
+            ),
           ),
           const SizedBox(height: 20),
           // 按钮
@@ -1091,7 +1244,9 @@ class _ConfirmDialogContent extends StatelessWidget {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => Navigator.of(context).pop(false),
-                        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
                         child: Text(cancelText!),
                       ),
                     ),
@@ -1205,17 +1360,27 @@ class _UnsavedConfirmDialogContent extends StatelessWidget {
               color: colorScheme.tertiaryContainer.withValues(alpha: 0.5),
               shape: BoxShape.circle,
             ),
-            child: Icon(Icons.warning_amber_outlined, size: 24, color: colorScheme.tertiary),
+            child: Icon(
+              Icons.warning_amber_outlined,
+              size: 24,
+              color: colorScheme.tertiary,
+            ),
           ),
           const SizedBox(height: 16),
           // 标题
-          Text(title, style: context.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
+          Text(
+            title,
+            style: context.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+          ),
           const SizedBox(height: 16),
           // 描述
           Text(
             description,
             textAlign: TextAlign.center,
-            style: context.bodyLarge?.copyWith(height: 1.5, color: colorScheme.onSurface.withValues(alpha: 0.85)),
+            style: context.bodyLarge?.copyWith(
+              height: 1.5,
+              color: colorScheme.onSurface.withValues(alpha: 0.85),
+            ),
           ),
           const SizedBox(height: 20),
           // 三按钮组：保存 / 不保存 / 取消
@@ -1224,8 +1389,11 @@ class _UnsavedConfirmDialogContent extends StatelessWidget {
               // 保存按钮（主操作，填充色突出）
               Expanded(
                 child: FilledButton(
-                  onPressed: () => Navigator.of(context).pop(UnsavedConfirmResult.save),
-                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
+                  onPressed: () =>
+                      Navigator.of(context).pop(UnsavedConfirmResult.save),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
                   child: Text(saveText),
                 ),
               ),
@@ -1233,7 +1401,8 @@ class _UnsavedConfirmDialogContent extends StatelessWidget {
               // 不保存按钮（中性样式，提示会丢失修改）
               Expanded(
                 child: OutlinedButton(
-                  onPressed: () => Navigator.of(context).pop(UnsavedConfirmResult.discard),
+                  onPressed: () =>
+                      Navigator.of(context).pop(UnsavedConfirmResult.discard),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: colorScheme.error,
                     padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1245,8 +1414,11 @@ class _UnsavedConfirmDialogContent extends StatelessWidget {
               // 取消按钮（弱化样式）
               Expanded(
                 child: OutlinedButton(
-                  onPressed: () => Navigator.of(context).pop(UnsavedConfirmResult.cancel),
-                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 10)),
+                  onPressed: () =>
+                      Navigator.of(context).pop(UnsavedConfirmResult.cancel),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
                   child: Text(cancelText),
                 ),
               ),
@@ -1277,7 +1449,13 @@ class SelectItem {
   /// 关联的数据
   final String value;
 
-  const SelectItem({required this.label, required this.value, this.icon, this.disabled = false, this.selected = false});
+  const SelectItem({
+    required this.label,
+    required this.value,
+    this.icon,
+    this.disabled = false,
+    this.selected = false,
+  });
 }
 
 /// 显示选择列表对话框
@@ -1357,7 +1535,10 @@ class _SelectDialogContent extends StatelessWidget {
                           Navigator.of(context).pop();
                         },
                   child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: itemPadding, vertical: 12),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: itemPadding,
+                      vertical: 12,
+                    ),
                     child: Row(
                       children: [
                         if (item.icon != null) ...[
@@ -1374,11 +1555,18 @@ class _SelectDialogContent extends StatelessWidget {
                           item.label,
                           style: context.titleLarge?.copyWith(
                             fontSize: 15,
-                            color: item.disabled ? colorScheme.onSurface.withValues(alpha: 0.3) : colorScheme.onSurface,
+                            color: item.disabled
+                                ? colorScheme.onSurface.withValues(alpha: 0.3)
+                                : colorScheme.onSurface,
                           ),
                         ),
                         const Spacer(),
-                        if (item.selected) Icon(Icons.check, size: 20, color: colorScheme.primary),
+                        if (item.selected)
+                          Icon(
+                            Icons.check,
+                            size: 20,
+                            color: colorScheme.primary,
+                          ),
                       ],
                     ),
                   ),
@@ -1392,7 +1580,10 @@ class _SelectDialogContent extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
           child: SizedBox(
             width: double.infinity,
-            child: TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('取消')),
+            child: TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('取消'),
+            ),
           ),
         ),
       ],
@@ -1410,7 +1601,10 @@ class _SelectDialogContent extends StatelessWidget {
 /// [context] 构建上下文
 /// [message] 加载提示文字
 /// 返回一个用于关闭弹窗的函数，调用者需在操作完成后手动调用以关闭弹窗
-void Function() showLoadingDialog({required BuildContext context, required String message}) {
+void Function() showLoadingDialog({
+  required BuildContext context,
+  required String message,
+}) {
   // 记录 root 导航器与本次 loading 路由：调用方页面若在耗时操作期间被销毁，
   // 旧实现用调用方 context 做 pop 会失效，遮罩会永久留在 Overlay 上导致界面卡死。
   // 改为精确移除本次路由，既不受 context 生命周期影响，也不会误关其它弹窗。
@@ -1424,32 +1618,40 @@ void Function() showLoadingDialog({required BuildContext context, required Strin
     builder: (dialogContext) {
       loadingRoute = ModalRoute.of(dialogContext);
       return PopScope(
-      // 禁止通过 Esc 键、返回键、手势返回等任何方式关闭弹窗，
-      // 只能由调用者通过返回的 dismissLoading 函数来关闭
-      canPop: false,
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 16, offset: const Offset(0, 4)),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 转圈加载动画
-              const SizedBox(width: 32, height: 32, child: CircularProgressIndicator(strokeWidth: 2.5)),
-              const SizedBox(height: 16),
-              // 提示文字
-              Text(message, style: Theme.of(context).textTheme.bodyMedium),
-            ],
+        // 禁止通过 Esc 键、返回键、手势返回等任何方式关闭弹窗，
+        // 只能由调用者通过返回的 dismissLoading 函数来关闭
+        canPop: false,
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.2),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 转圈加载动画
+                const SizedBox(
+                  width: 32,
+                  height: 32,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+                const SizedBox(height: 16),
+                // 提示文字
+                Text(message, style: Theme.of(context).textTheme.bodyMedium),
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
     },
   ).whenComplete(() {
     dismissed = true;

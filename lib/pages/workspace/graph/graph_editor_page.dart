@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
 import 'package:quick_write/pages/workspace/graph/widgets/graph_canvas_painter.dart';
+import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 
 /// 白板编辑页
 ///
@@ -217,41 +218,21 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   Set<String> _visibleIds() => _doc.nodes.map((n) => n.id).toSet();
 
   Future<void> _editText(GraphNode node) async {
-    final controller = TextEditingController(text: node.text);
-    final result = await showDialog<String>(
+    await showInputDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('编辑文本'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLines: 3,
-          minLines: 1,
-          textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(
-            hintText: '节点文本',
-            border: OutlineInputBorder(),
-          ),
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
+      title: '编辑文本',
+      hintText: '节点文本',
+      initialValue: node.text,
+      maxLines: 3,
+      allowEmpty: true,
+      onConfirm: (value) async {
+        final String text = value.trim();
+        if (text.isEmpty || text == node.text) return null;
+        node.text = text;
+        _commit(() {});
+        return null;
+      },
     );
-    controller.dispose();
-    if (result == null) return;
-    final text = result.trim();
-    if (text.isEmpty || text == node.text) return;
-    node.text = text;
-    _commit(() {});
   }
 
   // ===================== 连线操作 =====================
@@ -286,38 +267,20 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   }
 
   Future<void> _editEdgeLabel(GraphEdge edge) async {
-    final controller = TextEditingController(text: edge.label);
-    final result = await showDialog<String>(
+    await showInputDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('连线说明'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: '如：师徒、敌对、隶属',
-            border: OutlineInputBorder(),
-          ),
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
+      title: '连线说明',
+      hintText: '如：师徒、敌对、隶属',
+      initialValue: edge.label,
+      allowEmpty: true,
+      onConfirm: (value) async {
+        final String label = value.trim();
+        if (label == edge.label) return null;
+        edge.label = label;
+        _commit(() {});
+        return null;
+      },
     );
-    controller.dispose();
-    if (result == null) return;
-    final label = result.trim();
-    if (label == edge.label) return;
-    edge.label = label;
-    _commit(() {});
   }
 
   void _deleteEdgesOfSelection() {
@@ -407,33 +370,19 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   // ===================== 标题 =====================
 
   Future<void> _rename() async {
-    final controller = TextEditingController(text: _doc.title);
-    final result = await showDialog<String>(
+    await showInputDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('重命名白板'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(border: OutlineInputBorder()),
-          onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
+      title: '重命名白板',
+      hintText: '白板名称',
+      initialValue: _doc.title,
+      allowEmpty: true,
+      onConfirm: (value) async {
+        final String title = value.trim();
+        if (title.isEmpty || title == _doc.title) return null;
+        _commit(() => _doc.title = title);
+        return null;
+      },
     );
-    controller.dispose();
-    final title = result?.trim() ?? '';
-    if (title.isEmpty || title == _doc.title) return;
-    _commit(() => _doc.title = title);
   }
 
   // ===================== 构建 =====================
@@ -951,7 +900,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     final double dx =
         (_viewport.width - bounds.width * scale) / 2 - bounds.left * scale;
     final double dy =
-        topMargin + (availHeight - bounds.height * scale) / 2 -
+        topMargin +
+        (availHeight - bounds.height * scale) / 2 -
         bounds.top * scale;
     // 直接写矩阵分量：缩放 + 平移，把内容居中放进当前视口
     setState(() {
@@ -1004,37 +954,19 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
 
   /// 编辑节点详情：只写详情字段，不动节点底色
   Future<void> _showNodeDetail(GraphNode node) async {
-    final controller = TextEditingController(text: node.detail);
-    final result = await showDialog<String>(
+    await showInputDialog(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(node.text.isEmpty ? '编辑节点详情' : node.text),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          minLines: 3,
-          maxLines: 6,
-          decoration: const InputDecoration(
-            hintText: '人口、特产、剧情线索…',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
+      title: node.text.isEmpty ? '编辑节点详情' : node.text,
+      hintText: '人口、特产、剧情线索…',
+      confirmText: '保存',
+      initialValue: node.detail,
+      maxLines: 6,
+      allowEmpty: true,
+      onConfirm: (value) async {
+        _commit(() => node.detail = value.trim());
+        return null;
+      },
     );
-    controller.dispose();
-    if (result == null) return;
-    _commit(() => node.detail = result);
   }
 
   /// 顶部入口：编辑当前选中节点的详情
