@@ -27,26 +27,36 @@ class SyncConflictResolver {
       await originalDir.create(recursive: true);
     }
 
-    // 清理可能残留的同名临时文件，避免复制时读到旧内容
-    final tempFile = File('${conflict.originalPath}$kSyncTempSuffix');
-    if (await tempFile.exists()) {
-      await tempFile.delete();
-    }
+    // 临时文件使用唯一名，避免与同步流程正在写入的
+    // <目标>.qwsync-tmp 互相覆盖；后缀仍保留在末尾，确保
+    // 索引器与云端列举继续忽略这类半成品
+    final tempFile = File(
+      '${conflict.originalPath}'
+      '${DateTime.now().microsecondsSinceEpoch}$kSyncTempSuffix',
+    );
 
     await copyFile.copy(tempFile.path);
     try {
       // 目标已存在时 rename 会直接替换，避免出现「先删除再改名」的空窗
       await tempFile.rename(conflict.originalPath);
     } catch (e) {
-      // 替换失败时清理临时文件，避免残留半成品干扰后续同步
-      if (await tempFile.exists()) {
-        await tempFile.delete();
-      }
+      // 替换失败时清理临时文件，避免残留半成品干扰后续同步；
+      // 清理本身失败不得掩盖原始异常
+      try {
+        if (await tempFile.exists()) {
+          await tempFile.delete();
+        }
+      } catch (_) {}
       rethrow;
     }
 
-    // 正式文件已持有用户选择的版本，副本不再需要保留
-    await copyFile.delete();
+    // 正式文件已持有用户选择的版本，副本不再需要保留；
+    // 替换此时已成功，删除副本失败只记录日志，避免向用户误报替换失败
+    try {
+      await copyFile.delete();
+    } catch (e) {
+      debugPrint('冲突副本删除失败: ${conflict.copyPath}，$e');
+    }
     debugPrint('已用冲突副本替换正式文件: ${conflict.originalPath}');
   }
 }
