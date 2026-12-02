@@ -61,6 +61,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   Timer? _saveTimer;
   bool _dirty = false;
 
+  /// 保存失败提示只弹一次，避免重试期间反复打扰
+  bool _saveFailureNotified = false;
+
   /// 是否正在拖动节点（拖动期间关闭画布平移，避免手势冲突）
   bool _dragging = false;
 
@@ -110,7 +113,18 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     _saveTimer?.cancel();
     if (!_dirty) return;
     final ok = await GraphService.instance.save(widget.bookTitle, _doc);
-    if (ok) _dirty = false;
+    if (ok) {
+      _dirty = false;
+      _saveFailureNotified = false;
+      return;
+    }
+    // 保存失败时保留脏标记并延迟重试；否则一次瞬时 IO 失败后改动会长期不落盘
+    if (!mounted) return;
+    if (!_saveFailureNotified) {
+      _saveFailureNotified = true;
+      _toast('关系图保存失败，稍后自动重试');
+    }
+    _saveTimer = Timer(const Duration(seconds: 2), _saveNow);
   }
 
   // ===================== 基础操作 =====================
