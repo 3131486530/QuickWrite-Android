@@ -285,7 +285,7 @@ class OutlineCompanionStore {
             await parentDir.create(recursive: true);
           }
           if (!await file.exists() || await file.readAsString() != content) {
-            await file.writeAsString(content);
+            await _writeAtomically(file, content);
           }
         }
         CloudSyncService.instance.notifyLocalChange();
@@ -396,11 +396,18 @@ class OutlineCompanionStore {
     final String content = const JsonEncoder.withIndent('  ').convert(_toJson(data));
     if (await file.exists() && await file.readAsString() == content) return;
 
+    await _writeAtomically(file, content);
+  }
+
+  /// 先写临时文件再重命名，避免写入中断留下被截断的伴生文件
+  Future<void> _writeAtomically(File file, String content) async {
     final Directory parentDir = file.parent;
     if (!await parentDir.exists()) {
       await parentDir.create(recursive: true);
     }
-    await file.writeAsString(content);
+    final File tempFile = File('${file.path}.tmp');
+    await tempFile.writeAsString(content, flush: true);
+    await tempFile.rename(file.path);
   }
 
   /// 把伴生数据编码为稳定顺序的 JSON 字符串
