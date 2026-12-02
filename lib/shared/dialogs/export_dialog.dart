@@ -220,7 +220,7 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
     if (_cancelRequested) return;
     setState(() {
       _cancelRequested = true;
-      _statusText = '正在停止打包...';
+      _statusText = _canCancelSave ? '正在停止打包...' : '正在停止导出...';
     });
   }
 
@@ -250,6 +250,9 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       _progress = 0;
       _statusText = '正在准备导出...';
       _errorMessage = null;
+      // 清掉上一轮可能残留的取消标记，否则本次导出会在第一个检查点就退出
+      _cancelRequested = false;
+      _canCancelSave = false;
     });
 
     final exportService = BookExportService.instance;
@@ -268,6 +271,20 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       }
 
       if (!mounted) return;
+
+      // 批量导出被用户中断：已完成的部分保留，不再进入打包/保存阶段
+      if (summary.cancelled) {
+        setState(() {
+          _isExporting = false;
+          _progress = 0;
+          _statusText = '';
+          _errorMessage = summary.successCount > 0
+              ? '已取消导出（已完成 ${summary.successCount} ${summary.unit}，文件已保留）'
+              : '已取消导出';
+        });
+        widget.interactiveNotifier.value = true;
+        return;
+      }
 
       // 移动端：有成功导出的内容时，通过系统保存框写入公共存储
       if (_isMobile && summary.successCount > 0) {
@@ -343,8 +360,14 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
     int successCount = 0;
     int failCount = 0;
     String? lastError;
+    bool cancelled = false;
 
     for (int i = 0; i < widget.books!.length; i++) {
+      // 中断检查点：当前这本已完整落盘，从下一本开始不再继续
+      if (!mounted || _cancelRequested) {
+        cancelled = true;
+        break;
+      }
       final book = widget.books![i];
 
       setState(() {
@@ -359,7 +382,8 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
         mergeIntoOneFile: _mergeIntoOneFile,
         isar: isar,
         onProgress: (current, total, status) {
-          if (mounted) {
+          // 已请求中断时不再覆盖成"正在导出"，让"正在停止导出"提示留在界面上
+          if (mounted && !_cancelRequested) {
             setState(() {
               _progress = (i + current / total) / widget.books!.length;
               _statusText = status;
@@ -380,7 +404,10 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       successCount: successCount,
       failCount: failCount,
       lastError: lastError,
-      unit: '${widget.books!.length} 本书籍',
+      cancelled: cancelled,
+      // 单位只描述量词本身，总本数已体现在进度里；
+      // 原先拼入总本数会让汇总显示成"成功 1 3 本书籍"
+      unit: '本',
     );
   }
 
@@ -912,10 +939,12 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
           width: 80,
           height: 36,
           child: TextButton(
-            onPressed: _canCancelSave
-                ? _requestCancelSave
-                : (_isExporting ? null : () => Navigator.of(context).pop()),
-            child: Text(_canCancelSave ? '停止打包' : '取消'),
+            // 导出中：批量导出可在每本书之间中断，移动端打包阶段也可中断；
+            // 单本/单次导出无法安全打断，保持禁用避免误导
+            onPressed: _isExporting
+                ? (_canCancelSave || widget.mode == ExportMode.book ? _requestCancelSave : null)
+                : () => Navigator.of(context).pop(),
+            child: Text(_isExporting ? (_canCancelSave ? '停止打包' : '停止导出') : '取消'),
           ),
         ),
         const SizedBox(width: 12),
@@ -947,8 +976,17 @@ class _ExportSummary {
   /// 最后一次失败的错误信息
   final String? lastError;
 
-  /// 数量单位（书籍/分卷/章节/分组/设定项）
+  /// 数量单位（本/分卷/章节/分组/设定项）
   final String unit;
 
-  const _ExportSummary({required this.successCount, required this.failCount, required this.unit, this.lastError});
+  /// 是否被用户中途取消（仅批量导出会置位）
+  final bool cancelled;
+
+  const _ExportSummary({
+    required this.successCount,
+    required this.failCount,
+    required this.unit,
+    this.lastError,
+    this.cancelled = false,
+  });
 }
