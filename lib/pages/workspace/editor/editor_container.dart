@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/chapter.dart';
@@ -24,7 +25,7 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:re_editor/re_editor.dart';
 
 /// 工作区容器
-/// 
+///
 /// 管理文本编辑器和标签页的容器组件
 class EditorContainer extends StatefulWidget {
   /// 是否收起标签页栏
@@ -103,7 +104,8 @@ class _EditorContainerState extends State<EditorContainer> {
     }
 
     // 大纲备份预览标签页使用大纲编辑器只读模式，无需加载文本内容
-    if (currentTab.type == EditorTabType.backupPreview && currentTab.originalIsSetting) {
+    if (currentTab.type == EditorTabType.backupPreview &&
+        currentTab.originalIsSetting) {
       return;
     }
 
@@ -137,7 +139,7 @@ class _EditorContainerState extends State<EditorContainer> {
       _loadTabContent(currentTab, workspaceProvider, restoredCursor);
     }
   }
-  
+
   /// 异步加载标签页内容
   ///
   /// [restoredCursor] 为载入前标签页携带的光标位置，仅在会话恢复时为非空
@@ -157,133 +159,24 @@ class _EditorContainerState extends State<EditorContainer> {
       tab.loadErrorMessage = '内容加载已中断，请重试';
       return;
     }
-    
+
     try {
-      String content = '';
-      // 读取失败原因（null 表示读取成功）
-      String? loadError;
-      
-      if (tab.type == EditorTabType.backupPreview) {
-        // 从备份文件读取内容
-        if (tab.backupFilePath != null) {
-          final backupContent = await BackupService.instance.readBackupContent(tab.backupFilePath!);
-          if (backupContent == null) {
-            loadError = '备份内容读取失败';
-          } else {
-            content = backupContent;
-          }
-        } else {
-          loadError = '备份文件不存在';
-        }
-      } else if (tab.type == EditorTabType.chapter) {
-        // 从文件系统读取章节内容
-        final chapter = _findChapterByUuid(provider.chapters, tab.id);
-        if (chapter == null) {
-          loadError = '章节不存在，可能已被删除';
-        } else {
-          final chapterContent = await provider.tryReadChapterContent(chapter);
-          if (chapterContent == null) {
-            loadError = '章节内容读取失败';
-          } else {
-            content = chapterContent;
-          }
-        }
-      } else if (tab.type == EditorTabType.settings) {
-        // 从文件系统读取设定项内容
-        final item = _findSettingItemByUuid(provider.settingItems, tab.id);
-        if (item != null) {
-          content = await provider.readSettingItemContent(item);
-        }
-      }
-      
+      final loaded = await _readTabContent(tab, provider);
+
       // 读取失败：显示错误占位并提供重试，不再写入任何内容
-      if (loadError != null) {
-        tab.loadErrorMessage = loadError;
+      if (loaded.loadError != null) {
+        tab.loadErrorMessage = loaded.loadError;
         return;
       }
       tab.loadErrorMessage = null;
 
       // 如果内容为空，使用默认模板
-      if (content.isEmpty) {
-        content = _getDefaultContent(tab);
-      }
-      
+      final content = loaded.content.isEmpty
+          ? _getDefaultContent(tab)
+          : loaded.content;
+
       // 更新控制器内容（如果标签页还是当前的）
-      if (mounted && tab.textController != null) {
-        // 整篇替换前丢弃旧字数基线，避免沿用上一份文本的快照
-        tab.resetWordCountBaseline();
-        // 程序化载入内容，不产生编辑事件
-        NovelEditorState.runSilently(() {
-          tab.textController!.text = content;
-        });
-
-        // 计算初始光标位置：
-        // 恢复标签页会话时按记录的光标位置还原；
-        // 备份预览标签页置于开头；其余标签页按用户设置的「打开文件时」模式决定
-        int caretOffset;
-        if (tab.type == EditorTabType.backupPreview) {
-          caretOffset = 0;
-        } else if (restoredCursor != null) {
-          // 会话恢复的标签页优先还原退出时的光标位置，不受「打开文件时」设置影响
-          caretOffset = restoredCursor.baseOffset.clamp(0, content.length);
-          debugPrint('恢复会话光标位置: ${tab.title}, offset: $caretOffset');
-        } else {
-          final cursorMode = SettingsService.instance.openChapterCursorMode;
-          if (cursorMode == 'end') {
-            // 定位至文末
-            caretOffset = content.length;
-          } else if (cursorMode == 'lastEdit') {
-            // 上一次编辑位置：从缓存中读取光标位置
-            final bookUuid = provider.currentBook?.uuid;
-            final cachedPosition = bookUuid == null
-                ? null
-                : ChapterCursorCacheService.instance.getCursorPosition(
-                    bookUuid: bookUuid,
-                    chapterUuid: tab.id,
-                  );
-            if (cachedPosition != null) {
-              caretOffset = cachedPosition.offset.clamp(0, content.length);
-              debugPrint('恢复章节光标位置: ${tab.title}, offset: $caretOffset');
-            } else {
-              // 无缓存，定位至章节开头，跳过首行缩进
-              caretOffset = _skipFirstLineIndent(content);
-            }
-          } else {
-            // 默认模式：定位至章节开头，跳过首行缩进
-            caretOffset = _skipFirstLineIndent(content);
-          }
-        }
-
-        tab.textController!.selection =
-            CodeLineSelectionUtils.collapsedSelection(content, caretOffset);
-        tab.cursorPosition = TextSelection.collapsed(offset: caretOffset);
-
-        // 设置章节标题（备份预览标签页不需要）
-        if (tab.chapterTitleController != null) {
-          tab.chapterTitleController!.text = tab.title;
-        }
-
-        // 清空撤销栈，防止把"加载初始内容"当作第一次输入可以被撤销
-        tab.textController!.clearHistory();
-
-        // 加载完成后更新字数统计
-        tab.updateWordCount();
-        // 初始化码字统计基线：以当前字数为基线，recorded 归零
-        // 后续编辑事件基于此基线计算 currentNet，避免删除旧内容被错误计入今日码字
-        tab.sessionBaselineWordCount = tab.wordCount;
-        tab.recordedSessionWords = 0;
-        // 通知 UI 刷新
-        provider.notifyWordCountUpdated();
-
-        // 内容加载完成后，如果查找替换栏处于打开状态，刷新查找结果
-        provider.refreshFindIfVisible(resetIndex: true);
-
-        // 内容载入后让视口跟随光标，避免长章节中光标落在视口外：
-        // 会话恢复的标签页按还原的光标；「定位至文末」「上一次编辑位置」模式下按载入后的光标
-        if (restoredCursor != null || _openModeScrollsToCursor(tab)) {
-          _revealCursorAfterLoad(tab);
-        }
-      }
+      _applyLoadedContent(tab, provider, restoredCursor, content);
     } catch (e) {
       debugPrint('加载内容失败: $e');
       // 载入异常同样进入错误占位，避免空白或半截内容被继续编辑与保存
@@ -307,6 +200,162 @@ class _EditorContainerState extends State<EditorContainer> {
     }
   }
 
+  /// 把载入的内容与光标应用到标签页控制器，并刷新相关 UI 状态
+  void _applyLoadedContent(
+    EditorTab tab,
+    WorkspaceProvider provider,
+    TextSelection? restoredCursor,
+    String content,
+  ) {
+    if (mounted && tab.textController != null) {
+      // 整篇替换前丢弃旧字数基线，避免沿用上一份文本的快照
+      tab.resetWordCountBaseline();
+      // 程序化载入内容，不产生编辑事件
+      NovelEditorState.runSilently(() {
+        tab.textController!.text = content;
+      });
+
+      final caretOffset = _resolveCaretOffset(
+        tab,
+        provider,
+        restoredCursor,
+        content,
+      );
+
+      tab.textController!.selection = CodeLineSelectionUtils.collapsedSelection(
+        content,
+        caretOffset,
+      );
+      tab.cursorPosition = TextSelection.collapsed(offset: caretOffset);
+
+      // 设置章节标题（备份预览标签页不需要）
+      if (tab.chapterTitleController != null) {
+        tab.chapterTitleController!.text = tab.title;
+      }
+
+      // 清空撤销栈，防止把"加载初始内容"当作第一次输入可以被撤销
+      tab.textController!.clearHistory();
+
+      // 加载完成后更新字数统计
+      tab.updateWordCount();
+      // 初始化码字统计基线：以当前字数为基线，recorded 归零
+      // 后续编辑事件基于此基线计算 currentNet，避免删除旧内容被错误计入今日码字
+      tab.sessionBaselineWordCount = tab.wordCount;
+      tab.recordedSessionWords = 0;
+      // 通知 UI 刷新
+      provider.notifyWordCountUpdated();
+
+      // 内容加载完成后，如果查找替换栏处于打开状态，刷新查找结果
+      provider.refreshFindIfVisible(resetIndex: true);
+
+      // 内容载入后让视口跟随光标，避免长章节中光标落在视口外：
+      // 会话恢复的标签页按还原的光标；「定位至文末」「上一次编辑位置」模式下按载入后的光标
+      if (restoredCursor != null || _openModeScrollsToCursor(tab)) {
+        _revealCursorAfterLoad(tab);
+      }
+    }
+  }
+
+  /// 按标签页类型读取内容，返回内容与失败原因（null 表示读取成功）
+  Future<({String content, String? loadError})> _readTabContent(
+    EditorTab tab,
+    WorkspaceProvider provider,
+  ) async {
+    String content = '';
+    // 读取失败原因（null 表示读取成功）
+    String? loadError;
+
+    if (tab.type == EditorTabType.backupPreview) {
+      // 从备份文件读取内容
+      if (tab.backupFilePath != null) {
+        final backupContent = await BackupService.instance.readBackupContent(
+          tab.backupFilePath!,
+        );
+        if (backupContent == null) {
+          loadError = '备份内容读取失败';
+        } else {
+          content = backupContent;
+        }
+      } else {
+        loadError = '备份文件不存在';
+      }
+    } else if (tab.type == EditorTabType.chapter) {
+      // 从文件系统读取章节内容
+      final chapter = _findChapterByUuid(provider.chapters, tab.id);
+      if (chapter == null) {
+        loadError = '章节不存在，可能已被删除';
+      } else {
+        final chapterContent = await provider.tryReadChapterContent(chapter);
+        if (chapterContent == null) {
+          loadError = '章节内容读取失败';
+        } else {
+          content = chapterContent;
+        }
+      }
+    } else if (tab.type == EditorTabType.settings) {
+      // 从文件系统读取设定项内容
+      final item = _findSettingItemByUuid(provider.settingItems, tab.id);
+      if (item != null) {
+        content = await provider.readSettingItemContent(item);
+      }
+    }
+    return (content: content, loadError: loadError);
+  }
+
+  /// 计算标签页载入后的初始光标位置
+  ///
+  /// 恢复标签页会话时按记录的光标位置还原；备份预览标签页置于开头；
+  /// 其余标签页按用户设置的「打开文件时」模式决定
+  int _resolveCaretOffset(
+    EditorTab tab,
+    WorkspaceProvider provider,
+    TextSelection? restoredCursor,
+    String content,
+  ) {
+    if (tab.type == EditorTabType.backupPreview) {
+      return 0;
+    }
+    if (restoredCursor != null) {
+      // 会话恢复的标签页优先还原退出时的光标位置，不受「打开文件时」设置影响
+      final offset = restoredCursor.baseOffset.clamp(0, content.length);
+      debugPrint('恢复会话光标位置: ${tab.title}, offset: $offset');
+      return offset;
+    }
+    final cursorMode = SettingsService.instance.openChapterCursorMode;
+    if (cursorMode == 'end') {
+      // 定位至文末
+      return content.length;
+    }
+    if (cursorMode == 'lastEdit') {
+      // 上一次编辑位置：从缓存中读取光标位置
+      return _lastEditCaretOffset(tab, provider, content);
+    }
+    // 默认模式：定位至章节开头，跳过首行缩进
+    return _skipFirstLineIndent(content);
+  }
+
+  /// 取「上一次编辑位置」记录的光标，无缓存时定位至章节开头
+  int _lastEditCaretOffset(
+    EditorTab tab,
+    WorkspaceProvider provider,
+    String content,
+  ) {
+    final bookUuid = provider.currentBook?.uuid;
+    final cachedPosition = bookUuid == null
+        ? null
+        : ChapterCursorCacheService.instance.getCursorPosition(
+            bookUuid: bookUuid,
+            chapterUuid: tab.id,
+          );
+    if (cachedPosition == null) {
+      // 无缓存，定位至章节开头，跳过首行缩进
+      return _skipFirstLineIndent(content);
+    }
+    final offset = cachedPosition.offset.clamp(0, content.length);
+    debugPrint('恢复章节光标位置: ${tab.title}, offset: $offset');
+    return offset;
+  }
+
   /// 重新加载标签页内容
   ///
   /// 读取失败后由错误占位的重试按钮触发，重试期间重新进入加载状态
@@ -318,7 +367,7 @@ class _EditorContainerState extends State<EditorContainer> {
     setState(() {});
     _loadTabContent(tab, provider, null);
   }
-  
+
   /// 「打开文件时」设置是否要求载入内容后把视口滚动到光标处
   ///
   /// 备份预览标签页的光标固定在开头，不参与该判断
@@ -358,7 +407,10 @@ class _EditorContainerState extends State<EditorContainer> {
   }
 
   /// 根据 UUID 查找设定项
-  SettingItemModel? _findSettingItemByUuid(List<SettingItemModel> items, String uuid) {
+  SettingItemModel? _findSettingItemByUuid(
+    List<SettingItemModel> items,
+    String uuid,
+  ) {
     try {
       return items.firstWhere((i) => i.uuid == uuid);
     } catch (_) {
@@ -384,7 +436,7 @@ class _EditorContainerState extends State<EditorContainer> {
   }
 
   /// 获取默认内容模板
-  /// 
+  ///
   /// 根据标签页类型返回不同的初始内容模板
   String _getDefaultContent(EditorTab tab) {
     switch (tab.type) {
@@ -450,17 +502,23 @@ class _EditorContainerState extends State<EditorContainer> {
                 Positioned.fill(
                   child: AbsorbPointer(
                     child: ColoredBox(
-                      color: ColorUtils.getEditorBackgroundColorForTheme(context),
+                      color: ColorUtils.getEditorBackgroundColorForTheme(
+                        context,
+                      ),
                       child: Center(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            CircularProgressIndicator(color: Theme.of(context).colorScheme.primary),
+                            CircularProgressIndicator(
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
                             const SizedBox(height: 16),
                             Text(
                               '正在加载内容…',
                               style: context.bodyMedium?.copyWith(
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -470,7 +528,9 @@ class _EditorContainerState extends State<EditorContainer> {
                   ),
                 ),
               // 字数浮窗（移动端，浮在编辑内容之上，随编辑区一起被键盘上推）
-              WordCountFloatingWindow(onTap: () => _showWordCountStatsDialog(workspaceProvider)),
+              WordCountFloatingWindow(
+                onTap: () => _showWordCountStatsDialog(workspaceProvider),
+              ),
               // 查找替换栏（浮动在编辑区域右上角）
               if (workspaceProvider.isFindReplaceVisible)
                 Positioned(
@@ -485,19 +545,24 @@ class _EditorContainerState extends State<EditorContainer> {
                     caseSensitive: workspaceProvider.findCaseSensitive,
                     showReplace: canReplace && workspaceProvider.showReplace,
                     canReplace: canReplace,
-                    currentMatchIndex: workspaceProvider.currentMatchDisplayIndex,
+                    currentMatchIndex:
+                        workspaceProvider.currentMatchDisplayIndex,
                     totalMatchCount: workspaceProvider.totalMatchCount,
                     onFindTextChanged: (text) {
                       workspaceProvider.updateFindText(text);
                     },
                     onFindNext: () => workspaceProvider.findNext(),
                     onFindPrevious: () => workspaceProvider.findPrevious(),
-                    onReplaceCurrent: () => workspaceProvider.replaceCurrentMatch(),
+                    onReplaceCurrent: () =>
+                        workspaceProvider.replaceCurrentMatch(),
                     onReplaceAll: () => workspaceProvider.replaceAllMatches(),
-                    onReplaceTextChanged: (text) => workspaceProvider.updateReplaceText(text),
+                    onReplaceTextChanged: (text) =>
+                        workspaceProvider.updateReplaceText(text),
                     onClose: () => workspaceProvider.closeFindReplace(),
-                    onCaseSensitiveChanged: (value) => workspaceProvider.setFindCaseSensitive(value),
-                    onShowReplaceChanged: (value) => workspaceProvider.setShowReplace(value),
+                    onCaseSensitiveChanged: (value) =>
+                        workspaceProvider.setFindCaseSensitive(value),
+                    onShowReplaceChanged: (value) =>
+                        workspaceProvider.setShowReplace(value),
                   ),
                 ),
             ],
@@ -572,138 +637,63 @@ class _EditorContainerState extends State<EditorContainer> {
     // 但隐藏页里的动画（光标闪烁、呼吸式光标、字数浮窗动画等）如果继续
     // 按帧推进，会在后台持续触发重建与文本布局；下面用 TickerMode 只让
     // 当前页的动画运行，消除隐藏页的空转开销。
-    final List<Widget> tabEditors =
-        provider.openedTabs.asMap().entries.map((entry) {
-        final index = entry.key;
-        final tab = entry.value;
+    final List<Widget> tabEditors = provider.openedTabs.asMap().entries.map((
+      entry,
+    ) {
+      final index = entry.key;
+      final tab = entry.value;
 
-        // 设定项标签页使用大纲编辑器
-        if (tab.type == EditorTabType.settings) {
-          return OutlineEditor(
-            key: tab.editorKey,
-            colorScheme: colorScheme,
-            filePath: provider.getTabFilePath(tab),
-            // 书籍与设定项标识用于读写上次编辑节点缓存
-            bookUuid: provider.currentBook?.uuid,
-            settingItemUuid: tab.id,
-            // 大纲标题取自标签页标题，编辑后随保存同步重命名大纲文件
-            title: tab.title,
-            onTitleChanged: (title) {
-              // 空标题会生成无效文件名，保留原标题不做更新
-              if (title.trim().isEmpty) return;
-              // 编辑预览模式下修改标题时，退出预览模式
-              if (tab.isPreview) {
-                provider.pinTab(tab.id);
-              }
-              // 标题即设定项名称，保存时据此重命名文件
-              tab.title = title;
-              if (!tab.isModified) {
-                tab.isModified = true;
-                provider.notifyTabModified(tab.id);
-              }
-              // 触发自动保存（不含设定字数时，设定编辑不参与码字时长计时）
-              provider.triggerAutoSave(
-                recordActivity: provider.sessionTracker?.includeSettingWords ?? true,
-              );
-            },
-            // 查找替换栏可见时为编辑器预留顶边距，避免内容被遮挡
-            extraTopPadding: provider.findReplaceBarPadding,
-            // 新建设定文件时，内容加载完成后聚焦第一个节点
-            autoFocusFirstNode: tab.autoFocusFirstNode,
-            // 会话恢复的标签页定位到关闭前编辑的节点
-            restoreLastEditPosition: tab.restoreLastEditPosition,
-            // 标记是否为当前激活的标签页，非激活标签页恢复定位后不抢占键盘焦点
-            isActive: index == provider.currentTabIndex,
-            // 关键词服务用于读写节点关键词并同步书籍级索引
-            keywordService: provider.outlineKeywordService,
-            // 大纲内容异步加载完成后，若查找替换栏处于打开状态则刷新查找结果，
-            // 并通知等待内容就绪的调用方（如全文搜索跳转）
-            onContentLoaded: () {
-              // 以加载完成时的字数为码字统计基线，加载前的字数不计入码字
-              tab.sessionBaselineWordCount = tab.wordCount;
-              tab.recordedSessionWords = 0;
-              tab.sessionBaselineInitialized = true;
-              provider.refreshFindIfVisible(resetIndex: true);
-              provider.notifyTabContentLoaded(tab.id);
-            },
-            onContentChanged: () {
-              // 编辑预览模式下内容时，退出预览模式
-              if (tab.isPreview) {
-                provider.pinTab(tab.id);
-              }
-              // 标记为已修改
-              if (!tab.isModified) {
-                tab.isModified = true;
-                provider.notifyTabModified(tab.id);
-              }
-              // 文本或节点结构变化后重新计算查找匹配，使高亮始终基于当前文本
-              provider.refreshFindIfVisible();
-              // 内容变化计入码字统计（关闭设定字数时只同步基线）
-              _recordSettingWordsChange(tab, provider);
-              // 触发自动保存（不含设定字数时，设定编辑不参与码字时长计时）
-              provider.triggerAutoSave(
-                recordActivity: provider.sessionTracker?.includeSettingWords ?? true,
-              );
-            },
-            onSave: () => provider.saveCurrentTab(),
-            onStatsChanged: (topicCount, wordCount) {
-              tab.topicCount = topicCount;
-              tab.wordCount = wordCount;
-              provider.notifyWordCountUpdated();
-            },
-          );
-        }
-
-        // 大纲备份预览标签页使用大纲编辑器只读模式
-        if (tab.type == EditorTabType.backupPreview && tab.originalIsSetting) {
-          return OutlineEditor(
-            key: tab.editorKey,
-            colorScheme: colorScheme,
-            filePath: tab.backupFilePath,
-            readOnly: true,
-            // 备份不保存图片副本，图片按原设定项目录解析
-            imageBaseFilePath: tab.originalSettingItemFilePath,
-            // 备份预览展示关键词标签，但不写盘（只读由编辑器内部拦截）
-            keywordService: provider.outlineKeywordService,
-            // 备份预览展示原始标题，只读不可编辑
-            title: tab.originalChapterTitle ?? tab.title,
-            // 查找替换栏可见时为编辑器预留顶边距，避免内容被遮挡
-            extraTopPadding: provider.findReplaceBarPadding,
-            // 大纲内容异步加载完成后，若查找替换栏处于打开状态则刷新查找结果
-            onContentLoaded: () => provider.refreshFindIfVisible(resetIndex: true),
-            onStatsChanged: (topicCount, wordCount) {
-              tab.topicCount = topicCount;
-              tab.wordCount = wordCount;
-              provider.notifyWordCountUpdated();
-            },
-          );
-        }
-
-        // 内容读取失败：显示错误占位与重试入口，避免空白内容被继续编辑或保存
-        if (tab.loadErrorMessage != null) {
-          return _buildLoadErrorPlaceholder(context, tab, provider);
-        }
-
-        // 如果控制器为空，返回空占位
-        if (tab.textController == null) {
-          return const SizedBox.shrink();
-        }
-
-        return NovelEditor(
+      // 设定项标签页使用大纲编辑器
+      if (tab.type == EditorTabType.settings) {
+        return OutlineEditor(
           key: tab.editorKey,
-          isActive: provider.currentTabIndex == index,
-          controller: tab.textController!,
-          spanBuilder: tab.spanBuilder,
-          chapterTitleController: tab.chapterTitleController,
           colorScheme: colorScheme,
-          // 内容尚未载入完成时锁定编辑，避免输入被随后写入的内容覆盖
-          readOnly: tab.isReadOnly || tab.isContentLoading,
-          onSelectionChanged: (selection) {
-            tab.cursorPosition = selection;
-            // 防抖更新选中字数（通过 ValueNotifier 局部通知，不触发全局 Provider 重建）
-            tab.updateSelectedWordCountDebounced();
+          filePath: provider.getTabFilePath(tab),
+          // 书籍与设定项标识用于读写上次编辑节点缓存
+          bookUuid: provider.currentBook?.uuid,
+          settingItemUuid: tab.id,
+          // 大纲标题取自标签页标题，编辑后随保存同步重命名大纲文件
+          title: tab.title,
+          onTitleChanged: (title) {
+            // 空标题会生成无效文件名，保留原标题不做更新
+            if (title.trim().isEmpty) return;
+            // 编辑预览模式下修改标题时，退出预览模式
+            if (tab.isPreview) {
+              provider.pinTab(tab.id);
+            }
+            // 标题即设定项名称，保存时据此重命名文件
+            tab.title = title;
+            if (!tab.isModified) {
+              tab.isModified = true;
+              provider.notifyTabModified(tab.id);
+            }
+            // 触发自动保存（不含设定字数时，设定编辑不参与码字时长计时）
+            provider.triggerAutoSave(
+              recordActivity:
+                  provider.sessionTracker?.includeSettingWords ?? true,
+            );
           },
-          onEditEvent: tab.isReadOnly ? null : (NovelEditType type) {
+          // 查找替换栏可见时为编辑器预留顶边距，避免内容被遮挡
+          extraTopPadding: provider.findReplaceBarPadding,
+          // 新建设定文件时，内容加载完成后聚焦第一个节点
+          autoFocusFirstNode: tab.autoFocusFirstNode,
+          // 会话恢复的标签页定位到关闭前编辑的节点
+          restoreLastEditPosition: tab.restoreLastEditPosition,
+          // 标记是否为当前激活的标签页，非激活标签页恢复定位后不抢占键盘焦点
+          isActive: index == provider.currentTabIndex,
+          // 关键词服务用于读写节点关键词并同步书籍级索引
+          keywordService: provider.outlineKeywordService,
+          // 大纲内容异步加载完成后，若查找替换栏处于打开状态则刷新查找结果，
+          // 并通知等待内容就绪的调用方（如全文搜索跳转）
+          onContentLoaded: () {
+            // 以加载完成时的字数为码字统计基线，加载前的字数不计入码字
+            tab.sessionBaselineWordCount = tab.wordCount;
+            tab.recordedSessionWords = 0;
+            tab.sessionBaselineInitialized = true;
+            provider.refreshFindIfVisible(resetIndex: true);
+            provider.notifyTabContentLoaded(tab.id);
+          },
+          onContentChanged: () {
             // 编辑预览模式下内容时，退出预览模式
             if (tab.isPreview) {
               provider.pinTab(tab.id);
@@ -713,84 +703,174 @@ class _EditorContainerState extends State<EditorContainer> {
               tab.isModified = true;
               provider.notifyTabModified(tab.id);
             }
-            // 计算字数与基线 delta
-            // currentNet = max(0, 当前字数 - 基线字数)，避免删除旧内容让今日码字为负
-            tab.updateWordCount();
-            final currentNet = tab.wordCount > tab.sessionBaselineWordCount
-                ? tab.wordCount - tab.sessionBaselineWordCount
-                : 0;
-            final delta = currentNet - tab.recordedSessionWords;
-
-            if (type == NovelEditType.undo || type == NovelEditType.redo) {
-              // 撤销/恢复不影响今日码字与码字速度，仅同步基线以保持后续操作正确
-              tab.recordedSessionWords = currentNet;
-            } else if (delta != 0) {
-              // 判断是否为大规模删除：选区一次性删除/剪切字数超过阈值时，视为清理操作而非创作过程的修改
-              // 此时跳过码字统计上报，避免今日码字因清理操作而回退；但仍同步 recordedSessionWords，
-              // 否则下次输入时会把这次删除的字数错误计入统计
-              final bool isLargeDeletion = delta < -_largeDeletionThreshold &&
-                  (type == NovelEditType.keyboard ||
-                   type == NovelEditType.cut ||
-                   type == NovelEditType.delete);
-
-              if (!isLargeDeletion) {
-                // 按 事件类型分发到统计追踪器
-                switch (type) {
-                  case NovelEditType.keyboard:
-                  case NovelEditType.cut:
-                  case NovelEditType.delete:
-                    // 键盘输入、剪切、删除均按键盘输入语义计入统计
-                    provider.sessionTracker?.onWordsChanged(typedDelta: delta, pastedDelta: 0);
-                    break;
-                  case NovelEditType.paste:
-                    // 粘贴单独计入 pastedDelta，用于开关控制与码字速度排除
-                    provider.sessionTracker?.onWordsChanged(typedDelta: 0, pastedDelta: delta);
-                    break;
-                  case NovelEditType.undo:
-                  case NovelEditType.redo:
-                    // 不会到达：上方分支已处理
-                    break;
-                }
-                // 今日章节字数：开关开启时按章节累计当日净增字数（跨天自动清空）
-                if (tab.type == EditorTabType.chapter &&
-                    SettingsService.instance.statsChapterWordCountEnabled) {
-                  ChapterWordCountService.instance.addWords(
-                    chapterId: tab.id,
-                    title: tab.title,
-                    delta: delta,
-                  );
-                }
-              }
-              tab.recordedSessionWords = currentNet;
-            }
-            // 通知 UI 刷新（更新底部状态栏字数显示）
-            provider.notifyWordCountUpdated();
-            // 文本内容变化时，如果查找替换栏处于打开状态，刷新查找结果以防止匹配位置错位
+            // 文本或节点结构变化后重新计算查找匹配，使高亮始终基于当前文本
             provider.refreshFindIfVisible();
-            // 触发自动保存
-            provider.triggerAutoSave();
+            // 内容变化计入码字统计（关闭设定字数时只同步基线）
+            _recordSettingWordsChange(tab, provider);
+            // 触发自动保存（不含设定字数时，设定编辑不参与码字时长计时）
+            provider.triggerAutoSave(
+              recordActivity:
+                  provider.sessionTracker?.includeSettingWords ?? true,
+            );
           },
-          onChapterTitleChanged: tab.isReadOnly ? null : (title) {
-            // 编辑预览模式下章节标题时，退出预览模式
-            if (tab.isPreview) {
-              provider.pinTab(tab.id);
-            }
-            // 更新标签页标题
-            tab.title = title;
-            // 同步今日章节字数清单中的标题
-            ChapterWordCountService.instance.updateTitle(tab.id, title);
-            // 标记为已修改
-            if (!tab.isModified) {
-              tab.isModified = true;
-              provider.notifyTabModified(tab.id);
-            }
-            // 触发自动保存
-            provider.triggerAutoSave();
+          onSave: () => provider.saveCurrentTab(),
+          onStatsChanged: (topicCount, wordCount) {
+            tab.topicCount = topicCount;
+            tab.wordCount = wordCount;
+            provider.notifyWordCountUpdated();
           },
-          onSave: tab.isReadOnly ? null : () => provider.saveCurrentTab(),
-          extraTopPadding: provider.findReplaceBarPadding,
         );
-      }).toList();
+      }
+
+      // 大纲备份预览标签页使用大纲编辑器只读模式
+      if (tab.type == EditorTabType.backupPreview && tab.originalIsSetting) {
+        return OutlineEditor(
+          key: tab.editorKey,
+          colorScheme: colorScheme,
+          filePath: tab.backupFilePath,
+          readOnly: true,
+          // 备份不保存图片副本，图片按原设定项目录解析
+          imageBaseFilePath: tab.originalSettingItemFilePath,
+          // 备份预览展示关键词标签，但不写盘（只读由编辑器内部拦截）
+          keywordService: provider.outlineKeywordService,
+          // 备份预览展示原始标题，只读不可编辑
+          title: tab.originalChapterTitle ?? tab.title,
+          // 查找替换栏可见时为编辑器预留顶边距，避免内容被遮挡
+          extraTopPadding: provider.findReplaceBarPadding,
+          // 大纲内容异步加载完成后，若查找替换栏处于打开状态则刷新查找结果
+          onContentLoaded: () =>
+              provider.refreshFindIfVisible(resetIndex: true),
+          onStatsChanged: (topicCount, wordCount) {
+            tab.topicCount = topicCount;
+            tab.wordCount = wordCount;
+            provider.notifyWordCountUpdated();
+          },
+        );
+      }
+
+      // 内容读取失败：显示错误占位与重试入口，避免空白内容被继续编辑或保存
+      if (tab.loadErrorMessage != null) {
+        return _buildLoadErrorPlaceholder(context, tab, provider);
+      }
+
+      // 如果控制器为空，返回空占位
+      if (tab.textController == null) {
+        return const SizedBox.shrink();
+      }
+
+      return NovelEditor(
+        key: tab.editorKey,
+        isActive: provider.currentTabIndex == index,
+        controller: tab.textController!,
+        spanBuilder: tab.spanBuilder,
+        chapterTitleController: tab.chapterTitleController,
+        colorScheme: colorScheme,
+        // 内容尚未载入完成时锁定编辑，避免输入被随后写入的内容覆盖
+        readOnly: tab.isReadOnly || tab.isContentLoading,
+        onSelectionChanged: (selection) {
+          tab.cursorPosition = selection;
+          // 防抖更新选中字数（通过 ValueNotifier 局部通知，不触发全局 Provider 重建）
+          tab.updateSelectedWordCountDebounced();
+        },
+        onEditEvent: tab.isReadOnly
+            ? null
+            : (NovelEditType type) {
+                // 编辑预览模式下内容时，退出预览模式
+                if (tab.isPreview) {
+                  provider.pinTab(tab.id);
+                }
+                // 标记为已修改
+                if (!tab.isModified) {
+                  tab.isModified = true;
+                  provider.notifyTabModified(tab.id);
+                }
+                // 计算字数与基线 delta
+                // currentNet = max(0, 当前字数 - 基线字数)，避免删除旧内容让今日码字为负
+                tab.updateWordCount();
+                final currentNet = tab.wordCount > tab.sessionBaselineWordCount
+                    ? tab.wordCount - tab.sessionBaselineWordCount
+                    : 0;
+                final delta = currentNet - tab.recordedSessionWords;
+
+                if (type == NovelEditType.undo || type == NovelEditType.redo) {
+                  // 撤销/恢复不影响今日码字与码字速度，仅同步基线以保持后续操作正确
+                  tab.recordedSessionWords = currentNet;
+                } else if (delta != 0) {
+                  // 判断是否为大规模删除：选区一次性删除/剪切字数超过阈值时，视为清理操作而非创作过程的修改
+                  // 此时跳过码字统计上报，避免今日码字因清理操作而回退；但仍同步 recordedSessionWords，
+                  // 否则下次输入时会把这次删除的字数错误计入统计
+                  final bool isLargeDeletion =
+                      delta < -_largeDeletionThreshold &&
+                      (type == NovelEditType.keyboard ||
+                          type == NovelEditType.cut ||
+                          type == NovelEditType.delete);
+
+                  if (!isLargeDeletion) {
+                    // 按 事件类型分发到统计追踪器
+                    switch (type) {
+                      case NovelEditType.keyboard:
+                      case NovelEditType.cut:
+                      case NovelEditType.delete:
+                        // 键盘输入、剪切、删除均按键盘输入语义计入统计
+                        provider.sessionTracker?.onWordsChanged(
+                          typedDelta: delta,
+                          pastedDelta: 0,
+                        );
+                        break;
+                      case NovelEditType.paste:
+                        // 粘贴单独计入 pastedDelta，用于开关控制与码字速度排除
+                        provider.sessionTracker?.onWordsChanged(
+                          typedDelta: 0,
+                          pastedDelta: delta,
+                        );
+                        break;
+                      case NovelEditType.undo:
+                      case NovelEditType.redo:
+                        // 不会到达：上方分支已处理
+                        break;
+                    }
+                    // 今日章节字数：开关开启时按章节累计当日净增字数（跨天自动清空）
+                    if (tab.type == EditorTabType.chapter &&
+                        SettingsService.instance.statsChapterWordCountEnabled) {
+                      ChapterWordCountService.instance.addWords(
+                        chapterId: tab.id,
+                        title: tab.title,
+                        delta: delta,
+                      );
+                    }
+                  }
+                  tab.recordedSessionWords = currentNet;
+                }
+                // 通知 UI 刷新（更新底部状态栏字数显示）
+                provider.notifyWordCountUpdated();
+                // 文本内容变化时，如果查找替换栏处于打开状态，刷新查找结果以防止匹配位置错位
+                provider.refreshFindIfVisible();
+                // 触发自动保存
+                provider.triggerAutoSave();
+              },
+        onChapterTitleChanged: tab.isReadOnly
+            ? null
+            : (title) {
+                // 编辑预览模式下章节标题时，退出预览模式
+                if (tab.isPreview) {
+                  provider.pinTab(tab.id);
+                }
+                // 更新标签页标题
+                tab.title = title;
+                // 同步今日章节字数清单中的标题
+                ChapterWordCountService.instance.updateTitle(tab.id, title);
+                // 标记为已修改
+                if (!tab.isModified) {
+                  tab.isModified = true;
+                  provider.notifyTabModified(tab.id);
+                }
+                // 触发自动保存
+                provider.triggerAutoSave();
+              },
+        onSave: tab.isReadOnly ? null : () => provider.saveCurrentTab(),
+        extraTopPadding: provider.findReplaceBarPadding,
+      );
+    }).toList();
 
     final int currentTabIndex = provider.currentTabIndex;
     return ColoredBox(
@@ -799,10 +879,7 @@ class _EditorContainerState extends State<EditorContainer> {
         index: currentTabIndex,
         children: [
           for (int i = 0; i < tabEditors.length; i++)
-            TickerMode(
-              enabled: i == currentTabIndex,
-              child: tabEditors[i],
-            ),
+            TickerMode(enabled: i == currentTabIndex, child: tabEditors[i]),
         ],
       ),
     );
@@ -826,7 +903,9 @@ class _EditorContainerState extends State<EditorContainer> {
           const SizedBox(height: 12),
           Text(
             tab.loadErrorMessage!,
-            style: context.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
+            style: context.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
