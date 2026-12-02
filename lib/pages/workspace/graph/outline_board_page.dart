@@ -41,42 +41,87 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
   /// 是否已完成首帧定位
   bool _fitted = false;
 
+  /// 进入时的 1:1 视图，供「还原视图」恢复
+  Matrix4? _restMatrix;
+
+  /// 当前是否处于「适配全图」状态
+  bool _fittedView = false;
+
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
 
-  /// 投影内容的包围盒尺寸
-  Size get _contentSize {
+  /// 投影内容的真实包围盒（节点从留白处开始，不能从 (0,0) 起算）
+  Rect get _contentBounds {
+    if (_document.nodes.isEmpty) return Rect.zero;
+    double minX = double.infinity;
+    double minY = double.infinity;
     double maxX = 0;
     double maxY = 0;
     for (final GraphNode node in _document.nodes) {
+      minX = math.min(minX, node.x);
+      minY = math.min(minY, node.y);
       maxX = math.max(maxX, node.x + node.width);
       maxY = math.max(maxY, node.y + node.height);
     }
-    return Size(maxX, maxY);
+    return Rect.fromLTRB(minX, minY, maxX, maxY);
   }
 
-  /// 按视口尺寸把内容整体缩放到可见范围
-  void _fitToViewport() {
-    final Size content = _contentSize;
+  /// 内容层尺寸（从原点铺到最右下的节点）
+  Size get _contentSize {
+    final Rect bounds = _contentBounds;
+    return Size(math.max(bounds.right, 1), math.max(bounds.bottom, 1));
+  }
+
+  /// 首帧定位：按 1:1 显示，节点与新建白板保持同样大小
+  ///
+  /// 内容小于视口时居中，大于视口时从左上留白处开始，超出部分靠拖动查看
+  void _centerContent() {
+    final Rect bounds = _contentBounds;
     final Size viewport = _viewport;
-    if (content.isEmpty || viewport.isEmpty) return;
-    // 左右各留 24、顶部留 24、底部留 64 给「只读投影」提示条，
-    // 保证适配后所有节点都落在提示条之上，不被遮挡
+    if (bounds.isEmpty || viewport.isEmpty) return;
+    const double margin = 24;
+    final double dx = bounds.width + margin * 2 <= viewport.width
+        ? (viewport.width - bounds.width) / 2 - bounds.left
+        : margin - bounds.left;
+    final double dy = bounds.height + margin * 2 <= viewport.height
+        ? (viewport.height - bounds.height) / 2 - bounds.top
+        : margin - bounds.top;
+    _restMatrix = Matrix4.identity()
+      ..setEntry(0, 3, dx)
+      ..setEntry(1, 3, dy);
+    _controller.value = _restMatrix!.clone();
+  }
+
+  /// 适配屏幕：把全部节点缩放到当前视口内并居中
+  void _fitToViewport() {
+    final Rect bounds = _contentBounds;
+    final Size viewport = _viewport;
+    if (bounds.isEmpty || viewport.isEmpty) return;
+    // 左右各留 24、顶部留 24、底部留 64 给「只读投影」提示条
     const double sideMargin = 24;
     const double topMargin = 24;
     const double bottomMargin = 64;
-    final double availWidth = viewport.width - sideMargin * 2;
-    final double availHeight = viewport.height - topMargin - bottomMargin;
-    final double scaleX = availWidth / content.width;
-    final double scaleY = availHeight / content.height;
+    final double availWidth = math.max(1, viewport.width - sideMargin * 2);
+    final double availHeight = math.max(
+      1,
+      viewport.height - topMargin - bottomMargin,
+    );
     final double scale = math
-        .min(math.min(scaleX, scaleY), 1.0)
-        .clamp(0.1, 4.0);
-    final double dx = (viewport.width - content.width * scale) / 2;
-    final double dy = topMargin + (availHeight - content.height * scale) / 2;
+        .min(
+          math.min(availWidth / bounds.width, availHeight / bounds.height),
+          1.0,
+        )
+        .clamp(0.1, 4.0)
+        .toDouble();
+    final double dx =
+        (viewport.width - bounds.width * scale) / 2 - bounds.left * scale;
+    final double dy =
+        topMargin +
+        (availHeight - bounds.height * scale) / 2 -
+        bounds.top * scale;
     // 直接构造缩放 + 平移矩阵，避免依赖 Matrix4 的便捷方法在版本间差异
     _controller.value = Matrix4.identity()
       ..setEntry(0, 0, scale)
@@ -85,28 +130,21 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
       ..setEntry(1, 3, dy);
   }
 
-  /// 首帧定位：按 1:1 显示，节点与新建白板保持同样大小
-  ///
-  /// 内容小于视口时居中，大于视口时从左上留白处开始，超出部分靠拖动查看
-  void _centerContent() {
-    final Size content = _contentSize;
-    final Size viewport = _viewport;
-    if (content.isEmpty || viewport.isEmpty) return;
-    const double margin = 24;
-    final double dx = content.width + margin * 2 <= viewport.width
-        ? (viewport.width - content.width) / 2
-        : margin;
-    final double dy = content.height + margin * 2 <= viewport.height
-        ? (viewport.height - content.height) / 2
-        : margin;
-    _controller.value = Matrix4.identity()
-      ..setEntry(0, 3, dx)
-      ..setEntry(1, 3, dy);
-  }
-
-  void _requestFit() {
+  /// 适配按钮：第一次看全图，第二次恢复进入时的 1:1 视图，如此循环
+  void _toggleFit() {
     if (!mounted) return;
-    setState(_fitToViewport);
+    if (_fittedView) {
+      final Matrix4? rest = _restMatrix;
+      setState(() {
+        _fittedView = false;
+        if (rest != null) _controller.value = rest.clone();
+      });
+      return;
+    }
+    setState(() {
+      _fitToViewport();
+      _fittedView = true;
+    });
   }
 
   @override
@@ -125,9 +163,13 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
         ),
         actions: <Widget>[
           IconButton(
-            tooltip: '适配屏幕',
-            icon: const Icon(Icons.fit_screen_outlined),
-            onPressed: _requestFit,
+            tooltip: _fittedView ? '还原视图' : '适配屏幕',
+            icon: Icon(
+              _fittedView
+                  ? Icons.zoom_in_map_outlined
+                  : Icons.fit_screen_outlined,
+            ),
+            onPressed: _toggleFit,
           ),
         ],
       ),

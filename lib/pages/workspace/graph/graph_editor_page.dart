@@ -51,6 +51,12 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   /// 是否已完成首帧定位（避免每次重建都重置视图）
   bool _viewInitialized = false;
 
+  /// 点击「适配屏幕」前的视图，用于第二次点击还原
+  Matrix4? _matrixBeforeFit;
+
+  /// 当前是否处于「适配全图」状态
+  bool _fittedView = false;
+
   Timer? _saveTimer;
   bool _dirty = false;
 
@@ -478,8 +484,12 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
             onPressed: _editSelectedDetail,
           ),
           IconButton(
-            icon: const Icon(Icons.fit_screen_outlined),
-            tooltip: '适配屏幕',
+            icon: Icon(
+              _fittedView
+                  ? Icons.zoom_in_map_outlined
+                  : Icons.fit_screen_outlined,
+            ),
+            tooltip: _fittedView ? '还原视图' : '适配屏幕',
             onPressed: _fitScreen,
           ),
           const SizedBox(width: 4),
@@ -887,35 +897,72 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       ..setEntry(1, 3, _viewport.height / 2 - cy);
   }
 
-  /// 适配屏幕：把全部节点缩放到当前视口内并居中
-  void _fitScreen() {
+  /// 全部节点的真实包围盒
+  ///
+  /// 节点坐标普遍远离画布原点（新节点落在视野中心），不能从 (0,0) 起算，
+  /// 否则平移量按 0 起点算，内容会被推到右下角
+  Rect get _nodeBounds {
+    if (_doc.nodes.isEmpty) return Rect.zero;
+    double minX = double.infinity;
+    double minY = double.infinity;
     double maxX = 0;
     double maxY = 0;
     for (final node in _doc.nodes) {
+      minX = math.min(minX, node.x);
+      minY = math.min(minY, node.y);
       maxX = math.max(maxX, node.x + node.width);
       maxY = math.max(maxY, node.y + node.height);
     }
-    if (maxX <= 0 || maxY <= 0) {
-      _transform.value = Matrix4.identity();
+    return Rect.fromLTRB(minX, minY, maxX, maxY);
+  }
+
+  /// 适配屏幕：把全部节点缩放到当前视口内并居中；再次点击还原原视图
+  void _fitScreen() {
+    if (_fittedView) {
+      final Matrix4? rest = _matrixBeforeFit;
+      setState(() {
+        _fittedView = false;
+        if (rest != null) _transform.value = rest.clone();
+      });
       return;
     }
-    final double contentW = maxX + 80;
-    final double contentH = maxY + 80;
+    final Rect bounds = _nodeBounds;
+    // 顶部 12 给连线提示条、底部 96 给工具栏，左右各留 24
+    const double sideMargin = 24;
+    const double topMargin = 12;
+    const double bottomMargin = 96;
+    if (bounds.isEmpty) {
+      setState(() {
+        _matrixBeforeFit = _transform.value.clone();
+        _fittedView = true;
+        _transform.value = Matrix4.identity();
+      });
+      return;
+    }
+    final double availWidth = math.max(1, _viewport.width - sideMargin * 2);
+    final double availHeight = math.max(
+      1,
+      _viewport.height - topMargin - bottomMargin,
+    );
     final double scale = math
-        .min(
-          _viewport.width / (contentW + 80),
-          _viewport.height / (contentH + 80),
-        )
-        .clamp(0.1, 2.0)
+        .min(availWidth / bounds.width, availHeight / bounds.height)
+        .clamp(0.1, 1.0)
         .toDouble();
-    final double dx = (_viewport.width - contentW * scale) / 2;
-    final double dy = (_viewport.height - contentH * scale) / 2;
+    final double dx =
+        (_viewport.width - bounds.width * scale) / 2 - bounds.left * scale;
+    final double dy =
+        topMargin + (availHeight - bounds.height * scale) / 2 -
+        bounds.top * scale;
     // 直接写矩阵分量：缩放 + 平移，把内容居中放进当前视口
-    _transform.value = Matrix4.identity()
-      ..setEntry(0, 0, scale)
-      ..setEntry(1, 1, scale)
-      ..setEntry(0, 3, dx)
-      ..setEntry(1, 3, dy);
+    setState(() {
+      _matrixBeforeFit = _transform.value.clone();
+      _fittedView = true;
+      _transform.value = Matrix4.identity()
+        ..setEntry(0, 0, scale)
+        ..setEntry(1, 1, scale)
+        ..setEntry(0, 3, dx)
+        ..setEntry(1, 3, dy);
+    });
   }
 
   // ===================== 节点详情 =====================
