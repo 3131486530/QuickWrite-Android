@@ -9,6 +9,7 @@ import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
+
 import 'right_sidebar_widgets.dart';
 
 /// 分组编辑结果（返回给调用方用于提示）
@@ -129,11 +130,13 @@ class _CustomHighlightGroupContentState
     void addRegex(String pattern) {
       final trimmed = pattern.trim();
       if (trimmed.isEmpty) return;
-      items.add(CustomHighlightItem(
-        keyword: trimmed,
-        colorHex: _colorHex,
-        isRegex: true,
-      ));
+      items.add(
+        CustomHighlightItem(
+          keyword: trimmed,
+          colorHex: _colorHex,
+          isRegex: true,
+        ),
+      );
     }
 
     void addLiteral(String word) {
@@ -182,58 +185,72 @@ class _CustomHighlightGroupContentState
   Future<void> _handleSave() async {
     if (_saving) return;
     setState(() => _saving = true);
+    try {
+      final items = _parseWords(_wordsController.text);
 
-    final items = _parseWords(_wordsController.text);
-
-    // 跨组去重：同一词条只保留在一个分组里，避免同一个词被两种颜色争抢
-    final otherWords = <String>{};
-    for (final g in widget.service.groups) {
-      if (g.id == widget.groupId) continue;
-      for (final item in g.items) {
-        otherWords.add(item.isRegex ? 're:${item.keyword}' : item.keyword);
+      // 跨组去重：同一词条只保留在一个分组里，避免同一个词被两种颜色争抢
+      final otherWords = <String>{};
+      for (final g in widget.service.groups) {
+        if (g.id == widget.groupId) continue;
+        for (final item in g.items) {
+          otherWords.add(item.isRegex ? 're:${item.keyword}' : item.keyword);
+        }
       }
-    }
-    final kept = <CustomHighlightItem>[];
-    int conflictCount = 0;
-    final seen = <String>{};
-    for (final item in items) {
-      final String key = item.isRegex ? 're:${item.keyword}' : item.keyword;
-      if (!seen.add(key)) continue;
-      if (otherWords.contains(key)) {
-        conflictCount++;
-        continue;
+      final kept = <CustomHighlightItem>[];
+      int conflictCount = 0;
+      final seen = <String>{};
+      for (final item in items) {
+        final String key = item.isRegex ? 're:${item.keyword}' : item.keyword;
+        if (!seen.add(key)) continue;
+        if (otherWords.contains(key)) {
+          conflictCount++;
+          continue;
+        }
+        kept.add(item);
       }
-      kept.add(item);
-    }
 
-    // 先落颜色与名称，再覆盖词库（词库颜色取分组色）
-    // 只在名称或颜色真正变化时写一次，避免无改动也触发云端同步
-    final current = widget.service.groupById(widget.groupId);
-    final String name = _nameController.text.trim();
-    if (current != null &&
-        (current.name != name || current.colorHex != _colorHex)) {
-      await widget.service.updateGroup(
+      // 先落颜色与名称，再覆盖词库（词库颜色取分组色）
+      // 只在名称或颜色真正变化时写一次，避免无改动也触发云端同步
+      final current = widget.service.groupById(widget.groupId);
+      final String name = _nameController.text.trim();
+      if (current != null &&
+          (current.name != name || current.colorHex != _colorHex)) {
+        await widget.service.updateGroup(
+          widget.groupId,
+          name: name,
+          colorHex: _colorHex,
+        );
+      }
+      final int invalidCount = await widget.service.replaceGroupItems(
         widget.groupId,
-        name: name,
-        colorHex: _colorHex,
+        kept,
       );
-    }
-    final int invalidCount =
-        await widget.service.replaceGroupItems(widget.groupId, kept);
 
-    if (!mounted) return;
-    Navigator.of(context).pop(CustomHighlightGroupEditResult(
-      invalidRegexCount: invalidCount,
-      conflictCount: conflictCount,
-      saved: true,
-    ));
+      if (!mounted) return;
+      Navigator.of(context).pop(
+        CustomHighlightGroupEditResult(
+          invalidRegexCount: invalidCount,
+          conflictCount: conflictCount,
+          saved: true,
+        ),
+      );
+    } catch (e) {
+      // 写库失败时不能让按钮一直停在禁用态，否则对话框只能强制关闭
+      debugPrint('保存高亮分组失败: $e');
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('保存分组失败，请重试')));
+    }
   }
 
   /// 删除分组
   Future<void> _handleDelete() async {
     await widget.service.removeGroup(widget.groupId);
     if (!mounted) return;
-    Navigator.of(context).pop(const CustomHighlightGroupEditResult(deleted: true, saved: true));
+    Navigator.of(context)
+        .pop(const CustomHighlightGroupEditResult(deleted: true, saved: true));
   }
 
   @override
@@ -276,10 +293,7 @@ class _CustomHighlightGroupContentState
   Widget _buildNameField(ColorScheme colorScheme) {
     return Row(
       children: [
-        SizedBox(
-          width: 64,
-          child: Text('分组名称', style: context.titleSmall),
-        ),
+        SizedBox(width: 64, child: Text('分组名称', style: context.titleSmall)),
         Expanded(
           child: QwTextField(
             controller: _nameController,
@@ -290,8 +304,10 @@ class _CustomHighlightGroupContentState
               hintStyle: TextStyle(
                 color: colorScheme.onSurfaceVariant.withValues(alpha: 0.45),
               ),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
                 borderSide: BorderSide(
@@ -309,10 +325,7 @@ class _CustomHighlightGroupContentState
   Widget _buildColorRow(ColorScheme colorScheme) {
     return Row(
       children: [
-        SizedBox(
-          width: 64,
-          child: Text('高亮颜色', style: context.titleSmall),
-        ),
+        SizedBox(width: 64, child: Text('高亮颜色', style: context.titleSmall)),
         GestureDetector(
           onTap: _pickColor,
           child: ColorIndicator(color: ColorUtils.parseHex(_colorHex)),

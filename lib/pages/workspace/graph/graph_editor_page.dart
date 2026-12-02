@@ -131,8 +131,11 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
 
   /// 变更文档并触发重建与延迟保存
   void _commit(VoidCallback change) {
-    setState(change);
+    // 先落数据：弹窗确认后页面可能已被关闭，此时仍需保留用户改动
+    change();
     _markDirty();
+    // 页面已销毁时不再重建，改动由 dispose 兜底或延迟保存写盘
+    if (mounted) setState(() {});
   }
 
   /// 画布宽度：至少 [_minCanvasSize]，节点超出时向外扩张
@@ -163,6 +166,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   }
 
   void _toast(String message) {
+    // 异步流程（导入底图、保存失败重试等）可能在页面销毁后回到这里
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
@@ -483,10 +488,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
             ),
           ),
         ),
-        actions: [
-          _buildMoreMenu(theme),
-          const SizedBox(width: 4),
-        ],
+        actions: [_buildMoreMenu(theme), const SizedBox(width: 4)],
       ),
       body: Focus(
         autofocus: true,
@@ -699,7 +701,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     );
   }
 
-Widget _buildLinkBanner(ThemeData theme) {
+  Widget _buildLinkBanner(ThemeData theme) {
     return Material(
       elevation: 2,
       borderRadius: BorderRadius.circular(10),
@@ -733,8 +735,9 @@ Widget _buildLinkBanner(ThemeData theme) {
   }
 
   Widget _buildBottomBar(ThemeData theme) {
-    final selectedNodes =
-        _doc.nodes.where((n) => _selected.contains(n.id)).toList(growable: false);
+    final selectedNodes = _doc.nodes
+        .where((n) => _selected.contains(n.id))
+        .toList(growable: false);
     final hasSelection = selectedNodes.isNotEmpty;
 
     return Material(
@@ -783,7 +786,8 @@ Widget _buildLinkBanner(ThemeData theme) {
                 tooltip: '更多',
                 onSelected: (value) {
                   if (value == 'clearEdges') _deleteEdgesOfSelection();
-                  if (value == 'edgeLabel') _editFirstEdgeLabel(selectedNodes.first);
+                  if (value == 'edgeLabel')
+                    _editFirstEdgeLabel(selectedNodes.first);
                 },
                 itemBuilder: (context) => const [
                   PopupMenuItem(value: 'edgeLabel', child: Text('编辑连线说明')),
@@ -1034,9 +1038,7 @@ Widget _buildLinkBanner(ThemeData theme) {
           constraints: const BoxConstraints(maxWidth: 360, maxHeight: 360),
           child: SingleChildScrollView(
             child: SelectableText(
-              node.detail.isEmpty
-                  ? '暂无详情，可用「编辑选中节点详情」补充。'
-                  : node.detail,
+              node.detail.isEmpty ? '暂无详情，可用「编辑选中节点详情」补充。' : node.detail,
             ),
           ),
         ),
