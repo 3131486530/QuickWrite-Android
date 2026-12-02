@@ -1996,14 +1996,19 @@ mixin BookDataMixin on WorkspaceStateBase {
       closeTab(itemUuid);
     }
 
-    // 将设定项移入回收站
+    // 将设定项移入回收站，失败时中止删除，避免出现设定项记录已删而正文已移走的不可恢复状态
     final groupName = getSettingGroupName(item.groupUuid);
-    await RecycleItemService.instance.moveSettingItemToRecycleBin(
-      item: item,
-      bookTitle: _currentBook!.title,
-      groupName: groupName,
-      itemFilePath: getSettingItemFilePath(item),
-    );
+    final movedToRecycleBin = await RecycleItemService.instance
+        .moveSettingItemToRecycleBin(
+          item: item,
+          bookTitle: _currentBook!.title,
+          groupName: groupName,
+          itemFilePath: getSettingItemFilePath(item),
+        );
+    if (!movedToRecycleBin) {
+      debugPrint('设定项移入回收站失败，已取消删除: $itemUuid');
+      return false;
+    }
 
     // 删除对应的设定备份目录
     await BackupService.instance.deleteSettingBackups(_currentBook!.uuid, itemTitle);

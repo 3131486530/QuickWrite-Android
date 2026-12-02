@@ -132,6 +132,10 @@ class RecycleItemService {
     required String groupName,
     required String itemFilePath,
   }) async {
+    bool moved = false;
+    String? rollbackFileFullPath;
+    String? rollbackRecycleBinPath;
+    String? rollbackRecycleFilePath;
     try {
       // 生成回收站中的文件相对路径（items/{uuid}.txt）
       final recycleFileUuid = const Uuid().v4();
@@ -155,9 +159,13 @@ class RecycleItemService {
       final sourceFile = File(itemFilePath);
       if (sourceFile.existsSync()) {
         await sourceFile.rename(recycleFileFullPath);
+        moved = true;
+        rollbackFileFullPath = recycleFileFullPath;
       }
 
       // 伴生文件随正文一同移入回收站，恢复时才能与正文重新配对
+      rollbackRecycleBinPath = recycleBinPath;
+      rollbackRecycleFilePath = recycleFilePath;
       await _moveSettingCompanionFilesToRecycleBin(
         itemFilePath: itemFilePath,
         recycleBinPath: recycleBinPath,
@@ -180,6 +188,28 @@ class RecycleItemService {
       return true;
     } catch (e) {
       debugPrint('设定项移入回收站失败: $e');
+      // 记录没写成功时把正文与伴生文件搬回原位，避免留下回收站里看不到的孤儿数据
+      if (moved && rollbackFileFullPath != null) {
+        try {
+          final File recycled = File(rollbackFileFullPath);
+          if (await recycled.exists()) {
+            await recycled.rename(itemFilePath);
+          }
+        } catch (e2) {
+          debugPrint('回收站回滚设定项文件失败: $e2');
+        }
+      }
+      if (rollbackRecycleBinPath != null && rollbackRecycleFilePath != null) {
+        try {
+          await _restoreSettingCompanionFiles(
+            recycleBinPath: rollbackRecycleBinPath,
+            recycleFilePath: rollbackRecycleFilePath,
+            targetFilePath: itemFilePath,
+          );
+        } catch (e3) {
+          debugPrint('回收站回滚设定项伴生文件失败: $e3');
+        }
+      }
       return false;
     }
   }

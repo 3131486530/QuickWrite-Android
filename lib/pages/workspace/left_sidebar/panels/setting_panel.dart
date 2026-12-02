@@ -1324,6 +1324,8 @@ class _SettingPanelState extends State<SettingPanel>
               if (!mounted) return;
               if (success) {
                 SnackBarService.show(context, '设定「${item.title}」已移入回收站');
+              } else {
+                SnackBarService.show(context, '删除失败，设定未变更，请重试');
               }
             },
           );
