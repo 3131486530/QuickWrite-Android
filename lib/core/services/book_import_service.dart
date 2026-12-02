@@ -343,7 +343,7 @@ class BookImportService {
         GlobalConstants.chapterFileExtension,
       );
       final chapterFile = File('$targetPath${Platform.pathSeparator}$fileName');
-      await chapterFile.writeAsString(content);
+      await _writeChapterFileAtomically(chapterFile, content);
       return joinRelativePath([safeVolumeName, fileName]);
     }
 
@@ -354,8 +354,29 @@ class BookImportService {
       GlobalConstants.chapterFileExtension,
     );
     final chapterFile = File('$chaptersPath${Platform.pathSeparator}$fileName');
-    await chapterFile.writeAsString(content);
+    await _writeChapterFileAtomically(chapterFile, content);
     return fileName;
+  }
+
+  /// 原子写入章节正文（先写同目录临时文件，刷盘后再改名替换）
+  ///
+  /// 导入超长文本的耗时明显，期间应用被系统回收或导入被中止时，
+  /// 直接覆盖写会在目录里留下截断的半截正文；重试导入又不会覆盖它，
+  /// 该残章就作为孤儿文件长期滞留并被云同步上传。
+  /// 改为临时文件 + rename 后，任何时刻目标文件要么不存在、要么内容完整。
+  Future<void> _writeChapterFileAtomically(File target, String content) async {
+    final String separator = Platform.pathSeparator;
+    final File tempFile = File('${target.path}.tmp${DateTime.now().microsecondsSinceEpoch}');
+    try {
+      await tempFile.writeAsString(content, flush: true);
+      await tempFile.rename(target.path);
+    } catch (e) {
+      try {
+        if (await tempFile.exists()) await tempFile.delete();
+      } catch (_) {}
+      debugPrint('写入章节文件失败: ${target.path.split(separator).last}，$e');
+      rethrow;
+    }
   }
 
   /// 在目标目录里取一个未被占用的文件名
