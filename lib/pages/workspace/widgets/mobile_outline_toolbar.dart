@@ -11,6 +11,7 @@ import 'package:quick_write/core/utils/text_style_range.dart';
 import 'package:quick_write/pages/workspace/editor/outline_editor.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/outline_color_palette.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/outline_color_swatch_menu.dart';
+import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
 import 'package:quick_write/pages/workspace/name_gen/name_generator_dialog_mobile.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_tools_card.dart';
 import 'package:quick_write/pages/workspace/widgets/mobile_table_toolbar_binding.dart';
@@ -783,6 +784,19 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
           onPressed: () {
             FocusManager.instance.primaryFocus?.unfocus();
             openReadingModeFromEditor(context, context.read<WorkspaceProvider>());
+          },
+        );
+      case QuickInputAction.whiteboard:
+        return _buildActionButton(
+          icon: icon,
+          tooltip: action.label,
+          enabled: true,
+          onPressed: () {
+            final provider = context.read<WorkspaceProvider>();
+            FocusManager.instance.primaryFocus?.unfocus();
+            Navigator.of(context).push(
+              MaterialPageRoute<bool>(builder: (_) => GraphListPage(bookTitle: provider.bookTitle)),
+            );
           },
         );
       case QuickInputAction.quickPhrase:

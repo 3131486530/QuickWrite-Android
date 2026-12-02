@@ -28,6 +28,9 @@ enum QuickInputAction {
   randomName('randomName', Icons.casino_outlined, '随机取名'),
   readingMode('readingMode', Icons.auto_stories_outlined, '阅读模式'),
 
+  /// 白板（图谱画布）入口
+  whiteboard('whiteboard', Icons.draw_outlined, '白板'),
+
   // ===== 以下动作与「编辑 / 工具 / 设置」区域的功能一一对应 =====
 
   /// 段落整理（合并空行、去首行缩进等）

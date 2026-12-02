@@ -101,30 +101,20 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   bool _cachedEditorCardIsFullscreen = false;
   Color? _cachedEditorCardSurface;
 
-  // 移动端左侧抽屉容器占屏幕宽度的比例：容器铺满整屏，
-  // 实际宽度由外壳浮动卡片自身的最大宽度约束，与随机取名弹窗完全一致
-  static const double _mobileDrawerWidthFactor = 1.0;
+  // 移动端左侧目录抽屉占屏幕宽度的比例
+  static const double _mobileDrawerWidthFactor = 0.75;
 
-  // 移动端右侧抽屉容器占屏幕宽度的比例：同上，铺满整屏后由卡片限宽居中
-  static const double _mobileRightDrawerWidthFactor = 1.0;
+  // 移动端右侧面板抽屉占屏幕宽度的比例
+  static const double _mobileRightDrawerWidthFactor = 0.75;
 
-  // 移动端抽屉浮动卡片的浮动边距：与随机取名弹窗的 _mobilePanelMargin 完全一致（12）
-  static const double _mobileDrawerFloatMargin = 12;
+  // 移动端抽屉的浮动边距：与工具卡片的 screenMargin 完全一致（16）
+  static const double _mobileDrawerFloatMargin = 16;
 
-  // 移动端抽屉浮动卡片的圆角半径：与随机取名弹窗的 _mobilePanelRadius 完全一致（14）
-  static const double _mobileDrawerOuterRadius = 14;
+  // 移动端抽屉的圆角半径：与工具卡片 Material 的 borderRadius 完全一致（18）
+  static const double _mobileDrawerOuterRadius = 18;
 
-  // 移动端抽屉浮动卡片的材质抬升高度：与随机取名弹窗 Material 的 elevation 完全一致（4）
-  static const double _mobileDrawerElevation = 4;
-
-  // 移动端抽屉浮动卡片的最大宽度：与随机取名弹窗的 _mobilePanelMaxWidth 完全一致（520）
-  static const double _mobileDrawerMaxWidth = 520;
-
-  // 移动端抽屉浮动卡片的最大高度占屏幕比例：与随机取名弹窗的 _mobilePanelMaxHeightRatio 完全一致（0.68）
-  static const double _mobileDrawerMaxHeightRatio = 0.68;
-
-  // 移动端抽屉浮动卡片键盘避让动画时长：与随机取名弹窗的 _mobilePanelTransition 完全一致（160ms）
-  static const Duration _mobileDrawerTransition = Duration(milliseconds: 160);
+  // 移动端抽屉的材质抬升高度：与工具卡片 Material 的 elevation 完全一致（8）
+  static const double _mobileDrawerElevation = 8;
 
   // 注册到焦点管理器的按键提前拦截回调
   // 保存同一份引用，便于在 dispose 时精确移除
@@ -420,40 +410,22 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
 
   /// 构建移动端抽屉外壳
   ///
-  /// 完全照抄随机取名弹窗（name_generator_dialog_mobile）的移动端外壳写法：
-  /// 贴底对齐的浮动卡片，四周 12 浮动边距 + 14 圆角 + elevation 4 的真实材质投影，
-  /// 最大宽度 520、最大高度为屏幕高度的 0.68，键盘弹出时整卡上移，
-  /// 左右抽屉共用同一外壳，高度与顶部起点天然一致
+  /// 完全照抄移动端工具卡片（MobileToolsCard）的载体写法：surface 底色 + elevation 8
+  /// 的真实材质投影 + 18 圆角裁切，浮动边距也取工具卡片的 16，
+  /// 不再自定义圆角与投影，保证抽屉与工具面板观感一致
   Widget _buildMobileDrawerShell(BuildContext context, {required Widget child}) {
     final colorScheme = Theme.of(context).colorScheme;
-    final screenSize = MediaQuery.sizeOf(context);
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return SafeArea(
-      // 浮动边距：与随机取名弹窗的 _mobilePanelMargin 保持一致，卡片不贴死在屏幕边缘
+      // 浮动边距：与工具卡片的 screenMargin 保持一致，面板不贴死在屏幕边缘
       minimum: const EdgeInsets.all(_mobileDrawerFloatMargin),
-      child: Align(
-        alignment: Alignment.bottomCenter,
-        child: AnimatedPadding(
-          // 键盘弹出时整卡上移，与随机取名弹窗的键盘避让方式一致
-          duration: _mobileDrawerTransition,
-          curve: Curves.easeOut,
-          padding: EdgeInsets.only(bottom: keyboardInset),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: _mobileDrawerMaxWidth,
-              maxHeight: screenSize.height * _mobileDrawerMaxHeightRatio,
-            ),
-            child: Material(
-              color: colorScheme.surface,
-              elevation: _mobileDrawerElevation,
-              borderRadius: BorderRadius.circular(_mobileDrawerOuterRadius),
-              clipBehavior: Clip.antiAlias,
-              // 抽屉内容加绘制隔离：滑出与收回只改变图层位置，可直接复用已缓存的图层
-              child: RepaintBoundary(child: child),
-            ),
-          ),
-        ),
+      child: Material(
+        color: colorScheme.surface,
+        elevation: _mobileDrawerElevation,
+        borderRadius: BorderRadius.circular(_mobileDrawerOuterRadius),
+        clipBehavior: Clip.antiAlias,
+        // 抽屉内容加绘制隔离：滑出与收回只改变图层位置，可直接复用已缓存的图层
+        child: RepaintBoundary(child: child),
       ),
     );
   }
@@ -486,7 +458,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
         backgroundColor: colorScheme.secondaryContainer,
         // 抽屉打开时不压暗未覆盖区域，也不加投影，层次由面板与正文的底色差表达
         drawerScrimColor: Colors.transparent,
-        // 左侧抽屉：章节目录与设定，容器铺满整屏，卡片按弹窗样式限宽居中贴底
+        // 左侧抽屉：章节目录与设定，宽度占屏幕的 75%
         // 底色由外壳统一提供，Drawer 自身不再绘制背景与抬升阴影
         drawer: Drawer(
           width: MediaQuery.sizeOf(context).width * _mobileDrawerWidthFactor,
@@ -499,7 +471,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
             child: const LeftSidebar(forceExpanded: true),
           ),
         ),
-        // 右侧抽屉：属性与工具面板，容器铺满整屏，卡片按弹窗样式限宽居中贴底
+        // 右侧抽屉：属性与工具面板，宽度占屏幕的 75%
         endDrawer: Drawer(
           width: MediaQuery.sizeOf(context).width * _mobileRightDrawerWidthFactor,
           backgroundColor: Colors.transparent,

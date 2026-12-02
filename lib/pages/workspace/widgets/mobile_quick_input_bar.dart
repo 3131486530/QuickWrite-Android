@@ -6,6 +6,7 @@ import 'package:quick_write/core/models/quick_phrase.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
+import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
 import 'package:quick_write/pages/workspace/name_gen/name_generator_dialog_mobile.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_tools_card.dart';
 import 'package:quick_write/pages/workspace/widgets/punctuation_key_button.dart';
@@ -204,6 +205,19 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
     await openReadingModeFromEditor(context, provider);
   }
 
+  /// 打开白板
+  ///
+  /// 白板、思维导图、人物关系与地图共用同一份图谱文档列表，
+  /// 入口页负责按模板新建与打开已有文档，具体画布在独立页面编辑。
+  /// 新页面占满全屏，先收起输入法避免键盘残留。
+  void _handleWhiteboardTap() {
+    final provider = context.read<WorkspaceProvider>();
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context).push(
+      MaterialPageRoute<bool>(builder: (_) => GraphListPage(bookTitle: provider.bookTitle)),
+    );
+  }
+
   /// 打开随机取名弹窗
   ///
   /// 打开前先记录编辑器是否处于光标焦点，收起输入法后再弹窗；
@@ -329,6 +343,8 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
         return _buildSmallActionButton(action, icon, _handleRandomNameTap);
       case QuickInputAction.readingMode:
         return _buildSmallActionButton(action, icon, _handleReadingModeTap);
+      case QuickInputAction.whiteboard:
+        return _buildSmallActionButton(action, icon, _handleWhiteboardTap);
       case QuickInputAction.quickPhrase:
         return PressScaleIconButton(
           key: _phraseButtonKey,
