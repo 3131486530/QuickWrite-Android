@@ -235,19 +235,39 @@ class RecycleBinProvider extends ChangeNotifier {
   /// 彻底删除回收站中的书籍
   /// 
   /// [recycledBook] 要彻底删除的回收站记录
-  Future<void> deletePermanently(RecycleBinModel recycledBook) async {
+  /// 返回是否删除成功，失败时内存列表保持不变，便于重试
+  Future<bool> deletePermanently(RecycleBinModel recycledBook) async {
+    final deleted = await _deleteBookPermanently(recycledBook);
+    if (!deleted) return false;
+
+    // 仅删除成功后才更新内存数据
+    _allRecycledBooks.removeWhere((b) => b.uuid == recycledBook.uuid);
+    notifyListeners();
+    return true;
+  }
+
+  /// 执行单本书籍的磁盘与数据库彻底删除（不更新内存列表）
+  ///
+  /// 先删回收站文件夹，再删数据库记录：任一步失败立即返回 false，
+  /// 使记录仍留在回收站中，避免出现界面显示已删除但数据残留或反之。
+  Future<bool> _deleteBookPermanently(RecycleBinModel recycledBook) async {
+    // 获取回收站路径并删除文件夹
     try {
-      // 获取回收站路径
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-      final recycleFolderPath = '$recycleBinPath${Platform.pathSeparator}${recycledBook.recycleFolderName}';
-      
-      // 删除文件夹
+      final recycleFolderPath =
+          '$recycleBinPath${Platform.pathSeparator}${recycledBook.recycleFolderName}';
+
       final recycleDir = Directory(recycleFolderPath);
       if (recycleDir.existsSync()) {
         await recycleDir.delete(recursive: true);
       }
-      
-      // 从数据库中删除记录和章节
+    } catch (e) {
+      debugPrint('彻底删除失败（删除回收站文件）: $e');
+      return false;
+    }
+
+    // 从数据库中删除记录和章节
+    try {
       await _db.writeTxn(() async {
         // 删除该书籍的所有章节
         await _db.chapterModels.where().bookUuidEqualTo(recycledBook.bookUuid).deleteAll();
@@ -256,69 +276,47 @@ class RecycleBinProvider extends ChangeNotifier {
         // 删除回收站记录
         await _db.recycleBinModels.delete(recycledBook.id);
       });
-
-      // 清理缓存数据
-      await _clearBookCache(recycledBook.bookUuid);
-
-      // 删除该书籍的全部备份记录
-      await BackupService.instance.deleteBookBackups(recycledBook.bookUuid);
-      
-      // 更新内存数据
-      _allRecycledBooks.removeWhere((b) => b.uuid == recycledBook.uuid);
-      notifyListeners();
     } catch (e) {
-      debugPrint('彻底删除失败: $e');
+      debugPrint('彻底删除失败（删除数据库记录）: $e');
+      return false;
     }
+
+    // 缓存与备份记录清理失败不影响书籍本身的删除结果
+    try {
+      await _clearBookCache(recycledBook.bookUuid);
+    } catch (e) {
+      debugPrint('清理书籍缓存失败: $e');
+    }
+    try {
+      await BackupService.instance.deleteBookBackups(recycledBook.bookUuid);
+    } catch (e) {
+      debugPrint('删除书籍备份记录失败: $e');
+    }
+
+    return true;
   }
 
   /// 批量彻底删除
   /// 
   /// [recycledBooks] 要删除的回收站记录列表
-  Future<void> deletePermanentlyBatch(List<RecycleBinModel> recycledBooks) async {
-    if (recycledBooks.isEmpty) return;
+  /// 返回真正删除成功的数量，失败项保留在回收站中以便重试
+  Future<int> deletePermanentlyBatch(List<RecycleBinModel> recycledBooks) async {
+    if (recycledBooks.isEmpty) return 0;
 
-    try {
-      final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-      final idsToDelete = recycledBooks.map((b) => b.id).toList();
-      final bookUuidsToDelete = recycledBooks.map((b) => b.bookUuid).toSet();
-
-      // 删除所有文件夹
-      for (final book in recycledBooks) {
-        final recycleFolderPath = '$recycleBinPath${Platform.pathSeparator}${book.recycleFolderName}';
-        final recycleDir = Directory(recycleFolderPath);
-        if (recycleDir.existsSync()) {
-          await recycleDir.delete(recursive: true);
-        }
+    final deletedUuids = <String>[];
+    for (final book in recycledBooks) {
+      // 单本失败不中断整批，仅保留该本记录
+      if (await _deleteBookPermanently(book)) {
+        deletedUuids.add(book.uuid);
       }
-
-      // 批量删除数据库记录
-      await _db.writeTxn(() async {
-        // 删除所有书籍的章节
-        for (final bookUuid in bookUuidsToDelete) {
-          await _db.chapterModels.where().bookUuidEqualTo(bookUuid).deleteAll();
-          // 删除所有书籍的分卷
-          await _db.volumeModels.where().bookUuidEqualTo(bookUuid).deleteAll();
-        }
-        // 删除回收站记录
-        await _db.recycleBinModels.deleteAll(idsToDelete);
-      });
-
-      // 清理缓存数据
-      for (final bookUuid in bookUuidsToDelete) {
-        await _clearBookCache(bookUuid);
-      }
-
-      // 删除所有书籍的备份记录
-      for (final book in recycledBooks) {
-        await BackupService.instance.deleteBookBackups(book.bookUuid);
-      }
-
-      // 更新内存数据
-      _allRecycledBooks.removeWhere((b) => bookUuidsToDelete.contains(b.bookUuid));
-      notifyListeners();
-    } catch (e) {
-      debugPrint('批量删除失败: $e');
     }
+
+    if (deletedUuids.isEmpty) return 0;
+
+    // 更新内存数据
+    _allRecycledBooks.removeWhere((b) => deletedUuids.contains(b.uuid));
+    notifyListeners();
+    return deletedUuids.length;
   }
 
   /// 批量恢复
@@ -339,52 +337,26 @@ class RecycleBinProvider extends ChangeNotifier {
   }
 
   /// 清空回收站
-  Future<void> emptyRecycleBin() async {
-    if (_allRecycledBooks.isEmpty) return;
+  ///
+  /// 返回真正删除成功的书籍数量，删除失败的书籍保留在回收站中以便重试
+  Future<int> emptyRecycleBin() async {
+    if (_allRecycledBooks.isEmpty) return 0;
 
-    try {
-      final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-      
-      // 收集所有 bookUuid（用于删除章节）
-      final bookUuidsToDelete = _allRecycledBooks.map((b) => b.bookUuid).toList();
-      
-      // 删除所有文件夹
-      for (final book in _allRecycledBooks) {
-        final recycleFolderPath = '$recycleBinPath${Platform.pathSeparator}${book.recycleFolderName}';
-        final recycleDir = Directory(recycleFolderPath);
-        if (recycleDir.existsSync()) {
-          await recycleDir.delete(recursive: true);
-        }
+    final booksToDelete = List<RecycleBinModel>.from(_allRecycledBooks);
+    final deletedUuids = <String>[];
+    for (final book in booksToDelete) {
+      // 单本失败不中断后续清理，仅保留该本记录
+      if (await _deleteBookPermanently(book)) {
+        deletedUuids.add(book.uuid);
       }
-
-      // 清空数据库
-      await _db.writeTxn(() async {
-        // 删除所有书籍的章节
-        for (final bookUuid in bookUuidsToDelete) {
-          await _db.chapterModels.where().bookUuidEqualTo(bookUuid).deleteAll();
-          // 删除所有书籍的分卷
-          await _db.volumeModels.where().bookUuidEqualTo(bookUuid).deleteAll();
-        }
-        // 清空回收站记录
-        await _db.recycleBinModels.clear();
-      });
-
-      // 清理缓存数据
-      for (final bookUuid in bookUuidsToDelete) {
-        await _clearBookCache(bookUuid);
-      }
-
-      // 删除所有书籍的备份记录
-      for (final book in _allRecycledBooks) {
-        await BackupService.instance.deleteBookBackups(book.bookUuid);
-      }
-
-      // 清空内存数据
-      _allRecycledBooks.clear();
-      notifyListeners();
-    } catch (e) {
-      debugPrint('清空回收站失败: $e');
     }
+
+    if (deletedUuids.isEmpty) return 0;
+
+    // 仅移除真正删除成功的记录
+    _allRecycledBooks.removeWhere((b) => deletedUuids.contains(b.uuid));
+    notifyListeners();
+    return deletedUuids.length;
   }
 
   /// 检查书架中是否存在同名书籍

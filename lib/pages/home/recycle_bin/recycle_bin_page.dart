@@ -306,14 +306,24 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       cancelText: '取消',
       onConfirm: () async {
         final dismissLoading = showLoadingDialog(context: context, message: '正在删除，请稍候...');
+        int deletedCount = 0;
         try {
-          await recycleBinProvider.deletePermanentlyBatch(selectedBooks);
+          deletedCount = await recycleBinProvider.deletePermanentlyBatch(selectedBooks);
         } finally {
           dismissLoading();
         }
         _deselectAll();
-        if (mounted) {
-          SnackBarService.show(context, '已彻底删除 ${selectedBooks.length} 本作品');
+        if (!mounted) return;
+        if (deletedCount == 0) {
+          SnackBarService.show(context, '彻底删除失败，请稍后重试');
+        } else if (deletedCount < selectedBooks.length) {
+          final failCount = selectedBooks.length - deletedCount;
+          SnackBarService.show(
+            context,
+            '已彻底删除 $deletedCount 本作品，$failCount 本删除失败',
+          );
+        } else {
+          SnackBarService.show(context, '已彻底删除 $deletedCount 本作品');
         }
       },
     );
@@ -394,14 +404,24 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       cancelText: '取消',
       onConfirm: () async {
         final dismissLoading = showLoadingDialog(context: context, message: '正在清空回收站，请稍候...');
+        int deletedCount = 0;
         try {
-          await provider.emptyRecycleBin();
+          deletedCount = await provider.emptyRecycleBin();
         } finally {
           dismissLoading();
         }
         _deselectAll();
-        if (mounted) {
-          SnackBarService.show(context, '已清空书籍回收站，共删除 $count 本作品');
+        if (!mounted) return;
+        if (deletedCount == 0) {
+          SnackBarService.show(context, '清空失败，请稍后重试');
+        } else if (deletedCount < count) {
+          final failCount = count - deletedCount;
+          SnackBarService.show(
+            context,
+            '已清空部分书籍，删除 $deletedCount 本，$failCount 本删除失败',
+          );
+        } else {
+          SnackBarService.show(context, '已清空书籍回收站，共删除 $deletedCount 本作品');
         }
       },
     );
@@ -481,9 +501,13 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       confirmText: '删除',
       cancelText: '取消',
       onConfirm: () async {
-        await recycleBinProvider.deletePermanently(book);
+        final success = await recycleBinProvider.deletePermanently(book);
         // 等待期间页面可能已销毁，销毁后再 setState 会抛异常
         if (!mounted) return;
+        if (!success) {
+          SnackBarService.show(context, '「${book.title}」删除失败，请稍后重试');
+          return;
+        }
         // 从选中集合中移除已删除的项目，同步全选复选框和选中计数
         setState(() {
           _selectedBookUuids.remove(uuid);
