@@ -229,7 +229,8 @@ class BackupService {
     try {
       final backupPath = await AppPaths.instance.getBackupPath();
       final chapterDirPath = _buildChapterBackupPath(backupPath, bookUuid, chapterTitle, volumeName);
-      return _collectBackupRecords(chapterDirPath, GlobalConstants.chapterFileExtension);
+      // 必须 await，否则子调用的异常会绕过本 try/catch，兜底返回空列表失效
+      return await _collectBackupRecords(chapterDirPath, GlobalConstants.chapterFileExtension);
     } catch (e) {
       debugPrint('获取备份列表失败: $e');
       return [];
@@ -243,7 +244,8 @@ class BackupService {
     try {
       final backupPath = await AppPaths.instance.getBackupPath();
       final settingDirPath = _buildSettingBackupPath(backupPath, bookUuid, settingTitle);
-      return _collectBackupRecords(settingDirPath, GlobalConstants.settingFileExtension);
+      // 同上：需 await 才能让本方法的兜底 catch 生效
+      return await _collectBackupRecords(settingDirPath, GlobalConstants.settingFileExtension);
     } catch (e) {
       debugPrint('获取设定备份列表失败: $e');
       return [];

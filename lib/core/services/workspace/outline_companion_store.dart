@@ -359,7 +359,8 @@ class OutlineCompanionStore {
     try {
       final File metaFile = File(metaPath);
       if (!await metaFile.exists()) return OutlineCompanionData();
-      return _readMetaFile(metaFile);
+      // 需 await，否则解析异常会绕过本 catch 直接抛给上层
+      return await _readMetaFile(metaFile);
     } catch (e) {
       debugPrint('读取大纲伴生文件失败: $e');
       return OutlineCompanionData();
