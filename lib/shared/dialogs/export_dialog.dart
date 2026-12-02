@@ -206,7 +206,10 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
         });
       }
     } catch (e) {
-      // 选择目录失败，忽略
+      // 选择目录失败：提示用户，避免点了没反应
+      if (mounted) {
+        setState(() => _errorMessage = '选择导出目录失败，请重试');
+      }
     }
   }
 

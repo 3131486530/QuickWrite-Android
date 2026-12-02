@@ -117,7 +117,10 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
         });
       }
     } catch (e) {
-      // 选择图片失败，忽略错误
+      // 选择图片失败：提示用户，避免点了没反应
+      if (mounted) {
+        SnackBarService.show(context, '选择封面失败，请重试');
+      }
     }
   }
 
