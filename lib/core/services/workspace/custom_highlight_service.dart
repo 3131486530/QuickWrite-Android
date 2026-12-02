@@ -87,6 +87,18 @@ class CustomHighlightService extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('加载自定义高亮配置失败: $e，使用空配置');
+      // 空配置在用户下次修改时会被写回，先把损坏内容留档
+      try {
+        final file = File(_configFilePath!);
+        String target = '${file.path}.corrupt';
+        if (await File(target).exists()) {
+          target = '${file.path}.${DateTime.now().millisecondsSinceEpoch}.corrupt';
+        }
+        await file.copy(target);
+        debugPrint('损坏的自定义高亮配置已备份: $target');
+      } catch (e2) {
+        debugPrint('备份损坏的自定义高亮配置失败: $e2');
+      }
       _config = CustomHighlightConfig.empty;
     }
 
@@ -111,7 +123,10 @@ class CustomHighlightService extends ChangeNotifier {
         await parentDir.create(recursive: true);
       }
       final jsonContent = const JsonEncoder.withIndent('  ').convert(_config.toJson());
-      await file.writeAsString(jsonContent);
+      // 先写临时文件再重命名，避免写入中断留下被截断的配置
+      final File tempFile = File('${file.path}.tmp');
+      await tempFile.writeAsString(jsonContent, flush: true);
+      await tempFile.rename(file.path);
       // 高亮配置已落盘，交由云同步服务安排一次同步
       CloudSyncService.instance.notifyLocalChange();
       return true;
