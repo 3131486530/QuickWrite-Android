@@ -172,6 +172,7 @@ class _CustomHighlightGroupContentState
       onColorSelected: (colorHex) {
         // 记忆本次选择，新建分组默认沿用
         MiscCacheService.instance.saveCustomHighlightLastColorHex(colorHex);
+        if (!mounted) return;
         setState(() => _colorHex = colorHex);
       },
     );

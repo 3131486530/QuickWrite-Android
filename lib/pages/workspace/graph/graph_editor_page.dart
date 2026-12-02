@@ -936,6 +936,7 @@ Widget _buildLinkBanner(ThemeData theme) {
       ),
     );
     if (confirmed != true) return;
+    if (!mounted) return;
     final key = _doc.backgroundKey;
     setState(() {
       _bgBytes = null;
