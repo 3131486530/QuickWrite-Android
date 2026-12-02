@@ -1983,14 +1983,6 @@ mixin BookDataMixin on WorkspaceStateBase {
         return false;
       }
 
-      // 集中删除设定项备份目录
-      for (final item in groupItems) {
-        await BackupService.instance.deleteSettingBackups(
-          bookAtStart.uuid,
-          item.title,
-        );
-      }
-
       // 删除所有设定项记录、更新书籍修改时间
       await _isar.writeTxn(() async {
         for (final item in groupItems) {
@@ -2000,6 +1992,14 @@ mixin BookDataMixin on WorkspaceStateBase {
         bookAtStart.updatedAt = DateTime.now();
         await _isar.bookModels.put(bookAtStart);
       });
+
+      // 记录删除成功后再清备份，避免写库失败时历史已不可追
+      for (final item in groupItems) {
+        await BackupService.instance.deleteSettingBackups(
+          bookAtStart.uuid,
+          item.title,
+        );
+      }
 
       // 清理分组内设定项的上次编辑节点缓存
       for (final item in groupItems) {
@@ -2076,9 +2076,6 @@ mixin BookDataMixin on WorkspaceStateBase {
       return false;
     }
 
-    // 删除对应的设定备份目录
-    await BackupService.instance.deleteSettingBackups(bookAtStart.uuid, itemTitle);
-
     // 删除设定项的折叠状态文件
     await _deleteSettingFoldStateFile(item);
 
@@ -2095,6 +2092,9 @@ mixin BookDataMixin on WorkspaceStateBase {
       bookAtStart.updatedAt = DateTime.now();
       await _isar.bookModels.put(bookAtStart);
     });
+
+    // 记录删除成功后再清备份，避免写库失败时历史已不可追
+    await BackupService.instance.deleteSettingBackups(bookAtStart.uuid, itemTitle);
 
     // 清除该设定项在书籍级关键词索引中的条目：
     // 设定项与伴生文件已删除，若索引仍保留条目，正文和阅读模式的关键词高亮
@@ -2455,14 +2455,6 @@ mixin BookDataMixin on WorkspaceStateBase {
       return 0;
     }
 
-    // 集中删除设定项备份目录
-    for (final item in itemsToDelete) {
-      await BackupService.instance.deleteSettingBackups(
-        bookAtStart.uuid,
-        item.title,
-      );
-    }
-
     // 集中删除设定项折叠状态文件
     for (final item in itemsToDelete) {
       await _deleteSettingFoldStateFile(item);
@@ -2485,6 +2477,14 @@ mixin BookDataMixin on WorkspaceStateBase {
       bookAtStart.updatedAt = DateTime.now();
       await _isar.bookModels.put(bookAtStart);
     });
+
+    // 记录删除成功后再清备份，避免写库失败时历史已不可追
+    for (final item in itemsToDelete) {
+      await BackupService.instance.deleteSettingBackups(
+        bookAtStart.uuid,
+        item.title,
+      );
+    }
 
     // 一次性刷新设定项列表
     if (identical(_currentBook, bookAtStart)) {
