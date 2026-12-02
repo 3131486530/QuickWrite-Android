@@ -502,6 +502,14 @@ class RecycleItemService {
     required List<ChapterModel> existingChapters,
     required List<VolumeModel> existingVolumes,
   }) async {
+    // 目标书籍目录不存在时不能继续：正文会被写到书库根目录下形成错位文件
+    if (bookFolderPath.isEmpty || !Directory(bookFolderPath).existsSync()) {
+      debugPrint('书籍文件夹不存在，取消恢复章节: $bookFolderPath');
+      return null;
+    }
+
+    // 记录正文已搬离回收站的目标路径，写库失败时据此搬回原处
+    String? movedToTargetPath;
     try {
       // 打开回收站中的回收文件
       final source = await _openRecycleItemFile(item);
@@ -537,6 +545,7 @@ class RecycleItemService {
       final String newRelativePath = target.newRelativePath;
       final String targetFilePath = target.targetFilePath;
       await recycleFile.rename(targetFilePath);
+      movedToTargetPath = targetFilePath;
 
       // 创建恢复后的 ChapterModel
       final restoredChapter =
@@ -557,6 +566,21 @@ class RecycleItemService {
 
       return restoredChapter;
     } catch (e) {
+      // 正文已搬出回收站但记录未落盘时，把文件搬回原位置，
+      // 否则回收项会指向已失效的路径，正文变成书籍目录下的孤儿文件
+      if (movedToTargetPath != null) {
+        try {
+          final movedFile = File(movedToTargetPath);
+          if (await movedFile.exists()) {
+            final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
+            await movedFile.rename(
+              '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}',
+            );
+          }
+        } catch (moveBackError) {
+          debugPrint('恢复章节失败后搬回回收站失败: $moveBackError');
+        }
+      }
       debugPrint('恢复章节失败: $e');
       return null;
     }
@@ -604,13 +628,17 @@ class RecycleItemService {
     required String recycleBinPath,
     required RecycleItemModel item,
     required String targetFilePath,
+    List<({String from, String to})>? movedLog,
   }) async {
+    final String recycleFileFullPath = recycleFile.path;
     await recycleFile.rename(targetFilePath);
+    movedLog?.add((from: recycleFileFullPath, to: targetFilePath));
     // 伴生文件按恢复后的正文路径重新落位
     await _restoreSettingCompanionFiles(
       recycleBinPath: recycleBinPath,
       recycleFilePath: item.recycleFilePath,
       targetFilePath: targetFilePath,
+      movedLog: movedLog,
     );
   }
 
@@ -655,6 +683,14 @@ class RecycleItemService {
     required List<SettingItemModel> existingItems,
     required List<SettingGroupModel> existingGroups,
   }) async {
+    // 目标书籍目录不存在时不能继续：正文会被写到书库根目录下形成错位文件
+    if (bookFolderPath.isEmpty || !Directory(bookFolderPath).existsSync()) {
+      debugPrint('书籍文件夹不存在，取消恢复设定项: $bookFolderPath');
+      return null;
+    }
+
+    // 记录已从回收站搬出的文件，写库失败时按逆序搬回
+    final movedFiles = <({String from, String to})>[];
     try {
       // 打开回收站中的回收文件
       final source = await _openRecycleItemFile(item);
@@ -695,18 +731,25 @@ class RecycleItemService {
         recycleBinPath: recycleBinPath,
         item: item,
         targetFilePath: targetFilePath,
+        movedLog: movedFiles,
       );
 
-      // 构建恢复后的设定项并写入数据库
-      return await _persistRestoredSettingItem(
-        item: item,
-        restoredUuid: restoredUuid,
-        finalTitle: finalTitle,
-        newRelativePath: newRelativePath,
-        newOrderIndex: newOrderIndex,
-        newGroupOrderIndex: newGroupOrderIndex,
-        targetGroupUuid: targetGroupUuid,
-      );
+      try {
+        // 构建恢复后的设定项并写入数据库
+        return await _persistRestoredSettingItem(
+          item: item,
+          restoredUuid: restoredUuid,
+          finalTitle: finalTitle,
+          newRelativePath: newRelativePath,
+          newOrderIndex: newOrderIndex,
+          newGroupOrderIndex: newGroupOrderIndex,
+          targetGroupUuid: targetGroupUuid,
+        );
+      } catch (persistError) {
+        // 记录未落盘却保留已移动文件，会同时产生孤儿正文与失效回收项
+        await _rollbackMovedFiles(movedFiles);
+        rethrow;
+      }
     } catch (e) {
       debugPrint('恢复设定项失败: $e');
       return null;
@@ -720,11 +763,9 @@ class RecycleItemService {
     required String finalTitle,
     required String volumeName,
   }) async {
-    final String sanitizedTitle = _sanitizeFileName(finalTitle);
+    final String rawTitle = _sanitizeFileName(finalTitle);
+    final String sanitizedTitle = rawTitle.isEmpty ? '未命名章节' : rawTitle;
     final String sanitizedVolume = _sanitizeFileName(volumeName);
-    final String newRelativePath = volumeName.isNotEmpty
-        ? joinRelativePath([sanitizedVolume, '$sanitizedTitle.txt'])
-        : '$sanitizedTitle.txt';
 
     final String targetDirPath = volumeName.isNotEmpty
         ? '$bookFolderPath${Platform.pathSeparator}chapters${Platform.pathSeparator}$sanitizedVolume'
@@ -733,6 +774,16 @@ class RecycleItemService {
     if (!targetDir.existsSync()) {
       await targetDir.create(recursive: true);
     }
+
+    // 目标目录里已有同名文件时追加后缀：rename 在目标存在时会直接覆盖，
+    // 可能把残留正文（例如章节记录已丢失的孤儿文件）静默替换掉
+    final String uniqueFileName = _resolveUniqueFileNameSync(
+      targetDirPath,
+      '$sanitizedTitle.txt',
+    );
+    final String newRelativePath = volumeName.isNotEmpty
+        ? joinRelativePath([sanitizedVolume, uniqueFileName])
+        : uniqueFileName;
 
     final targetFilePath =
         '$bookFolderPath${Platform.pathSeparator}chapters'
@@ -770,7 +821,13 @@ class RecycleItemService {
     required String bookFolderPath,
     required List<ChapterModel> existingChapters,
     required List<VolumeModel> existingVolumes,
+    List<({String from, String to})>? movedLog,
   }) async {
+    // 书籍目录缺失时恢复会把正文写到书库根目录，必须跳过
+    if (bookFolderPath.isEmpty || !Directory(bookFolderPath).existsSync()) {
+      debugPrint('书籍文件夹不存在，跳过章节恢复: $bookFolderPath');
+      return null;
+    }
     try {
       // 从回收站读取文件
       final recycleFileFullPath =
@@ -825,7 +882,13 @@ class RecycleItemService {
       );
       final String newRelativePath = target.newRelativePath;
       final String targetFilePath = target.targetFilePath;
+      final String sourcePath = recycleFile.path;
       await recycleFile.rename(targetFilePath);
+      // 移动后立即校验，避免把"文件没落位"当成恢复成功写进数据库
+      if (!File(targetFilePath).existsSync()) {
+        throw StateError('章节正文移动后目标文件不存在: $targetFilePath');
+      }
+      movedLog?.add((from: sourcePath, to: targetFilePath));
 
       // 创建恢复后的 ChapterModel
       final restoredChapter =
@@ -870,6 +933,8 @@ class RecycleItemService {
     final restoredChapters = <ChapterModel>[];
     final itemIdsToDelete = <int>[];
     final restoredUuids = <String>[];
+    // 所有已从回收站搬出的文件，事务失败时按逆序搬回
+    final movedFiles = <({String from, String to})>[];
     int successCount = 0;
     int failCount = 0;
 
@@ -896,6 +961,7 @@ class RecycleItemService {
           bookFolderPath: bookFolderPath,
           existingChapters: existingChapters,
           existingVolumes: existingVolumes,
+          movedLog: movedFiles,
         );
         if (restored == null) {
           failCount++;
@@ -911,14 +977,26 @@ class RecycleItemService {
 
     // 单事务批量写入：删除回收项记录 + 存入恢复的章节记录
     if (restoredChapters.isNotEmpty || itemIdsToDelete.isNotEmpty) {
-      await _db.writeTxn(() async {
-        if (itemIdsToDelete.isNotEmpty) {
-          await _db.recycleItemModels.deleteAll(itemIdsToDelete);
-        }
-        if (restoredChapters.isNotEmpty) {
-          await _db.chapterModels.putAll(restoredChapters);
-        }
-      });
+      try {
+        await _db.writeTxn(() async {
+          if (itemIdsToDelete.isNotEmpty) {
+            await _db.recycleItemModels.deleteAll(itemIdsToDelete);
+          }
+          if (restoredChapters.isNotEmpty) {
+            await _db.chapterModels.putAll(restoredChapters);
+          }
+        });
+      } catch (e) {
+        // 事务失败时数据库仍在回收站状态，文件必须搬回，
+        // 否则用户看到章节仍在回收站、点开却读不到正文
+        await _rollbackMovedFiles(movedFiles);
+        debugPrint('批量恢复章节写入失败，已回滚文件移动: $e');
+        return (
+          success: 0,
+          fail: items.length,
+          restoredUuids: const <String>[],
+        );
+      }
     }
 
     return (success: successCount, fail: failCount, restoredUuids: restoredUuids);
@@ -952,7 +1030,14 @@ class RecycleItemService {
     required String bookFolderPath,
     required List<SettingItemModel> existingItems,
     required List<SettingGroupModel> existingGroups,
+    List<({String from, String to})>? movedLog,
   }) async {
+    // 目标书籍目录不存在时不能继续：会把正文写到书库根目录下，形成错位文件
+    if (bookFolderPath.isEmpty || !Directory(bookFolderPath).existsSync()) {
+      debugPrint('书籍文件夹不存在，跳过设定项恢复: $bookFolderPath');
+      return null;
+    }
+
     try {
       // 从回收站读取文件
       final recycleFileFullPath =
@@ -999,37 +1084,30 @@ class RecycleItemService {
       final newGroupOrderIndex = sameContainerItems.length;
       final newOrderIndex = existingItems.length;
 
-      // 生成文件路径
-      final String sanitizedTitle = _sanitizeFileName(finalTitle);
-      final String sanitizedGroup = _sanitizeFileName(groupName);
-      final String newRelativePath = groupName.isNotEmpty
-          ? joinRelativePath([
-              sanitizedGroup,
-              '$sanitizedTitle${GlobalConstants.settingFileExtension}',
-            ])
-          : '$sanitizedTitle${GlobalConstants.settingFileExtension}';
-
-      // 确保目标目录存在
-      final String targetDirPath = groupName.isNotEmpty
-          ? '$bookFolderPath${Platform.pathSeparator}settings${Platform.pathSeparator}$sanitizedGroup'
-          : '$bookFolderPath${Platform.pathSeparator}settings';
-      final targetDir = Directory(targetDirPath);
-      if (!targetDir.existsSync()) {
-        await targetDir.create(recursive: true);
-      }
-
-      // 移动文件
-      final targetFilePath =
-          '$bookFolderPath${Platform.pathSeparator}settings'
-          '${Platform.pathSeparator}${relativePathToPlatform(newRelativePath)}';
-      await recycleFile.rename(targetFilePath);
-
-      // 伴生文件按恢复后的正文路径重新落位
-      await _restoreSettingCompanionFiles(
-        recycleBinPath: recycleBinPath,
-        recycleFilePath: item.recycleFilePath,
-        targetFilePath: targetFilePath,
+      // 生成文件路径并确保目标目录存在
+      final target = await _prepareSettingRestoreTarget(
+        bookFolderPath: bookFolderPath,
+        finalTitle: finalTitle,
+        groupName: groupName,
       );
+      final String newRelativePath = target.newRelativePath;
+      final String targetFilePath = target.targetFilePath;
+
+      // 移动正文与伴生文件，并记录移动明细用于失败回滚
+      final itemMoves = <({String from, String to})>[];
+      try {
+        await _moveSettingItemFiles(
+          recycleFile: recycleFile,
+          recycleBinPath: recycleBinPath,
+          item: item,
+          targetFilePath: targetFilePath,
+          movedLog: itemMoves,
+        );
+      } catch (e) {
+        await _rollbackMovedFiles(itemMoves);
+        debugPrint('批量恢复设定项文件移动失败: $e');
+        return null;
+      }
 
       // 创建恢复后的 SettingItemModel
       final restoredItem =
@@ -1042,6 +1120,8 @@ class RecycleItemService {
             ..title = finalTitle
             ..groupUuid = targetGroupUuid;
 
+      // 文件已全部落位，交由调用方在事务提交失败时统一回滚
+      movedLog?.addAll(itemMoves);
       return restoredItem;
     } catch (e) {
       debugPrint('批量恢复设定项失败: $e');
@@ -1056,14 +1136,9 @@ class RecycleItemService {
     required String finalTitle,
     required String groupName,
   }) async {
-    final String sanitizedTitle = _sanitizeFileName(finalTitle);
+    final String rawTitle = _sanitizeFileName(finalTitle);
+    final String sanitizedTitle = rawTitle.isEmpty ? '未命名设定' : rawTitle;
     final String sanitizedGroup = _sanitizeFileName(groupName);
-    final String newRelativePath = groupName.isNotEmpty
-        ? joinRelativePath([
-            sanitizedGroup,
-            '$sanitizedTitle${GlobalConstants.settingFileExtension}',
-          ])
-        : '$sanitizedTitle${GlobalConstants.settingFileExtension}';
 
     final String targetDirPath = groupName.isNotEmpty
         ? '$bookFolderPath${Platform.pathSeparator}settings${Platform.pathSeparator}$sanitizedGroup'
@@ -1072,6 +1147,15 @@ class RecycleItemService {
     if (!targetDir.existsSync()) {
       await targetDir.create(recursive: true);
     }
+
+    // 目标目录已有同名文件时追加后缀，避免 rename 覆盖已有正文
+    final String uniqueFileName = _resolveUniqueFileNameSync(
+      targetDirPath,
+      '$sanitizedTitle${GlobalConstants.settingFileExtension}',
+    );
+    final String newRelativePath = groupName.isNotEmpty
+        ? joinRelativePath([sanitizedGroup, uniqueFileName])
+        : uniqueFileName;
 
     final targetFilePath =
         '$bookFolderPath${Platform.pathSeparator}settings'
@@ -1104,6 +1188,8 @@ class RecycleItemService {
     final restoredItems = <SettingItemModel>[];
     final itemIdsToDelete = <int>[];
     final restoredUuids = <String>[];
+    // 所有已从回收站搬出的文件（含伴生文件），事务失败时按逆序搬回
+    final movedFiles = <({String from, String to})>[];
     int successCount = 0;
     int failCount = 0;
 
@@ -1130,6 +1216,7 @@ class RecycleItemService {
           bookFolderPath: bookFolderPath,
           existingItems: existingItems,
           existingGroups: existingGroups,
+          movedLog: movedFiles,
         );
         if (restored == null) {
           failCount++;
@@ -1145,14 +1232,25 @@ class RecycleItemService {
 
     // 单事务批量写入：删除回收项记录 + 存入恢复的设定项记录
     if (restoredItems.isNotEmpty || itemIdsToDelete.isNotEmpty) {
-      await _db.writeTxn(() async {
-        if (itemIdsToDelete.isNotEmpty) {
-          await _db.recycleItemModels.deleteAll(itemIdsToDelete);
-        }
-        if (restoredItems.isNotEmpty) {
-          await _db.settingItemModels.putAll(restoredItems);
-        }
-      });
+      try {
+        await _db.writeTxn(() async {
+          if (itemIdsToDelete.isNotEmpty) {
+            await _db.recycleItemModels.deleteAll(itemIdsToDelete);
+          }
+          if (restoredItems.isNotEmpty) {
+            await _db.settingItemModels.putAll(restoredItems);
+          }
+        });
+      } catch (e) {
+        // 事务失败时数据库仍是回收站状态，文件必须搬回保持两边一致
+        await _rollbackMovedFiles(movedFiles);
+        debugPrint('批量恢复设定项写入失败，已回滚文件移动: $e');
+        return (
+          success: 0,
+          fail: items.length,
+          restoredUuids: const <String>[],
+        );
+      }
     }
 
     return (success: successCount, fail: failCount, restoredUuids: restoredUuids);
@@ -1341,6 +1439,7 @@ class RecycleItemService {
     required String recycleBinPath,
     required String recycleFilePath,
     required String targetFilePath,
+    List<({String from, String to})>? movedLog,
   }) async {
     for (final String suffix
         in BookFolderService.settingCompanionFileSuffixes) {
@@ -1362,7 +1461,9 @@ class RecycleItemService {
         if (targetFile.existsSync()) {
           await targetFile.delete();
         }
+        final String sourcePath = sourceFile.path;
         await sourceFile.rename(targetPath);
+        movedLog?.add((from: sourcePath, to: targetPath));
       } catch (e) {
         debugPrint('设定项伴生文件恢复失败: $targetPath，$e');
       }
@@ -1386,6 +1487,40 @@ class RecycleItemService {
         }
       } catch (e) {
         debugPrint('设定项伴生文件彻底删除失败: ${file.path}，$e');
+      }
+    }
+  }
+
+  /// 在同一目录下解析不冲突的文件名
+  ///
+  /// 目标目录里已有同名文件时追加 “(n)” 后缀，避免 rename 静默覆盖已有正文
+  String _resolveUniqueFileNameSync(String dirPath, String baseName) {
+    final int dotIndex = baseName.lastIndexOf('.');
+    final String stem = dotIndex > 0 ? baseName.substring(0, dotIndex) : baseName;
+    final String extension = dotIndex > 0 ? baseName.substring(dotIndex) : '';
+
+    String candidate = baseName;
+    int suffix = 1;
+    while (File('$dirPath${Platform.pathSeparator}$candidate').existsSync()) {
+      candidate = '$stem ($suffix)$extension';
+      suffix++;
+    }
+    return candidate;
+  }
+
+  /// 事务失败时按逆序把已移动的文件搬回原路径（尽力而为）
+  ///
+  /// 恢复流程都是“先移文件、后写记录”，记录未落盘却保留已移动的文件，
+  /// 会同时产生孤儿正文和指向失效路径的回收项
+  Future<void> _rollbackMovedFiles(List<({String from, String to})> moves) async {
+    for (final move in moves.reversed) {
+      try {
+        final movedFile = File(move.to);
+        if (await movedFile.exists()) {
+          await movedFile.rename(move.from);
+        }
+      } catch (e) {
+        debugPrint('回滚已移动文件失败: ${move.to} -> ${move.from}，$e');
       }
     }
   }

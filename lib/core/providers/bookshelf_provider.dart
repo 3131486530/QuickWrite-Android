@@ -118,21 +118,34 @@ class BookshelfProvider extends ChangeNotifier {
     
     // 创建目标目录
     await targetDir.create(recursive: true);
-    
-    // 递归复制所有文件和子目录
-    await for (final entity in sourceDir.list(recursive: true)) {
-      final relativePath = p.relative(entity.path, from: sourcePath);
-      final newEntityPath = p.join(targetPath, relativePath);
-      
-      if (entity is File) {
-        await File(entity.path).copy(newEntityPath);
-      } else if (entity is Directory) {
-        await Directory(newEntityPath).create(recursive: true);
+
+    try {
+      // 递归复制所有文件和子目录
+      await for (final entity in sourceDir.list(recursive: true)) {
+        final relativePath = p.relative(entity.path, from: sourcePath);
+        final newEntityPath = p.join(targetPath, relativePath);
+
+        if (entity is File) {
+          await File(entity.path).copy(newEntityPath);
+        } else if (entity is Directory) {
+          await Directory(newEntityPath).create(recursive: true);
+        }
       }
+
+      // 删除源目录
+      await sourceDir.delete(recursive: true);
+    } catch (e) {
+      // 复制中途失败会留下半成品目标目录，先清理，避免下次恢复因目录已存在
+      // 而追加 “(n)” 后缀，最终产生多个空壳书籍目录
+      try {
+        if (targetDir.existsSync()) {
+          await targetDir.delete(recursive: true);
+        }
+      } catch (cleanupError) {
+        debugPrint('清理未完成的目录移动目标失败: $cleanupError');
+      }
+      rethrow;
     }
-    
-    // 删除源目录
-    await sourceDir.delete(recursive: true);
   }
 
   /// 供右侧网格使用的 Getter：按用户的拖拽顺序 (orderIndex) 排列
@@ -519,20 +532,35 @@ class BookshelfProvider extends ChangeNotifier {
     
     // 移动文件夹到回收站（使用安全移动方法）
     final bookDirectory = Directory(bookFolderPath);
+    bool folderMoved = false;
     if (bookDirectory.existsSync()) {
       await _moveDirectorySafely(bookFolderPath, recycleFolderPath);
+      folderMoved = Directory(recycleFolderPath).existsSync();
     }
     
     // 创建回收站记录
     final recycleBinItem = RecycleBinModel.fromBookModel(book, recycleFolderName);
     
     // 从 Isar 数据库中删除书籍记录（保留章节，恢复时需要）
-    await _isar.writeTxn(() async {
-      // 删除书籍记录（章节保留，恢复时需要）
-      await _isar.bookModels.delete(book.id);
-      // 存入回收站记录
-      await _isar.recycleBinModels.put(recycleBinItem);
-    });
+    try {
+      await _isar.writeTxn(() async {
+        // 删除书籍记录（章节保留，恢复时需要）
+        await _isar.bookModels.delete(book.id);
+        // 存入回收站记录
+        await _isar.recycleBinModels.put(recycleBinItem);
+      });
+    } catch (e) {
+      // 记录没写进去却把文件夹留在回收站，会变成既不在书架也不在回收站的孤儿目录
+      if (folderMoved) {
+        try {
+          await _moveDirectorySafely(recycleFolderPath, bookFolderPath);
+        } catch (moveBackError) {
+          debugPrint('删除书籍失败后搬回文件夹失败: $moveBackError');
+        }
+      }
+      debugPrint('删除书籍失败: $e');
+      rethrow;
+    }
 
     // 更新内存数据并通知 UI 重绘
     _allBooks.removeWhere((b) => b.uuid == book.uuid);
@@ -578,32 +606,50 @@ class BookshelfProvider extends ChangeNotifier {
     // 创建回收站记录列表
     final recycleBinItems = <RecycleBinModel>[];
     
-    // 移动所有文件夹到回收站
+    // 移动所有文件夹到回收站，并记录移动明细用于事务失败回滚
+    final movedFolders = <({String from, String to})>[];
     for (final book in books) {
       final bookFolderPath = '$worksPath${Platform.pathSeparator}${book.title}';
       final bookDirectory = Directory(bookFolderPath);
       
+      // 生成回收站文件夹名称（使用 UUID）
+      final recycleFolderName = const Uuid().v4();
+      final recycleFolderPath = '$recycleBinPath${Platform.pathSeparator}$recycleFolderName';
+      
       if (bookDirectory.existsSync()) {
-        // 生成回收站文件夹名称（使用 UUID）
-        final recycleFolderName = const Uuid().v4();
-        final recycleFolderPath = '$recycleBinPath${Platform.pathSeparator}$recycleFolderName';
-        
         // 移动文件夹（使用安全移动方法）
         await _moveDirectorySafely(bookFolderPath, recycleFolderPath);
-        
-        // 创建回收站记录
-        final recycleBinItem = RecycleBinModel.fromBookModel(book, recycleFolderName);
-        recycleBinItems.add(recycleBinItem);
+        if (Directory(recycleFolderPath).existsSync()) {
+          movedFolders.add((from: bookFolderPath, to: recycleFolderPath));
+        }
       }
+      
+      // 文件夹缺失时同样保留回收站记录：书籍记录一旦删除，
+      // 没有回收项就无法在界面上看到这本书，章节记录也会彻底失联
+      recycleBinItems.add(RecycleBinModel.fromBookModel(book, recycleFolderName));
     }
 
     // 在一个事务中删除所有书籍记录（保留章节，恢复时需要），并存入回收站
-    await _isar.writeTxn(() async {
-      // 删除书籍记录（章节保留，恢复时需要）
-      await _isar.bookModels.deleteAll(idsToDelete);
-      // 存入回收站记录
-      await _isar.recycleBinModels.putAll(recycleBinItems);
-    });
+    try {
+      await _isar.writeTxn(() async {
+        // 删除书籍记录（章节保留，恢复时需要）
+        await _isar.bookModels.deleteAll(idsToDelete);
+        // 存入回收站记录
+        await _isar.recycleBinModels.putAll(recycleBinItems);
+      });
+    } catch (e) {
+      // 事务失败时书籍记录仍在，文件夹必须搬回原位，
+      // 否则这批书会变成书架里有记录、磁盘上没有正文的“空壳书”
+      for (final moved in movedFolders.reversed) {
+        try {
+          await _moveDirectorySafely(moved.to, moved.from);
+        } catch (moveBackError) {
+          debugPrint('批量删除书籍失败后搬回文件夹失败: ${moved.from}，$moveBackError');
+        }
+      }
+      debugPrint('批量删除书籍失败: $e');
+      rethrow;
+    }
 
     // 更新内存数据
     _allBooks.removeWhere((b) => uuidsToDelete.contains(b.uuid));
@@ -637,13 +683,17 @@ class BookshelfProvider extends ChangeNotifier {
   /// [newTitle] 新书名（如果有重名冲突）
   /// 返回恢复是否成功
   Future<bool> restoreFromRecycleBin(RecycleBinModel recycledBook, {String? newTitle}) async {
+    // 记录本次恢复已移动的目标目录与改动前的序号，失败时按原状回滚
+    String? movedToFolderPath;
+    String recycleFolderPath = '';
+    final Map<String, int> orderIndexBackup = <String, int>{};
     try {
       // 获取路径
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
       final worksPath = await AppPaths.instance.getBooksPath();
       
       // 回收站中的文件夹路径
-      final recycleFolderPath = '$recycleBinPath${Platform.pathSeparator}${recycledBook.recycleFolderName}';
+      recycleFolderPath = '$recycleBinPath${Platform.pathSeparator}${recycledBook.recycleFolderName}';
       
       // 恢复后的文件夹名称（使用新标题或原标题）
       final restoredFolderName = newTitle ?? recycledBook.title;
@@ -658,12 +708,27 @@ class BookshelfProvider extends ChangeNotifier {
         suffix++;
       }
       
-      // 移动文件夹（使用安全移动方法）
+      // 回收站里的书籍文件夹必须真实存在，否则恢复出来的书没有任何正文，
+      // 且回收项记录一旦删除就再也无法重试
       final recycleDir = Directory(recycleFolderPath);
-      if (recycleDir.existsSync()) {
-        await _moveDirectorySafely(recycleFolderPath, finalFolderPath);
+      if (!recycleDir.existsSync()) {
+        debugPrint('回收站书籍文件夹不存在，已取消恢复: $recycleFolderPath');
+        return false;
       }
-      
+
+      // 移动文件夹（使用安全移动方法）
+      try {
+        await _moveDirectorySafely(recycleFolderPath, finalFolderPath);
+      } catch (e) {
+        debugPrint('恢复书籍文件夹失败，已取消恢复: $e');
+        return false;
+      }
+      if (!Directory(finalFolderPath).existsSync()) {
+        debugPrint('恢复后书籍文件夹缺失，已取消恢复: $finalFolderPath');
+        return false;
+      }
+      movedToFolderPath = finalFolderPath;
+
       // 创建恢复后的 BookModel
       final restoredBook = recycledBook.toBookModel(
         newTitle: finalFolderName,
@@ -673,6 +738,7 @@ class BookshelfProvider extends ChangeNotifier {
       // 把现有所有书的 orderIndex +1，腾出第一个位置，并记录本次顺序调整
       final reorderTime = DateTime.now();
       for (var book in _allBooks) {
+        orderIndexBackup[book.uuid] = book.orderIndex;
         book.orderIndex++;
         book.orderUpdatedAt = reorderTime;
       }
@@ -695,6 +761,22 @@ class BookshelfProvider extends ChangeNotifier {
 
       return true;
     } catch (e) {
+      // 文件夹已搬出回收站但记录未落盘时，把文件夹搬回原处，
+      // 否则回收站留下没有正文的记录、书籍目录留下没有记录的孤儿文件夹
+      if (movedToFolderPath != null) {
+        try {
+          await _moveDirectorySafely(movedToFolderPath, recycleFolderPath);
+        } catch (moveBackError) {
+          debugPrint('恢复失败后搬回回收站失败: $moveBackError');
+        }
+      }
+      // 还原内存中已被改动的书籍序号，避免与数据库不一致
+      for (final book in _allBooks) {
+        final int? oldOrderIndex = orderIndexBackup[book.uuid];
+        if (oldOrderIndex != null) {
+          book.orderIndex = oldOrderIndex;
+        }
+      }
       debugPrint('恢复书籍失败: $e');
       return false;
     }

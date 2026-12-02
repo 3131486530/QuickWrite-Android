@@ -474,7 +474,12 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       icon: Icons.restore,
       onConfirm: () async {
         final success = await bookshelfProvider.restoreFromRecycleBin(book);
-        if (!success) return;
+        if (!success) {
+          // 回收站文件夹缺失或写入失败时保持回收项不变，明确告知便于用户重试
+          if (!mounted) return;
+          SnackBarService.show(context, '「${book.title}」恢复失败，请稍后重试');
+          return;
+        }
         await recycleBinProvider.refresh();
         // 等待期间用户可能已离开回收站页面，销毁后再 setState 会抛异常
         if (!mounted) return;
@@ -563,7 +568,12 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
           );
           success = restored != null;
         }
-        if (!success) return;
+        if (!success) {
+          // 正文缺失或写入失败时回收项保持不变，明确提示便于用户重试或彻底删除
+          if (!mounted) return;
+          SnackBarService.show(context, '「${item.title}」恢复失败，请稍后重试');
+          return;
+        }
         // 等待期间用户可能已离开回收站页面，销毁后再 setState 会抛异常
         if (!mounted) return;
         // 从选中集合中移除已恢复的项目，同步全选复选框和选中计数
