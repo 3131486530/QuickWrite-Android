@@ -338,14 +338,26 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
           context: context,
           message: '正在彻底删除 ${selectedItems.length} 个项目，请稍候...',
         );
+        int deletedCount = 0;
         try {
-          await recycleBinProvider.deleteItemsPermanentlyBatch(selectedItems);
-          _deselectAll();
-          if (mounted) {
-            SnackBarService.show(context, '已彻底删除 ${selectedItems.length} 个项目');
-          }
+          deletedCount = await recycleBinProvider.deleteItemsPermanentlyBatch(
+            selectedItems,
+          );
         } finally {
           dismissLoading();
+        }
+        _deselectAll();
+        if (!mounted) return;
+        if (deletedCount == 0) {
+          SnackBarService.show(context, '彻底删除失败，请稍后重试');
+        } else if (deletedCount < selectedItems.length) {
+          final failCount = selectedItems.length - deletedCount;
+          SnackBarService.show(
+            context,
+            '已彻底删除 $deletedCount 个项目，$failCount 个删除失败',
+          );
+        } else {
+          SnackBarService.show(context, '已彻底删除 $deletedCount 个项目');
         }
       },
     );
@@ -407,15 +419,18 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       cancelText: '取消',
       onConfirm: () async {
         final dismissLoading = showLoadingDialog(context: context, message: '正在清空回收站，请稍候...');
+        final bool cleared;
         try {
-          await provider.emptyItemsRecycleBin();
+          cleared = await provider.emptyItemsRecycleBin();
         } finally {
           dismissLoading();
         }
         _deselectAll();
-        if (mounted) {
-          SnackBarService.show(context, '已清空章节回收站，共删除 $count 个项目');
-        }
+        if (!mounted) return;
+        SnackBarService.show(
+          context,
+          cleared ? '已清空章节回收站，共删除 $count 个项目' : '清空失败，请稍后重试',
+        );
       },
     );
   }
@@ -551,9 +566,15 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       confirmText: '删除',
       cancelText: '取消',
       onConfirm: () async {
-        await recycleBinProvider.deleteItemPermanently(item);
+        final bool deleted = await recycleBinProvider.deleteItemPermanently(
+          item,
+        );
         // 等待期间页面可能已销毁，销毁后再 setState 会抛异常
         if (!mounted) return;
+        if (!deleted) {
+          SnackBarService.show(context, '「${item.title}」删除失败，请稍后重试');
+          return;
+        }
         // 从选中集合中移除已删除的项目，同步全选复选框和选中计数
         setState(() {
           _selectedItemUuids.remove(uuid);

@@ -556,8 +556,10 @@ class RecycleBinProvider extends ChangeNotifier {
       existingVolumesOf: (bookUuid) => existingVolumesByBook[bookUuid] ?? [],
     );
 
-    if (result.success > 0) {
-      final restoredUuids = items.map((i) => i.uuid).toSet();
+    if (result.restoredUuids.isNotEmpty) {
+      // 只移除真正恢复成功的回收项：部分失败时失败项仍需留在列表里，
+      // 否则界面显示已恢复、重启后又从数据库读回来
+      final restoredUuids = result.restoredUuids.toSet();
       _allRecycledItems.removeWhere((i) => restoredUuids.contains(i.uuid));
       notifyListeners();
       // 恢复的章节已重新落盘，交由云同步服务安排一次同步
@@ -590,8 +592,10 @@ class RecycleBinProvider extends ChangeNotifier {
       existingGroupsOf: (bookUuid) => existingGroupsByBook[bookUuid] ?? [],
     );
 
-    if (result.success > 0) {
-      final restoredUuids = items.map((i) => i.uuid).toSet();
+    if (result.restoredUuids.isNotEmpty) {
+      // 只移除真正恢复成功的回收项：部分失败时失败项仍需留在列表里，
+      // 否则界面显示已恢复、重启后又从数据库读回来
+      final restoredUuids = result.restoredUuids.toSet();
       _allRecycledItems.removeWhere((i) => restoredUuids.contains(i.uuid));
       notifyListeners();
       // 恢复的设定项已重新落盘，交由云同步服务安排一次同步
@@ -604,31 +608,50 @@ class RecycleBinProvider extends ChangeNotifier {
   /// 彻底删除单个回收项
   ///
   /// [item] 要彻底删除的回收项
-  Future<void> deleteItemPermanently(RecycleItemModel item) async {
+  /// 返回是否删除成功，失败时调用方需提示用户
+  Future<bool> deleteItemPermanently(RecycleItemModel item) async {
+    final bool deleted =
+        await RecycleItemService.instance.deleteItemPermanently(item);
+    // 删除失败时保留内存中的回收项，避免界面消失、重启后又出现
+    if (!deleted) return false;
+    // 记录真正删除后再登记远端清理，避免本地删除失败仍清掉云端文件
     await _enqueueRemoteDeletes([item]);
-    await RecycleItemService.instance.deleteItemPermanently(item);
     _allRecycledItems.removeWhere((i) => i.uuid == item.uuid);
     notifyListeners();
+    return true;
   }
 
   /// 批量彻底删除回收项
   ///
   /// [items] 要彻底删除的回收项列表
-  Future<void> deleteItemsPermanentlyBatch(List<RecycleItemModel> items) async {
-    await _enqueueRemoteDeletes(items);
-    await RecycleItemService.instance.deleteItemsPermanentlyBatch(items);
-    final uuidsToDelete = items.map((i) => i.uuid).toSet();
-    _allRecycledItems.removeWhere((i) => uuidsToDelete.contains(i.uuid));
+  /// 返回实际删除成功的数量，小于入参长度时说明部分项删除失败
+  Future<int> deleteItemsPermanentlyBatch(List<RecycleItemModel> items) async {
+    final List<String> deletedUuids =
+        await RecycleItemService.instance.deleteItemsPermanentlyBatch(items);
+    if (deletedUuids.isEmpty) return 0;
+
+    final deletedSet = deletedUuids.toSet();
+    final deletedItems = items.where((i) => deletedSet.contains(i.uuid));
+    await _enqueueRemoteDeletes(deletedItems);
+    _allRecycledItems.removeWhere((i) => deletedSet.contains(i.uuid));
     notifyListeners();
+    return deletedUuids.length;
   }
 
   /// 清空章节回收站
-  Future<void> emptyItemsRecycleBin() async {
-    if (_allRecycledItems.isEmpty) return;
-    await _enqueueRemoteDeletes(_allRecycledItems);
-    await RecycleItemService.instance.emptyItems();
+  ///
+  /// 返回是否清空成功，失败时调用方需提示用户
+  Future<bool> emptyItemsRecycleBin() async {
+    if (_allRecycledItems.isEmpty) return true;
+    // 先复制一份待清理的回收项，数据库记录清空后仍可据此登记远端删除
+    final itemsToClear = List<RecycleItemModel>.of(_allRecycledItems);
+    final bool cleared = await RecycleItemService.instance.emptyItems();
+    // 清空失败时数据库记录仍在，不能把界面列表清掉
+    if (!cleared) return false;
+    await _enqueueRemoteDeletes(itemsToClear);
     _allRecycledItems.clear();
     notifyListeners();
+    return true;
   }
 
   /// 登记彻底删除的回收项对应的远端文件

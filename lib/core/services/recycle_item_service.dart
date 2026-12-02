@@ -851,18 +851,25 @@ class RecycleItemService {
   /// [bookFolderPathOf] 根据 bookUuid 返回书籍文件夹根路径
   /// [existingChaptersOf] 根据 bookUuid 返回该书现有章节列表
   /// [existingVolumesOf] 根据 bookUuid 返回该书现有分卷列表
-  /// 返回 (成功数量, 失败数量)
-  Future<({int success, int fail})> restoreChaptersBatch({
+  /// 返回 (成功数量, 失败数量, 成功恢复的回收项 UUID 列表)
+  ///
+  /// [restoredUuids] 供调用方精确移除已恢复的回收项，避免部分失败时
+  /// 把失败项也从界面列表中移除，出现"显示已恢复、重启后又回来"的错乱
+  Future<({int success, int fail, List<String> restoredUuids})>
+  restoreChaptersBatch({
     required List<RecycleItemModel> items,
     required String Function(String bookUuid) bookFolderPathOf,
     required List<ChapterModel> Function(String bookUuid) existingChaptersOf,
     required List<VolumeModel> Function(String bookUuid) existingVolumesOf,
   }) async {
-    if (items.isEmpty) return (success: 0, fail: 0);
+    if (items.isEmpty) {
+      return (success: 0, fail: 0, restoredUuids: const <String>[]);
+    }
 
     final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
     final restoredChapters = <ChapterModel>[];
     final itemIdsToDelete = <int>[];
+    final restoredUuids = <String>[];
     int successCount = 0;
     int failCount = 0;
 
@@ -896,6 +903,7 @@ class RecycleItemService {
         }
         restoredChapters.add(restored);
         itemIdsToDelete.add(item.id);
+        restoredUuids.add(item.uuid);
         existingChapters.add(restored);
         successCount++;
       }
@@ -913,7 +921,7 @@ class RecycleItemService {
       });
     }
 
-    return (success: successCount, fail: failCount);
+    return (success: successCount, fail: failCount, restoredUuids: restoredUuids);
   }
 
   /// 解析设定项恢复时使用的 UUID 与唯一标题（处理 UUID 冲突与重名后缀）
@@ -1077,18 +1085,25 @@ class RecycleItemService {
   /// [bookFolderPathOf] 根据 bookUuid 返回书籍文件夹根路径
   /// [existingItemsOf] 根据 bookUuid 返回该书现有设定项列表
   /// [existingGroupsOf] 根据 bookUuid 返回该书现有分组列表
-  /// 返回 (成功数量, 失败数量)
-  Future<({int success, int fail})> restoreSettingItemsBatch({
+  /// 返回 (成功数量, 失败数量, 成功恢复的回收项 UUID 列表)
+  ///
+  /// [restoredUuids] 供调用方精确移除已恢复的回收项，避免部分失败时
+  /// 把失败项也从界面列表中移除，出现"显示已恢复、重启后又回来"的错乱
+  Future<({int success, int fail, List<String> restoredUuids})>
+  restoreSettingItemsBatch({
     required List<RecycleItemModel> items,
     required String Function(String bookUuid) bookFolderPathOf,
     required List<SettingItemModel> Function(String bookUuid) existingItemsOf,
     required List<SettingGroupModel> Function(String bookUuid) existingGroupsOf,
   }) async {
-    if (items.isEmpty) return (success: 0, fail: 0);
+    if (items.isEmpty) {
+      return (success: 0, fail: 0, restoredUuids: const <String>[]);
+    }
 
     final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
     final restoredItems = <SettingItemModel>[];
     final itemIdsToDelete = <int>[];
+    final restoredUuids = <String>[];
     int successCount = 0;
     int failCount = 0;
 
@@ -1122,6 +1137,7 @@ class RecycleItemService {
         }
         restoredItems.add(restored);
         itemIdsToDelete.add(item.id);
+        restoredUuids.add(item.uuid);
         existingItems.add(restored);
         successCount++;
       }
@@ -1139,7 +1155,7 @@ class RecycleItemService {
       });
     }
 
-    return (success: successCount, fail: failCount);
+    return (success: successCount, fail: failCount, restoredUuids: restoredUuids);
   }
 
   // ================= 彻底删除 =================
@@ -1147,7 +1163,8 @@ class RecycleItemService {
   /// 彻底删除单个回收项
   ///
   /// [item] 要彻底删除的回收项
-  Future<void> deleteItemPermanently(RecycleItemModel item) async {
+  /// 返回是否彻底删除成功（回收文件与数据库记录都已清理）
+  Future<bool> deleteItemPermanently(RecycleItemModel item) async {
     try {
       // 删除回收站中的文件
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
@@ -1170,23 +1187,38 @@ class RecycleItemService {
       await _db.writeTxn(() async {
         await _db.recycleItemModels.delete(item.id);
       });
+      return true;
     } catch (e) {
       debugPrint('彻底删除回收项失败: $e');
+      return false;
     }
   }
 
   /// 批量彻底删除回收项
   ///
   /// [items] 要彻底删除的回收项列表
-  Future<void> deleteItemsPermanentlyBatch(List<RecycleItemModel> items) async {
-    if (items.isEmpty) return;
+  /// 返回成功删除的回收项 UUID 列表
+  ///
+  /// 单个回收项的文件删除失败不影响其余项，失败项保留数据库记录，
+  /// 调用方据返回值只移除真正删除成功的条目，避免界面与磁盘状态不一致
+  Future<List<String>> deleteItemsPermanentlyBatch(
+    List<RecycleItemModel> items,
+  ) async {
+    if (items.isEmpty) return const <String>[];
 
+    final String recycleBinPath;
     try {
-      final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-      final idsToDelete = items.map((i) => i.id).toList();
+      recycleBinPath = await AppPaths.instance.getRecycleBinPath();
+    } catch (e) {
+      debugPrint('批量彻底删除回收项失败: $e');
+      return const <String>[];
+    }
 
-      // 删除所有文件
-      for (final item in items) {
+    final deletedUuids = <String>[];
+    final idsToDelete = <int>[];
+
+    for (final item in items) {
+      try {
         final recycleFileFullPath =
             '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}';
         final file = File(recycleFileFullPath);
@@ -1201,21 +1233,34 @@ class RecycleItemService {
             item.recycleFilePath,
           );
         }
+        idsToDelete.add(item.id);
+        deletedUuids.add(item.uuid);
+      } catch (e) {
+        debugPrint('彻底删除回收项失败: ${item.uuid}，$e');
       }
+    }
 
-      // 批量删除数据库记录
+    if (idsToDelete.isEmpty) return const <String>[];
+
+    // 批量删除数据库记录
+    try {
       await _db.writeTxn(() async {
         await _db.recycleItemModels.deleteAll(idsToDelete);
       });
     } catch (e) {
-      debugPrint('批量彻底删除回收项失败: $e');
+      debugPrint('批量彻底删除回收项记录失败: $e');
+      return const <String>[];
     }
+
+    return deletedUuids;
   }
 
   // ================= 清空回收站 =================
 
   /// 清空所有回收项
-  Future<void> emptyItems() async {
+  ///
+  /// 返回是否清空成功；失败时数据库记录仍在，调用方不应清空界面列表
+  Future<bool> emptyItems() async {
     try {
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
       final itemsDir = Directory(
@@ -1231,8 +1276,10 @@ class RecycleItemService {
       await _db.writeTxn(() async {
         await _db.recycleItemModels.clear();
       });
+      return true;
     } catch (e) {
       debugPrint('清空回收项失败: $e');
+      return false;
     }
   }
 
