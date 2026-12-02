@@ -221,7 +221,7 @@ Future<T?> _showMobileFloatingPanel<T>({
             Animation<double> secondaryAnimation,
             Widget dialogChild,
           ) => FadeTransition(
-            opacity: Curves.easeOut.transform(animation),
+            opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
             child: dialogChild,
           ),
     ),
