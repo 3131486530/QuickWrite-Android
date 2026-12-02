@@ -200,6 +200,8 @@ class SettingsService extends ChangeNotifier {
         debugPrint('已加载配置文件: $_settings');
       } catch (e) {
         debugPrint('解析配置文件失败: $e，使用默认设置');
+        // 损坏的配置稍后会被默认值覆盖，先把原始内容留档
+        await _backupCorruptedConfig(configFile);
         _settings = _platformDefaults;
         _isFirstLaunch = false; // 配置文件存在但损坏，不是首次启动
         // 尝试修复损坏的配置文件
@@ -238,6 +240,22 @@ class SettingsService extends ChangeNotifier {
     } catch (e) {
       debugPrint('保存配置文件失败: $e');
       return false;
+    }
+  }
+
+  /// 备份损坏的配置文件
+  ///
+  /// 解析失败后会以默认值覆盖写入，先另存原始内容，避免用户设置不可恢复。
+  Future<void> _backupCorruptedConfig(File configFile) async {
+    try {
+      String target = '${configFile.path}.corrupt';
+      if (await File(target).exists()) {
+        target = '${configFile.path}.${DateTime.now().millisecondsSinceEpoch}.corrupt';
+      }
+      await configFile.copy(target);
+      debugPrint('损坏的配置文件已备份: $target');
+    } catch (e) {
+      debugPrint('备份损坏的配置文件失败: $e');
     }
   }
 
