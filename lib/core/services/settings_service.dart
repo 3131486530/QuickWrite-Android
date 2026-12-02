@@ -228,7 +228,10 @@ class SettingsService extends ChangeNotifier {
       final jsonMap = Map<String, dynamic>.from(_settings.toJson())
         ..[_syncStampKey] = resolvedStamp;
       final jsonContent = const JsonEncoder.withIndent('  ').convert(jsonMap);
-      await configFile.writeAsString(jsonContent);
+      // 先写临时文件再重命名，避免写入中断留下被截断的配置文件
+      final File tempFile = File('${configFile.path}.tmp');
+      await tempFile.writeAsString(jsonContent, flush: true);
+      await tempFile.rename(configFile.path);
       _settingsSyncStamp = resolvedStamp;
       debugPrint('配置已保存: $_settings');
       return true;

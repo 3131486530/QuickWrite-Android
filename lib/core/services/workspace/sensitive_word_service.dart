@@ -127,7 +127,10 @@ class SensitiveWordService extends ChangeNotifier {
         await parentDir.create(recursive: true);
       }
       final content = const JsonEncoder.withIndent('  ').convert({'words': _words});
-      await file.writeAsString(content);
+      // 先写临时文件再重命名，避免写入中断把词库写坏
+      final File tempFile = File('${file.path}.tmp');
+      await tempFile.writeAsString(content, flush: true);
+      await tempFile.rename(file.path);
       // 词库已落盘，交由云同步服务安排一次同步
       CloudSyncService.instance.notifyLocalChange();
       return true;
