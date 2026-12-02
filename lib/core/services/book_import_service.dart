@@ -89,63 +89,15 @@ class BookImportService {
     ProgressCallback? onProgress,
   }) async {
     try {
-      // 1. 获取书名
-      final file = File(filePath);
-      if (!await file.exists()) {
-        return ImportResult(
-          success: false,
-          errorMessage: '文件不存在',
-        );
-      }
-      
-      final fileName = file.path.split(Platform.pathSeparator).last;
-      final extension = fileName.split('.').last.toLowerCase();
-      
-      // 检查文件格式
-      if (extension != 'txt' && extension != 'docx') {
-        return ImportResult(
-          success: false,
-          errorMessage: '不支持的文件格式，仅支持 txt 和 docx',
-        );
-      }
-      
-      // 使用传入的书名或文件名（去除扩展名）
-      final title = bookTitle ?? fileName.replaceAll(RegExp(r'\.[^.]+$'), '');
-      
-      onProgress?.call(0, 100, '正在读取文件...');
-      
-      // 2. 校验文件大小，避免大文件整读导致内存溢出
-      final sizeError = await _checkFileSize(file);
-      if (sizeError != null) {
-        return ImportResult(
-          success: false,
-          errorMessage: sizeError,
-        );
-      }
-
-      // 3. 读取文件内容：txt 走流式解码，docx 需要整包解析
-      final content = extension == 'docx'
-          ? _decodeDocxBytes(await file.readAsBytes())
-          : await _readTxtFileStreaming(file, onProgress: onProgress);
-      
-      if (content.isEmpty) {
-        return ImportResult(
-          success: false,
-          errorMessage: '文件内容为空',
-        );
-      }
-      
-      onProgress?.call(10, 100, '正在解析文本...');
-      
-      // 4. 解析文本内容
-      final parseResult = _parser.parse(content);
-      
-      if (parseResult.chapters.isEmpty) {
-        return ImportResult(
-          success: false,
-          errorMessage: '未能识别到章节内容',
-        );
-      }
+      // 1-3. 校验文件、读取正文并解析出章节结构
+      final prepared = await _prepareParsedBook(
+        filePath: filePath,
+        bookTitle: bookTitle,
+        onProgress: onProgress,
+      );
+      if (prepared.error != null) return prepared.error!;
+      final title = prepared.title!;
+      final parseResult = prepared.parseResult!;
       
       onProgress?.call(20, 100, '正在创建书籍目录...');
       
@@ -157,60 +109,18 @@ class BookImportService {
       // 5. 导入章节文件并创建章节数据（主要耗时操作，占 25-90%）
       final chapters = <ChapterModel>[];
       final volumes = <VolumeModel>[];
-      int totalWordCount = 0;
-      final totalChapters = parseResult.chapters.length;
-
-      // 为解析出的分卷生成 UUID 映射
-      final volumeUuidMap = <String, String>{};
-      for (final volumeName in parseResult.volumes) {
-        final volumeUuid = const Uuid().v4();
-        volumeUuidMap[volumeName] = volumeUuid;
-        volumes.add(VolumeModel()
-          ..uuid = volumeUuid
-          ..bookUuid = '' // 稍后在 Provider 中设置
-          ..name = volumeName
-          ..orderIndex = volumeUuidMap.length - 1
-          ..createdAt = DateTime.now()
-          ..updatedAt = DateTime.now());
-      }
+      final volumeUuidMap = _buildVolumesFromParse(
+        parseResult.volumes,
+        volumes,
+      );
       
-      for (int i = 0; i < totalChapters; i++) {
-        final parsedChapter = parseResult.chapters[i];
-        
-        // 更新进度（导入章节占 25-90%）
-        final progress = 25 + (i / totalChapters * 65).toInt();
-        onProgress?.call(progress, 100, '正在导入: ${parsedChapter.title}');
-        
-        // 计算字数
-        final wordCount = _countWords(parsedChapter.content);
-        totalWordCount += wordCount;
-        
-        // 创建章节文件路径
-        final chapterFilePath = await _saveChapterFile(
-          bookFolderPath: bookFolderPath,
-          volumeName: parsedChapter.volumeName,
-          chapterTitle: parsedChapter.title,
-          content: parsedChapter.content,
-        );
-        
-        // 通过分卷名称查找对应的 UUID
-        final volumeUuid = volumeUuidMap[parsedChapter.volumeName] ?? '';
-
-        // 创建章节模型
-        final chapter = ChapterModel()
-          ..uuid = const Uuid().v4()
-          ..bookUuid = '' // 稍后在 Provider 中设置
-          ..title = parsedChapter.title
-          ..volumeUuid = volumeUuid
-          ..orderIndex = parsedChapter.orderIndex
-          ..volumeOrderIndex = parsedChapter.volumeOrderIndex
-          ..wordCount = wordCount
-          ..filePath = chapterFilePath
-          ..createdAt = DateTime.now()
-          ..updatedAt = DateTime.now();
-        
-        chapters.add(chapter);
-      }
+      final totalWordCount = await _importParsedChapters(
+        parsedChapters: parseResult.chapters,
+        bookFolderPath: bookFolderPath,
+        volumeUuidMap: volumeUuidMap,
+        chapters: chapters,
+        onProgress: onProgress,
+      );
       
       onProgress?.call(100, 100, '导入完成');
       
@@ -513,94 +423,15 @@ class BookImportService {
       // 3. 导入章节文件并创建章节数据
       final chapters = <ChapterModel>[];
       final volumes = <VolumeModel>[];
-      int totalWordCount = 0;
-      int orderIndex = 0;
-      final totalFiles = scanResult.length;
+      final volumeInfo = _collectFolderVolumes(scanResult, volumes);
 
-      // 收集所有分卷名并生成 UUID 映射
-      final volumeNames = <String>{};
-      final volumeUuidMap = <String, String>{};
-      for (final fileInfo in scanResult) {
-        if (fileInfo.volumeName.isNotEmpty && !volumeNames.contains(fileInfo.volumeName)) {
-          volumeNames.add(fileInfo.volumeName);
-          final volumeUuid = const Uuid().v4();
-          volumeUuidMap[fileInfo.volumeName] = volumeUuid;
-          volumes.add(VolumeModel()
-            ..uuid = volumeUuid
-            ..bookUuid = '' // 稍后在 Provider 中设置
-            ..name = fileInfo.volumeName
-            ..orderIndex = volumes.length
-            ..createdAt = DateTime.now()
-            ..updatedAt = DateTime.now());
-        }
-      }
-
-      for (int i = 0; i < totalFiles; i++) {
-        final fileInfo = scanResult[i];
-
-        // 更新进度（导入章节占 15-90%）
-        final progress = 15 + (i / totalFiles * 75).toInt();
-        onProgress?.call(progress, 100, '正在导入: ${fileInfo.chapterTitle}');
-
-        // 读取前先用已知大小过滤，避免超大文件整读后才丢弃
-        final expectedSize = await fileInfo.size();
-        if (expectedSize != null && expectedSize > maxImportFileBytes) {
-          debugPrint('跳过过大的章节文件: ${fileInfo.fileName}');
-          continue;
-        }
-
-        // 读取并解码文件内容
-        final bytes = await fileInfo.readBytes();
-        if (bytes == null) {
-          debugPrint('跳过无法读取的文件: ${fileInfo.fileName}');
-          continue;
-        }
-
-        if (bytes.length > maxImportFileBytes) {
-          debugPrint('跳过过大的章节文件: ${fileInfo.fileName}');
-          continue;
-        }
-
-        final content = fileInfo.extension == 'docx'
-            ? _decodeDocxBytes(bytes)
-            : _decodeTxtBytes(bytes);
-
-        if (content.isEmpty) {
-          debugPrint('跳过空文件: ${fileInfo.fileName}');
-          continue;
-        }
-
-        // 计算字数
-        final wordCount = _countWords(content);
-        totalWordCount += wordCount;
-
-        // 创建章节文件路径
-        final chapterFilePath = await _saveChapterFile(
-          bookFolderPath: bookFolderPath,
-          volumeName: fileInfo.volumeName,
-          chapterTitle: fileInfo.chapterTitle,
-          content: content,
-        );
-
-        // 通过分卷名称查找对应的 UUID
-        final volumeUuid = volumeUuidMap[fileInfo.volumeName] ?? '';
-
-        // 创建章节模型
-        final chapter = ChapterModel()
-          ..uuid = const Uuid().v4()
-          ..bookUuid = '' // 稍后在 Provider 中设置
-          ..title = fileInfo.chapterTitle
-          ..volumeUuid = volumeUuid
-          ..orderIndex = orderIndex
-          ..volumeOrderIndex = 0 // 稍后统一分配
-          ..wordCount = wordCount
-          ..filePath = chapterFilePath
-          ..createdAt = DateTime.now()
-          ..updatedAt = DateTime.now();
-
-        chapters.add(chapter);
-        orderIndex++;
-      }
+      final totalWordCount = await _importFolderChapters(
+        entries: scanResult,
+        bookFolderPath: bookFolderPath,
+        volumeUuidMap: volumeInfo.uuids,
+        chapters: chapters,
+        onProgress: onProgress,
+      );
 
       if (chapters.isEmpty) {
         return ImportResult(
@@ -619,7 +450,7 @@ class BookImportService {
         bookTitle: title,
         bookFolderPath: bookFolderPath,
         chapterCount: chapters.length,
-        volumeCount: volumeNames.length,
+        volumeCount: volumeInfo.names.length,
         totalWordCount: totalWordCount,
         chapters: chapters,
         volumes: volumes,
@@ -639,6 +470,206 @@ class BookImportService {
   }
 
   /// 为章节分配分卷排序索引
+  /// 校验导入文件、读取正文并解析为章节结构
+  ///
+  /// 任一步失败时通过 [prepared.error] 返回可直接上抛的失败结果。
+  Future<({ImportResult? error, String? title, ParseResult? parseResult})>
+  _prepareParsedBook({
+    required String filePath,
+    String? bookTitle,
+    ProgressCallback? onProgress,
+  }) async {
+    final file = File(filePath);
+    if (!await file.exists()) {
+      return (
+        error: ImportResult(success: false, errorMessage: '文件不存在'),
+        title: null,
+        parseResult: null,
+      );
+    }
+
+    final fileName = file.path.split(Platform.pathSeparator).last;
+    final extension = fileName.split('.').last.toLowerCase();
+    if (extension != 'txt' && extension != 'docx') {
+      return (
+        error: ImportResult(
+          success: false,
+          errorMessage: '不支持的文件格式，仅支持 txt 和 docx',
+        ),
+        title: null,
+        parseResult: null,
+      );
+    }
+
+    // 使用传入的书名或文件名（去除扩展名）
+    final title = bookTitle ?? fileName.replaceAll(RegExp(r'\.[^.]+$'), '');
+
+    onProgress?.call(0, 100, '正在读取文件...');
+
+    final sizeError = await _checkFileSize(file);
+    if (sizeError != null) {
+      return (
+        error: ImportResult(success: false, errorMessage: sizeError),
+        title: null,
+        parseResult: null,
+      );
+    }
+
+    // txt 走流式解码，docx 需要整包解析
+    final content = extension == 'docx'
+        ? _decodeDocxBytes(await file.readAsBytes())
+        : await _readTxtFileStreaming(file, onProgress: onProgress);
+    if (content.isEmpty) {
+      return (
+        error: ImportResult(success: false, errorMessage: '文件内容为空'),
+        title: null,
+        parseResult: null,
+      );
+    }
+
+    onProgress?.call(10, 100, '正在解析文本...');
+    final parseResult = _parser.parse(content);
+    if (parseResult.chapters.isEmpty) {
+      return (
+        error: ImportResult(success: false, errorMessage: '未能识别到章节内容'),
+        title: null,
+        parseResult: null,
+      );
+    }
+    return (error: null, title: title, parseResult: parseResult);
+  }
+
+  /// 为解析出的分卷创建卷模型，返回 卷名 -> uuid 映射
+  Map<String, String> _buildVolumesFromParse(
+    List<String> volumeNames,
+    List<VolumeModel> volumes,
+  ) {
+    final map = <String, String>{};
+    for (final volumeName in volumeNames) {
+      final volumeUuid = const Uuid().v4();
+      map[volumeName] = volumeUuid;
+      volumes.add(VolumeModel()
+        ..uuid = volumeUuid
+        ..bookUuid = '' // 稍后在 Provider 中设置
+        ..name = volumeName
+        ..orderIndex = map.length - 1
+        ..createdAt = DateTime.now()
+        ..updatedAt = DateTime.now());
+    }
+    return map;
+  }
+
+  /// 逐章落盘解析结果并生成章节模型，返回全书总字数
+  Future<int> _importParsedChapters({
+    required List<ParsedChapter> parsedChapters,
+    required String bookFolderPath,
+    required Map<String, String> volumeUuidMap,
+    required List<ChapterModel> chapters,
+    ProgressCallback? onProgress,
+  }) async {
+    int totalWordCount = 0;
+    final totalChapters = parsedChapters.length;
+    for (int i = 0; i < totalChapters; i++) {
+      final parsedChapter = parsedChapters[i];
+      final progress = 25 + (i / totalChapters * 65).toInt();
+      onProgress?.call(progress, 100, '正在导入: ${parsedChapter.title}');
+      final wordCount = _countWords(parsedChapter.content);
+      totalWordCount += wordCount;
+      final chapterFilePath = await _saveChapterFile(
+        bookFolderPath: bookFolderPath,
+        volumeName: parsedChapter.volumeName,
+        chapterTitle: parsedChapter.title,
+        content: parsedChapter.content,
+      );
+      final volumeUuid = volumeUuidMap[parsedChapter.volumeName] ?? '';
+      chapters.add(ChapterModel()
+        ..uuid = const Uuid().v4()
+        ..bookUuid = '' // 稍后在 Provider 中设置
+        ..title = parsedChapter.title
+        ..volumeUuid = volumeUuid
+        ..orderIndex = parsedChapter.orderIndex
+        ..volumeOrderIndex = parsedChapter.volumeOrderIndex
+        ..wordCount = wordCount
+        ..filePath = chapterFilePath
+        ..createdAt = DateTime.now()
+        ..updatedAt = DateTime.now());
+    }
+    return totalWordCount;
+  }
+
+  /// 收集文件夹扫描结果中的分卷，创建卷模型并返回卷名集合与 uuid 映射
+  ({Set<String> names, Map<String, String> uuids}) _collectFolderVolumes(
+    List<ImportFileEntry> entries,
+    List<VolumeModel> volumes,
+  ) {
+    final names = <String>{};
+    final uuids = <String, String>{};
+    for (final entry in entries) {
+      if (entry.volumeName.isNotEmpty && !names.contains(entry.volumeName)) {
+        names.add(entry.volumeName);
+        final volumeUuid = const Uuid().v4();
+        uuids[entry.volumeName] = volumeUuid;
+        volumes.add(VolumeModel()
+          ..uuid = volumeUuid
+          ..bookUuid = ''
+          ..name = entry.volumeName
+          ..orderIndex = volumes.length
+          ..createdAt = DateTime.now()
+          ..updatedAt = DateTime.now());
+      }
+    }
+    return (names: names, uuids: uuids);
+  }
+
+  /// 逐章导入文件夹条目并生成章节模型，返回全书总字数
+  Future<int> _importFolderChapters({
+    required List<ImportFileEntry> entries,
+    required String bookFolderPath,
+    required Map<String, String> volumeUuidMap,
+    required List<ChapterModel> chapters,
+    ProgressCallback? onProgress,
+  }) async {
+    int totalWordCount = 0;
+    int orderIndex = 0;
+    final totalFiles = entries.length;
+    for (int i = 0; i < totalFiles; i++) {
+      final fileInfo = entries[i];
+      final progress = 15 + (i / totalFiles * 75).toInt();
+      onProgress?.call(progress, 100, '正在导入: ${fileInfo.chapterTitle}');
+      final expectedSize = await fileInfo.size();
+      if (expectedSize != null && expectedSize > maxImportFileBytes) continue;
+      final bytes = await fileInfo.readBytes();
+      if (bytes == null) continue;
+      if (bytes.length > maxImportFileBytes) continue;
+      final content = fileInfo.extension == 'docx'
+          ? _decodeDocxBytes(bytes)
+          : _decodeTxtBytes(bytes);
+      if (content.isEmpty) continue;
+      final wordCount = _countWords(content);
+      totalWordCount += wordCount;
+      final chapterFilePath = await _saveChapterFile(
+        bookFolderPath: bookFolderPath,
+        volumeName: fileInfo.volumeName,
+        chapterTitle: fileInfo.chapterTitle,
+        content: content,
+      );
+      final volumeUuid = volumeUuidMap[fileInfo.volumeName] ?? '';
+      chapters.add(ChapterModel()
+        ..uuid = const Uuid().v4()
+        ..bookUuid = ''
+        ..title = fileInfo.chapterTitle
+        ..volumeUuid = volumeUuid
+        ..orderIndex = orderIndex
+        ..volumeOrderIndex = 0
+        ..wordCount = wordCount
+        ..filePath = chapterFilePath
+        ..createdAt = DateTime.now()
+        ..updatedAt = DateTime.now());
+      orderIndex++;
+    }
+    return totalWordCount;
+  }
+
   void _assignVolumeOrderIndex(List<ChapterModel> chapters) {
     // 按分卷分组
     final volumeGroups = <String, List<ChapterModel>>{};
