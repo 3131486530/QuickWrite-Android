@@ -591,14 +591,33 @@ class BackupService {
 
     final extension = _backupExtensionFor(info.isSetting);
     final file = File('$dirPath${Platform.pathSeparator}$timestamp$extension');
-    await file.writeAsString(content);
+    await _writeTextAtomically(file, content);
 
     // 设定项备份同时保存同名伴生文件，图片仍从设定项目录读取以节省空间
     if (info.isSetting && companion.isNotEmpty) {
       final File metaFile = File(
         '$dirPath${Platform.pathSeparator}$timestamp${BookFolderService.outlineMetaFileSuffix}',
       );
-      await metaFile.writeAsString(companion);
+      await _writeTextAtomically(metaFile, companion);
+    }
+  }
+
+  /// 先写临时文件再改名，避免进程中途被杀留下半截备份
+  ///
+  /// 半截备份会被后续轮转当成有效备份保留，用户据此恢复会丢正文，
+  /// 因此备份文件必须保证要么完整、要么不存在。
+  Future<void> _writeTextAtomically(File file, String content) async {
+    final File temp = File('${file.path}.tmp');
+    try {
+      await temp.writeAsString(content, flush: true);
+      await temp.rename(file.path);
+    } catch (e) {
+      try {
+        if (await temp.exists()) {
+          await temp.delete();
+        }
+      } catch (_) {}
+      rethrow;
     }
   }
 
@@ -649,13 +668,16 @@ class BackupService {
   Future<void> cleanupExpiredBackups() async {
     final retentionDays = SettingsService.instance.historyRetentionDays;
 
-    // 永久保留，不清理
-    if (retentionDays == 0) return;
-
     final backupPath = await AppPaths.instance.getBackupPath();
     final backupDir = Directory(backupPath);
 
     if (!await backupDir.exists()) return;
+
+    // 写入中断留下的临时文件不是有效备份，无论保留策略如何都要清掉
+    await _cleanupStaleTempBackups(backupDir);
+
+    // 永久保留，不清理
+    if (retentionDays == 0) return;
 
     final cutoffDate = DateTime.now().subtract(Duration(days: retentionDays));
     int deletedCount = 0;
@@ -691,6 +713,25 @@ class BackupService {
 
     if (deletedCount > 0) {
       debugPrint('已清理 $deletedCount 个过期备份（保留 $retentionDays 天）');
+    }
+  }
+
+  /// 清理写入中断遗留的临时备份文件
+  ///
+  /// 备份写入先落 `.tmp` 再改名，进程被杀时临时文件会残留；
+  /// 它们永远不会被当成备份读取，留着只会占空间
+  Future<void> _cleanupStaleTempBackups(Directory backupDir) async {
+    try {
+      await for (final entity in backupDir.list(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.tmp')) continue;
+        try {
+          await entity.delete();
+        } catch (e) {
+          debugPrint('清理残留临时备份失败: $e');
+        }
+      }
+    } catch (e) {
+      debugPrint('扫描残留临时备份失败: $e');
     }
   }
 

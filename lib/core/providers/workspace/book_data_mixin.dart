@@ -681,7 +681,23 @@ mixin BookDataMixin on WorkspaceStateBase {
       return false;
     }
 
-    // 删除章节备份目录
+    // 从数据库中删除章节记录
+    await _isar.writeTxn(() async {
+      await _isar.chapterModels.delete(chapter.id);
+
+      // 更新书籍总字数
+      final allChapters = await _isar.chapterModels
+          .where()
+          .bookUuidEqualTo(bookAtStart.uuid)
+          .findAll();
+      final totalWordCount = allChapters.fold<int>(0, (sum, c) => sum + c.wordCount);
+      bookAtStart.wordCount = totalWordCount;
+      bookAtStart.updatedAt = DateTime.now();
+      await _isar.bookModels.put(bookAtStart);
+    });
+
+    // 章节记录删除成功后再清理历史备份：
+    // 顺序反过来的话，写库失败会留下一条指向不存在文件的章节记录，且历史版本已丢
     try {
       final backupPath = await AppPaths.instance.getBackupPath();
       final sanitizedChapter = _sanitizeFileName(chapter.title);
@@ -699,21 +715,6 @@ mixin BookDataMixin on WorkspaceStateBase {
     } catch (e) {
       debugPrint('删除章节备份目录失败: $e');
     }
-
-    // 从数据库中删除章节记录
-    await _isar.writeTxn(() async {
-      await _isar.chapterModels.delete(chapter.id);
-
-      // 更新书籍总字数
-      final allChapters = await _isar.chapterModels
-          .where()
-          .bookUuidEqualTo(bookAtStart.uuid)
-          .findAll();
-      final totalWordCount = allChapters.fold<int>(0, (sum, c) => sum + c.wordCount);
-      bookAtStart.wordCount = totalWordCount;
-      bookAtStart.updatedAt = DateTime.now();
-      await _isar.bookModels.put(bookAtStart);
-    });
 
     // 刷新章节列表（期间若已切换到其它书籍则跳过，避免覆盖其章节列表）
     if (identical(_currentBook, bookAtStart)) {
@@ -768,7 +769,27 @@ mixin BookDataMixin on WorkspaceStateBase {
       return 0;
     }
 
-    // 集中删除章节备份目录
+    // 删除所有章节记录、重算总字数、更新书籍
+    await _isar.writeTxn(() async {
+      for (final chapter in chaptersToDelete) {
+        await _isar.chapterModels.delete(chapter.id);
+      }
+
+      // 重新查询剩余章节并累计总字数
+      final remainingChapters = await _isar.chapterModels
+          .where()
+          .bookUuidEqualTo(bookAtStart.uuid)
+          .findAll();
+      final totalWordCount = remainingChapters.fold<int>(
+        0,
+        (sum, c) => sum + c.wordCount,
+      );
+      bookAtStart.wordCount = totalWordCount;
+      bookAtStart.updatedAt = DateTime.now();
+      await _isar.bookModels.put(bookAtStart);
+    });
+
+    // 章节记录删除成功后再清理历史备份，避免写库失败时历史已不可追
     final backupPath = await AppPaths.instance.getBackupPath();
     for (final chapter in chaptersToDelete) {
       try {
@@ -789,26 +810,6 @@ mixin BookDataMixin on WorkspaceStateBase {
         debugPrint('删除章节备份目录失败: $e');
       }
     }
-
-    // 删除所有章节记录、重算总字数、更新书籍
-    await _isar.writeTxn(() async {
-      for (final chapter in chaptersToDelete) {
-        await _isar.chapterModels.delete(chapter.id);
-      }
-
-      // 重新查询剩余章节并累计总字数
-      final remainingChapters = await _isar.chapterModels
-          .where()
-          .bookUuidEqualTo(bookAtStart.uuid)
-          .findAll();
-      final totalWordCount = remainingChapters.fold<int>(
-        0,
-        (sum, c) => sum + c.wordCount,
-      );
-      bookAtStart.wordCount = totalWordCount;
-      bookAtStart.updatedAt = DateTime.now();
-      await _isar.bookModels.put(bookAtStart);
-    });
 
     // 刷新章节列表（期间若已切换到其它书籍则跳过，避免覆盖其章节列表）
     if (identical(_currentBook, bookAtStart)) {
