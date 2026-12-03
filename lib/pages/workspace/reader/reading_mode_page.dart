@@ -1179,6 +1179,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                     IconButton(
                       onPressed: () => _skipTtsParagraph(-1),
                       icon: const Icon(Icons.skip_previous_rounded),
+                      iconSize: 32,
                       color: color,
                       visualDensity: VisualDensity.compact,
                       tooltip: '上一段',
@@ -1198,6 +1199,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                     IconButton(
                       onPressed: () => _skipTtsParagraph(1),
                       icon: const Icon(Icons.skip_next_rounded),
+                      iconSize: 32,
                       color: color,
                       visualDensity: VisualDensity.compact,
                       tooltip: '下一段',
@@ -1232,6 +1234,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                       onPressed: _toggleTtsLoop,
                       icon: Icon(
                         Icons.repeat_one_rounded,
+                        size: 32,
                         color: _tts.loopChapter ? accent : color.withValues(alpha: 0.55),
                       ),
                       visualDensity: VisualDensity.compact,

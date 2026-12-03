@@ -1181,9 +1181,13 @@ class _ChapterPanelState extends State<ChapterPanel>
       initialValue: initialTitle,
       confirmText: '创建',
       cancelText: '取消',
+      // 保留默认章节名末尾的空格占位符（如「第1章 」）
+      trimInput: false,
       onConfirm: (title) async {
         if (title.trim().isEmpty) return '章节名称不能为空';
-        final chapter = await workspaceProvider.addChapter(title: title.trim(), volumeUuid: volumeUuid);
+        // 仅移除首部空白，保留末尾空格占位符
+        final String chapterTitle = title.trimLeft();
+        final chapter = await workspaceProvider.addChapter(title: chapterTitle, volumeUuid: volumeUuid);
         if (chapter == null) return '章节创建失败';
         // 创建成功，更新分卷选择记忆
         final bookUuid = workspaceProvider.currentBook?.uuid;

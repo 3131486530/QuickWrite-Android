@@ -126,10 +126,11 @@ class _NewChapterDialogContentState extends State<_NewChapterDialogContent>
 
   /// 处理创建章节
   Future<void> _handleCreateChapter() async {
-    final title = _chapterTitleController.text.trim();
+    // 保留默认章节名末尾的空格占位符（如「第1章 」），仅移除首部空白
+    final String title = _chapterTitleController.text.trimLeft();
 
     // 标题必填校验
-    if (title.isEmpty) {
+    if (title.trim().isEmpty) {
       setState(() => _errorMessage = '请输入章节名称');
       return;
     }
