@@ -342,17 +342,22 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       });
       return;
     }
+    // 单选：点空白外的其他节点直接切换选中，重复点击同一节点取消选中
     _commit(() {
-      if (!_selected.remove(node.id)) _selected.add(node.id);
+      if (_selected.contains(node.id)) {
+        _selected.clear();
+      } else {
+        _selected
+          ..clear()
+          ..add(node.id);
+      }
     });
   }
 
   void _onNodeDragStart(GraphNode node) {
     _dragging = true;
     _moveBefore = <String, List<double>>{};
-    final targets = _selected.contains(node.id)
-        ? _selected.toSet()
-        : <String>{node.id};
+    final Set<String> targets = <String>{node.id};
     for (final id in targets) {
       final target = _doc.findNode(id);
       if (target != null) _moveBefore[id] = <double>[target.x, target.y];
@@ -360,7 +365,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   }
 
   void _onNodeDragUpdate(GraphNode node, Offset delta) {
-    // 以拖动起点记录的集合为准：多选拖动的节点共用同一份快照
+    // 以拖动起点记录的节点为准，拖动过程中位置快照只服务这一个节点
     final List<String> targets = _moveBefore.isEmpty
         ? <String>[node.id]
         : _moveBefore.keys.toList();

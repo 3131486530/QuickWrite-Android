@@ -257,6 +257,8 @@ class OutlineBoardLayout {
         parentId: parentGraphId ?? '',
         // 一级标题在白板上加粗放大，卡片据此选择字号与字重
         shape: node.headingLevel == 1 ? 'h1' : '',
+        // 备注随投影带入，只读白板据此决定是否显示查看入口
+        detail: node.note,
       ),
     );
     if (parentGraphId != null) {

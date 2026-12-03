@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:quick_write/core/models/outline_models.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/outline_board_layout.dart';
+import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 
 import 'widgets/graph_canvas_painter.dart';
 
@@ -338,6 +340,32 @@ class _OutlineBoardNodeCard extends StatelessWidget {
   final GraphNode node;
   final VoidCallback onTap;
 
+  /// 节点备注（投影时由大纲节点的 note 带入），为空时不显示查看入口
+  String get _note => node.detail.trim();
+
+  /// 查看备注：只读弹窗，不提供任何编辑动作
+  Future<void> _showNote(BuildContext context) async {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final TextStyle boardStyle = OutlineBoardLayout.textStyleOf(
+      isHeading: node.shape == 'h1',
+    );
+    final TextStyle noteStyle = boardStyle.color == null
+        ? boardStyle.copyWith(color: colorScheme.onSurface)
+        : boardStyle;
+    final String trimmedText = node.text.trim();
+    await showDialogBase<void>(
+      context: context,
+      title: trimmedText.isEmpty ? '节点备注' : trimmedText,
+      width: 360,
+      height: 300,
+      adaptiveHeight: true,
+      content: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: SelectableText(_note, style: noteStyle),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
@@ -349,7 +377,7 @@ class _OutlineBoardNodeCard extends StatelessWidget {
     final TextStyle labelStyle = boardStyle.color == null
         ? boardStyle.copyWith(color: colorScheme.onSurface)
         : boardStyle;
-    return Material(
+    final Widget card = Material(
       color: colorScheme.surfaceContainerHighest,
       elevation: 0,
       borderRadius: BorderRadius.circular(10),
@@ -374,6 +402,40 @@ class _OutlineBoardNodeCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (_note.isEmpty) {
+      return card;
+    }
+    // 有备注时在卡片右上角叠加眼睛符号，点击查看备注，卡片其余区域仍回到大纲
+    return Stack(
+      // 透传父约束，保证叠加眼睛符号后卡片宽度仍与投影测量一致
+      fit: StackFit.passthrough,
+      children: <Widget>[
+        card,
+        Positioned(
+          right: 2,
+          top: 2,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => unawaited(_showNote(context)),
+            child: Container(
+              width: 16,
+              height: 16,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colorScheme.surface,
+                border: Border.all(color: colorScheme.outlineVariant),
+              ),
+              child: Icon(
+                Icons.visibility_outlined,
+                size: 11,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
