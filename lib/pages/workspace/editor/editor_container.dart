@@ -618,11 +618,15 @@ class _EditorContainerState extends State<EditorContainer> {
     // 长章节在后台 isolate 统计，避免点击字数浮窗后界面卡顿
     final result = await WordCountUtils.countWordsDetailAsync(text);
     if (!mounted) return;
-    await showWordCountDialog(
+    // 以自定义浮动卡片弹出，与格式设置卡片、目录卡片共用同一套形态
+    await showWordCountCard(
       context: context,
       result: result,
       chapterTitle: tab.title,
     );
+    if (!mounted) return;
+    // 卡片收起后把光标还给编辑器，点完统计可以接着写
+    provider.restoreEditorFocus();
   }
 
   /// 构建编辑器内容区域

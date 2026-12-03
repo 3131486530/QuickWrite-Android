@@ -1070,11 +1070,14 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     final result = await WordCountUtils.countWordsDetailAsync(text);
     if (!mounted) return;
 
-    await showWordCountDialog(
+    await showWordCountCard(
       context: context,
       result: result,
       chapterTitle: currentTab.title,
     );
+    if (!mounted) return;
+    // 卡片收起后把光标还给编辑器，点完统计可以接着写
+    provider.restoreEditorFocus();
   }
 
   /// 离开前确认未保存内容并保存光标与会话；返回 false 表示取消
