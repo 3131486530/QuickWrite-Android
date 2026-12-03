@@ -131,33 +131,41 @@ class OutlineEditorTopBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // 标题图标
-          Icon(Icons.account_tree_outlined, size: 18, color: colorScheme.primary),
-          const SizedBox(width: 8),
+          // 标题图标：移动端格式设置卡片已并入同一入口，这里不再重复展示编辑器标识
+          if (!PlatformCapabilities.isMobile) ...[
+            Icon(Icons.account_tree_outlined, size: 18, color: colorScheme.primary),
+            const SizedBox(width: 8),
+          ],
           // 标题区域：未进入主题时显示编辑器名称，进入主题后显示层级面包屑
           Expanded(
             child: Row(
               children: [
-                Flexible(
-                  child: topicPath.isEmpty
-                      ? Text(
-                          '大纲编辑器',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                        )
-                      : _buildBreadcrumb(context),
-                ),
+                if (topicPath.isEmpty && PlatformCapabilities.isMobile)
+                  const Spacer()
+                else
+                  Flexible(
+                    child: topicPath.isEmpty
+                        ? Text(
+                            '大纲编辑器',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          )
+                        : _buildBreadcrumb(context),
+                  ),
                 const SizedBox(width: 2),
-                // 设置入口：在标题后提供齿轮图标，弹出大纲编辑器设置卡片
-                _buildIconButton(
-                  key: settingsButtonKey,
-                  icon: Icons.settings_outlined,
-                  tooltip: '设置',
-                  onTap: onOpenSettings,
-                  isSelected: isSettingsCardVisible,
-                  showSelectedBackground: false,
-                ),
+                // 设置入口：桌面端在标题后提供齿轮图标；移动端这些设置已并入顶栏格式设置卡片
+                if (!PlatformCapabilities.isMobile)
+                  _buildIconButton(
+                    key: settingsButtonKey,
+                    icon: Icons.settings_outlined,
+                    tooltip: '设置',
+                    onTap: onOpenSettings,
+                    isSelected: isSettingsCardVisible,
+                    showSelectedBackground: false,
+                  ),
               ],
             ),
           ),
@@ -181,7 +189,7 @@ class OutlineEditorTopBar extends StatelessWidget {
           ] else ...[
             // 只读白板：把当前设定投影成只读白板画布
             _buildIconButton(
-              icon: Icons.dashboard_customize_outlined,
+              icon: Icons.visibility_outlined,
               tooltip: '白板',
               onTap: onOpenBoard,
             ),

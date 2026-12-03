@@ -118,6 +118,68 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                         _buildGroupLabel('大纲正文', colorScheme),
                         const SizedBox(height: 12),
                         _buildOutlineContentColorRow(colorScheme),
+                        // 大纲编辑器的布局与显示设置：原顶栏齿轮卡片并入本卡片，
+                        // 移动端顶栏不再单独提供设置入口
+                        _buildDivider(colorScheme),
+                        _buildGroupLabel('布局', colorScheme),
+                        const SizedBox(height: 12),
+                        _buildSliderRow(
+                          icon: Icons.vertical_align_top_outlined,
+                          label: '顶边距',
+                          value: SettingsService.instance.outlineTopMargin,
+                          unit: '%',
+                          min: 0,
+                          max: 50,
+                          divisions: 100,
+                          onChanged: (value) => SettingsService.instance
+                              .updateOutlineTopMargin(value, debounce: true),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildSliderRow(
+                          icon: Icons.swap_horiz,
+                          label: '左右边距',
+                          value: SettingsService.instance.outlineHorizontalMargin,
+                          unit: '%',
+                          min: 0,
+                          max: 40,
+                          divisions: 80,
+                          onChanged: (value) => SettingsService.instance
+                              .updateOutlineHorizontalMargin(value, debounce: true),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildSliderRow(
+                          icon: Icons.vertical_align_bottom_outlined,
+                          label: '底边距',
+                          value: SettingsService.instance.outlineBottomMargin,
+                          unit: '%',
+                          min: 0,
+                          max: 100,
+                          divisions: 100,
+                          onChanged: (value) => SettingsService.instance
+                              .updateOutlineBottomMargin(value, debounce: true),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildSliderRow(
+                          icon: Icons.format_line_spacing_rounded,
+                          label: '节点间距',
+                          value: SettingsService.instance.outlineNodeSpacing,
+                          unit: 'px',
+                          min: 0,
+                          max: 20,
+                          divisions: 20,
+                          onChanged: (value) => SettingsService.instance
+                              .updateOutlineNodeSpacing(value, debounce: true),
+                        ),
+                        _buildDivider(colorScheme),
+                        _buildGroupLabel('显示', colorScheme),
+                        const SizedBox(height: 12),
+                        _buildSwitchRow(
+                          icon: Icons.title_rounded,
+                          label: '显示标题',
+                          value: SettingsService.instance.outlineShowTitle,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateOutlineShowTitle(value),
+                        ),
                       ] else ...[
                         _buildDivider(colorScheme),
                         _buildGroupLabel('标题', colorScheme),
@@ -194,6 +256,85 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Divider(height: 1, color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
+    );
+  }
+
+  /// 构建滑块设置项（图标 + 名称 + 当前数值，滑块独占下一行）
+  Widget _buildSliderRow({
+    required IconData icon,
+    required String label,
+    required double value,
+    required String unit,
+    required double min,
+    required double max,
+    required int divisions,
+    required ValueChanged<double> onChanged,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                '${value.toStringAsFixed(1)}$unit',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colorScheme.primary,
+                      fontWeight: FontWeight.w500,
+                    ),
+              ),
+            ),
+          ],
+        ),
+        Slider(
+          value: value.clamp(min, max),
+          min: min,
+          max: max,
+          divisions: divisions,
+          onChanged: onChanged,
+        ),
+      ],
+    );
+  }
+
+  /// 构建开关设置项（图标 + 名称 + 开关）
+  Widget _buildSwitchRow({
+    required IconData icon,
+    required String label,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+          ),
+        ),
+        QwSwitch(value: value, onChanged: onChanged),
+      ],
     );
   }
 

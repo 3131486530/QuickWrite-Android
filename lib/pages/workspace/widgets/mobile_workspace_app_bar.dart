@@ -148,30 +148,13 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
                       onPressed: widget.onBack,
                     ),
 
-                    // 章节槽位：标签栏隐藏后由它承担「当前章节」的身份反馈与切换
-                    _SlotIconButton(
-                      icon: Icons.menu_book_outlined,
-                      label: '章节',
+                    // 目录入口：与撤销/恢复同处左侧
+                    _BarIconButton(
+                      icon: Icons.article_outlined,
+                      tooltip: '目录',
                       width: buttonWidth,
-                      slot: widget.chapterSlot,
-                      onTap: widget.onSwitchChapter,
-                      onLongPress: () => _showSlotMenu(
-                        title: widget.chapterSlot?.title ?? '',
-                        onClose: widget.onCloseChapter,
-                      ),
-                    ),
-
-                    // 设定槽位：历史备份预览按来源归入所在槽位，不新增第三个入口
-                    _SlotIconButton(
-                      icon: Icons.dashboard_customize_outlined,
-                      label: '设定',
-                      width: buttonWidth,
-                      slot: widget.settingSlot,
-                      onTap: widget.onSwitchSetting,
-                      onLongPress: () => _showSlotMenu(
-                        title: widget.settingSlot?.title ?? '',
-                        onClose: widget.onCloseSetting,
-                      ),
+                      isSelected: widget.isContentsSelected,
+                      onPressed: widget.onContents,
                     ),
 
                     const Spacer(),
@@ -206,12 +189,29 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
                             }
                           : null,
                     ),
-                    _BarIconButton(
-                      icon: Icons.article_outlined,
-                      tooltip: '目录',
+                    // 章节槽位：标签栏隐藏后由它承担「当前章节」的身份反馈与切换
+                    _SlotIconButton(
+                      icon: Icons.menu_book_outlined,
+                      label: '章节',
                       width: buttonWidth,
-                      isSelected: widget.isContentsSelected,
-                      onPressed: widget.onContents,
+                      slot: widget.chapterSlot,
+                      onTap: widget.onSwitchChapter,
+                      onLongPress: () => _showSlotMenu(
+                        title: widget.chapterSlot?.title ?? '',
+                        onClose: widget.onCloseChapter,
+                      ),
+                    ),
+                    // 设定槽位：图标沿用大纲编辑器入口，历史备份预览按来源归入所在槽位
+                    _SlotIconButton(
+                      icon: Icons.account_tree_outlined,
+                      label: '设定',
+                      width: buttonWidth,
+                      slot: widget.settingSlot,
+                      onTap: widget.onSwitchSetting,
+                      onLongPress: () => _showSlotMenu(
+                        title: widget.settingSlot?.title ?? '',
+                        onClose: widget.onCloseSetting,
+                      ),
                     ),
                     _BarIconButton(
                       icon: Icons.dashboard_rounded,
