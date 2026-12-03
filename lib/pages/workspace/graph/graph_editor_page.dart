@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
-import 'package:quick_write/core/services/reader/reader_tts_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/pages/workspace/graph/widgets/graph_canvas_painter.dart';
@@ -76,16 +75,11 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   /// 连线模式下已选中的起点节点
   String? _linkFrom;
 
-  /// 节点详情听书用的朗读服务
-  final ReaderTtsService _tts = ReaderTtsService();
-
   @override
   void initState() {
     super.initState();
     _doc = widget.document;
     SettingsService.instance.addListener(_onSettingsChanged);
-    // 听书语速沿用阅读模式里选过的档位
-    unawaited(_tts.loadPreferences());
     if (_doc.nodes.length > GraphService.softNodeLimit) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -100,7 +94,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     _saveTimer?.cancel();
     SettingsService.instance.removeListener(_onSettingsChanged);
     _transform.dispose();
-    unawaited(_tts.dispose());
     // 退出时兜底落盘，避免最后一次改动未写入
     if (_dirty) {
       GraphService.instance.save(widget.bookTitle, _doc);
@@ -663,7 +656,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                         ),
                       ),
                       child: Icon(
-                        Icons.subject_rounded,
+                        Icons.visibility_outlined,
                         size: 11,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -956,8 +949,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   ///
   /// 弹窗主体显示节点详情正文（字体、字号、颜色跟随白板设置），
   /// 外框与底部动作区复刻阅读模式选中段落的浮动栏样式：
-  /// 圆角 14、elevation 4、「编辑 / 听书」两个动作各占一半、
-  /// 中间 0.5 像素分隔线、图标取主色。
+  /// 圆角 14、elevation 4、底部「编辑」动作、图标取主色。
   Future<void> _viewNodeDetail(GraphNode node) async {
     if (mounted) {
       setState(() {
@@ -1046,19 +1038,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                         unawaited(_showNodeDetail(node));
                       },
                     ),
-                    SizedBox(
-                      width: 0.5,
-                      height: math.max(18.0, fontSize + 4),
-                      child: ColoredBox(color: color.withValues(alpha: 0.2)),
-                    ),
-                    action(
-                      icon: Icons.volume_up_rounded,
-                      label: '听书',
-                      onTap: () {
-                        Navigator.of(dialogContext).pop();
-                        unawaited(_readNodeDetail(node));
-                      },
-                    ),
                   ],
                 ),
               ],
@@ -1067,22 +1046,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
         );
       },
     );
-  }
-
-  /// 弹窗「听书」：朗读节点详情，详情为空时朗读节点文字
-  Future<void> _readNodeDetail(GraphNode node) async {
-    final String text = node.detail.trim().isEmpty ? node.text : node.detail;
-    if (text.trim().isEmpty) {
-      _toast('这个节点还没有可以朗读的内容');
-      return;
-    }
-    final bool ready = await _tts.ensureReady();
-    if (!mounted) return;
-    if (!ready) {
-      _toast('当前设备没有可用的语音朗读引擎');
-      return;
-    }
-    await _tts.speak(text);
   }
 
   /// 编辑节点详情：只写详情字段，不动节点底色
