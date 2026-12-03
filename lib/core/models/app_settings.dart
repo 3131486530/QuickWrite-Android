@@ -572,7 +572,7 @@ class AppSettings {
     this.wordCountFloatingFontColorDark, // 字数浮窗文字颜色（暗色主题）
     // 白板设置
     this.whiteboardFontFamily, // 白板节点字体名称（null 跟随系统字体）
-    this.whiteboardFontSize = 14.0, // 白板节点字号（单位：像素）
+    this.whiteboardFontSize = 17.0, // 白板节点字号（单位：像素）
     this.whiteboardFontColorLight, // 白板节点文字颜色（亮色主题）
     this.whiteboardFontColorDark, // 白板节点文字颜色（暗色主题）
     // 码字统计设置

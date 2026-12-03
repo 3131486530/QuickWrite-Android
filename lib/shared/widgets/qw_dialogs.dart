@@ -898,6 +898,7 @@ Future<void> showInputDialog({
   int maxLines = 1,
   bool allowEmpty = false,
   bool trimInput = true,
+  TextStyle? textStyle,
   required Future<String?> Function(String) onConfirm,
 }) {
   return showDialogBase(
@@ -914,6 +915,7 @@ Future<void> showInputDialog({
       initialValue: initialValue,
       subtitle: subtitle,
       maxLines: maxLines,
+      textStyle: textStyle,
       allowEmpty: allowEmpty,
       trimInput: trimInput,
       onConfirm: onConfirm,
@@ -931,6 +933,7 @@ class _InputDialogContent extends StatefulWidget {
   final int maxLines;
   final bool allowEmpty;
   final bool trimInput;
+  final TextStyle? textStyle;
   final Future<String?> Function(String) onConfirm;
 
   const _InputDialogContent({
@@ -942,6 +945,7 @@ class _InputDialogContent extends StatefulWidget {
     this.maxLines = 1,
     this.allowEmpty = false,
     this.trimInput = true,
+    this.textStyle,
     required this.onConfirm,
   });
 
@@ -1006,7 +1010,7 @@ class _InputDialogContentState extends State<_InputDialogContent> {
             controller: _controller,
             focusNode: _focusNode,
             child: QwTextField(
-              style: context.bodyLarge,
+              style: widget.textStyle ?? context.bodyLarge,
               controller: _controller,
               focusNode: _focusNode,
               autofocus: true,

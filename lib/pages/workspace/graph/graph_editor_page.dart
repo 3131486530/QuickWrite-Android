@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
+import 'package:quick_write/core/services/reader/reader_tts_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/pages/workspace/graph/widgets/graph_canvas_painter.dart';
@@ -75,11 +76,22 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   /// 连线模式下已选中的起点节点
   String? _linkFrom;
 
+  /// 节点详情浮动条：正在查看详情的节点标识
+  String? _detailBarNodeId;
+
+  /// 节点详情浮动条的锚点（屏幕坐标，取节点顶部中点）
+  Offset _detailBarAnchor = Offset.zero;
+
+  /// 节点详情听书用的朗读服务
+  final ReaderTtsService _tts = ReaderTtsService();
+
   @override
   void initState() {
     super.initState();
     _doc = widget.document;
     SettingsService.instance.addListener(_onSettingsChanged);
+    // 听书语速沿用阅读模式里选过的档位
+    unawaited(_tts.loadPreferences());
     if (_doc.nodes.length > GraphService.softNodeLimit) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -94,6 +106,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     _saveTimer?.cancel();
     SettingsService.instance.removeListener(_onSettingsChanged);
     _transform.dispose();
+    unawaited(_tts.dispose());
     // 退出时兜底落盘，避免最后一次改动未写入
     if (_dirty) {
       GraphService.instance.save(widget.bookTitle, _doc);
@@ -329,6 +342,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   // ===================== 手势 =====================
 
   void _onTapNode(GraphNode node) {
+    _hideDetailBar();
     final linkFrom = _linkFrom;
     if (linkFrom != null) {
       if (linkFrom != node.id) {
@@ -475,7 +489,14 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
         autofocus: true,
         child: Stack(
           children: [
-            Positioned.fill(child: _buildCanvas(theme)),
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                // 点画布空白处收起详情浮动栏
+                onTap: _hideDetailBar,
+                child: _buildCanvas(theme),
+              ),
+            ),
             if (_linkFrom != null)
               Positioned(
                 left: 12,
@@ -483,6 +504,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                 top: 12,
                 child: _buildLinkBanner(theme),
               ),
+            if (_detailBarNodeId != null) _buildDetailBar(theme),
             Positioned(
               left: 12,
               right: 12,
@@ -515,6 +537,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
             boundaryMargin: const EdgeInsets.all(1600),
             // 拖动节点期间关闭画布平移，避免手势互相抢
             panEnabled: !_dragging,
+            // 缩放或平移后锚点失效，先收起详情浮动栏
+            onInteractionStart: (_) => _hideDetailBar(),
             child: SizedBox(
               width: _canvasWidth,
               height: _canvasHeight,
@@ -945,35 +969,136 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   GraphNode? get _singleSelected =>
       _selected.length == 1 ? _doc.findNode(_selected.first) : null;
 
-  /// 点击右上角详情符号：只读查看补充说明
-  Future<void> _viewNodeDetail(GraphNode node) async {
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(node.text.isEmpty ? '节点详情' : node.text),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360, maxHeight: 360),
-          child: SingleChildScrollView(
-            child: SelectableText(
-              node.detail.isEmpty ? '暂无详情，可用「编辑选中节点详情」补充。' : node.detail,
-            ),
+  /// 点击右上角详情符号：在节点上方浮出详情操作栏
+  ///
+  /// 不再弹对话框：改为阅读模式选中段落同款的浮动栏（编辑 / 听书），
+  /// 锚点取节点顶部中点在画布上的屏幕坐标。
+  void _viewNodeDetail(GraphNode node) {
+    final Offset anchor = MatrixUtils.transformPoint(
+      _transform.value,
+      Offset(node.x + node.width / 2, node.y),
+    );
+    setState(() {
+      _detailBarNodeId = node.id;
+      _detailBarAnchor = anchor;
+      _selected
+        ..clear()
+        ..add(node.id);
+    });
+  }
+
+  void _hideDetailBar() {
+    if (_detailBarNodeId == null) return;
+    setState(() => _detailBarNodeId = null);
+  }
+
+  GraphNode? get _detailBarNode =>
+      _detailBarNodeId == null ? null : _doc.findNode(_detailBarNodeId!);
+
+  /// 节点详情浮动栏：编辑、听书
+  ///
+  /// 样式与阅读模式选中段落浮动栏一致：圆角 14、elevation 4、
+  /// 两个动作各占一半、中间 0.5 像素分隔线、图标取主色；
+  /// 文字字体、字号、颜色跟随白板设置。
+  Widget _buildDetailBar(ThemeData theme) {
+    if (_detailBarNode == null) {
+      return const Positioned(left: 0, top: 0, child: SizedBox.shrink());
+    }
+    final TextStyle textStyle = _nodeTextStyle(theme);
+    final double fontSize = textStyle.fontSize ?? 17;
+    // 字号放大时同步放大浮动栏，默认字号下与阅读模式尺寸一致
+    final double barWidth = math.max(172.0, fontSize * 10.2);
+    final double barHeight = math.max(42.0, fontSize + 25);
+    final Size size = _viewport;
+    final double left = (_detailBarAnchor.dx - barWidth / 2)
+        .clamp(8.0, math.max(8.0, size.width - barWidth - 8))
+        .toDouble();
+    final double top = _detailBarAnchor.dy - barHeight - 10 >= 8
+        ? _detailBarAnchor.dy - barHeight - 10
+        : _detailBarAnchor.dy + 22;
+    final Color color = textStyle.color ?? theme.colorScheme.onSurface;
+    final Color accent = theme.colorScheme.primary;
+
+    Widget action({
+      required IconData icon,
+      required String label,
+      required VoidCallback onTap,
+    }) {
+      return Expanded(
+        child: InkWell(
+          onTap: onTap,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(icon, size: math.max(16.0, fontSize), color: accent),
+              const SizedBox(width: 4),
+              Text(label, style: textStyle),
+            ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('关闭'),
+      );
+    }
+
+    return Positioned(
+      left: left,
+      top: top,
+      child: Material(
+        color: theme.colorScheme.surface,
+        elevation: 4,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          width: barWidth,
+          height: barHeight,
+          child: Row(
+            children: <Widget>[
+              action(
+                icon: Icons.edit_outlined,
+                label: '编辑',
+                onTap: _editDetailFromBar,
+              ),
+              SizedBox(
+                width: 0.5,
+                height: math.max(18.0, fontSize + 4),
+                child: ColoredBox(color: color.withValues(alpha: 0.2)),
+              ),
+              action(
+                icon: Icons.volume_up_rounded,
+                label: '听书',
+                onTap: _readNodeDetail,
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              _showNodeDetail(node);
-            },
-            child: const Text('编辑'),
-          ),
-        ],
+        ),
       ),
     );
+  }
+
+  /// 浮动栏「编辑」：写详情字段
+  Future<void> _editDetailFromBar() async {
+    final GraphNode? node = _detailBarNode;
+    _hideDetailBar();
+    if (node == null) return;
+    await _showNodeDetail(node);
+  }
+
+  /// 浮动栏「听书」：朗读节点详情，详情为空时朗读节点文字
+  Future<void> _readNodeDetail() async {
+    final GraphNode? node = _detailBarNode;
+    _hideDetailBar();
+    if (node == null) return;
+    final String text = node.detail.trim().isEmpty ? node.text : node.detail;
+    if (text.trim().isEmpty) {
+      _toast('这个节点还没有可以朗读的内容');
+      return;
+    }
+    final bool ready = await _tts.ensureReady();
+    if (!mounted) return;
+    if (!ready) {
+      _toast('当前设备没有可用的语音朗读引擎');
+      return;
+    }
+    await _tts.speak(text);
   }
 
   /// 编辑节点详情：只写详情字段，不动节点底色
@@ -986,6 +1111,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
       initialValue: node.detail,
       maxLines: 6,
       allowEmpty: true,
+      // 输入内容跟随白板设置的字体、字号与颜色
+      textStyle: _nodeTextStyle(Theme.of(context)),
       onConfirm: (value) async {
         _commit(() => node.detail = value.trim());
         return null;
