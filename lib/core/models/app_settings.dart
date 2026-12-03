@@ -388,6 +388,21 @@ class AppSettings {
   /// 字数浮窗文字颜色（暗色主题，null 表示跟随主题）
   final String? wordCountFloatingFontColorDark;
 
+  // ================= 白板设置 =================
+
+  /// 白板节点字体名称
+  /// null 表示跟随系统字体
+  final String? whiteboardFontFamily;
+
+  /// 白板节点字号（单位：像素）
+  final double whiteboardFontSize;
+
+  /// 白板节点文字颜色（亮色主题，null 表示跟随主题）
+  final String? whiteboardFontColorLight;
+
+  /// 白板节点文字颜色（暗色主题，null 表示跟随主题）
+  final String? whiteboardFontColorDark;
+
   // ================= 码字统计设置 =================
 
   /// 码字统计是否包含粘贴字数
@@ -555,6 +570,11 @@ class AppSettings {
     this.wordCountFloatingFontSize = 9.0, // 字数浮窗字号（单位：像素）
     this.wordCountFloatingFontColorLight, // 字数浮窗文字颜色（亮色主题）
     this.wordCountFloatingFontColorDark, // 字数浮窗文字颜色（暗色主题）
+    // 白板设置
+    this.whiteboardFontFamily, // 白板节点字体名称（null 跟随系统字体）
+    this.whiteboardFontSize = 14.0, // 白板节点字号（单位：像素）
+    this.whiteboardFontColorLight, // 白板节点文字颜色（亮色主题）
+    this.whiteboardFontColorDark, // 白板节点文字颜色（暗色主题）
     // 码字统计设置
     this.statsIncludePasteWords = false, // 码字统计是否包含粘贴字数
     this.statsIncludeSettingWords = false, // 码字统计是否包含设定字数
@@ -587,6 +607,7 @@ class AppSettings {
     final autoSaveJson = editorJson['autoSave'] as Map<String, dynamic>? ?? {};
     final autoBackupJson = editorJson['autoBackup'] as Map<String, dynamic>? ?? {};
     final wordCountFloatingJson = editorJson['wordCountFloating'] as Map<String, dynamic>? ?? {};
+    final whiteboardJson = editorJson['whiteboard'] as Map<String, dynamic>? ?? {};
     final writingStatsJson = editorJson['writingStats'] as Map<String, dynamic>? ?? {};
     final textReplacementJson = editorJson['textReplacement'] as Map<String, dynamic>? ?? {};
 
@@ -730,6 +751,15 @@ class AppSettings {
           wordCountFloatingJson['fontColorLight'] as String? ?? defaults.wordCountFloatingFontColorLight,
       wordCountFloatingFontColorDark:
           wordCountFloatingJson['fontColorDark'] as String? ?? defaults.wordCountFloatingFontColorDark,
+
+      // 白板设置（编辑器）
+      whiteboardFontFamily: whiteboardJson['fontFamily'] as String? ?? defaults.whiteboardFontFamily,
+      whiteboardFontSize:
+          (whiteboardJson['fontSize'] as num?)?.toDouble() ?? defaults.whiteboardFontSize,
+      whiteboardFontColorLight:
+          whiteboardJson['fontColorLight'] as String? ?? defaults.whiteboardFontColorLight,
+      whiteboardFontColorDark:
+          whiteboardJson['fontColorDark'] as String? ?? defaults.whiteboardFontColorDark,
 
       // 码字统计设置（编辑器）
       statsIncludePasteWords: writingStatsJson['includePasteWords'] as bool? ?? defaults.statsIncludePasteWords,
@@ -906,6 +936,13 @@ class AppSettings {
           'fontColorLight': wordCountFloatingFontColorLight,
           'fontColorDark': wordCountFloatingFontColorDark,
         },
+        // 白板设置
+        'whiteboard': {
+          'fontFamily': whiteboardFontFamily,
+          'fontSize': whiteboardFontSize,
+          'fontColorLight': whiteboardFontColorLight,
+          'fontColorDark': whiteboardFontColorDark,
+        },
         // 正文自动替换规则
         'textReplacement': {
           'enabled': autoReplaceEnabled,
@@ -1046,6 +1083,11 @@ class AppSettings {
     double? wordCountFloatingFontSize,
     Object? wordCountFloatingFontColorLight = _unset,
     Object? wordCountFloatingFontColorDark = _unset,
+    // 白板设置
+    Object? whiteboardFontFamily = _unset,
+    double? whiteboardFontSize,
+    Object? whiteboardFontColorLight = _unset,
+    Object? whiteboardFontColorDark = _unset,
     // 码字统计设置
     bool? statsIncludePasteWords,
     bool? statsIncludeSettingWords,
@@ -1192,6 +1234,17 @@ class AppSettings {
       wordCountFloatingFontColorDark: identical(wordCountFloatingFontColorDark, _unset)
           ? this.wordCountFloatingFontColorDark
           : wordCountFloatingFontColorDark as String?,
+      // 白板设置
+      whiteboardFontFamily: identical(whiteboardFontFamily, _unset)
+          ? this.whiteboardFontFamily
+          : whiteboardFontFamily as String?,
+      whiteboardFontSize: whiteboardFontSize ?? this.whiteboardFontSize,
+      whiteboardFontColorLight: identical(whiteboardFontColorLight, _unset)
+          ? this.whiteboardFontColorLight
+          : whiteboardFontColorLight as String?,
+      whiteboardFontColorDark: identical(whiteboardFontColorDark, _unset)
+          ? this.whiteboardFontColorDark
+          : whiteboardFontColorDark as String?,
       // 码字统计设置
       statsIncludePasteWords: statsIncludePasteWords ?? this.statsIncludePasteWords,
       statsIncludeSettingWords: statsIncludeSettingWords ?? this.statsIncludeSettingWords,
@@ -1345,6 +1398,11 @@ class AppSettings {
            other.wordCountFloatingFontSize == wordCountFloatingFontSize &&
            other.wordCountFloatingFontColorLight == wordCountFloatingFontColorLight &&
            other.wordCountFloatingFontColorDark == wordCountFloatingFontColorDark &&
+           // 白板设置
+           other.whiteboardFontFamily == whiteboardFontFamily &&
+           other.whiteboardFontSize == whiteboardFontSize &&
+           other.whiteboardFontColorLight == whiteboardFontColorLight &&
+           other.whiteboardFontColorDark == whiteboardFontColorDark &&
            other.uiFontColorLight == uiFontColorLight &&
            other.uiFontColorDark == uiFontColorDark &&
            // 码字统计设置
@@ -1484,6 +1542,13 @@ class AppSettings {
           wordCountFloatingFontColorLight,
           wordCountFloatingFontColorDark,
         ),
+      ),
+      // 白板设置
+      Object.hash(
+        whiteboardFontFamily,
+        whiteboardFontSize,
+        whiteboardFontColorLight,
+        whiteboardFontColorDark,
       ),
       // 码字统计设置
       Object.hash(

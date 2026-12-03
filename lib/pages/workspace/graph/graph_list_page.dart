@@ -3,6 +3,7 @@ import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
 import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/pages/workspace/graph/graph_editor_page.dart';
+import 'package:quick_write/pages/workspace/graph/whiteboard_settings_sheet.dart';
 
 /// 白板列表页
 ///
@@ -51,10 +52,8 @@ class _GraphListPageState extends State<GraphListPage> {
   Future<void> _openEditor(GraphDocument doc) async {
     await Navigator.of(context).push(
       NoTransitionPageRoute<bool>(
-        builder: (_) => GraphEditorPage(
-          bookTitle: widget.bookTitle,
-          document: doc,
-        ),
+        builder: (_) =>
+            GraphEditorPage(bookTitle: widget.bookTitle, document: doc),
       ),
     );
     await _reload();
@@ -106,8 +105,6 @@ class _GraphListPageState extends State<GraphListPage> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 children: [
-                  Text('新建', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 8),
                   GridView.count(
                     crossAxisCount: 2,
                     shrinkWrap: true,
@@ -115,9 +112,7 @@ class _GraphListPageState extends State<GraphListPage> {
                     mainAxisSpacing: 10,
                     crossAxisSpacing: 10,
                     childAspectRatio: 2.4,
-                    children: [
-                      _buildTemplateCard(theme),
-                    ],
+                    children: [_buildTemplateCard(theme)],
                   ),
                   const SizedBox(height: 20),
                   Row(
@@ -136,7 +131,8 @@ class _GraphListPageState extends State<GraphListPage> {
                   if (_documents.isEmpty)
                     _buildEmpty(theme)
                   else
-                    for (final doc in _documents) _buildDocumentTile(theme, doc),
+                    for (final doc in _documents)
+                      _buildDocumentTile(theme, doc),
                 ],
               ),
             ),
@@ -154,7 +150,11 @@ class _GraphListPageState extends State<GraphListPage> {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
-              Icon(Icons.dashboard_customize_outlined, size: 22, color: theme.colorScheme.primary),
+              Icon(
+                Icons.dashboard_customize_outlined,
+                size: 22,
+                color: theme.colorScheme.primary,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -163,6 +163,14 @@ class _GraphListPageState extends State<GraphListPage> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.tune_rounded, size: 20),
+                tooltip: '白板设置',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                onPressed: () => showWhiteboardSettingsSheet(context),
               ),
             ],
           ),

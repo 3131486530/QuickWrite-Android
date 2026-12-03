@@ -1016,6 +1016,20 @@ class SettingsService extends ChangeNotifier {
   /// 字数浮窗文字颜色（暗色主题，null 表示跟随主题）
   String? get wordCountFloatingFontColorDark => _settings.wordCountFloatingFontColorDark;
 
+  // ================= 白板设置 =================
+
+  /// 白板节点字体名称（null 表示跟随系统字体）
+  String? get whiteboardFontFamily => _settings.whiteboardFontFamily;
+
+  /// 白板节点字号（像素）
+  double get whiteboardFontSize => _settings.whiteboardFontSize;
+
+  /// 白板节点文字颜色（亮色主题，null 表示跟随主题）
+  String? get whiteboardFontColorLight => _settings.whiteboardFontColorLight;
+
+  /// 白板节点文字颜色（暗色主题，null 表示跟随主题）
+  String? get whiteboardFontColorDark => _settings.whiteboardFontColorDark;
+
   /// 更新字间距
   /// [debounce] 是否使用防抖方式保存
   Future<bool> updateLetterSpacing(double value, {bool debounce = false}) async {
@@ -1316,6 +1330,30 @@ class SettingsService extends ChangeNotifier {
   /// 更新字数浮窗文字颜色（暗色主题，null 表示跟随主题）
   Future<bool> updateWordCountFloatingFontColorDark(String? colorHex) async {
     final newSettings = _settings.copyWith(wordCountFloatingFontColorDark: colorHex);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新白板节点字体名称（null 表示跟随系统字体）
+  Future<bool> updateWhiteboardFontFamily(String? fontFamily) async {
+    final newSettings = _settings.copyWith(whiteboardFontFamily: fontFamily);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新白板节点字号（像素）
+  Future<bool> updateWhiteboardFontSize(double size) async {
+    final newSettings = _settings.copyWith(whiteboardFontSize: size);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新白板节点文字颜色（亮色主题，null 表示跟随主题）
+  Future<bool> updateWhiteboardFontColorLight(String? colorHex) async {
+    final newSettings = _settings.copyWith(whiteboardFontColorLight: colorHex);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新白板节点文字颜色（暗色主题，null 表示跟随主题）
+  Future<bool> updateWhiteboardFontColorDark(String? colorHex) async {
+    final newSettings = _settings.copyWith(whiteboardFontColorDark: colorHex);
     return updateSettings(newSettings);
   }
 

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
+import 'package:quick_write/core/services/settings_service.dart';
+import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/pages/workspace/graph/widgets/graph_canvas_painter.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 
@@ -77,6 +79,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   void initState() {
     super.initState();
     _doc = widget.document;
+    SettingsService.instance.addListener(_onSettingsChanged);
     if (_doc.nodes.length > GraphService.softNodeLimit) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -89,12 +92,36 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   @override
   void dispose() {
     _saveTimer?.cancel();
+    SettingsService.instance.removeListener(_onSettingsChanged);
     _transform.dispose();
     // 退出时兜底落盘，避免最后一次改动未写入
     if (_dirty) {
       GraphService.instance.save(widget.bookTitle, _doc);
     }
     super.dispose();
+  }
+
+  /// 白板字体 / 字号 / 颜色设置变化时重绘节点
+  void _onSettingsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// 当前白板节点文字样式
+  ///
+  /// 字体、字号与颜色取自白板独立设置（未设置时跟随主题）
+  TextStyle _nodeTextStyle(ThemeData theme) {
+    final settings = SettingsService.instance;
+    final String? hex = theme.brightness == Brightness.dark
+        ? settings.whiteboardFontColorDark
+        : settings.whiteboardFontColorLight;
+    final base = theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14);
+    return base.copyWith(
+      fontFamily: settings.whiteboardFontFamily,
+      fontSize: settings.whiteboardFontSize,
+      color: hex != null && hex.isNotEmpty
+          ? ColorUtils.parseHex(hex)
+          : theme.colorScheme.onSurface,
+    );
   }
 
   // ===================== 保存 =====================
@@ -541,8 +568,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
 
   /// 用与卡片相同的字号、内边距与换行宽度测高，下限 36
   double _measureNodeHeight(ThemeData theme, GraphNode node) {
-    final TextStyle style =
-        theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14);
+    final TextStyle style = _nodeTextStyle(theme);
     final TextPainter painter = TextPainter(
       text: TextSpan(text: node.text, style: style),
       textDirection: TextDirection.ltr,
@@ -563,10 +589,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
         : isSelected
         ? theme.colorScheme.primary
         : theme.colorScheme.outlineVariant;
-    final TextStyle? labelStyle = theme.textTheme.bodyMedium?.copyWith(
-      color: theme.colorScheme.onSurface,
-      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-    );
+    final TextStyle? labelStyle = _nodeTextStyle(theme)
+        .copyWith(fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400);
 
     // 高度随文本实测：连线锚点与卡片用同一高度，长文本不再被省略号截断
     final double cardHeight = _syncNodeHeight(theme, node);
