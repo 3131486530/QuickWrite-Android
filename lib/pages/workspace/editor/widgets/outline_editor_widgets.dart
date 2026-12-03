@@ -35,11 +35,13 @@ class OutlineEditorTopBar extends StatelessWidget {
   /// 是否只读（只读时禁用添加节点按钮）
   final bool readOnly;
 
-  /// 展开全部节点回调
-  final VoidCallback onExpandAll;
+  /// 展开/折叠全部节点的切换回调
+  ///
+  /// 同一个按钮循环切换：当前已全部收起时点击展开，否则点击收起
+  final VoidCallback onToggleAllNodesFolded;
 
-  /// 折叠全部节点回调
-  final VoidCallback onCollapseAll;
+  /// 当前是否已全部收起（决定按钮图标与提示文案）
+  final bool allNodesCollapsed;
 
   /// 添加根节点回调
   final VoidCallback onAddRoot;
@@ -97,8 +99,8 @@ class OutlineEditorTopBar extends StatelessWidget {
     required this.colorScheme,
     required this.backgroundColor,
     required this.readOnly,
-    required this.onExpandAll,
-    required this.onCollapseAll,
+    required this.onToggleAllNodesFolded,
+    required this.allNodesCollapsed,
     required this.onAddRoot,
     required this.isShortcutPanelVisible,
     required this.onToggleShortcutPanel,
@@ -198,10 +200,12 @@ class OutlineEditorTopBar extends StatelessWidget {
             const SizedBox(width: 6),
             _buildVerticalDivider(),
             const SizedBox(width: 6),
-            // 展开全部
-            _buildIconButton(icon: Icons.unfold_more_rounded, tooltip: '展开全部', onTap: onExpandAll),
-            // 折叠全部
-            _buildIconButton(icon: Icons.unfold_less_rounded, tooltip: '折叠全部', onTap: onCollapseAll),
+            // 展开/折叠全部：同一个按钮循环切换，展开中显示折叠图标，全收起时显示展开图标
+            _buildIconButton(
+              icon: allNodesCollapsed ? Icons.unfold_more_rounded : Icons.unfold_less_rounded,
+              tooltip: allNodesCollapsed ? '展开全部' : '折叠全部',
+              onTap: onToggleAllNodesFolded,
+            ),
             const SizedBox(width: 4),
             // 添加根节点
             _buildIconButton(icon: Icons.add_rounded, tooltip: '添加节点', onTap: onAddRoot, enabled: !readOnly),

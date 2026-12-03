@@ -147,12 +147,13 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
-      // 内边距同步缩小三分之一（7 -> 5，4 -> 3）
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+      // 上下内边距压到 1，配合行高 1.0 使浮窗整体高度约为原来的三分之二
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
       decoration: BoxDecoration(
         // 半透明底色，保留正文可见
         color: colorScheme.surface.withValues(alpha: _backgroundOpacity),
-        borderRadius: BorderRadius.circular(4),
+        // 直角浮窗，不保留圆角
+        borderRadius: BorderRadius.zero,
         border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.6)),
         boxShadow: [
           BoxShadow(
@@ -180,7 +181,6 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
             ),
           if (writingSpeed != null) ...[
             // 码字速度
-            if (showWordCount) const SizedBox(height: 1),
             _buildRow(
               context,
               icon: Icons.speed_rounded,
@@ -206,6 +206,7 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
   }) {
     final colorScheme = Theme.of(context).colorScheme;
 
+    // 行高收紧到 1.0，与压缩后的上下内边距一起把浮窗高度降到原来的三分之二
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -218,6 +219,7 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
             label,
             style: context.bodySmall?.copyWith(
               fontSize: _labelFontSize,
+              height: 1,
               color: colorScheme.onSurfaceVariant,
             ),
           ),
@@ -227,6 +229,7 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
           value,
           style: context.bodyMedium?.copyWith(
             fontSize: _valueFontSize,
+            height: 1,
             color: colorScheme.onSurface,
             fontWeight: FontWeight.w600,
           ),

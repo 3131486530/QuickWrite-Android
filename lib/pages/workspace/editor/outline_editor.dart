@@ -4675,6 +4675,37 @@ class OutlineEditorState extends State<OutlineEditor>
     _saveFoldState();
   }
 
+  /// 当前视图是否已全部收起（没有任何节点处于展开状态）
+  ///
+  /// 只统计有子节点的节点，叶子节点恒为「收起」不参与判断
+  bool get _allNodesCollapsed {
+    bool anyExpanded = false;
+    void walk(OutlineNode node) {
+      if (anyExpanded) return;
+      if (node.children.isNotEmpty && node.isExpanded) {
+        anyExpanded = true;
+        return;
+      }
+      for (final child in node.children) {
+        walk(child);
+      }
+    }
+
+    for (final root in _visibleRoots) {
+      walk(root);
+    }
+    return !anyExpanded;
+  }
+
+  /// 展开/折叠全部的统一切换入口：未收起时点击收起，已收起时点击展开
+  void _toggleAllNodesFolded() {
+    if (_allNodesCollapsed) {
+      _expandAll();
+    } else {
+      _collapseAll();
+    }
+  }
+
   // ================= 圆点拖拽排序 =================
 
   /// 圆点长按：开始拖拽排序
@@ -8985,8 +9016,8 @@ class OutlineEditorState extends State<OutlineEditor>
       backgroundColor: backgroundColor,
       // 内容载入完成前禁用添加节点，避免输入被随后解析的内容覆盖
       readOnly: widget.readOnly || !_isContentReady,
-      onExpandAll: _expandAll,
-      onCollapseAll: _collapseAll,
+      onToggleAllNodesFolded: _toggleAllNodesFolded,
+      allNodesCollapsed: _allNodesCollapsed,
       onAddRoot: _addRootNode,
       isShortcutPanelVisible: _isShortcutPanelVisible,
       onToggleShortcutPanel: _toggleShortcutPanel,
