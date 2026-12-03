@@ -65,9 +65,6 @@ class _HoverableTabButtonState extends State<HoverableTabButton> {
   /// 按钮尺寸
   double get _buttonSize => widget.compact ? 20 : 24;
 
-  /// 修改标记圆点尺寸
-  double get _markSize => widget.compact ? 8 : 8;
-
   /// 关闭图标尺寸
   double get _closeIconSize => widget.compact ? 12 : 12;
 
@@ -97,19 +94,17 @@ class _HoverableTabButtonState extends State<HoverableTabButton> {
     }
   }
 
-  /// 构建修改标记（圆点）
+  /// 构建修改标记位置
+  ///
+  /// 未保存不再绘制圆点，只保留与按钮等大的空白命中区：
+  /// 标签宽度不随保存状态变化，悬停时仍可切换到关闭按钮
   Widget _buildModifiedMark() {
     return MouseRegion(
       onEnter: (_) => setState(() => _isButtonHovered = true),
       onExit: (_) => setState(() => _isButtonHovered = false),
       child: GestureDetector(
         onTap: widget.onClose,
-        child: Container(
-          width: _buttonSize,
-          height: _buttonSize,
-          alignment: Alignment.center,
-          child: Icon(Icons.circle, size: _markSize, color: widget.normalColor),
-        ),
+        child: SizedBox(width: _buttonSize, height: _buttonSize),
       ),
     );
   }
