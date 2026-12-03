@@ -233,8 +233,8 @@ class _TabItemState extends State<TabItem> {
       getMenuItems: () => _buildContextMenuItems(),
       showIcons: false,
       fontSize: 13,
-      // 移动端不弹出标签页菜单：长按手势交由标签栏用于拖拽排序
-      enableMobileLongPress: false,
+      // 拖动排序已移除，移动端长按恢复为弹出标签页菜单
+      enableMobileLongPress: true,
       child: MouseRegion(
         key: widget.tabKey,
         onEnter: (_) => setState(() => _isHovered = true),
@@ -507,166 +507,15 @@ class TabBarWidget extends StatefulWidget {
 }
 
 class _TabBarWidgetState extends State<TabBarWidget> {
-  /// 滚动控制器
-  final ScrollController _scrollController = ScrollController();
-
-  /// 标签栏是否被悬停
-  bool _isHovered = false;
-
   /// 标签页的 GlobalKey 映射表（标签页ID -> GlobalKey）
   final Map<String, GlobalKey> _tabKeys = {};
-
-  /// 标签页的实际宽度映射表（标签页ID -> 宽度）
-  final Map<String, double> _tabWidths = {};
-
-  /// 上一次选中的标签页索引，用于检测切换
-  int _lastSelectedIndex = -1;
 
   /// 更多操作菜单是否打开
   bool _isMenuOpen = false;
 
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
   /// 获取或创建标签页的 GlobalKey
   GlobalKey _getTabKey(String tabId) {
     return _tabKeys.putIfAbsent(tabId, () => GlobalKey());
-  }
-
-  /// 记录标签页的实际宽度
-  void _recordTabWidth(String tabId, double width) {
-    _tabWidths[tabId] = width;
-  }
-
-  /// 计算指定索引标签页的精确位置（基于已记录的宽度）
-  /// 返回 (left, right) 或 null（如果无法计算）
-  (double, double)? _calculateTabPosition(int index) {
-    double left = 0;
-    for (int i = 0; i < index; i++) {
-      final tabId = widget.provider.openedTabs[i].id;
-      final width = _tabWidths[tabId];
-      if (width == null) return null;
-      left += width;
-    }
-    final targetTabId = widget.provider.openedTabs[index].id;
-    final targetWidth = _tabWidths[targetTabId];
-    if (targetWidth == null) return null;
-    return (left, left + targetWidth);
-  }
-
-  /// 滚动到指定索引的标签页，确保其完整可见
-  void _scrollToTab(int index) {
-    if (!_scrollController.hasClients) return;
-    if (index < 0 || index >= widget.provider.openedTabs.length) return;
-
-    // 获取滚动容器的 RenderBox
-    final RenderBox? scrollViewRenderBox =
-        _scrollController.position.context.storageContext.findRenderObject() as RenderBox?;
-    if (scrollViewRenderBox == null) return;
-
-    final scrollViewWidth = scrollViewRenderBox.size.width;
-    final tab = widget.provider.openedTabs[index];
-    final tabKey = _tabKeys[tab.id];
-
-    // 尝试获取标签页的 RenderBox
-    final RenderBox? tabRenderBox = tabKey?.currentContext?.findRenderObject() as RenderBox?;
-
-    double targetOffset;
-
-    if (tabRenderBox != null) {
-      // 标签页可见，记录其实际宽度
-      final tabWidth = tabRenderBox.size.width;
-      _recordTabWidth(tab.id, tabWidth);
-
-      // 使用精确计算
-      final tabOffset = tabRenderBox.localToGlobal(Offset.zero);
-      final scrollViewOffset = scrollViewRenderBox.localToGlobal(Offset.zero);
-
-      final tabLeft = tabOffset.dx - scrollViewOffset.dx;
-      final tabRight = tabLeft + tabWidth;
-
-      if (tabLeft < 0) {
-        // 左侧被遮挡，向左滚动
-        targetOffset = _scrollController.offset + tabLeft;
-      } else if (tabRight > scrollViewWidth) {
-        // 右侧被遮挡，向右滚动
-        targetOffset = _scrollController.offset + (tabRight - scrollViewWidth);
-      } else {
-        // 标签页已完整可见，无需滚动
-        return;
-      }
-    } else {
-      // 标签页不可见，尝试使用已记录的宽度计算位置
-      final position = _calculateTabPosition(index);
-      if (position == null) {
-        // 无法计算（新标签页宽度未知），使用最小宽度估算
-        // 这样估算位置一定比实际位置更靠左，滚动后标签页一定完全可见
-        // 精确调整时只需要向右微调，不会有回弹感
-        const minWidth = 10.0;
-        double estimatedLeft = 0;
-        for (int i = 0; i < index; i++) {
-          final tabId = widget.provider.openedTabs[i].id;
-          estimatedLeft += _tabWidths[tabId] ?? 200.0;
-        }
-        final estimatedRight = estimatedLeft + minWidth;
-        // 滚动到让估算的右边界对齐可见区域右边界
-        targetOffset = estimatedRight - scrollViewWidth;
-      } else {
-        final (tabLeft, tabRight) = position;
-        final visibleLeft = _scrollController.offset;
-        final visibleRight = visibleLeft + scrollViewWidth;
-
-        if (tabRight > visibleRight) {
-          // 标签页在右侧不可见区域，滚动到使其右边界对齐可见区域右边界
-          targetOffset = tabRight - scrollViewWidth;
-        } else if (tabLeft < visibleLeft) {
-          // 标签页在左侧不可见区域，滚动到使其左边界对齐可见区域左边界
-          targetOffset = tabLeft;
-        } else {
-          return;
-        }
-      }
-    }
-
-    // 确保滚动位置在有效范围内
-    final maxScroll = _scrollController.position.maxScrollExtent;
-    final minScroll = _scrollController.position.minScrollExtent;
-    targetOffset = targetOffset.clamp(minScroll, maxScroll);
-
-    // 执行滚动（直接跳转，不使用动画）
-    _scrollController.jumpTo(targetOffset);
-
-    // 如果之前无法获取 RenderBox，滚动后需要再次检查
-    if (tabRenderBox == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _scrollToTab(index);
-      });
-    }
-  }
-
-  /// 处理鼠标滚轮事件，实现横向滚动
-  void _handleScroll(PointerSignalEvent event) {
-    if (event is PointerScrollEvent) {
-      // 获取滚轮滚动的距离，并增加滚动速度
-      final scrollDelta = event.scrollDelta.dy * 1.5;
-
-      // 如果滚动控制器有客户端，则进行横向滚动
-      if (_scrollController.hasClients) {
-        // 计算新的滚动位置（反向滚动，更符合直觉）
-        final newOffset = _scrollController.offset + scrollDelta;
-
-        // 确保滚动位置在有效范围内
-        final maxScroll = _scrollController.position.maxScrollExtent;
-        final minScroll = _scrollController.position.minScrollExtent;
-        final clampedOffset = newOffset.clamp(minScroll, maxScroll);
-
-        // 执行滚动动画
-        _scrollController.animateTo(clampedOffset, duration: const Duration(milliseconds: 100), curve: Curves.easeOut);
-      }
-    }
   }
 
   @override
@@ -674,112 +523,58 @@ class _TabBarWidgetState extends State<TabBarWidget> {
     // 从 AppTheme 获取标签页颜色配置
     final colorScheme = Theme.of(context).colorScheme;
 
-    // 检测标签页切换，在帧结束后滚动到选中的标签页
-    final currentIndex = widget.provider.currentTabIndex;
-    if (currentIndex != _lastSelectedIndex) {
-      _lastSelectedIndex = currentIndex;
-      // 使用 addPostFrameCallback 确保在当前帧构建完成后再滚动
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (currentIndex >= 0) {
-          _scrollToTab(currentIndex);
-        }
-      });
-    }
-
     // 移动端窄屏下收缩标签栏高度，整体压缩标签页的纵向尺寸
     final isMobile = PlatformCapabilities.isMobile;
     final barHeight = isMobile ? 30.0 : 35.0;
 
+    // 左栏固定为章节槽位、右栏固定为大纲设定槽位：
+    // 每个槽位最多只有一个标签，顺序由槽位而非用户拖拽决定，
+    // 因此标签栏不再需要横向滚动，也不再需要拖拽排序
+    final chapterTab = widget.provider.chapterSlotTab;
+    final settingTab = widget.provider.settingSlotTab;
+
     return Container(
       height: barHeight,
       color: colorScheme.surface,
-      child: MouseRegion(
-        // 监听鼠标进入和退出，控制滚动条显示
-        onEnter: (_) => setState(() => _isHovered = true),
-        onExit: (_) => setState(() => _isHovered = false),
-        child: Row(
-          children: [
-            // 标签页列表（支持拖拽排序和横向滚动）
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  // 移动端标签页固定占可用宽度的一半：章节与设定各一个即正好铺满整行
-                  final tabMaxWidth = isMobile ? constraints.maxWidth / 2 : 200.0;
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // 左右两栏各占可用宽度的一半：只有一个标签时也固定停在所属一侧
+          final slotWidth = constraints.maxWidth / 2;
 
-                  return Listener(
-                    // 监听鼠标滚轮事件
-                    onPointerSignal: _handleScroll,
-                    child: ScrollbarTheme(
-                      // 在应用主题的滚动条配置之上只追加"滚动条贴底"间距，
-                      // 使手柄配色等其余配置继续沿用全局主题
-                      data: Theme.of(context).scrollbarTheme.copyWith(crossAxisMargin: 0),
-                      child: Scrollbar(
-                        controller: _scrollController,
-                        thumbVisibility: _isHovered, // 只在悬浮时显示滚动条
-                        thickness: 3, // 滚动条厚度
-                        radius: const Radius.circular(3), // 滚动条圆角
-                        child: ReorderableListView.builder(
-                          scrollController: _scrollController,
-                          buildDefaultDragHandles: false,
-                          scrollDirection: Axis.horizontal,
-                          itemCount: widget.provider.openedTabs.length,
-                          onReorder: (oldIndex, newIndex) {
-                            widget.provider.reorderTabs(oldIndex, newIndex);
-                          },
-                          proxyDecorator: (child, index, animation) {
-                            return AnimatedBuilder(
-                              animation: animation,
-                              builder: (context, child) {
-                                return Material(
-                                  elevation: 6.0,
-                                  color: Colors.transparent,
-                                  borderRadius: BorderRadius.circular(4),
-                                  child: child,
-                                );
-                              },
-                              child: child,
-                            );
-                          },
-                          itemBuilder: (context, index) {
-                            final tab = widget.provider.openedTabs[index];
-                            final isSelected = widget.provider.currentTabIndex == index;
-
-                            final tabItem = TabItem(
-                              tab: tab,
-                              index: index,
-                              isSelected: isSelected,
-                              provider: widget.provider,
-                              tabKey: _getTabKey(tab.id),
-                              compact: isMobile,
-                              maxWidth: tabMaxWidth,
-                            );
-
-                            // 移动端长按后才进入拖拽排序，与横向滚动、点击切换手势区分开
-                            return isMobile
-                                ? ReorderableDelayedDragStartListener(
-                                    key: ValueKey(tab.id),
-                                    index: index,
-                                    child: tabItem,
-                                  )
-                                : ReorderableDragStartListener(
-                                    key: ValueKey(tab.id),
-                                    index: index,
-                                    child: tabItem,
-                                  );
-                          },
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
+          return Row(
+            children: [
+              SizedBox(width: slotWidth, child: _buildSlot(context, chapterTab, slotWidth)),
+              SizedBox(width: slotWidth, child: _buildSlot(context, settingTab, slotWidth)),
+            ],
+          );
+        },
       ),
     );
   }
 
+  /// 构建单个标签槽位
+  ///
+  /// 每个槽位最多渲染一个标签；槽位空闲时保持空白占位，
+  /// 保证左右栏宽度恒定、章节标签永远在左、大纲设定标签永远在右
+  Widget _buildSlot(BuildContext context, EditorTab? tab, double slotWidth) {
+    if (tab == null) return const SizedBox.shrink();
+
+    final index = widget.provider.openedTabs.indexOf(tab);
+    if (index < 0) return const SizedBox.shrink();
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TabItem(
+        tab: tab,
+        index: index,
+        isSelected: widget.provider.currentTabIndex == index,
+        provider: widget.provider,
+        tabKey: _getTabKey(tab.id),
+        compact: PlatformCapabilities.isMobile,
+        maxWidth: slotWidth,
+      ),
+    );
+  }
   /// 显示更多操作菜单
   ///
   /// 「更多」按钮已从标签栏移除，

@@ -1894,6 +1894,26 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     notifyListeners();
   }
 
+  /// 章节槽位当前标签（含章节历史备份预览）
+  ///
+  /// 标签栏左栏固定展示该标签，没有时左栏留空
+  EditorTab? get chapterSlotTab {
+    for (final tab in _openedTabs) {
+      if (_slotOfTab(tab) == EditorTabType.chapter) return tab;
+    }
+    return null;
+  }
+
+  /// 大纲设定槽位当前标签（含设定项历史备份预览）
+  ///
+  /// 标签栏右栏固定展示该标签，没有时右栏留空
+  EditorTab? get settingSlotTab {
+    for (final tab in _openedTabs) {
+      if (_slotOfTab(tab) == EditorTabType.settings) return tab;
+    }
+    return null;
+  }
+
   /// 标签页所属的主标签位：章节与设定各占一位，历史备份按来源归入对应位
   EditorTabType _slotOfTab(EditorTab tab) {
     if (tab.type == EditorTabType.backupPreview) {
@@ -2188,26 +2208,6 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
   /// 获取未保存标签页的数量
   int unsavedTabsCount() {
     return _openedTabs.where((t) => t.isModified).length;
-  }
-
-  /// 重新排序标签页
-  void reorderTabs(int oldIndex, int newIndex) {
-    if (oldIndex < newIndex) {
-      newIndex -= 1;
-    }
-    final tab = _openedTabs.removeAt(oldIndex);
-    _openedTabs.insert(newIndex, tab);
-
-    // 更新当前选中的标签页索引
-    if (_currentTabIndex == oldIndex) {
-      _currentTabIndex = newIndex;
-    } else if (_currentTabIndex > oldIndex && _currentTabIndex <= newIndex) {
-      _currentTabIndex--;
-    } else if (_currentTabIndex < oldIndex && _currentTabIndex >= newIndex) {
-      _currentTabIndex++;
-    }
-
-    notifyListeners();
   }
 
   /// 通知标签页已修改（用于更新 UI）
