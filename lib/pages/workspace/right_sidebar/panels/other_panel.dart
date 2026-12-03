@@ -656,7 +656,6 @@ class _OtherPanelState extends State<OtherPanel> {
       DropdownItem(displayText: '右上', value: 'topRight'),
       DropdownItem(displayText: '左下', value: 'bottomLeft'),
       DropdownItem(displayText: '右下', value: 'bottomRight'),
-      DropdownItem(displayText: '标签栏右侧', value: 'tabBarRight'),
     ];
 
     return SettingsSection(

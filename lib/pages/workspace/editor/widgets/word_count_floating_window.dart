@@ -14,22 +14,24 @@ import 'package:re_editor/re_editor.dart';
 /// 位于底部时随编辑区一同被键盘上推。
 /// 点击浮窗弹出「字数统计」弹窗，与底部状态栏点击字数使用同一统计页。
 class WordCountFloatingWindow extends StatefulWidget {
-  const WordCountFloatingWindow({super.key, this.onTap, this.inTabBar = false});
+  const WordCountFloatingWindow({super.key, this.onTap});
 
   /// 点击浮窗时的回调，由外层打开字数统计弹窗；为空时不响应点击
   final VoidCallback? onTap;
-
-  /// 是否由标签栏尾部承载（显示位置选「标签栏右侧」时启用）
-  ///
-  /// 为 true 时组件按行内布局渲染，不再在编辑区 Stack 内做绝对定位；
-  /// 与编辑区内的实例互斥，二者只有一个会真正渲染内容
-  final bool inTabBar;
 
   @override
   State<WordCountFloatingWindow> createState() => _WordCountFloatingWindowState();
 }
 
 class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
+  /// 可用的四角显示位置
+  static const Set<String> _cornerPositions = {
+    'topLeft',
+    'topRight',
+    'bottomLeft',
+    'bottomRight',
+  };
+
   /// 浮窗与编辑区边缘的间距
   ///
   /// 贴紧四角不留边距，避免右上角看起来"悬"在角落外侧
@@ -72,11 +74,9 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
     // 未开启时不显示
     if (!SettingsService.instance.wordCountFloatingEnabled) return const SizedBox.shrink();
 
-    // 显示位置：四角由编辑区内的实例定位，「标签栏右侧」由标签栏尾部承载，
-    // 两个实例各只在对应位置渲染，避免重复显示
-    final position = SettingsService.instance.wordCountFloatingPosition;
-    final bool inTabBarPosition = position == 'tabBarRight';
-    if (widget.inTabBar != inTabBarPosition) return const SizedBox.shrink();
+    // 显示位置限四角；历史设置里残留的已移除取值统一回落到右上
+    final String rawPosition = SettingsService.instance.wordCountFloatingPosition;
+    final String position = _cornerPositions.contains(rawPosition) ? rawPosition : 'topRight';
 
     final provider = context.watch<WorkspaceProvider>();
     final tab = provider.currentTab;
@@ -99,7 +99,7 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
     // 浮窗显示样式（标准、精简、极简）
     final mode = SettingsService.instance.wordCountFloatingMode;
 
-    // 标签栏右侧用行内布局，其余位置在编辑区 Stack 内绝对定位
+    // 浮窗在编辑区 Stack 内按四角绝对定位
     final Widget floatingContent = ListenableBuilder(
         listenable: listenable,
         builder: (context, _) => TextFieldTapRegion(
@@ -122,11 +122,6 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
           ),
         ),
     );
-
-    // 标签栏右侧：跟随标签栏行内布局，不再做绝对定位
-    if (widget.inTabBar) {
-      return floatingContent;
-    }
 
     return Positioned(
       top: alignTop ? _edgeMargin : null,

@@ -500,10 +500,7 @@ class TabBarWidget extends StatefulWidget {
   /// 工作区提供者
   final WorkspaceProvider provider;
 
-  /// 标签栏右侧的尾部组件（字数浮窗选「标签栏右侧」时占用原「更多」按钮的位置）
-  final Widget? trailing;
-
-  const TabBarWidget({super.key, required this.provider, this.trailing});
+  const TabBarWidget({super.key, required this.provider});
 
   @override
   State<TabBarWidget> createState() => _TabBarWidgetState();
@@ -777,12 +774,6 @@ class _TabBarWidgetState extends State<TabBarWidget> {
                 },
               ),
             ),
-            // 右侧尾部区域：原「更多」按钮已移除，改为承载字数浮窗
-            if (widget.trailing != null)
-              Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: widget.trailing,
-              ),
           ],
         ),
       ),
@@ -791,7 +782,7 @@ class _TabBarWidgetState extends State<TabBarWidget> {
 
   /// 显示更多操作菜单
   ///
-  /// 「更多」按钮已从标签栏移除（该位置改为承载字数浮窗），
+  /// 「更多」按钮已从标签栏移除，
   /// 关闭全部、关闭其他等操作仍保留在标签页右键菜单中
   // ignore: unused_element
   void _showMoreMenu(BuildContext context, WorkspaceProvider provider) {

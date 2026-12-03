@@ -485,14 +485,7 @@ class _EditorContainerState extends State<EditorContainer> {
             alignment: Alignment.topCenter,
             child: widget.hideTabBar
                 ? const SizedBox.shrink()
-                : TabBarWidget(
-                    provider: workspaceProvider,
-                    // 字数浮窗选「标签栏右侧」时由标签栏尾部承载
-                    trailing: WordCountFloatingWindow(
-                      inTabBar: true,
-                      onTap: () => _showWordCountStatsDialog(workspaceProvider),
-                    ),
-                  ),
+                : TabBarWidget(provider: workspaceProvider),
           ),
         ),
         // 编辑器内容区域

@@ -250,7 +250,7 @@ class AboutPage extends StatelessWidget {
           runSpacing: 8,
           alignment: WrapAlignment.center,
           children: [
-            _buildMetaChip(context, 'v${AppInfoService.instance.version}', emphasized: true),
+            _buildMetaChip(context, 'v${AppInfoService.instance.displayVersion}', emphasized: true),
             _buildMetaChip(context, '$_licenseName 协议'),
             _buildMetaChip(context, PlatformCapabilities.isMobile ? '移动端' : '桌面端'),
           ],
@@ -504,7 +504,7 @@ class AboutPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'v${AppInfoService.instance.version}',
+                    'v${AppInfoService.instance.displayVersion}',
                     style: context.titleLarge?.copyWith(fontSize: 20, fontWeight: FontWeight.w700),
                   ),
                 ],
@@ -533,7 +533,7 @@ class AboutPage extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '有更新：发现新版本 v${updateProvider.latestVersion}，点击「检查更新」查看详情',
+                  '有更新：发现新版本 v${AppInfoService.formatDisplayVersion(updateProvider.latestVersion)}，点击「检查更新」查看详情',
                   style: context.bodySmall?.copyWith(
                     color: colorScheme.error,
                     fontWeight: FontWeight.w600,

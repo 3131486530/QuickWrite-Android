@@ -353,7 +353,6 @@ class AppSettings {
 
   /// 字数浮窗显示位置
   /// 'topLeft' - 左上 / 'topRight' - 右上 / 'bottomLeft' - 左下 / 'bottomRight' - 右下
-  /// 'tabBarRight' - 标签栏右侧（标签栏尾部的原「更多」按钮位置）
   final String wordCountFloatingPosition;
 
   /// 字数浮窗是否额外显示码字速度
