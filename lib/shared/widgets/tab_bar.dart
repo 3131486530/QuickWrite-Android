@@ -8,7 +8,6 @@ import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/tab_close_guard.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/context_menu.dart';
-import 'package:quick_write/shared/widgets/toolbar_button.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_tooltip.dart';
 
@@ -166,13 +165,6 @@ class _HoverableTabButtonState extends State<HoverableTabButton> {
 /// - 未选中状态：使用柔和的灰色，视觉上退居次要位置
 /// - 悬停状态：背景色微变，提供交互反馈
 class TabItem extends StatefulWidget {
-  /// 标签页标题区域的固定宽度（逻辑像素）
-  ///
-  /// 所有标签——无论标题长短、是否选中——标题区都占用同样的宽度（60 逻辑像素），
-  /// 使整排标签宽度恒定，切换标签时不会因文字宽度变化而整体位移。
-  /// 标题超出该宽度时以省略号截断，桌面端可悬停查看完整标题。
-  static const double titleAreaWidth = 60.0;
-
   /// 标签页数据
   final EditorTab tab;
 
@@ -191,7 +183,7 @@ class TabItem extends StatefulWidget {
   /// 是否使用紧凑尺寸（移动端窄屏下整体收缩标签页）
   final bool compact;
 
-  /// 标签页最大宽度（紧凑模式下由父级按可用宽度均分得出，保证一屏至少容纳三个标签页）
+  /// 标签页固定宽度（紧凑模式下由父级按可用宽度均分得出：移动端为屏幕可用宽度的一半）
   final double maxWidth;
 
   const TabItem({
@@ -230,8 +222,9 @@ class _TabItemState extends State<TabItem> {
 
 
     // 紧凑模式（移动端窄屏）使用更小的宽度约束、内边距与图标，整体收缩标签页
-    final minWidth = widget.compact ? 44.0 : 50.0;
-    final maxWidth = widget.compact ? widget.maxWidth : 200.0;
+    // 标签页整体固定宽度：由父级统一给定，移动端为可用宽度的一半，
+    // 桌面端保持 200；定宽后长短标题都不再改变标签宽度，切换标签时整排零位移
+    final tabWidth = widget.maxWidth;
     final paddingLeft = widget.compact ? 8.0 : 10.0;
     final iconSize = widget.compact ? 14.0 : 16.0;
     final iconGap = widget.compact ? 4.0 : 6.0;
@@ -277,7 +270,7 @@ class _TabItemState extends State<TabItem> {
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 150),
               curve: Curves.easeOut,
-              constraints: BoxConstraints(minWidth: minWidth, maxWidth: maxWidth),
+              constraints: BoxConstraints(minWidth: tabWidth, maxWidth: tabWidth),
               decoration: BoxDecoration(
                 color: bgColor,
                 border: Border(
@@ -289,7 +282,7 @@ class _TabItemState extends State<TabItem> {
               ),
               padding: EdgeInsets.only(left: paddingLeft),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: MainAxisSize.max,
                 children: [
                   // 图标：章节与设定标签只显示名称，不再展示前导图标；
                   // 备份预览仍保留图标，用于区分只读标签
@@ -312,15 +305,10 @@ class _TabItemState extends State<TabItem> {
                   // ],
                   // 标题（鼠标悬停显示完整章节名）
                   // 移动端长按已用于标签页拖拽排序，不再注册长按提示手势，避免抢占拖拽
-                  // 标题区固定宽度：所有标签统一占 60 逻辑像素，
+                  // 标题区填满标签页剩余的固定宽度：标签整体已定宽，
                   // 长短标题都不再撑开标签宽度，切换标签时整排标签零位移；
                   // 超出部分省略号截断，鼠标悬停可查看完整标题。
-                  SizedBox(
-                    // 备份预览标签左侧带类型图标，图标与标题共享同一内容区宽度，
-                    // 保证所有标签（含备份预览）总宽度完全一致。
-                    width: widget.tab.type == EditorTabType.backupPreview
-                        ? TabItem.titleAreaWidth - (iconSize + iconGap)
-                        : TabItem.titleAreaWidth,
+                  Expanded(
                     child: CursorTooltipTarget(
                       tooltipContent: Text(widget.tab.title),
                       showTooltip: !widget.compact,
@@ -512,10 +500,10 @@ class TabBarWidget extends StatefulWidget {
   /// 工作区提供者
   final WorkspaceProvider provider;
 
-  /// 显示关闭所有标签页按钮
-  final bool showCloseAllButton;
+  /// 标签栏右侧的尾部组件（字数浮窗选「标签栏右侧」时占用原「更多」按钮的位置）
+  final Widget? trailing;
 
-  const TabBarWidget({super.key, required this.provider, this.showCloseAllButton = true});
+  const TabBarWidget({super.key, required this.provider, this.trailing});
 
   @override
   State<TabBarWidget> createState() => _TabBarWidgetState();
@@ -718,8 +706,8 @@ class _TabBarWidgetState extends State<TabBarWidget> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  // 移动端按可用宽度均分标签页，保证一屏至少能完整显示三个标签页
-                  final tabMaxWidth = isMobile ? constraints.maxWidth / 2.5 : 200.0;
+                  // 移动端标签页固定占可用宽度的一半：章节与设定各一个即正好铺满整行
+                  final tabMaxWidth = isMobile ? constraints.maxWidth / 2 : 200.0;
 
                   return Listener(
                     // 监听鼠标滚轮事件
@@ -789,16 +777,11 @@ class _TabBarWidgetState extends State<TabBarWidget> {
                 },
               ),
             ),
-            // 右侧操作按钮区域
-            if (widget.showCloseAllButton && widget.provider.hasOpenedTabs)
+            // 右侧尾部区域：原「更多」按钮已移除，改为承载字数浮窗
+            if (widget.trailing != null)
               Padding(
                 padding: const EdgeInsets.only(right: 4),
-                child: SmallToolbarButton(
-                  icon: Icons.more_horiz_rounded,
-                  tooltip: '更多',
-                  isMenuOpen: _isMenuOpen,
-                  onPressed: () => _showMoreMenu(context, widget.provider),
-                ),
+                child: widget.trailing,
               ),
           ],
         ),
@@ -807,6 +790,10 @@ class _TabBarWidgetState extends State<TabBarWidget> {
   }
 
   /// 显示更多操作菜单
+  ///
+  /// 「更多」按钮已从标签栏移除（该位置改为承载字数浮窗），
+  /// 关闭全部、关闭其他等操作仍保留在标签页右键菜单中
+  // ignore: unused_element
   void _showMoreMenu(BuildContext context, WorkspaceProvider provider) {
     final RenderBox button = context.findRenderObject() as RenderBox;
     final Offset offset = button.localToGlobal(Offset.zero);

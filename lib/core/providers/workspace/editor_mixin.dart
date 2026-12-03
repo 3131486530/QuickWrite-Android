@@ -1802,6 +1802,11 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       tab.isPreview = false;
     }
 
+    // 章节与设定各自最多保留一个标签页：打开同类新文档时，先关闭之前那个
+    if (tab.type == EditorTabType.chapter || tab.type == EditorTabType.settings) {
+      _closeSiblingTabOfSameType(tab);
+    }
+
     // 检查是否已存在相同ID的标签页
     final existingIndex = _openedTabs.indexWhere((t) => t.id == tab.id);
     if (existingIndex != -1) {
@@ -1810,8 +1815,10 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       // 切换到已加载过的标签页，尝试刷新查找结果
       refreshFindIfVisible(resetIndex: true);
     } else if (isPreview) {
-      // 预览模式：查找当前已有的预览标签页并替换
-      final previewIndex = _openedTabs.indexWhere((t) => t.isPreview);
+      // 预览模式：查找当前已有的同类预览标签页并替换（章节与设定互不顶替）
+      final previewIndex = _openedTabs.indexWhere(
+        (t) => t.isPreview && t.type == tab.type,
+      );
       if (previewIndex != -1) {
         // 释放被替换的预览标签页资源
         final oldTab = _openedTabs[previewIndex];
@@ -1908,6 +1915,45 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       }
     }
     notifyListeners();
+  }
+
+  /// 关闭同类型的其它标签页（章节、设定各自只保留一个）
+  void _closeSiblingTabOfSameType(EditorTab tab) {
+    final siblingIndex = _openedTabs.indexWhere(
+      (t) => t.id != tab.id && t.type == tab.type,
+    );
+    if (siblingIndex == -1) return;
+
+    // 关闭前把未保存的修改落盘，避免切换同类文档时丢失内容
+    _flushTabBeforeClosing(_openedTabs[siblingIndex]);
+    closeTab(_openedTabs[siblingIndex].id);
+  }
+
+  /// 关闭标签页前尽力把未保存的修改写回文件
+  ///
+  /// 章节直接取文本控制器快照，设定项在大纲编辑器状态仍可用时序列化文本；
+  /// 写盘为异步执行，不阻塞标签页切换，失败时仍由自动保存兜底
+  void _flushTabBeforeClosing(EditorTab tab) {
+    if (!tab.isModified) return;
+
+    try {
+      if (tab.type == EditorTabType.chapter && tab.textController != null) {
+        final chapter = _chapters.where((c) => c.uuid == tab.id).firstOrNull;
+        if (chapter != null) {
+          final content = tab.textController!.text;
+          saveChapterContent(chapter, content);
+        }
+      } else if (tab.type == EditorTabType.settings) {
+        final state = tab.editorKey.currentState;
+        final item = _settingItems.where((i) => i.uuid == tab.id).firstOrNull;
+        if (state is OutlineEditorState && state.canSave && item != null) {
+          final content = state.serializeToText();
+          saveSettingItemContent(item, content);
+        }
+      }
+    } catch (e) {
+      debugPrint('关闭标签页前保存失败: $e');
+    }
   }
 
   /// 释放标签页资源（停止备份计时器、保存光标位置、释放控制器）
