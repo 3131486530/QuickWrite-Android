@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/models/outline_models.dart';
+import 'package:quick_write/core/services/settings_service.dart';
+import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/outline_board_layout.dart';
 
 import 'widgets/graph_canvas_painter.dart';
@@ -29,10 +31,11 @@ class OutlineBoardPage extends StatefulWidget {
 }
 
 class _OutlineBoardPageState extends State<OutlineBoardPage> {
-  late final GraphDocument _document = OutlineBoardLayout.build(
-    bookTitle: widget.bookTitle,
-    roots: widget.roots,
-  );
+  /// 投影文档；白板设置里的字号参与测量，变更后按新样式重建
+  late GraphDocument _document;
+
+  /// 当前投影使用的文字样式，用于判断设置是否发生变化
+  TextStyle? _boardStyle;
   final TransformationController _controller = TransformationController();
 
   /// 画布可视区域尺寸，供「适配屏幕」换算
@@ -48,7 +51,55 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
   bool _fittedView = false;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncBoardStyle();
+  }
+
+  /// 同步白板设置（字体、字号、深浅色字体颜色），按新样式重建投影
+  void _syncBoardStyle() {
+    final TextStyle style = _resolveBoardTextStyle(Theme.of(context));
+    if (_boardStyle == style) return;
+    final bool isFirst = _boardStyle == null;
+    _boardStyle = style;
+    OutlineBoardLayout.applyTextStyle(style);
+    _document = OutlineBoardLayout.build(
+      bookTitle: widget.bookTitle,
+      roots: widget.roots,
+    );
+    if (isFirst) return;
+    // 字号变化会改变节点尺寸，重置视图后重新定位
+    _fitted = false;
+    _fittedView = false;
+    if (_viewport != Size.zero) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _centerContent();
+      });
+    }
+    setState(() {});
+  }
+
+  /// 白板设置里的字体、字号与深浅色字体颜色
+  TextStyle _resolveBoardTextStyle(ThemeData theme) {
+    final SettingsService settings = SettingsService.instance;
+    final String? hex = theme.brightness == Brightness.dark
+        ? settings.whiteboardFontColorDark
+        : settings.whiteboardFontColorLight;
+    final TextStyle base =
+        theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14);
+    return base.copyWith(
+      fontFamily: settings.whiteboardFontFamily,
+      fontSize: settings.whiteboardFontSize,
+      color: hex != null && hex.isNotEmpty
+          ? ColorUtils.parseHex(hex)
+          : theme.colorScheme.onSurface,
+    );
+  }
+
+  @override
   void dispose() {
+    // 退出时清掉注入样式，避免影响其它白板投影
+    OutlineBoardLayout.applyTextStyle(null);
     _controller.dispose();
     super.dispose();
   }
@@ -291,6 +342,13 @@ class _OutlineBoardNodeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     // 完全对齐工具页白板节点：浅灰容器色、1.4 描边、10 圆角、内边距 10/6、文本居中
+    final TextStyle boardStyle = OutlineBoardLayout.textStyleOf(
+      isHeading: node.shape == 'h1',
+    );
+    // 白板设置未配置字体颜色时用主题前景色兜底
+    final TextStyle labelStyle = boardStyle.color == null
+        ? boardStyle.copyWith(color: colorScheme.onSurface)
+        : boardStyle;
     return Material(
       color: colorScheme.surfaceContainerHighest,
       elevation: 0,
@@ -312,8 +370,7 @@ class _OutlineBoardNodeCard extends StatelessWidget {
             // 跟随投影测量值，不受系统字号缩放影响
             textScaler: TextScaler.noScaling,
             // 与投影测量使用同一套样式，且不做行数截断
-            style: OutlineBoardLayout.textStyleOf(isHeading: node.shape == 'h1')
-                .copyWith(color: colorScheme.onSurface),
+            style: labelStyle,
           ),
         ),
       ),
