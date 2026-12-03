@@ -25,7 +25,7 @@ class CustomHighlightItem {
   factory CustomHighlightItem.fromJson(Map<String, dynamic> json) {
     return CustomHighlightItem(
       keyword: (json['keyword'] as String?) ?? '',
-      colorHex: (json['colorHex'] as String?) ?? defaultColorHex,
+      colorHex: (json['colorHex'] as String?) ?? '#CF1818',
       // 旧配置无此字段；云端下来的异常类型也一律降级为字面量，避免解析失败
       isRegex: json['isRegex'] == true,
     );

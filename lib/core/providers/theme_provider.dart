@@ -98,8 +98,8 @@ class ThemeProvider extends ChangeNotifier {
   ThemeProvider() {
     // 构造时从设置服务加载主题
     _loadThemeFromSettings();
-    _uiFontColorLight = settingsService.uiFontColorLight;
-    _uiFontColorDark = settingsService.uiFontColorDark;
+    _uiFontColorLight = SettingsService.instance.uiFontColorLight;
+    _uiFontColorDark = SettingsService.instance.uiFontColorDark;
   }
 
   // ================= 私有方法 =================
