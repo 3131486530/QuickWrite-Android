@@ -627,6 +627,10 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   /// [isFullscreen] 为 true 时为编辑区全屏模式，卡片铺满整窗且不保留外边距与圆角
   Widget _buildEditorCard(BuildContext context, {bool hideTabBar = false, bool isFullscreen = false}) {
     final Color surface = Theme.of(context).colorScheme.surface;
+    // 移动端与全屏模式都让编辑区铺满可用区域：不保留外边距与圆角。
+    // 原左右外边距为 left 2 / right 4，在深色主题下会露出父级底色，
+    // 且左右宽度不等，视觉上右侧缝隙约为左侧两倍。
+    final bool fillArea = isFullscreen || PlatformCapabilities.isMobile;
 
     // 构建依据未变时复用上一次的实例，使父级因约束变化重建时不连带重建编辑器子树
     if (_cachedEditorCard != null &&
@@ -640,11 +644,11 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     _cachedEditorCardSurface = surface;
 
     return _cachedEditorCard = Container(
-      margin: isFullscreen ? EdgeInsets.zero : const EdgeInsets.only(left: 2, right: 4, top: 2, bottom: 2),
+      margin: fillArea ? EdgeInsets.zero : const EdgeInsets.only(left: 2, right: 4, top: 2, bottom: 2),
       decoration: BoxDecoration(
         color: surface,
-        // 全屏模式下面板占据整个窗口，不需要圆角
-        borderRadius: isFullscreen ? null : BorderRadius.circular(6),
+        // 铺满时不保留圆角，否则四角会透出父级底色
+        borderRadius: fillArea ? null : BorderRadius.circular(6),
       ),
       // 裁剪子组件，确保圆角生效
       clipBehavior: Clip.antiAlias,
