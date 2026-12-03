@@ -669,6 +669,7 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     // 将章节移入回收站，失败时中止删除，避免出现章节记录已删而正文已移走的不可恢复状态
     final volumeName = getVolumeName(chapter.volumeUuid);
+
     final movedToRecycleBin = await RecycleItemService.instance
         .moveChapterToRecycleBin(
           chapter: chapter,
@@ -725,6 +726,15 @@ mixin BookDataMixin on WorkspaceStateBase {
     await ChapterCursorCacheService.instance.removeChapter(
       bookUuid: bookAtStart.uuid,
       chapterUuid: chapterUuid,
+    );
+
+    // 章节已彻底删除，关闭它的历史备份预览标签：
+    // 此时标签指向的备份目录已被清掉，留着只会打开一个读不出内容的空标签
+    closeBackupPreviewTabsOfSource(
+      bookUuid: bookAtStart.uuid,
+      sourceTitle: chapter.title,
+      volumeName: volumeName,
+      isSetting: false,
     );
 
     notifyListeners();
@@ -821,6 +831,16 @@ mixin BookDataMixin on WorkspaceStateBase {
       await ChapterCursorCacheService.instance.removeChapter(
         bookUuid: bookAtStart.uuid,
         chapterUuid: chapter.uuid,
+      );
+    }
+
+    // 这批章节已彻底删除，逐章关掉它们的历史备份预览标签
+    for (final chapter in chaptersToDelete) {
+      closeBackupPreviewTabsOfSource(
+        bookUuid: bookAtStart.uuid,
+        sourceTitle: chapter.title,
+        volumeName: getVolumeName(chapter.volumeUuid),
+        isSetting: false,
       );
     }
 
@@ -2062,6 +2082,9 @@ mixin BookDataMixin on WorkspaceStateBase {
       closeTab(itemUuid);
     }
 
+    // 设定项文件路径在删除前算好，删除后 item 指向的路径已不存在
+    final itemFilePath = getSettingItemFilePath(item);
+
     // 将设定项移入回收站，失败时中止删除，避免出现设定项记录已删而正文已移走的不可恢复状态
     final groupName = getSettingGroupName(item.groupUuid);
     final movedToRecycleBin = await RecycleItemService.instance
@@ -2069,7 +2092,7 @@ mixin BookDataMixin on WorkspaceStateBase {
           item: item,
           bookTitle: bookAtStart.title,
           groupName: groupName,
-          itemFilePath: getSettingItemFilePath(item),
+          itemFilePath: itemFilePath,
         );
     if (!movedToRecycleBin) {
       debugPrint('设定项移入回收站失败，已取消删除: $itemUuid');
@@ -2100,6 +2123,15 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 设定项与伴生文件已删除，若索引仍保留条目，正文和阅读模式的关键词高亮
     // 会一直残留到重新进入工作台（重新 load）为止；此处即时移除并通知监听者。
     purgeSettingItemKeywords(<String>[itemUuid]);
+
+    // 设定项与其备份均已删除，关闭它的历史备份预览标签
+    closeBackupPreviewTabsOfSource(
+      bookUuid: bookAtStart.uuid,
+      sourceTitle: itemTitle,
+      volumeName: '',
+      isSetting: true,
+      settingItemFilePath: itemFilePath,
+    );
 
     if (identical(_currentBook, bookAtStart)) {
       await _loadSettingItems();
@@ -2483,6 +2515,17 @@ mixin BookDataMixin on WorkspaceStateBase {
       await BackupService.instance.deleteSettingBackups(
         bookAtStart.uuid,
         item.title,
+      );
+    }
+
+    // 这批设定项与其备份均已删除，逐个关掉它们的历史备份预览标签
+    for (final item in itemsToDelete) {
+      closeBackupPreviewTabsOfSource(
+        bookUuid: bookAtStart.uuid,
+        sourceTitle: item.title,
+        volumeName: '',
+        isSetting: true,
+        settingItemFilePath: getSettingItemFilePath(item),
       );
     }
 

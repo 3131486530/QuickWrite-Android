@@ -488,9 +488,11 @@ class _HistoryPanelState extends State<HistoryPanel> {
       cancelText: '取消',
       onConfirm: () async {
         final success = await BackupService.instance.deleteBackup(record.filePath);
-        if (success && mounted) {
-          _loadBackups();
-        }
+        if (!success || !mounted) return;
+
+        // 该备份若正被预览，关闭其预览标签：文件已删，预览已无内容可读
+        context.read<WorkspaceProvider>().closeBackupPreviewTabByPath(record.filePath);
+        _loadBackups();
       },
     );
   }

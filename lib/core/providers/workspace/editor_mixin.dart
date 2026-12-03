@@ -2020,6 +2020,79 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     notifyListeners();
   }
 
+  /// 关闭标签页，关闭前把未保存的修改写回文件
+  ///
+  /// 标签栏隐藏后，顶栏槽位图标承担关闭入口，没有独立的「保存并关闭」步骤，
+  /// 直接调用 [closeTab] 会让正在编辑的内容丢失，故对外提供带落盘的关闭方法。
+  void closeTabWithFlush(String tabId) {
+    final tab = _openedTabs.where((t) => t.id == tabId).firstOrNull;
+    if (tab == null) return;
+    _flushTabBeforeClosing(tab);
+    closeTab(tabId);
+  }
+
+  /// 切换到指定 ID 的标签页
+  ///
+  /// 顶栏图标只知道要切到哪个槽位的标签，不知道它在标签列表里的下标，
+  /// 由这里按 ID 反查后复用 [switchToTab] 的既有逻辑（含光标位置保存）。
+  void switchToTabById(String tabId) {
+    final index = _openedTabs.indexWhere((t) => t.id == tabId);
+    if (index != -1) switchToTab(index);
+  }
+
+  /// 关闭某个章节/设定项对应的历史备份预览标签
+  ///
+  /// 备份预览标签只记录来源的标题、卷名与是否为设定项，没有来源 uuid
+  /// （备份目录按标题与卷名落盘）。因此匹配键为「书籍 + 类型 + 标题 + 卷名」：
+  /// 章节靠卷名区分同名章节，设定项优先用设定文件路径精确匹配。
+  /// 来源实体被删除后，这些预览已没有对应内容，继续保留只会得到一个指向已删除项的空壳标签。
+  @override
+  void closeBackupPreviewTabsOfSource({
+    required String bookUuid,
+    required String sourceTitle,
+    required String volumeName,
+    required bool isSetting,
+    String? settingItemFilePath,
+  }) {
+    final targets = <String>[];
+    for (final tab in _openedTabs) {
+      if (tab.type != EditorTabType.backupPreview) continue;
+      if (tab.originalBookUuid != bookUuid) continue;
+      if (tab.originalIsSetting != isSetting) continue;
+
+      final bool matched;
+      if (isSetting) {
+        // 设定项：路径可用时按路径比对，老标签没有路径时退回标题比对
+        matched = settingItemFilePath != null
+            ? tab.originalSettingItemFilePath == settingItemFilePath
+            : (tab.originalChapterTitle ?? '') == sourceTitle;
+      } else {
+        matched = (tab.originalChapterTitle ?? '') == sourceTitle &&
+            (tab.originalVolumeName ?? '') == volumeName;
+      }
+      if (matched) targets.add(tab.id);
+    }
+
+    for (final id in targets) {
+      closeTab(id);
+    }
+  }
+
+  /// 关闭指向指定备份文件的预览标签
+  ///
+  /// 备份文件被删除后其内容已不存在，预览标签继续保留只会呈现一个读不到内容的只读页。
+  @override
+  void closeBackupPreviewTabByPath(String backupFilePath) {
+    final targets = _openedTabs
+        .where((t) => t.type == EditorTabType.backupPreview && t.backupFilePath == backupFilePath)
+        .map((t) => t.id)
+        .toList(growable: false);
+
+    for (final id in targets) {
+      closeTab(id);
+    }
+  }
+
   /// 保存章节光标位置到缓存
   ///
   /// 在关闭章节标签页时调用，将当前光标位置保存到缓存文件

@@ -113,6 +113,23 @@ abstract class WorkspaceStateBase extends ChangeNotifier {
   /// 由 [EditorMixin] 实现，供 [BookDataMixin] 在删除章节/设定时调用。
   void closeTab(String tabId);
 
+  /// 关闭某个章节/设定项对应的历史备份预览标签
+  ///
+  /// 由 [EditorMixin] 实现，供 [BookDataMixin] 在删除章节/设定项时调用：
+  /// 来源实体删除后，其历史备份预览已无对应内容，必须一并关闭。
+  void closeBackupPreviewTabsOfSource({
+    required String bookUuid,
+    required String sourceTitle,
+    required String volumeName,
+    required bool isSetting,
+    String? settingItemFilePath,
+  });
+
+  /// 关闭指向指定备份文件的预览标签
+  ///
+  /// 由 [EditorMixin] 实现，供备份历史面板在删除备份后调用。
+  void closeBackupPreviewTabByPath(String backupFilePath);
+
   /// 保存章节内容到文件并更新数据库
   ///
   /// 由 [BookDataMixin] 实现，供 [EditorMixin] 在保存标签页时调用。

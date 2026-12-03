@@ -6,6 +6,12 @@ import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_format_card.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_tools_card.dart';
 
+/// 顶栏槽位图标需要展示的标签状态
+///
+/// 标签栏在移动端隐藏后，当前停留在哪个槽位、该槽位是否还有未保存的修改，
+/// 都由顶栏图标承担表达；[title] 用于长按菜单里指明要关闭的是哪个标签。
+typedef SlotTabInfo = ({String title, bool isActive, bool isModified});
+
 /// 移动端工作台顶部操作栏
 ///
 /// 不承载标题，仅作为操作入口条：左侧为返回书架，右侧依次为格式设置、撤销、
@@ -13,6 +19,9 @@ import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_tools_card.da
 /// 并关闭水波纹与按压高亮，保持与主页面一致的简洁观感；
 /// 入口对应的卡片或抽屉处于打开状态时，该入口以主色高亮显示。
 /// 格式设置与工具入口会分别在顶部操作栏下方弹出对应卡片。
+///
+/// 移动端不显示标签栏，标签切换与关闭改由顶栏的章节、设定两个槽位图标承担：
+/// 选中的槽位高亮，有未保存修改时图标带圆点，长按弹出菜单可关闭该标签。
 class MobileWorkspaceAppBar extends StatefulWidget {
   /// 内容区高度（不含顶部状态栏安全区）
   static const double contentHeight = 52;
@@ -56,6 +65,24 @@ class MobileWorkspaceAppBar extends StatefulWidget {
   /// 目录抽屉当前是否打开，打开时目录入口高亮
   final bool isContentsSelected;
 
+  /// 章节槽位的标签状态，null 表示该槽位没有打开的标签（图标灰显且不可点）
+  final SlotTabInfo? chapterSlot;
+
+  /// 设定槽位的标签状态，null 表示该槽位没有打开的标签（图标灰显且不可点）
+  final SlotTabInfo? settingSlot;
+
+  /// 切到章节槽位的标签
+  final VoidCallback? onSwitchChapter;
+
+  /// 切到设定槽位的标签
+  final VoidCallback? onSwitchSetting;
+
+  /// 关闭章节槽位的标签（长按菜单确认后调用）
+  final VoidCallback? onCloseChapter;
+
+  /// 关闭设定槽位的标签（长按菜单确认后调用）
+  final VoidCallback? onCloseSetting;
+
   const MobileWorkspaceAppBar({
     super.key,
     required this.onBack,
@@ -65,6 +92,12 @@ class MobileWorkspaceAppBar extends StatefulWidget {
     this.canUndo = false,
     this.canRedo = false,
     this.isContentsSelected = false,
+    this.chapterSlot,
+    this.settingSlot,
+    this.onSwitchChapter,
+    this.onSwitchSetting,
+    this.onCloseChapter,
+    this.onCloseSetting,
   });
 
   @override
@@ -94,53 +127,102 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
           height: MobileWorkspaceAppBar.contentHeight,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: MobileWorkspaceAppBar._horizontalPadding),
-            child: Row(
-              children: [
-                // 返回书架
-                _BarIconButton(icon: Icons.arrow_back, tooltip: '返回书架', onPressed: widget.onBack),
+            // 八个入口在 360dp 及更窄的屏幕上按可用宽度等比收缩，避免固定热区把行挤溢出
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const int buttonCount = 8;
+                // 这里的 maxWidth 已是扣掉左右留白后的可用宽度
+                final double available = math.max(0.0, constraints.maxWidth);
+                final double buttonWidth = math.min(
+                  MobileWorkspaceAppBar._buttonSize,
+                  available / buttonCount,
+                );
 
-                const Spacer(),
+                return Row(
+                  children: [
+                    // 返回书架
+                    _BarIconButton(
+                      icon: Icons.arrow_back,
+                      tooltip: '返回书架',
+                      width: buttonWidth,
+                      onPressed: widget.onBack,
+                    ),
 
-                // 右侧操作入口，等距排列
-                _BarIconButton(
-                  icon: Icons.text_fields_rounded,
-                  tooltip: '格式设置',
-                  isSelected: _isFormatCardOpen,
-                  onPressed: () => _showFormatCard(context),
-                ),
-                _BarIconButton(
-                  icon: MaterialIcons.undo,
-                  tooltip: '撤销',
-                  onPressed: widget.canUndo
-                      ? () {
-                          widget.onUndo();
-                          _restoreEditorFocus();
-                        }
-                      : null,
-                ),
-                _BarIconButton(
-                  icon: MaterialIcons.redo,
-                  tooltip: '恢复',
-                  onPressed: widget.canRedo
-                      ? () {
-                          widget.onRedo();
-                          _restoreEditorFocus();
-                        }
-                      : null,
-                ),
-                _BarIconButton(
-                  icon: Icons.article_outlined,
-                  tooltip: '目录',
-                  isSelected: widget.isContentsSelected,
-                  onPressed: widget.onContents,
-                ),
-                _BarIconButton(
-                  icon: Icons.dashboard_rounded,
-                  tooltip: '工具',
-                  isSelected: _isToolsCardOpen,
-                  onPressed: () => _showToolsCard(context),
-                ),
-              ],
+                    // 章节槽位：标签栏隐藏后由它承担「当前章节」的身份反馈与切换
+                    _SlotIconButton(
+                      icon: Icons.menu_book_outlined,
+                      label: '章节',
+                      width: buttonWidth,
+                      slot: widget.chapterSlot,
+                      onTap: widget.onSwitchChapter,
+                      onLongPress: () => _showSlotMenu(
+                        title: widget.chapterSlot?.title ?? '',
+                        onClose: widget.onCloseChapter,
+                      ),
+                    ),
+
+                    // 设定槽位：历史备份预览按来源归入所在槽位，不新增第三个入口
+                    _SlotIconButton(
+                      icon: Icons.dashboard_customize_outlined,
+                      label: '设定',
+                      width: buttonWidth,
+                      slot: widget.settingSlot,
+                      onTap: widget.onSwitchSetting,
+                      onLongPress: () => _showSlotMenu(
+                        title: widget.settingSlot?.title ?? '',
+                        onClose: widget.onCloseSetting,
+                      ),
+                    ),
+
+                    const Spacer(),
+
+                    // 右侧操作入口，等距排列
+                    _BarIconButton(
+                      icon: Icons.text_fields_rounded,
+                      tooltip: '格式设置',
+                      width: buttonWidth,
+                      isSelected: _isFormatCardOpen,
+                      onPressed: () => _showFormatCard(context),
+                    ),
+                    _BarIconButton(
+                      icon: MaterialIcons.undo,
+                      tooltip: '撤销',
+                      width: buttonWidth,
+                      onPressed: widget.canUndo
+                          ? () {
+                              widget.onUndo();
+                              _restoreEditorFocus();
+                            }
+                          : null,
+                    ),
+                    _BarIconButton(
+                      icon: MaterialIcons.redo,
+                      tooltip: '恢复',
+                      width: buttonWidth,
+                      onPressed: widget.canRedo
+                          ? () {
+                              widget.onRedo();
+                              _restoreEditorFocus();
+                            }
+                          : null,
+                    ),
+                    _BarIconButton(
+                      icon: Icons.article_outlined,
+                      tooltip: '目录',
+                      width: buttonWidth,
+                      isSelected: widget.isContentsSelected,
+                      onPressed: widget.onContents,
+                    ),
+                    _BarIconButton(
+                      icon: Icons.dashboard_rounded,
+                      tooltip: '工具',
+                      width: buttonWidth,
+                      isSelected: _isToolsCardOpen,
+                      onPressed: () => _showToolsCard(context),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -155,6 +237,47 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
   void _restoreEditorFocus() {
     if (!mounted) return;
     context.read<WorkspaceProvider>().restoreEditorFocus();
+  }
+
+  /// 长按槽位图标弹出的小菜单
+  ///
+  /// 标签栏隐藏后关闭入口不能跟着消失：点击图标只负责切换，长按才给出关闭。
+  /// 槽位为空或没有关闭回调时不需要菜单，直接返回。
+  Future<void> _showSlotMenu({required String title, required VoidCallback? onClose}) async {
+    if (title.isEmpty || onClose == null) return;
+
+    final colorScheme = Theme.of(context).colorScheme;
+    final bool? confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 先点明要关的是哪个标签，避免误关刚切换过来的另一个槽位
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  sheetContext,
+                ).textTheme.titleSmall?.copyWith(color: colorScheme.onSurfaceVariant),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.close),
+              title: const Text('关闭标签'),
+              onTap: () => Navigator.of(sheetContext).pop(true),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed == true && mounted) onClose();
   }
 
   /// 计算卡片在顶部操作栏下方的弹出位置与可用高度
@@ -289,11 +412,15 @@ class _BarIconButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool isSelected;
 
+  /// 热区宽度，窄屏时由顶栏按可用宽度收缩后传入
+  final double width;
+
   const _BarIconButton({
     required this.icon,
     required this.tooltip,
     required this.onPressed,
     this.isSelected = false,
+    this.width = MobileWorkspaceAppBar._buttonSize,
   });
 
   @override
@@ -304,8 +431,8 @@ class _BarIconButton extends StatelessWidget {
       icon: Icon(icon, size: MobileWorkspaceAppBar._iconSize),
       tooltip: tooltip,
       padding: EdgeInsets.zero,
-      constraints: const BoxConstraints.tightFor(
-        width: MobileWorkspaceAppBar._buttonSize,
+      constraints: BoxConstraints.tightFor(
+        width: width,
         height: MobileWorkspaceAppBar._buttonSize,
       ),
       style: ButtonStyle(
@@ -323,6 +450,95 @@ class _BarIconButton extends StatelessWidget {
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       onPressed: onPressed,
+    );
+  }
+}
+
+/// 顶栏槽位图标按钮（章节 / 设定）
+///
+/// 与 [_BarIconButton] 共用热区与配色规则，但语义不同：它代表一个可切换的内容槽位，
+/// 因此额外承担三项反馈 —— 停留在该槽位时高亮、有未保存修改时带圆点、空槽灰显不可点。
+/// 这里用 [InkWell] 而不是 [IconButton]：后者的 tooltip 会吞掉移动端长按，
+/// 而长按正是打开关闭菜单的手势。
+class _SlotIconButton extends StatelessWidget {
+  final IconData icon;
+
+  /// 无障碍标签前缀（章节 / 设定），有标签时再拼上标签标题
+  final String label;
+
+  /// 热区宽度，窄屏时由顶栏按可用宽度收缩后传入
+  final double width;
+
+  /// 槽位状态，null 表示该槽位没有打开的标签
+  final SlotTabInfo? slot;
+
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  const _SlotIconButton({
+    required this.icon,
+    required this.label,
+    required this.width,
+    required this.slot,
+    this.onTap,
+    this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final info = slot;
+    final bool enabled = info != null;
+
+    // 空槽用与禁用态相同的不透明度灰显；有标签时选中态取主色
+    final Color color = info == null
+        ? colorScheme.onSurfaceVariant.withValues(
+            alpha: MobileWorkspaceAppBar._disabledOpacity,
+          )
+        : (info.isActive ? colorScheme.primary : colorScheme.onSurfaceVariant);
+
+    return SizedBox(
+      width: width,
+      height: MobileWorkspaceAppBar._buttonSize,
+      child: Semantics(
+        label: info == null ? label : '$label：${info.title}',
+        button: true,
+        enabled: enabled,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            InkWell(
+              onTap: enabled ? onTap : null,
+              // 空槽没有可关闭的标签，长按也不响应
+              onLongPress: enabled ? onLongPress : null,
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: Colors.transparent,
+              hoverColor: Colors.transparent,
+              child: SizedBox.expand(
+                child: Icon(
+                  icon,
+                  size: MobileWorkspaceAppBar._iconSize,
+                  color: color,
+                ),
+              ),
+            ),
+            // 未保存圆点：标签栏隐藏后，这是唯一还能表达「有改动没保存」的位置
+            if (info?.isModified ?? false)
+              Positioned(
+                top: 8,
+                right: 8,
+                child: Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

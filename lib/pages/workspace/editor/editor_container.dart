@@ -475,7 +475,7 @@ class _EditorContainerState extends State<EditorContainer> {
 
     return Column(
       children: [
-        // 标签栏（移动端横屏时收起，为编辑内容让出高度）；
+        // 标签栏（移动端始终收起，为编辑内容让出高度；切换与关闭改由顶栏槽位图标承担）；
         // 占满整宽由外层 SizedBox 保证，使收起/恢复动画只发生在纵向
         SizedBox(
           width: double.infinity,

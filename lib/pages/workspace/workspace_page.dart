@@ -540,23 +540,62 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
                             child: immersiveEditing
                                 ? const SizedBox.shrink()
                                 // 监听专用的历史状态通知器，仅刷新撤销/恢复按钮的禁用态
+                                // 槽位图标需要反映标签的打开/切换/未保存状态，故一并监听工作台状态
                                 : ListenableBuilder(
-                                    listenable: workspaceProvider.editHistoryNotifier,
-                                    builder: (context, _) => MobileWorkspaceAppBar(
-                                      onBack: _handleBackToShelf,
-                                      onUndo: workspaceProvider.undo,
-                                      onRedo: workspaceProvider.redo,
-                                      canUndo: workspaceProvider.canUndo,
-                                      canRedo: workspaceProvider.canRedo,
-                                      onContents: () => _mobileScaffoldKey.currentState?.openDrawer(),
-                                      isContentsSelected: _isMobileContentsDrawerOpen,
-                                    ),
+                                    listenable: Listenable.merge([
+                                      workspaceProvider.editHistoryNotifier,
+                                      workspaceProvider,
+                                    ]),
+                                    builder: (context, _) {
+                                      final chapterTab = workspaceProvider.chapterSlotTab;
+                                      final settingTab = workspaceProvider.settingSlotTab;
+                                      final currentTab = workspaceProvider.currentTab;
+
+                                      return MobileWorkspaceAppBar(
+                                        onBack: _handleBackToShelf,
+                                        onUndo: workspaceProvider.undo,
+                                        onRedo: workspaceProvider.redo,
+                                        canUndo: workspaceProvider.canUndo,
+                                        canRedo: workspaceProvider.canRedo,
+                                        onContents: () => _mobileScaffoldKey.currentState?.openDrawer(),
+                                        isContentsSelected: _isMobileContentsDrawerOpen,
+                                        // 章节槽位（含章节历史备份预览）
+                                        chapterSlot: chapterTab == null
+                                            ? null
+                                            : (
+                                                title: chapterTab.title,
+                                                isActive: currentTab?.id == chapterTab.id,
+                                                isModified: chapterTab.isModified,
+                                              ),
+                                        // 设定位（含设定项历史备份预览）
+                                        settingSlot: settingTab == null
+                                            ? null
+                                            : (
+                                                title: settingTab.title,
+                                                isActive: currentTab?.id == settingTab.id,
+                                                isModified: settingTab.isModified,
+                                              ),
+                                        onSwitchChapter: chapterTab == null
+                                            ? null
+                                            : () => workspaceProvider.switchToTabById(chapterTab.id),
+                                        onSwitchSetting: settingTab == null
+                                            ? null
+                                            : () => workspaceProvider.switchToTabById(settingTab.id),
+                                        // 关闭前先把未保存内容落盘，避免隐藏标签栏后关掉就丢稿
+                                        onCloseChapter: chapterTab == null
+                                            ? null
+                                            : () => workspaceProvider.closeTabWithFlush(chapterTab.id),
+                                        onCloseSetting: settingTab == null
+                                            ? null
+                                            : () => workspaceProvider.closeTabWithFlush(settingTab.id),
+                                      );
+                                    },
                                   ),
                           ),
                         ),
 
-                        // 编辑区占满剩余空间（沉浸编辑时一并收起编辑区内的标签页栏）
-                        Expanded(child: _buildEditorCard(context, hideTabBar: immersiveEditing)),
+                        // 编辑区占满剩余空间（移动端标签栏已隐藏，标签切换与关闭交由顶栏槽位图标）
+                        Expanded(child: _buildEditorCard(context, hideTabBar: true)),
 
                         // 键盘上方的快捷输入栏（键盘弹出时显示）
                         ConstrainedBox(
@@ -623,7 +662,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
 
   /// 构建编辑器卡片
   ///
-  /// [hideTabBar] 为 true 时收起编辑区内部的标签页栏（移动端横屏沉浸编辑）
+  /// [hideTabBar] 为 true 时收起编辑区内部的标签页栏（移动端始终收起，改由顶栏槽位图标切换）
   /// [isFullscreen] 为 true 时为编辑区全屏模式，卡片铺满整窗且不保留外边距与圆角
   Widget _buildEditorCard(BuildContext context, {bool hideTabBar = false, bool isFullscreen = false}) {
     final Color surface = Theme.of(context).colorScheme.surface;
