@@ -945,11 +945,12 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   GraphNode? get _singleSelected =>
       _selected.length == 1 ? _doc.findNode(_selected.first) : null;
 
-  /// 点击右上角详情符号：弹出节点详情弹窗
+  /// 点击右上角详情符号：弹出节点详情弹窗（只读）
   ///
-  /// 弹窗主体显示节点详情正文（字体、字号、颜色跟随白板设置），
-  /// 外框与底部动作区复刻阅读模式选中段落的浮动栏样式：
-  /// 圆角 14、elevation 4、底部「编辑」动作、图标取主色。
+  /// 样式与阅读模式选中段落的弹窗一致：复用公共面板（贴底浮出、四周留白、
+  /// 圆角 14、elevation 4、160ms 淡入、随输入法整体上移）。
+  /// 弹窗只展示节点详情正文（字体、字号、颜色跟随白板设置），
+  /// 不提供编辑动作，编辑入口保留在顶部菜单。
   Future<void> _viewNodeDetail(GraphNode node) async {
     if (mounted) {
       setState(() {
@@ -958,93 +959,21 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
           ..add(node.id);
       });
     }
-    final ThemeData theme = Theme.of(context);
-    final TextStyle textStyle = _nodeTextStyle(theme);
-    final double fontSize = textStyle.fontSize ?? 17;
-    final double actionHeight = math.max(42.0, fontSize + 25);
-    final Color color = textStyle.color ?? theme.colorScheme.onSurface;
-    final Color accent = theme.colorScheme.primary;
     final String detail = node.detail.trim();
-    final bool hasTitle = node.text.trim().isNotEmpty;
-
-    Widget action({
-      required IconData icon,
-      required String label,
-      required VoidCallback onTap,
-    }) {
-      return Expanded(
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            height: actionHeight,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Icon(icon, size: math.max(16.0, fontSize), color: accent),
-                const SizedBox(width: 4),
-                Text(label, style: textStyle),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    await showDialog<void>(
+    if (detail.isEmpty) return;
+    final String trimmedText = node.text.trim();
+    final String title = trimmedText.isEmpty ? '节点详情' : trimmedText;
+    final TextStyle textStyle = _nodeTextStyle(Theme.of(context));
+    await showDialogBase<void>(
       context: context,
-      builder: (BuildContext dialogContext) {
-        return Dialog(
-          backgroundColor: theme.colorScheme.surface,
-          elevation: 4,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                if (hasTitle)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                    child: Text(
-                      node.text,
-                      style: textStyle.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 300),
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(16, hasTitle ? 10 : 16, 16, 16),
-                    child: SelectableText(
-                      detail.isEmpty ? '暂无详情，点下方「编辑」补充。' : detail,
-                      style: textStyle,
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  height: 0.5,
-                  child: ColoredBox(color: color.withValues(alpha: 0.2)),
-                ),
-                Row(
-                  children: <Widget>[
-                    action(
-                      icon: Icons.edit_outlined,
-                      label: '编辑',
-                      onTap: () {
-                        Navigator.of(dialogContext).pop();
-                        unawaited(_showNodeDetail(node));
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      title: title,
+      width: 360,
+      height: 300,
+      adaptiveHeight: true,
+      content: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: SelectableText(detail, style: textStyle),
+      ),
     );
   }
 
