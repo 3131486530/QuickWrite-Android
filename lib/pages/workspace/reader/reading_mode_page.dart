@@ -980,8 +980,8 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
   /// 以浮层贴在长按位置上方（上方空间不足时贴到下方），不参与正文排版。
   Widget _buildSelectionBar(BuildContext context, Color background) {
     if (!_selectionBarVisible) return const SizedBox.shrink();
-    const double barWidth = 172;
-    const double barHeight = 42;
+    const double barWidth = 200;
+    const double barHeight = 48;
     final Size size = MediaQuery.sizeOf(context);
     final double left = (_selectionAnchor.dx - barWidth / 2)
         .clamp(8.0, math.max(8.0, size.width - barWidth - 8));
@@ -1002,13 +1002,13 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              Icon(icon, size: 16, color: accent),
-              const SizedBox(width: 4),
+              Icon(icon, size: 20, color: accent),
+              const SizedBox(width: 6),
               Text(
                 label,
                 style: TextStyle(
                   fontFamily: SettingsService.instance.fontFamily,
-                  fontSize: 13,
+                  fontSize: 15.5,
                   color: color,
                 ),
               ),
@@ -1024,7 +1024,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
       child: Material(
         color: background,
         elevation: 4,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: SizedBox(
           width: barWidth,
@@ -1038,7 +1038,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
               ),
               SizedBox(
                 width: 0.5,
-                height: 18,
+                height: 22,
                 child: ColoredBox(color: color.withValues(alpha: 0.2)),
               ),
               action(
@@ -1266,10 +1266,11 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
             child: SafeArea(
               bottom: false,
               child: SizedBox(
-                height: 52,
+                height: 56,
                 child: Row(
                   children: <Widget>[
                     IconButton(
+                      iconSize: 28,
                       onPressed: () => Navigator.of(context).maybePop(),
                       icon: const Icon(Icons.arrow_back_rounded),
                       color: color,
@@ -1286,7 +1287,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: SettingsService.instance.fontFamily,
-                              fontSize: 13,
+                              fontSize: 15.5,
                               fontWeight: FontWeight.w600,
                               color: color,
                             ),
@@ -1297,7 +1298,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontFamily: SettingsService.instance.fontFamily,
-                              fontSize: 11,
+                              fontSize: 13,
                               color: color.withValues(alpha: 0.6),
                             ),
                           ),
@@ -1305,6 +1306,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                       ),
                     ),
                     IconButton(
+                      iconSize: 28,
                       onPressed: _toggleTts,
                       icon: Icon(
                         _ttsEnabled ? Icons.headphones_rounded : Icons.headphones_outlined,
@@ -1313,6 +1315,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                       tooltip: _ttsEnabled ? '关闭听书' : '听书',
                     ),
                     IconButton(
+                      iconSize: 28,
                       onPressed: _openCatalog,
                       icon: const Icon(Icons.list_rounded),
                       color: color,
@@ -1354,7 +1357,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                         '目录 · 共 ${widget.chapters.length} 章',
                         style: TextStyle(
                           fontFamily: SettingsService.instance.fontFamily,
-                          fontSize: 14,
+                          fontSize: 17,
                           fontWeight: FontWeight.w600,
                           color: color,
                         ),
@@ -1381,14 +1384,14 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                           _loadChapter(index);
                         },
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                           child: Text(
                             widget.chapters[index].title,
                             softWrap: true,
                             style: TextStyle(
-                              height: 1.35,
+                              height: 1.4,
                               fontFamily: SettingsService.instance.fontFamily,
-                              fontSize: 13,
+                              fontSize: 15.5,
                               color: current ? Theme.of(context).colorScheme.primary : color,
                               fontWeight: current ? FontWeight.w600 : FontWeight.normal,
                             ),
