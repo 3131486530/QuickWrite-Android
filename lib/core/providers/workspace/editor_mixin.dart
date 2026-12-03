@@ -1803,10 +1803,7 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     }
 
     // 章节与设定各自最多保留一个标签页：打开同类新文档时，先关闭之前那个
-    if (tab.type == EditorTabType.chapter || tab.type == EditorTabType.settings) {
-      _closeSiblingTabOfSameType(tab);
-    }
-
+    _closeSiblingTabOfSameType(tab);
     // 检查是否已存在相同ID的标签页
     final existingIndex = _openedTabs.indexWhere((t) => t.id == tab.id);
     if (existingIndex != -1) {
@@ -1822,6 +1819,8 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       if (previewIndex != -1) {
         // 释放被替换的预览标签页资源
         final oldTab = _openedTabs[previewIndex];
+        // 替换前先把旧预览标签未保存的修改落盘
+        _flushTabBeforeClosing(oldTab);
         _disposeTabResources(oldTab);
         // 替换预览标签页
         _openedTabs[previewIndex] = tab;
@@ -1842,9 +1841,10 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
 
   /// 打开备份预览标签页
   ///
-  /// 如果同一备份文件已打开，则切换到该标签页
+  /// 历史备份不再单独多开：章节的备份占用「章节」标签位，设定的备份占用「设定」标签位，
+  /// 打开时先关闭该标签位上原有的标签（关闭前尽力保存未保存内容）。
+  /// 同一备份文件已打开时只切回，不重复创建。
   /// 标签页标题格式：章节名 - 备份时间
-  /// 备份预览标签页默认以预览模式打开，会替换已有的预览标签页
   void openBackupPreviewTab({
     required String backupFilePath,
     required String chapterTitle,
@@ -1855,72 +1855,65 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     bool originalIsSetting = false,
     String? originalSettingItemFilePath,
   }) {
-    // 如果全局设置关闭了预览模式，则始终以固定模式打开
-    if (isPreview && !SettingsService.instance.previewModeEnabled) {
-      isPreview = false;
-    }
-
-    // 按 backupFilePath 去重
+    // 同一备份文件已打开，直接切回
     final existingIndex = _openedTabs.indexWhere(
-      (t) => t.type == EditorTabType.backupPreview && t.backupFilePath == backupFilePath,
+      (t) =>
+          t.type == EditorTabType.backupPreview &&
+          t.backupFilePath == backupFilePath,
     );
-
     if (existingIndex != -1) {
       _currentTabIndex = existingIndex;
       refreshFindIfVisible(resetIndex: true);
-    } else {
-      final tab = EditorTab(
-        id: 'backup_${DateTime.now().millisecondsSinceEpoch}',
-        title: '$chapterTitle - $formattedTime',
-        type: EditorTabType.backupPreview,
-        isPreview: isPreview,
-        backupFilePath: backupFilePath,
-        originalChapterTitle: chapterTitle,
-        originalBookUuid: bookUuid,
-        originalVolumeName: volumeName,
-        originalIsSetting: originalIsSetting,
-        originalSettingItemFilePath: originalSettingItemFilePath,
-      );
-
-      if (isPreview) {
-        // 当前标签页为预览模式的章节/设定时，固定该标签页，
-        // 将历史版本预览作为新标签页打开，避免当前文档被替换
-        final currentTab = this.currentTab;
-        final shouldPinCurrent = currentTab != null &&
-            currentTab.isPreview &&
-            (currentTab.type == EditorTabType.chapter ||
-                currentTab.type == EditorTabType.settings);
-
-        if (shouldPinCurrent) {
-          currentTab.isPreview = false;
-          _openedTabs.add(tab);
-          _currentTabIndex = _openedTabs.length - 1;
-        } else {
-          // 查找当前已有的预览标签页并替换
-          final previewIndex = _openedTabs.indexWhere((t) => t.isPreview);
-          if (previewIndex != -1) {
-            final oldTab = _openedTabs[previewIndex];
-            _disposeTabResources(oldTab);
-            _openedTabs[previewIndex] = tab;
-            _currentTabIndex = previewIndex;
-          } else {
-            _openedTabs.add(tab);
-            _currentTabIndex = _openedTabs.length - 1;
-          }
-        }
-      } else {
-        // 非预览模式，直接添加新标签页
-        _openedTabs.add(tab);
-        _currentTabIndex = _openedTabs.length - 1;
-      }
+      notifyListeners();
+      return;
     }
+
+    // 全局关闭预览模式时，一律以固定模式打开
+    final bool previewMode =
+        isPreview && SettingsService.instance.previewModeEnabled;
+
+    final tab = EditorTab(
+      id: 'backup_${DateTime.now().millisecondsSinceEpoch}',
+      title: '$chapterTitle - $formattedTime',
+      type: EditorTabType.backupPreview,
+      isPreview: previewMode,
+      backupFilePath: backupFilePath,
+      originalChapterTitle: chapterTitle,
+      originalBookUuid: bookUuid,
+      originalVolumeName: volumeName,
+      originalIsSetting: originalIsSetting,
+      originalSettingItemFilePath: originalSettingItemFilePath,
+    );
+
+    // 归入对应主标签位：章节备份进章节位，设定备份进设定位
+    _closeSiblingTabOfSameType(tab);
+
+    _openedTabs.add(tab);
+    _currentTabIndex = _openedTabs.length - 1;
+    refreshFindIfVisible(resetIndex: true);
     notifyListeners();
   }
 
-  /// 关闭同类型的其它标签页（章节、设定各自只保留一个）
+  /// 标签页所属的主标签位：章节与设定各占一位，历史备份按来源归入对应位
+  EditorTabType _slotOfTab(EditorTab tab) {
+    if (tab.type == EditorTabType.backupPreview) {
+      return tab.originalIsSetting
+          ? EditorTabType.settings
+          : EditorTabType.chapter;
+    }
+    return tab.type;
+  }
+
+  /// 关闭同一主标签位上的其它标签页
+  ///
+  /// 章节、设定各自只保留一个标签；历史备份与该位的正文/设定标签同样互斥
   void _closeSiblingTabOfSameType(EditorTab tab) {
+    final slot = _slotOfTab(tab);
+    if (slot != EditorTabType.chapter && slot != EditorTabType.settings) {
+      return;
+    }
     final siblingIndex = _openedTabs.indexWhere(
-      (t) => t.id != tab.id && t.type == tab.type,
+      (t) => t.id != tab.id && _slotOfTab(t) == slot,
     );
     if (siblingIndex == -1) return;
 
@@ -1929,12 +1922,14 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     closeTab(_openedTabs[siblingIndex].id);
   }
 
+
   /// 关闭标签页前尽力把未保存的修改写回文件
   ///
   /// 章节直接取文本控制器快照，设定项在大纲编辑器状态仍可用时序列化文本；
   /// 写盘为异步执行，不阻塞标签页切换，失败时仍由自动保存兜底
   void _flushTabBeforeClosing(EditorTab tab) {
-    if (!tab.isModified) return;
+    // 历史备份是只读标签，没有需要落盘的内容
+    if (!tab.isModified || tab.type == EditorTabType.backupPreview) return;
 
     try {
       if (tab.type == EditorTabType.chapter && tab.textController != null) {
