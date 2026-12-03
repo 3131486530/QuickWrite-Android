@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/no_transition_route.dart';
 import '../utils/platform_capabilities.dart';
 import 'theme_palette.dart';
 
@@ -39,6 +40,19 @@ class ThemeBuilder {
       // 且该度量恒定，不随平台、设备分辨率或系统缩放而变化
       visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+
+      // 页面切换统一不带过渡动画：进入阅读模式、词典编辑页等跳转直接完成替换，
+      // 不播放系统默认的缩放淡入或横向滑动；显式使用 NoTransitionPageRoute 的页面同样受益
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.android: NoTransitionPageTransitionsBuilder(),
+          TargetPlatform.iOS: NoTransitionPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: NoTransitionPageTransitionsBuilder(),
+          TargetPlatform.linux: NoTransitionPageTransitionsBuilder(),
+          TargetPlatform.macOS: NoTransitionPageTransitionsBuilder(),
+          TargetPlatform.windows: NoTransitionPageTransitionsBuilder(),
+        },
+      ),
 
       // ================= 核心颜色方案 =================
       // 参考 Material Design 3 颜色系统：https://m3.material.io/styles/color/system/overview

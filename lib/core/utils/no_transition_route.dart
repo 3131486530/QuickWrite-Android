@@ -20,3 +20,20 @@ class NoTransitionPageRoute<T> extends PageRouteBuilder<T> {
               builder(context),
         );
 }
+
+/// 关闭页面转场动画的转场构建器
+///
+/// 主题里把它注册给所有平台后，任何仍用 MaterialPageRoute 的跳转也会立即完成画面替换：
+/// 不再播放系统默认的缩放淡入（Zoom）或横向滑动，进入与返回都没有过渡过程。
+class NoTransitionPageTransitionsBuilder extends PageTransitionsBuilder {
+  const NoTransitionPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
+}

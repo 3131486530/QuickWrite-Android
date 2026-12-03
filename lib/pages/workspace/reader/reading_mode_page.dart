@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/utils/keyword_multi_matcher.dart';
+import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/core/models/custom_highlight.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/services/reader/reader_tts_service.dart';
@@ -50,7 +51,7 @@ Future<void> showReadingMode(
 }) {
   if (chapters.isEmpty) return Future<void>.value();
   return Navigator.of(context).push(
-    MaterialPageRoute<void>(
+    NoTransitionPageRoute<void>(
       builder: (BuildContext context) => ReadingModePage(
         bookTitle: bookTitle,
         chapters: chapters,
