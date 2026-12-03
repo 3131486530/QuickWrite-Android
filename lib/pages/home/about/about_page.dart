@@ -533,7 +533,7 @@ class AboutPage extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '有更新：发现新版本 v${AppInfoService.formatDisplayVersion(updateProvider.latestVersion)}，点击「检查更新」查看详情',
+                  '有更新：发现新版本 v${AppInfoService.formatDisplayVersion(updateProvider.latestVersion ?? '')}，点击「检查更新」查看详情',
                   style: context.bodySmall?.copyWith(
                     color: colorScheme.error,
                     fontWeight: FontWeight.w600,
