@@ -164,6 +164,13 @@ class _HoverableTabButtonState extends State<HoverableTabButton> {
 /// - 未选中状态：使用柔和的灰色，视觉上退居次要位置
 /// - 悬停状态：背景色微变，提供交互反馈
 class TabItem extends StatefulWidget {
+  /// 标签页标题区域的固定宽度（逻辑像素）
+  ///
+  /// 所有标签——无论标题长短、是否选中——标题区都占用同样的宽度，
+  /// 使整排标签宽度恒定，切换标签时不会因文字宽度变化而整体位移。
+  /// 标题超出该宽度时以省略号截断，桌面端可悬停查看完整标题。
+  static const double titleAreaWidth = 40.0;
+
   /// 标签页数据
   final EditorTab tab;
 
@@ -303,19 +310,20 @@ class _TabItemState extends State<TabItem> {
                   // ],
                   // 标题（鼠标悬停显示完整章节名）
                   // 移动端长按已用于标签页拖拽排序，不再注册长按提示手势，避免抢占拖拽
-                  // 选中标签隐藏标题文字，改用固定宽度占位：
-                  // 文字一旦隐藏，Flexible 会塌成 0 宽只剩关闭按钮，
-                  // 因此保留一份与文字行等高的固定占位，让选中标签宽度稳定、
-                  // 切换标签时整排标签不发生剧烈位移。
-                  Flexible(
+                  // 标题区固定宽度：所有标签统一占 40 逻辑像素，
+                  // 长短标题都不再撑开标签宽度，切换标签时整排标签零位移；
+                  // 超出部分省略号截断，鼠标悬停可查看完整标题。
+                  SizedBox(
+                    // 备份预览标签左侧带类型图标，图标与标题共享同一内容区宽度，
+                    // 保证所有标签（含备份预览）总宽度完全一致。
+                    width: widget.tab.type == EditorTabType.backupPreview
+                        ? TabItem.titleAreaWidth - (iconSize + iconGap)
+                        : TabItem.titleAreaWidth,
                     child: CursorTooltipTarget(
                       tooltipContent: Text(widget.tab.title),
                       showTooltip: !widget.compact,
                       child: widget.isSelected
-                          ? SizedBox(
-                              width: widget.compact ? 20.0 : 32.0,
-                              height: 16.0,
-                            )
+                          ? const SizedBox.shrink()
                           : Transform(
                               transform: widget.tab.isPreview
                                   ? Matrix4.skewX(-0.2)
