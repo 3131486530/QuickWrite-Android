@@ -15,6 +15,7 @@ import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/batch_selection_controller.dart';
 import 'package:quick_write/core/utils/file_explorer.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
+import 'package:quick_write/shared/widgets/mobile_contents_card_scope.dart';
 import '../widgets/contents_list_widgets.dart';
 import '../widgets/contents_top_bar.dart';
 import '../widgets/contents_row_metrics.dart';
@@ -1389,10 +1390,8 @@ class _SettingPanelState extends State<SettingPanel>
       );
     }
 
-    // 移动端打开设定项后关闭左侧抽屉，避免抽屉遮挡编辑区
-    if (PlatformCapabilities.isMobile) {
-      Scaffold.maybeOf(context)?.closeDrawer();
-    }
+    // 移动端打开设定项后收起目录，避免目录遮挡编辑区
+    closeMobileContentsPanel(context);
   }
 
   /// 切换标签页时滚动到对应设定项

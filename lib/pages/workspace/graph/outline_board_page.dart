@@ -294,35 +294,6 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
                       '大纲内容为空',
                       style: TextStyle(fontSize: 14, color: Colors.grey),
                     ),
-                  )
-                else
-                  Positioned(
-                    left: 12,
-                    bottom: 12,
-                    child: SafeArea(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colorScheme.surface,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: colorScheme.outlineVariant.withValues(
-                              alpha: 0.6,
-                            ),
-                          ),
-                        ),
-                        child: Text(
-                          '只读白板 · 结构以设定为准 · 点击节点回到大纲',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
                   ),
               ],
             ),

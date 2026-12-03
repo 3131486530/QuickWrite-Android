@@ -11,6 +11,7 @@ import 'package:quick_write/core/utils/chapter_number_utils.dart';
 import 'package:quick_write/core/utils/clean_scroll.dart';
 import 'package:quick_write/core/utils/file_explorer.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
+import 'package:quick_write/shared/widgets/mobile_contents_card_scope.dart';
 import 'package:quick_write/core/utils/reorder_utils.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/dialogs/new_chapter_dialog.dart';
@@ -1223,10 +1224,8 @@ class _ChapterPanelState extends State<ChapterPanel>
       );
     }
 
-    // 移动端打开章节后关闭左侧抽屉，避免抽屉遮挡编辑区
-    if (PlatformCapabilities.isMobile) {
-      Scaffold.maybeOf(context)?.closeDrawer();
-    }
+    // 移动端打开章节后收起目录，避免目录遮挡编辑区
+    closeMobileContentsPanel(context);
   }
 
   /// 构建章节菜单项

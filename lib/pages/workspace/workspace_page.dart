@@ -16,6 +16,7 @@ import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'package:quick_write/pages/workspace/left_sidebar/widgets/left_sidebar_expand_btn.dart';
 import 'package:quick_write/pages/workspace/editor/utils/shortcut_catalog.dart';
 import 'package:quick_write/shared/dialogs/word_count_dialog.dart';
+import 'package:quick_write/shared/widgets/mobile_contents_card_scope.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'left_sidebar/left_sidebar.dart';
 import 'right_sidebar/right_sidebar.dart';
@@ -90,8 +91,8 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   // 首次同步只校正面板状态，不自动弹出抽屉
   bool _mobileRightDrawerSynced = false;
 
-  // 移动端左侧目录抽屉是否打开，用于同步顶部目录入口的选中高亮
-  bool _isMobileContentsDrawerOpen = false;
+  // 移动端目录浮动卡片是否打开，用于同步顶部目录入口的选中高亮
+  bool _isMobileContentsCardOpen = false;
 
   // 编辑区卡片的缓存实例及构建依据
   // 键盘弹出动画期间，Scaffold 会逐帧缩小 body 的可用高度并触发 LayoutBuilder 重建，
@@ -430,7 +431,72 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     );
   }
 
-  /// 构建移动端布局：编辑区全屏，章节目录与属性面板分别收纳为左右抽屉
+  /// 在顶部操作栏下方弹出移动端目录浮动卡片
+  ///
+  /// 目录不再以整高抽屉滑出，改为与工具卡片、格式设置卡片同款的自定义浮动卡片：
+  /// 卡片贴在顶部操作栏下方、左侧留 16 的浮动边距，surface 底色 + elevation 8 + 18 圆角；
+  /// 遮罩透明使正文保持可见，点击卡片之外的区域仅关闭卡片，收起后把光标还给编辑器
+  Future<void> _openMobileContentsCard() async {
+    if (_isMobileContentsCardOpen) return;
+
+    // 弹窗路由不在工作台 Provider 之下，先取出目录依赖的状态，在卡片内重新提供
+    final workspaceProvider = context.read<WorkspaceProvider>();
+    final colorScheme = Theme.of(context).colorScheme;
+    final screenSize = MediaQuery.sizeOf(context);
+    // 顶部系统状态栏高度取窗口视图的原始内边距，避免键盘开合引起卡片位置跳动
+    final topInset = View.of(context).padding.top / View.of(context).devicePixelRatio;
+    // 卡片顶端对齐顶部操作栏下边缘，留 8 的呼吸距离
+    final cardTop = topInset + MobileWorkspaceAppBar.contentHeight + 8;
+    // 宽度沿用目录占屏 75% 的观感，同时保证左右各留 16 的浮动边距
+    final cardWidth = math.min(
+      screenSize.width * _mobileDrawerWidthFactor,
+      screenSize.width - _mobileDrawerFloatMargin * 2,
+    );
+    // 高度取顶栏以下的剩余空间，内容超出时由面板内部滚动
+    final cardHeight = math.max(200.0, screenSize.height - cardTop - _mobileDrawerFloatMargin);
+
+    setState(() => _isMobileContentsCardOpen = true);
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      // 与格式设置卡片一致：遮罩全透明，层次由卡片底色与投影表达
+      barrierColor: Colors.transparent,
+      barrierLabel: '关闭目录',
+      pageBuilder: (dialogContext, _, _) => Stack(
+        children: [
+          Positioned(
+            left: _mobileDrawerFloatMargin,
+            top: cardTop,
+            width: cardWidth,
+            height: cardHeight,
+            child: Material(
+              color: colorScheme.surface,
+              elevation: _mobileDrawerElevation,
+              borderRadius: BorderRadius.circular(_mobileDrawerOuterRadius),
+              clipBehavior: Clip.antiAlias,
+              // 卡片内容加绘制隔离：开合只改变浮层位置，无需重绘目录列表
+              child: RepaintBoundary(
+                child: ChangeNotifierProvider<WorkspaceProvider>.value(
+                  value: workspaceProvider,
+                  // 向下提供关闭通道，面板里「打开章节后收起目录」仍能生效
+                  child: MobileContentsCardScope(
+                    onClose: () => Navigator.of(dialogContext).pop(),
+                    child: const LeftSidebar(forceExpanded: true),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _isMobileContentsCardOpen = false);
+    // 卡片收起后把光标还给编辑器：翻目录会打断输入，关闭后应能直接继续写
+    context.read<WorkspaceProvider>().restoreEditorFocus();
+  }
+
+  /// 构建移动端布局：编辑区全屏，目录以浮动卡片弹出，属性面板收纳为右侧抽屉
   Widget _buildMobileLayout(BuildContext context) {
     final workspaceProvider = context.watch<WorkspaceProvider>();
     final colorScheme = Theme.of(context).colorScheme;
@@ -458,38 +524,20 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
         backgroundColor: colorScheme.secondaryContainer,
         // 抽屉打开时不压暗未覆盖区域，也不加投影，层次由面板与正文的底色差表达
         drawerScrimColor: Colors.transparent,
-        // 左侧抽屉：章节目录与设定，宽度占屏幕的 75%
-        // 底色由外壳统一提供，Drawer 自身不再绘制背景与抬升阴影
-        drawer: Drawer(
-          width: MediaQuery.sizeOf(context).width * _mobileDrawerWidthFactor,
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-          // 抽屉内容加绘制隔离：滑出与收回只改变图层位置，可直接复用已缓存的图层
-          child: _buildMobileDrawerShell(
-            context,
-            child: const LeftSidebar(forceExpanded: true),
-          ),
-        ),
+        // 左侧目录以浮动卡片弹出，不再使用抽屉：
+        // 卡片贴在顶部操作栏下方，遮罩透明，点击卡片之外的区域即收起
         // 右侧抽屉：属性与工具面板，宽度占屏幕的 75%
         endDrawer: Drawer(
           width: MediaQuery.sizeOf(context).width * _mobileRightDrawerWidthFactor,
           backgroundColor: Colors.transparent,
           elevation: 0,
           shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-          // 与左侧抽屉同理，隔离绘制避免抽屉滑动时逐帧重绘下方正文
+          // 与目录卡片同理，隔离绘制避免抽屉滑动时逐帧重绘下方正文
           child: _buildMobileDrawerShell(
             context,
             child: const RightSidebar(forceExpanded: true),
           ),
         ),
-        // 左抽屉开合时同步顶部目录入口的选中高亮
-        onDrawerChanged: (isOpen) {
-          if (_isMobileContentsDrawerOpen == isOpen) return;
-          setState(() => _isMobileContentsDrawerOpen = isOpen);
-          // 抽屉收起后把光标还给编辑器：翻开目录/面板会打断输入，关闭后应能直接继续写
-          if (!isOpen) context.read<WorkspaceProvider>().restoreEditorFocus();
-        },
         // 抽屉开合的唯一事实来源：滑动开合与面板内的关闭按钮都回写到右侧面板状态
         onEndDrawerChanged: (isOpen) {
           final provider = context.read<WorkspaceProvider>();
@@ -557,8 +605,8 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
                                         onRedo: workspaceProvider.redo,
                                         canUndo: workspaceProvider.canUndo,
                                         canRedo: workspaceProvider.canRedo,
-                                        onContents: () => _mobileScaffoldKey.currentState?.openDrawer(),
-                                        isContentsSelected: _isMobileContentsDrawerOpen,
+                                        onContents: _openMobileContentsCard,
+                                        isContentsSelected: _isMobileContentsCardOpen,
                                         // 章节槽位（含章节历史备份预览）
                                         chapterSlot: chapterTab == null
                                             ? null
