@@ -303,24 +303,37 @@ class _TabItemState extends State<TabItem> {
                   // ],
                   // 标题（鼠标悬停显示完整章节名）
                   // 移动端长按已用于标签页拖拽排序，不再注册长按提示手势，避免抢占拖拽
+                  // 选中标签隐藏标题文字，改用固定宽度占位：
+                  // 文字一旦隐藏，Flexible 会塌成 0 宽只剩关闭按钮，
+                  // 因此保留一份与文字行等高的固定占位，让选中标签宽度稳定、
+                  // 切换标签时整排标签不发生剧烈位移。
                   Flexible(
                     child: CursorTooltipTarget(
                       tooltipContent: Text(widget.tab.title),
                       showTooltip: !widget.compact,
-                      child: Transform(
-                        transform: widget.tab.isPreview ? Matrix4.skewX(-0.2) : Matrix4.identity(), 
-                        child: Text(
-                          widget.tab.title,
-                          style: context.titleSmall?.copyWith(
-                            color: fgColor,
-                            fontWeight: widget.isSelected ? FontWeight.w500 : FontWeight.normal,
-                            fontSize: widget.tab.isPreview ? (context.titleSmall?.fontSize ?? 14) - 1 : null,
-                            height: 1.2,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                        ),
-                      ),
+                      child: widget.isSelected
+                          ? SizedBox(
+                              width: widget.compact ? 20.0 : 32.0,
+                              height: 16.0,
+                            )
+                          : Transform(
+                              transform: widget.tab.isPreview
+                                  ? Matrix4.skewX(-0.2)
+                                  : Matrix4.identity(),
+                              child: Text(
+                                widget.tab.title,
+                                style: context.titleSmall?.copyWith(
+                                  color: fgColor,
+                                  fontWeight: FontWeight.normal,
+                                  fontSize: widget.tab.isPreview
+                                      ? (context.titleSmall?.fontSize ?? 14) - 1
+                                      : null,
+                                  height: 1.2,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                                maxLines: 1,
+                              ),
+                            ),
                     ),
                   ),
                   // 修改标记或关闭按钮
