@@ -1209,7 +1209,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                       '${_pageIndex + 1}/${_pages.isEmpty ? 1 : _pages.length}',
                       style: TextStyle(
                         fontFamily: SettingsService.instance.fontFamily,
-                        fontSize: 12,
+                        fontSize: 14,
                         fontWeight: FontWeight.w500,
                         color: color.withValues(alpha: 0.6),
                       ),
@@ -1225,7 +1225,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                         '语速 · ${_tts.rateLabel}',
                         style: TextStyle(
                           fontFamily: SettingsService.instance.fontFamily,
-                          fontSize: 12,
+                          fontSize: 14,
                           color: color.withValues(alpha: 0.8),
                         ),
                       ),
