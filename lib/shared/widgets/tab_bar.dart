@@ -84,8 +84,10 @@ class _HoverableTabButtonState extends State<HoverableTabButton> {
     // 1. 选中的标签页始终显示关闭按钮
     // 2. 按钮本身被悬停时显示关闭按钮
     // 3. 非选中标签页被悬停且未修改时显示关闭按钮
+    // 选中标签不再显示关闭按钮（×），避免与"隐藏选中标签标题"后的窄条挤出按钮；
+    // 关闭仍可通过右键菜单「关闭」或鼠标中键完成。
     final shouldShowClose =
-        widget.isSelected || _isButtonHovered || (!widget.isSelected && widget.isTabHovered && !widget.isModified);
+        !widget.isSelected && (_isButtonHovered || (widget.isTabHovered && !widget.isModified));
 
     if (widget.isModified && !_isButtonHovered) {
       // 已修改状态：优先显示修改标记，只有按钮悬停时才变成关闭按钮
@@ -166,10 +168,10 @@ class _HoverableTabButtonState extends State<HoverableTabButton> {
 class TabItem extends StatefulWidget {
   /// 标签页标题区域的固定宽度（逻辑像素）
   ///
-  /// 所有标签——无论标题长短、是否选中——标题区都占用同样的宽度，
+  /// 所有标签——无论标题长短、是否选中——标题区都占用同样的宽度（60 逻辑像素），
   /// 使整排标签宽度恒定，切换标签时不会因文字宽度变化而整体位移。
   /// 标题超出该宽度时以省略号截断，桌面端可悬停查看完整标题。
-  static const double titleAreaWidth = 40.0;
+  static const double titleAreaWidth = 60.0;
 
   /// 标签页数据
   final EditorTab tab;
@@ -226,7 +228,6 @@ class _TabItemState extends State<TabItem> {
 
     final borderColor = widget.isSelected ? colors.selectedBorder : colors.unselectedBorder;
 
-    final indicatorColor = widget.isSelected ? colors.selectedIndicator : Colors.transparent;
 
     // 紧凑模式（移动端窄屏）使用更小的宽度约束、内边距与图标，整体收缩标签页
     final minWidth = widget.compact ? 44.0 : 50.0;
@@ -280,7 +281,8 @@ class _TabItemState extends State<TabItem> {
               decoration: BoxDecoration(
                 color: bgColor,
                 border: Border(
-                  top: BorderSide(color: indicatorColor, width: 2),
+                  // 选中指示条已移除；保留 2 像素透明边框，维持选中/未选中标签高度一致
+                top: const BorderSide(color: Colors.transparent, width: 2),
                   right: BorderSide(color: borderColor, width: 1),
                   bottom: BorderSide(color: widget.isSelected ? bgColor : borderColor, width: 1),
                 ),
@@ -310,7 +312,7 @@ class _TabItemState extends State<TabItem> {
                   // ],
                   // 标题（鼠标悬停显示完整章节名）
                   // 移动端长按已用于标签页拖拽排序，不再注册长按提示手势，避免抢占拖拽
-                  // 标题区固定宽度：所有标签统一占 40 逻辑像素，
+                  // 标题区固定宽度：所有标签统一占 60 逻辑像素，
                   // 长短标题都不再撑开标签宽度，切换标签时整排标签零位移；
                   // 超出部分省略号截断，鼠标悬停可查看完整标题。
                   SizedBox(
