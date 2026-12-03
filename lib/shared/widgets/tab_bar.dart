@@ -3,12 +3,9 @@ import 'package:flutter/gestures.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/theme/tab_colors.dart';
-import 'package:quick_write/core/utils/file_explorer.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/tab_close_guard.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/widgets/context_menu.dart';
-import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_tooltip.dart';
 
 // ============================================================
@@ -84,7 +81,7 @@ class _HoverableTabButtonState extends State<HoverableTabButton> {
     // 2. 按钮本身被悬停时显示关闭按钮
     // 3. 非选中标签页被悬停且未修改时显示关闭按钮
     // 选中标签不再显示关闭按钮（×），避免与"隐藏选中标签标题"后的窄条挤出按钮；
-    // 关闭仍可通过右键菜单「关闭」或鼠标中键完成。
+    // 关闭仍可通过鼠标中键完成。
     final shouldShowClose =
         !widget.isSelected && (_isButtonHovered || (widget.isTabHovered && !widget.isModified));
 
@@ -229,131 +226,124 @@ class _TabItemState extends State<TabItem> {
     final iconSize = widget.compact ? 14.0 : 16.0;
     final iconGap = widget.compact ? 4.0 : 6.0;
 
-    return ContextMenu(
-      getMenuItems: () => _buildContextMenuItems(),
-      showIcons: false,
-      fontSize: 13,
-      // 拖动排序已移除，移动端长按恢复为弹出标签页菜单
-      enableMobileLongPress: true,
-      child: MouseRegion(
-        key: widget.tabKey,
-        onEnter: (_) => setState(() => _isHovered = true),
-        onExit: (_) => setState(() => _isHovered = false),
-        child: Listener(
-          onPointerDown: (event) {
-            // 监听鼠标中键（滚轮）按下事件
-            if (event.buttons == kMiddleMouseButton) {
-              // 中键关闭同样需要走未保存确认流程
-              TabCloseGuard.confirmCloseTab(
-                context: context,
-                provider: widget.provider,
-                tabId: widget.tab.id,
-              );
+    return MouseRegion(
+      key: widget.tabKey,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: Listener(
+        onPointerDown: (event) {
+          // 监听鼠标中键（滚轮）按下事件
+          if (event.buttons == kMiddleMouseButton) {
+            // 中键关闭同样需要走未保存确认流程
+            TabCloseGuard.confirmCloseTab(
+              context: context,
+              provider: widget.provider,
+              tabId: widget.tab.id,
+            );
+          }
+        },
+        child: GestureDetector(
+          onTap: () {
+            // 手动检测双击：两次点击间隔小于阈值视为双击
+            final now = DateTime.now().millisecondsSinceEpoch;
+            if (now - _lastTapTime < GlobalConstants.doubleTapThreshold) {
+              // 双击：如果是预览模式，退出预览模式转为固定状态
+              if (widget.tab.isPreview) {
+                widget.provider.pinTab(widget.tab.id);
+              }
+              _lastTapTime = 0;
+            } else {
+              // 单击：切换到该标签页
+              _lastTapTime = now;
+              widget.provider.switchToTab(widget.index);
             }
           },
-          child: GestureDetector(
-            onTap: () {
-              // 手动检测双击：两次点击间隔小于阈值视为双击
-              final now = DateTime.now().millisecondsSinceEpoch;
-              if (now - _lastTapTime < GlobalConstants.doubleTapThreshold) {
-                // 双击：如果是预览模式，退出预览模式转为固定状态
-                if (widget.tab.isPreview) {
-                  widget.provider.pinTab(widget.tab.id);
-                }
-                _lastTapTime = 0;
-              } else {
-                // 单击：切换到该标签页
-                _lastTapTime = now;
-                widget.provider.switchToTab(widget.index);
-              }
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              curve: Curves.easeOut,
-              constraints: BoxConstraints(minWidth: tabWidth, maxWidth: tabWidth),
-              decoration: BoxDecoration(
-                color: bgColor,
-                border: Border(
-                  // 选中指示条已移除；保留 2 像素透明边框，维持选中/未选中标签高度一致
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            curve: Curves.easeOut,
+            width: tabWidth,
+            decoration: BoxDecoration(
+              color: bgColor,
+              border: Border(
+                // 选中指示条已移除；保留 2 像素透明边框，维持选中/未选中标签高度一致
                 top: const BorderSide(color: Colors.transparent, width: 2),
-                  right: BorderSide(color: borderColor, width: 1),
-                  bottom: BorderSide(color: widget.isSelected ? bgColor : borderColor, width: 1),
-                ),
+                right: BorderSide(color: borderColor, width: 1),
+                bottom: BorderSide(color: widget.isSelected ? bgColor : borderColor, width: 1),
               ),
-              padding: EdgeInsets.only(left: paddingLeft),
-              child: Row(
-                mainAxisSize: MainAxisSize.max,
-                children: [
-                  // 图标：章节与设定标签只显示名称，不再展示前导图标；
-                  // 备份预览仍保留图标，用于区分只读标签
-                  if (widget.tab.type == EditorTabType.backupPreview) ...[
-                    Icon(widget.tab.icon ?? widget.tab.defaultIcon, size: iconSize, color: fgColor),
-                    SizedBox(width: iconGap),
-                  ],
-                  
-                  // // 预览模式指示器（小圆点）
-                  // if (widget.tab.isPreview) ...[
-                  //   Container(
-                  //     width: 5,
-                  //     height: 5,
-                  //     decoration: BoxDecoration(
-                  //       color: fgColor.withValues(alpha: 0.5),
-                  //       shape: BoxShape.circle,
-                  //     ),
-                  //   ),
-                  //   const SizedBox(width: 5),
-                  // ],
-                  // 标题（鼠标悬停显示完整章节名）
-                  // 移动端长按已用于标签页拖拽排序，不再注册长按提示手势，避免抢占拖拽
-                  // 标题区填满标签页剩余的固定宽度：标签整体已定宽，
-                  // 长短标题都不再撑开标签宽度，切换标签时整排标签零位移；
-                  // 超出部分省略号截断，鼠标悬停可查看完整标题。
-                  Expanded(
-                    child: CursorTooltipTarget(
-                      tooltipContent: Text(widget.tab.title),
-                      showTooltip: !widget.compact,
-                      child: widget.isSelected
-                          ? const SizedBox.shrink()
-                          : Transform(
-                              transform: widget.tab.isPreview
-                                  ? Matrix4.skewX(-0.2)
-                                  : Matrix4.identity(),
-                              child: Text(
-                                widget.tab.title,
-                                style: context.titleSmall?.copyWith(
-                                  color: fgColor,
-                                  fontWeight: FontWeight.normal,
-                                  fontSize: widget.tab.isPreview
-                                      ? (context.titleSmall?.fontSize ?? 14) - 1
-                                      : null,
-                                  height: 1.2,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
-                              ),
-                            ),
-                    ),
-                  ),
-                  // 修改标记或关闭按钮
-                  HoverableTabButton(
-                    key: ValueKey('${widget.tab.id}_${widget.tab.isModified}'),
-                    isModified: widget.tab.isModified,
-                    isSelected: widget.isSelected,
-                    isTabHovered: _isHovered,
-                    normalColor: widget.isSelected ? colors.selectedFg : colors.modifiedMark,
-                    hoverColor: colors.closeHoverBg,
-                    compact: widget.compact,
-                    // 关闭按钮：若标签页已修改，弹窗确认是否保存
-                    onClose: () {
-                      TabCloseGuard.confirmCloseTab(
-                        context: context,
-                        provider: widget.provider,
-                        tabId: widget.tab.id,
-                      );
-                    },
-                  ),
+            ),
+            padding: EdgeInsets.only(left: paddingLeft),
+            child: Row(
+              mainAxisSize: MainAxisSize.max,
+              children: [
+                // 图标：章节与设定标签只显示名称，不再展示前导图标；
+                // 备份预览仍保留图标，用于区分只读标签
+                if (widget.tab.type == EditorTabType.backupPreview) ...[
+                  Icon(widget.tab.icon ?? widget.tab.defaultIcon, size: iconSize, color: fgColor),
+                  SizedBox(width: iconGap),
                 ],
-              ),
+                
+                // // 预览模式指示器（小圆点）
+                // if (widget.tab.isPreview) ...[
+                //   Container(
+                //     width: 5,
+                //     height: 5,
+                //     decoration: BoxDecoration(
+                //       color: fgColor.withValues(alpha: 0.5),
+                //       shape: BoxShape.circle,
+                //     ),
+                //   ),
+                //   const SizedBox(width: 5),
+                // ],
+                // 标题（鼠标悬停显示完整章节名）
+                // 移动端不再注册长按提示手势，避免抢占点按与滚动
+                // 标题区填满标签页剩余的固定宽度：标签整体已定宽，
+                // 长短标题都不再撑开标签宽度，切换标签时整排标签零位移；
+                // 超出部分省略号截断，鼠标悬停可查看完整标题。
+                Expanded(
+                  child: CursorTooltipTarget(
+                    tooltipContent: Text(widget.tab.title),
+                    showTooltip: !widget.compact,
+                    child: widget.isSelected
+                        ? const SizedBox.shrink()
+                        : Transform(
+                            transform: widget.tab.isPreview
+                                ? Matrix4.skewX(-0.2)
+                                : Matrix4.identity(),
+                            child: Text(
+                              widget.tab.title,
+                              style: context.titleSmall?.copyWith(
+                                color: fgColor,
+                                fontWeight: FontWeight.normal,
+                                fontSize: widget.tab.isPreview
+                                    ? (context.titleSmall?.fontSize ?? 14) - 1
+                                    : null,
+                                height: 1.2,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                            ),
+                          ),
+                  ),
+                ),
+                // 修改标记或关闭按钮
+                HoverableTabButton(
+                  key: ValueKey('${widget.tab.id}_${widget.tab.isModified}'),
+                  isModified: widget.tab.isModified,
+                  isSelected: widget.isSelected,
+                  isTabHovered: _isHovered,
+                  normalColor: widget.isSelected ? colors.selectedFg : colors.modifiedMark,
+                  hoverColor: colors.closeHoverBg,
+                  compact: widget.compact,
+                  // 关闭按钮：若标签页已修改，弹窗确认是否保存
+                  onClose: () {
+                    TabCloseGuard.confirmCloseTab(
+                      context: context,
+                      provider: widget.provider,
+                      tabId: widget.tab.id,
+                    );
+                  },
+                ),
+              ],
             ),
           ),
         ),
@@ -361,127 +351,6 @@ class _TabItemState extends State<TabItem> {
     );
   }
 
-  /// 构建右键菜单项列表
-  List<ContextMenuItem> _buildContextMenuItems() {
-    final provider = widget.provider;
-    final tab = widget.tab;
-    final tabIndex = provider.openedTabs.indexOf(tab);
-    final hasRightTabs = tabIndex < provider.openedTabs.length - 1;
-    final hasOtherTabs = provider.openedTabs.length > 1;
-    final hasSavedTabs = provider.openedTabs.any((t) => !t.isModified);
-    final tabFilePath = provider.getTabFilePath(tab);
-
-    return [
-      // 关闭（若标签页已修改，弹窗确认是否保存）
-      ContextMenuItem(
-        labelText: '关闭',
-        icon: Icons.close,
-        onTap: () {
-          TabCloseGuard.confirmCloseTab(
-            context: context,
-            provider: provider,
-            tabId: tab.id,
-          );
-        },
-      ),
-      // 关闭其他
-      ContextMenuItem(
-        labelText: '关闭其他',
-        icon: Icons.tab_unselected,
-        enabled: hasOtherTabs,
-        onTap: () => _handleCloseOtherTabs(provider, tab),
-      ),
-      // 关闭右侧标签页
-      ContextMenuItem(
-        labelText: '关闭右侧标签页',
-        icon: Icons.arrow_right_alt,
-        enabled: hasRightTabs,
-        onTap: () => _handleCloseRightTabs(provider, tab),
-      ),
-      // 关闭已保存
-      ContextMenuItem(
-        labelText: '关闭已保存',
-        icon: Icons.check_circle_outline,
-        enabled: hasSavedTabs,
-        onTap: () => provider.closeSavedTabs(),
-      ),
-      // 全部关闭
-      ContextMenuItem(labelText: '全部关闭', icon: Icons.layers_clear, onTap: () => _handleCloseAllTabs(provider)),
-      const ContextMenuItem.divider(),
-      // 在文件资源管理器中显示
-      ContextMenuItem(
-        labelText: '在文件资源管理器中显示',
-        icon: Icons.folder_open,
-        enabled: tabFilePath != null,
-        onTap: () => FileExplorer.revealAll([tabFilePath!]),
-      ),
-      // 固定（仅预览模式可用）
-      ContextMenuItem(
-        labelText: '固定',
-        icon: Icons.push_pin_outlined,
-        enabled: tab.isPreview,
-        onTap: () => provider.pinTab(tab.id),
-      ),
-    ];
-  }
-
-  /// 处理关闭其他标签页
-  void _handleCloseOtherTabs(WorkspaceProvider provider, EditorTab tab) {
-    final otherTabs = provider.openedTabs.where((t) => t.id != tab.id).toList();
-    final unsavedCount = otherTabs.where((t) => t.isModified).length;
-
-    if (unsavedCount > 0) {
-      showConfirmDialog(
-        context: context,
-        title: '关闭其他标签',
-        description: '有 $unsavedCount 个未保存的标签页，关闭后将丢失未保存的内容，是否继续？',
-        type: ConfirmType.warning,
-        confirmText: '继续关闭',
-        cancelText: '取消',
-        onConfirm: () => provider.closeOtherTabs(tab.id),
-      );
-    } else {
-      provider.closeOtherTabs(tab.id);
-    }
-  }
-
-  /// 处理关闭右侧标签页
-  void _handleCloseRightTabs(WorkspaceProvider provider, EditorTab tab) {
-    final tabIndex = provider.openedTabs.indexOf(tab);
-    final rightTabs = provider.openedTabs.sublist(tabIndex + 1);
-    final unsavedCount = rightTabs.where((t) => t.isModified).length;
-
-    if (unsavedCount > 0) {
-      showConfirmDialog(
-        context: context,
-        title: '关闭右侧标签页',
-        description: '有 $unsavedCount 个未保存的标签页，关闭后将丢失未保存的内容，是否继续？',
-        type: ConfirmType.warning,
-        confirmText: '继续关闭',
-        cancelText: '取消',
-        onConfirm: () => provider.closeRightTabs(tab.id),
-      );
-    } else {
-      provider.closeRightTabs(tab.id);
-    }
-  }
-
-  /// 处理关闭所有标签页
-  void _handleCloseAllTabs(WorkspaceProvider provider) {
-    if (provider.hasUnsavedTabs()) {
-      showConfirmDialog(
-        context: context,
-        title: '关闭所有标签',
-        description: '有 ${provider.unsavedTabsCount()} 个未保存的标签页，关闭后将丢失未保存的内容，是否继续？',
-        type: ConfirmType.warning,
-        confirmText: '继续关闭',
-        cancelText: '取消',
-        onConfirm: () => provider.closeAllTabs(),
-      );
-    } else {
-      provider.closeAllTabs();
-    }
-  }
 }
 
 // ============================================================
@@ -490,12 +359,10 @@ class _TabItemState extends State<TabItem> {
 
 /// 标签栏组件
 ///
-/// 显示多个标签页的列表，包括：
-/// - 标签页水平滚动
-/// - 标签页拖拽排序
-/// - 关闭所有标签页按钮
-/// - 悬浮时显示横向滚动条
-/// - 鼠标滚轮直接横向滚动（无需按住shift）
+/// 左右固定两栏：左栏为章节槽位、右栏为大纲设定槽位，
+/// 每栏最多一个标签，各占可用宽度一半，不再横向滚动与拖拽排序：
+/// - 只有一个标签时也固定停在所属一侧
+/// - 标签背景铺满槽位，无外边距缝隙
 class TabBarWidget extends StatefulWidget {
   /// 工作区提供者
   final WorkspaceProvider provider;
@@ -509,9 +376,6 @@ class TabBarWidget extends StatefulWidget {
 class _TabBarWidgetState extends State<TabBarWidget> {
   /// 标签页的 GlobalKey 映射表（标签页ID -> GlobalKey）
   final Map<String, GlobalKey> _tabKeys = {};
-
-  /// 更多操作菜单是否打开
-  bool _isMenuOpen = false;
 
   /// 获取或创建标签页的 GlobalKey
   GlobalKey _getTabKey(String tabId) {
@@ -542,6 +406,7 @@ class _TabBarWidgetState extends State<TabBarWidget> {
           final slotWidth = constraints.maxWidth / 2;
 
           return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(width: slotWidth, child: _buildSlot(context, chapterTab, slotWidth)),
               SizedBox(width: slotWidth, child: _buildSlot(context, settingTab, slotWidth)),
@@ -562,121 +427,15 @@ class _TabBarWidgetState extends State<TabBarWidget> {
     final index = widget.provider.openedTabs.indexOf(tab);
     if (index < 0) return const SizedBox.shrink();
 
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: TabItem(
-        tab: tab,
-        index: index,
-        isSelected: widget.provider.currentTabIndex == index,
-        provider: widget.provider,
-        tabKey: _getTabKey(tab.id),
-        compact: PlatformCapabilities.isMobile,
-        maxWidth: slotWidth,
-      ),
+    return TabItem(
+      tab: tab,
+      index: index,
+      isSelected: widget.provider.currentTabIndex == index,
+      provider: widget.provider,
+      tabKey: _getTabKey(tab.id),
+      compact: PlatformCapabilities.isMobile,
+      maxWidth: slotWidth,
     );
   }
-  /// 显示更多操作菜单
-  ///
-  /// 「更多」按钮已从标签栏移除，
-  /// 关闭全部、关闭其他等操作仍保留在标签页右键菜单中
-  // ignore: unused_element
-  void _showMoreMenu(BuildContext context, WorkspaceProvider provider) {
-    final RenderBox button = context.findRenderObject() as RenderBox;
-    final Offset offset = button.localToGlobal(Offset.zero);
-    final Size buttonSize = button.size;
 
-    // 标记菜单打开，按钮保持按下状态
-    setState(() {
-      _isMenuOpen = true;
-    });
-
-    showMenu<String>(
-      context: context,
-      position: RelativeRect.fromLTRB(
-        offset.dx + buttonSize.width - 120,
-        offset.dy + buttonSize.height + 4,
-        offset.dx + buttonSize.width,
-        offset.dy + buttonSize.height,
-      ),
-      constraints: const BoxConstraints(minWidth: 120, maxWidth: 180),
-      popUpAnimationStyle: AnimationStyle.noAnimation,
-      menuPadding: const EdgeInsets.symmetric(vertical: 6),
-      items: [
-        PopupMenuItem<String>(
-          value: 'close_all',
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text('全部关闭'),
-        ),
-        PopupMenuItem<String>(
-          value: 'close_saved',
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text('关闭已保存'),
-        ),
-        PopupMenuItem<String>(
-          value: 'close_others',
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          enabled: provider.openedTabs.length > 1,
-          child: Text('关闭其他'),
-        ),
-      ],
-    ).then((value) {
-      // 菜单关闭，清除按下状态
-      if (mounted) {
-        setState(() {
-          _isMenuOpen = false;
-        });
-      }
-      if (!context.mounted) return;
-      if (value == 'close_all') {
-        _handleCloseAllTabs(context, provider);
-      } else if (value == 'close_others' && provider.currentTab != null) {
-        _handleCloseOtherTabs(context, provider);
-      } else if (value == 'close_saved') {
-        provider.closeSavedTabs();
-      }
-    });
-  }
-
-  /// 处理关闭所有标签页
-  void _handleCloseAllTabs(BuildContext context, WorkspaceProvider provider) {
-    if (provider.hasUnsavedTabs()) {
-      showConfirmDialog(
-        context: context,
-        title: '关闭所有标签',
-        description: '有 ${provider.unsavedTabsCount()} 个未保存的标签页，关闭后将丢失未保存的内容，是否继续？',
-        type: ConfirmType.warning,
-        confirmText: '继续关闭',
-        cancelText: '取消',
-        onConfirm: () => provider.closeAllTabs(),
-      );
-    } else {
-      provider.closeAllTabs();
-    }
-  }
-
-  /// 处理关闭其他标签页
-  void _handleCloseOtherTabs(BuildContext context, WorkspaceProvider provider) {
-    final currentTab = provider.currentTab;
-    if (currentTab == null) return;
-
-    final otherTabs = provider.openedTabs.where((t) => t.id != currentTab.id).toList();
-    final unsavedCount = otherTabs.where((t) => t.isModified).length;
-
-    if (unsavedCount > 0) {
-      showConfirmDialog(
-        context: context,
-        title: '关闭其他标签',
-        description: '有 $unsavedCount 个未保存的标签页，关闭后将丢失未保存的内容，是否继续？',
-        type: ConfirmType.warning,
-        confirmText: '继续关闭',
-        cancelText: '取消',
-        onConfirm: () => provider.closeOtherTabs(currentTab.id),
-      );
-    } else {
-      provider.closeOtherTabs(currentTab.id);
-    }
-  }
 }
