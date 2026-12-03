@@ -214,7 +214,7 @@ class _GraphListPageState extends State<GraphListPage> {
           ),
           const SizedBox(height: 10),
           Text(
-            '还没有画布，点上方新建开始',
+            '还没有画布，点上方画布开始',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
