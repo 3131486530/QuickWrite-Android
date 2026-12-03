@@ -80,12 +80,11 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // 顶栏底色取主题的顶部栏颜色（与桌面端标题栏保持一致），随主题切换同步更新
-    final backgroundColor = theme.appBarTheme.backgroundColor ?? theme.colorScheme.surface;
-
-    return ColoredBox(
-      color: backgroundColor,
+    // 顶栏用 Material 3 卡片承载，与统计页等卡片保持同一视觉语言；
+    // 它与状态栏、编辑区上下相连，所以去掉卡片圆角，仅保留卡片底色与投影
+    return Card(
+      margin: EdgeInsets.zero,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
       child: SafeArea(
         top: true,
         bottom: false,
