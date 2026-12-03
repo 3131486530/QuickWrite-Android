@@ -43,8 +43,8 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
   /// 画布可视区域尺寸，供「适配屏幕」换算
   Size _viewport = Size.zero;
 
-  /// 是否已完成首帧定位
-  bool _fitted = false;
+  /// 首帧变换矩阵是否已写入；布局阶段写入后不再重复定位
+  bool _initialViewApplied = false;
 
   /// 进入时的 1:1 视图，供「还原视图」恢复
   Matrix4? _restMatrix;
@@ -70,8 +70,7 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
       roots: widget.roots,
     );
     if (isFirst) return;
-    // 字号变化会改变节点尺寸，重置视图后重新定位
-    _fitted = false;
+    // 字号变化会改变节点尺寸，视图还原为 1:1 后重新定位
     _fittedView = false;
     if (_viewport != Size.zero) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -126,6 +125,19 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
   Size get _contentSize {
     final Rect bounds = _contentBounds;
     return Size(math.max(bounds.right, 1), math.max(bounds.bottom, 1));
+  }
+
+  /// 首帧定位在布局阶段同步完成
+  ///
+  /// 此前把定位放在 postFrameCallback 里：首帧用单位矩阵绘制，节点先出现在左上角，
+  /// 下一帧才跳到居中位置，打开只读白板时就会看到「从上瞬移到中间」的残影。
+  /// InteractiveViewer 的变换监听在它自己的 initState 中注册，布局阶段尚未注册，
+  /// 此时写入矩阵不会触发重建，可让首帧就落在最终位置。
+  void _applyInitialView() {
+    if (_initialViewApplied) return;
+    if (_viewport.isEmpty || _contentBounds.isEmpty) return;
+    _initialViewApplied = true;
+    _centerContent();
   }
 
   /// 首帧定位：按 1:1 显示，节点与新建白板保持同样大小
@@ -229,12 +241,8 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
       body: LayoutBuilder(
         builder: (BuildContext context, BoxConstraints constraints) {
           _viewport = Size(constraints.maxWidth, constraints.maxHeight);
-          if (!_fitted) {
-            _fitted = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) setState(_centerContent);
-            });
-          }
+          // 首帧定位必须在构建画布之前完成，否则会先画在左上再补跳
+          _applyInitialView();
           return ClipRect(
             child: Stack(
               children: <Widget>[

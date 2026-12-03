@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -93,6 +94,12 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
 
   // 移动端目录浮动卡片是否打开，用于同步顶部目录入口的选中高亮
   bool _isMobileContentsCardOpen = false;
+
+  // 移动端右侧面板浮动卡片是否打开：驱动返回键收起与关闭后的状态回写
+  bool _isMobileRightPanelCardOpen = false;
+
+  // 卡片正在异步弹出，避免同一帧内重复打开
+  bool _isMobileRightPanelCardOpening = false;
 
   // 编辑区卡片的缓存实例及构建依据
   // 键盘弹出动画期间，Scaffold 会逐帧缩小 body 的可用高度并触发 LayoutBuilder 重建，
@@ -409,28 +416,6 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     );
   }
 
-  /// 构建移动端抽屉外壳
-  ///
-  /// 完全照抄移动端工具卡片（MobileToolsCard）的载体写法：surface 底色 + elevation 8
-  /// 的真实材质投影 + 18 圆角裁切，浮动边距也取工具卡片的 16，
-  /// 不再自定义圆角与投影，保证抽屉与工具面板观感一致
-  Widget _buildMobileDrawerShell(BuildContext context, {required Widget child}) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return SafeArea(
-      // 浮动边距：与工具卡片的 screenMargin 保持一致，面板不贴死在屏幕边缘
-      minimum: const EdgeInsets.all(_mobileDrawerFloatMargin),
-      child: Material(
-        color: colorScheme.surface,
-        elevation: _mobileDrawerElevation,
-        borderRadius: BorderRadius.circular(_mobileDrawerOuterRadius),
-        clipBehavior: Clip.antiAlias,
-        // 抽屉内容加绘制隔离：滑出与收回只改变图层位置，可直接复用已缓存的图层
-        child: RepaintBoundary(child: child),
-      ),
-    );
-  }
-
   /// 在顶部操作栏下方弹出移动端目录浮动卡片
   ///
   /// 目录不再以整高抽屉滑出，改为与工具卡片、格式设置卡片同款的自定义浮动卡片：
@@ -496,12 +481,98 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     context.read<WorkspaceProvider>().restoreEditorFocus();
   }
 
+  /// 在右侧弹出属性与工具面板的浮动卡片
+  ///
+  /// 与目录卡片同一套形态：贴在顶部操作栏下方、右侧留 16 的浮动边距，
+  /// surface 底色 + elevation 8 + 18 圆角；遮罩透明，点击卡片之外仅收起面板。
+  /// 面板内的关闭按钮仍然只调用 provider.closeRightSidebar()，
+  /// 由卡片内的监听翻译成一次弹窗关闭，避免面板状态与浮层脱节。
+  Future<void> _openMobileRightPanelCard() async {
+    if (_isMobileRightPanelCardOpen || _isMobileRightPanelCardOpening) return;
+    _isMobileRightPanelCardOpening = true;
+
+    // 弹窗路由不在工作台 Provider 之下，先取出面板依赖的状态，在卡片内重新提供
+    final WorkspaceProvider workspaceProvider = context.read<WorkspaceProvider>();
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final Size screenSize = MediaQuery.sizeOf(context);
+    // 顶部系统状态栏高度取窗口视图的原始内边距，避免键盘开合引起卡片位置跳动
+    final double topInset = View.of(context).padding.top / View.of(context).devicePixelRatio;
+    // 卡片顶端对齐顶部操作栏下边缘，留 8 的呼吸距离
+    final double cardTop = topInset + MobileWorkspaceAppBar.contentHeight + 8;
+    // 宽度沿用面板占屏 75% 的观感，同时保证左右各留 16 的浮动边距
+    final double cardWidth = math.min(
+      screenSize.width * _mobileRightDrawerWidthFactor,
+      screenSize.width - _mobileDrawerFloatMargin * 2,
+    );
+    // 高度取顶栏以下的剩余空间，内容超出时由面板内部滚动
+    final double cardHeight = math.max(200.0, screenSize.height - cardTop - _mobileDrawerFloatMargin);
+    // 卡片靠右对齐，与目录卡片形成左右对称的浮动边距
+    final double cardLeft = screenSize.width - _mobileDrawerFloatMargin - cardWidth;
+
+    if (!workspaceProvider.isRightSidebarExpanded) {
+      workspaceProvider.openRightSidebar(workspaceProvider.rightSidebarType);
+    }
+    setState(() => _isMobileRightPanelCardOpen = true);
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      // 与目录卡片一致：遮罩全透明，层次由卡片底色与投影表达
+      barrierColor: Colors.transparent,
+      barrierLabel: '关闭面板',
+      pageBuilder: (dialogContext, _, _) => Stack(
+        children: [
+          Positioned(
+            left: cardLeft,
+            top: cardTop,
+            width: cardWidth,
+            height: cardHeight,
+            child: Material(
+              color: colorScheme.surface,
+              elevation: _mobileDrawerElevation,
+              borderRadius: BorderRadius.circular(_mobileDrawerOuterRadius),
+              clipBehavior: Clip.antiAlias,
+              // 卡片内容加绘制隔离：开合只改变浮层位置，无需重绘面板列表
+              child: RepaintBoundary(
+                child: ChangeNotifierProvider<WorkspaceProvider>.value(
+                  value: workspaceProvider,
+                  child: ListenableBuilder(
+                    listenable: workspaceProvider,
+                    // 面板内的关闭按钮只改 Provider 状态，这里据此收起浮层
+                    builder: (BuildContext context, Widget? child) {
+                      if (!workspaceProvider.isRightSidebarExpanded) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!dialogContext.mounted) return;
+                          if (!_isMobileRightPanelCardOpen) return;
+                          Navigator.of(dialogContext).pop();
+                        });
+                      }
+                      return child ?? const SizedBox.shrink();
+                    },
+                    child: const RightSidebar(forceExpanded: true),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    _isMobileRightPanelCardOpening = false;
+    if (!mounted) return;
+    setState(() => _isMobileRightPanelCardOpen = false);
+    // 遮罩点击与系统返回只收起浮层，面板状态需要在这里同步归零
+    final WorkspaceProvider provider = context.read<WorkspaceProvider>();
+    if (provider.isRightSidebarExpanded) provider.closeRightSidebar();
+    // 面板收起后把光标还给编辑器，关闭面板后可继续写作
+    provider.restoreEditorFocus();
+  }
+
   /// 构建移动端布局：编辑区全屏，目录以浮动卡片弹出，属性面板收纳为右侧抽屉
   Widget _buildMobileLayout(BuildContext context) {
     final workspaceProvider = context.watch<WorkspaceProvider>();
     final colorScheme = Theme.of(context).colorScheme;
     // 右侧面板的开合与右抽屉保持同步
-    _scheduleMobileRightDrawerSync(workspaceProvider.isRightSidebarExpanded);
+    _scheduleMobileRightPanelCard(workspaceProvider.isRightSidebarExpanded);
 
     // 横屏且输入法弹出时进入沉浸编辑：顶部操作栏与标签页栏一并收起，
     // 避免两层固定栏与键盘上方的工具栏互相挤压，同时让正文可见区域最大化；
@@ -522,34 +593,9 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
       child: Scaffold(
         key: _mobileScaffoldKey,
         backgroundColor: colorScheme.secondaryContainer,
-        // 抽屉打开时不压暗未覆盖区域，也不加投影，层次由面板与正文的底色差表达
+        // 左侧目录与右侧属性/工具面板都已改为浮动卡片，不再有抽屉滑出，
+        // 遮罩保持透明：层次由卡片底色与投影表达，正文始终可见
         drawerScrimColor: Colors.transparent,
-        // 左侧目录以浮动卡片弹出，不再使用抽屉：
-        // 卡片贴在顶部操作栏下方，遮罩透明，点击卡片之外的区域即收起
-        // 右侧抽屉：属性与工具面板，宽度占屏幕的 75%
-        endDrawer: Drawer(
-          width: MediaQuery.sizeOf(context).width * _mobileRightDrawerWidthFactor,
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-          // 与目录卡片同理，隔离绘制避免抽屉滑动时逐帧重绘下方正文
-          child: _buildMobileDrawerShell(
-            context,
-            child: const RightSidebar(forceExpanded: true),
-          ),
-        ),
-        // 抽屉开合的唯一事实来源：滑动开合与面板内的关闭按钮都回写到右侧面板状态
-        onEndDrawerChanged: (isOpen) {
-          final provider = context.read<WorkspaceProvider>();
-          if (isOpen) {
-            // 右边缘滑出抽屉时补齐展开状态，保证后续开合判断与面板类型保持一致
-            provider.openRightSidebar(provider.rightSidebarType);
-          } else {
-            provider.closeRightSidebar();
-            // 右侧面板收起后同样归还焦点，避免光标丢失
-            provider.restoreEditorFocus();
-          }
-        },
         // 常规状态下应用界面延伸到系统状态栏后方，由顶部操作栏自行避让系统状态栏；
         // 沉浸编辑时顶部操作栏已收起，改由下方 AnimatedPadding 避让，避免正文被系统状态栏压住。
         // 底部间距交由下方状态栏自行避让系统导航栏，此处不再重复避让
@@ -679,32 +725,26 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     );
   }
 
-  /// 将右侧面板的展开状态同步到右抽屉的开合
+  /// 右侧面板展开状态变化时弹出浮动卡片
   ///
-  /// 工具栏按钮与右侧面板的关闭按钮都会改变展开状态，此处统一映射为抽屉的打开与关闭；
-  /// 抽屉的滑动开合会反向回写展开状态，因此以抽屉的真实开合状态为准进行比对
-  void _scheduleMobileRightDrawerSync(bool expanded) {
+  /// 工具栏按钮、快捷键与面板内的关闭按钮都只改 Provider 状态，
+  /// 这里把「状态为展开但卡片尚未打开」翻译成一次卡片弹出；
+  /// 关闭方向交给卡片内部的监听处理，避免与弹窗自身的收起重复。
+  void _scheduleMobileRightPanelCard(bool expanded) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
 
-      final scaffoldState = _mobileScaffoldKey.currentState;
-      if (scaffoldState == null) return;
-
-      // 首次同步：进入工作台时不自动弹出右抽屉，
-      // 把从缓存恢复的展开状态归零，使其与关闭状态的抽屉保持一致
+      // 首次同步：进入工作台时不自动弹出面板，
+      // 把从缓存恢复的展开状态归零，使其与关闭状态的卡片保持一致
       if (!_mobileRightDrawerSynced) {
         _mobileRightDrawerSynced = true;
         if (expanded) context.read<WorkspaceProvider>().closeRightSidebar();
         return;
       }
 
-      // 以抽屉实际状态为准，状态标记为展开但抽屉关闭时也能正常唤出
-      if (expanded == scaffoldState.isEndDrawerOpen) return;
-      if (expanded) {
-        scaffoldState.openEndDrawer();
-      } else {
-        scaffoldState.closeEndDrawer();
-      }
+      if (!expanded) return;
+      if (_isMobileRightPanelCardOpen || _isMobileRightPanelCardOpening) return;
+      unawaited(_openMobileRightPanelCard());
     });
   }
 
@@ -1082,19 +1122,14 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
 
   /// 处理移动端系统返回键
   ///
-  /// 抽屉打开时优先收起抽屉，与系统返回键的常规行为一致；
+  /// 浮动卡片打开时优先收起卡片，与系统返回键的常规行为一致；
   /// 否则走与顶部返回按钮相同的流程返回书架（含未保存内容的确认）
   void _handleMobileBack() {
-    final scaffoldState = _mobileScaffoldKey.currentState;
-    if (scaffoldState != null) {
-      if (scaffoldState.isDrawerOpen) {
-        scaffoldState.closeDrawer();
-        return;
-      }
-      if (scaffoldState.isEndDrawerOpen) {
-        scaffoldState.closeEndDrawer();
-        return;
-      }
+    // 目录卡片与右侧面板卡片都是独立弹窗路由，系统返回键会先收起它们；
+    // 这里兜底处理卡片仍标记为打开的情况，避免直接退出工作台
+    if (_isMobileContentsCardOpen || _isMobileRightPanelCardOpen) {
+      Navigator.of(context).maybePop();
+      return;
     }
     _handleBackToShelf();
   }
