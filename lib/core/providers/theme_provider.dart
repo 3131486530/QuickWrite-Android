@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../services/settings_service.dart';
+import '../utils/color_utils.dart';
 import '../services/multi_window_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/builtin_themes.dart';
@@ -28,6 +29,9 @@ class ThemeProvider extends ChangeNotifier {
 
   /// 当前应用界面字号缩放倍数（1.0 表示默认大小）
   double _appFontScale = 1.0;
+  /// 当前应用界面字体颜色（null 表示跟随主题文字颜色）
+  String? _uiFontColorLight;
+  String? _uiFontColorDark;
   
   /// 获取当前主题模式
   ThemeMode get themeMode => _themeMode;
@@ -60,16 +64,33 @@ class ThemeProvider extends ChangeNotifier {
   /// 激活了自定义主题时返回基于自定义关键色构建的主题，否则返回内置亮色主题
   ThemeData get lightTheme {
     final custom = activeCustomTheme;
-    if (custom == null) return AppTheme.lightTheme(fontFamily: _appFontFamily);
-    return AppTheme.buildCustom(custom, Brightness.light, fontFamily: _appFontFamily);
+    final ThemeData base = custom == null
+        ? AppTheme.lightTheme(fontFamily: _appFontFamily)
+        : AppTheme.buildCustom(custom, Brightness.light, fontFamily: _appFontFamily);
+    return _applyUiFontColor(base, isDark: false);
   }
 
   /// 获取暗色主题数据
   /// 激活了自定义主题时返回基于自定义关键色构建的主题，否则返回内置暗色主题
   ThemeData get darkTheme {
     final custom = activeCustomTheme;
-    if (custom == null) return AppTheme.darkTheme(fontFamily: _appFontFamily);
-    return AppTheme.buildCustom(custom, Brightness.dark, fontFamily: _appFontFamily);
+    final ThemeData base = custom == null
+        ? AppTheme.darkTheme(fontFamily: _appFontFamily)
+        : AppTheme.buildCustom(custom, Brightness.dark, fontFamily: _appFontFamily);
+    return _applyUiFontColor(base, isDark: true);
+  }
+
+  /// 将自定义界面字体颜色应用到主题文字样式
+  ///
+  /// 未设置颜色时原样返回主题，保证默认跟随主题文字颜色
+  ThemeData _applyUiFontColor(ThemeData base, {required bool isDark}) {
+    final String? hex = isDark ? _uiFontColorDark : _uiFontColorLight;
+    if (hex == null || hex.isEmpty) return base;
+    final Color color = ColorUtils.parseHex(hex);
+    return base.copyWith(
+      textTheme: base.textTheme.apply(bodyColor: color, displayColor: color),
+      primaryTextTheme: base.primaryTextTheme.apply(bodyColor: color, displayColor: color),
+    );
   }
 
   // ================= 构造函数 =================
@@ -77,6 +98,8 @@ class ThemeProvider extends ChangeNotifier {
   ThemeProvider() {
     // 构造时从设置服务加载主题
     _loadThemeFromSettings();
+    _uiFontColorLight = settingsService.uiFontColorLight;
+    _uiFontColorDark = settingsService.uiFontColorDark;
   }
 
   // ================= 私有方法 =================
@@ -123,6 +146,14 @@ class ThemeProvider extends ChangeNotifier {
     }
     if (settingsService.appFontScale != _appFontScale) {
       _appFontScale = settingsService.appFontScale;
+      changed = true;
+    }
+    if (settingsService.uiFontColorLight != _uiFontColorLight) {
+      _uiFontColorLight = settingsService.uiFontColorLight;
+      changed = true;
+    }
+    if (settingsService.uiFontColorDark != _uiFontColorDark) {
+      _uiFontColorDark = settingsService.uiFontColorDark;
       changed = true;
     }
 

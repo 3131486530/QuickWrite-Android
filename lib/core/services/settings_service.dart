@@ -514,6 +514,24 @@ class SettingsService extends ChangeNotifier {
     return updateSettings(newSettings);
   }
 
+  /// 应用界面字体颜色（亮色主题，null 表示跟随主题）
+  String? get uiFontColorLight => _settings.uiFontColorLight;
+
+  /// 应用界面字体颜色（暗色主题，null 表示跟随主题）
+  String? get uiFontColorDark => _settings.uiFontColorDark;
+
+  /// 更新应用界面字体颜色（亮色主题）
+  Future<bool> updateUiFontColorLight(String? colorHex) async {
+    final newSettings = _settings.copyWith(uiFontColorLight: colorHex);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新应用界面字体颜色（暗色主题）
+  Future<bool> updateUiFontColorDark(String? colorHex) async {
+    final newSettings = _settings.copyWith(uiFontColorDark: colorHex);
+    return updateSettings(newSettings);
+  }
+
   // ================= 布局设置相关（右侧边栏 - 布局设置面板）=================
   
   /// 获取是否显示章节标题
@@ -986,6 +1004,18 @@ class SettingsService extends ChangeNotifier {
   /// 获取字数浮窗显示样式
   WordCountFloatingMode get wordCountFloatingMode => _settings.wordCountFloatingMode;
 
+  /// 字数浮窗字体名称（null 表示跟随系统字体）
+  String? get wordCountFloatingFontFamily => _settings.wordCountFloatingFontFamily;
+
+  /// 字数浮窗字号（像素）
+  double get wordCountFloatingFontSize => _settings.wordCountFloatingFontSize;
+
+  /// 字数浮窗文字颜色（亮色主题，null 表示跟随主题）
+  String? get wordCountFloatingFontColorLight => _settings.wordCountFloatingFontColorLight;
+
+  /// 字数浮窗文字颜色（暗色主题，null 表示跟随主题）
+  String? get wordCountFloatingFontColorDark => _settings.wordCountFloatingFontColorDark;
+
   /// 更新字间距
   /// [debounce] 是否使用防抖方式保存
   Future<bool> updateLetterSpacing(double value, {bool debounce = false}) async {
@@ -1262,6 +1292,30 @@ class SettingsService extends ChangeNotifier {
   /// 更新字数浮窗的「字」后缀显隐
   Future<bool> updateWordCountFloatingHideWordSuffix(bool value) async {
     final newSettings = _settings.copyWith(wordCountFloatingHideWordSuffix: value);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新字数浮窗字体名称（null 表示跟随系统字体）
+  Future<bool> updateWordCountFloatingFontFamily(String? fontFamily) async {
+    final newSettings = _settings.copyWith(wordCountFloatingFontFamily: fontFamily);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新字数浮窗字号（像素）
+  Future<bool> updateWordCountFloatingFontSize(double size) async {
+    final newSettings = _settings.copyWith(wordCountFloatingFontSize: size);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新字数浮窗文字颜色（亮色主题，null 表示跟随主题）
+  Future<bool> updateWordCountFloatingFontColorLight(String? colorHex) async {
+    final newSettings = _settings.copyWith(wordCountFloatingFontColorLight: colorHex);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新字数浮窗文字颜色（暗色主题，null 表示跟随主题）
+  Future<bool> updateWordCountFloatingFontColorDark(String? colorHex) async {
+    final newSettings = _settings.copyWith(wordCountFloatingFontColorDark: colorHex);
     return updateSettings(newSettings);
   }
 

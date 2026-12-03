@@ -3,8 +3,8 @@ import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/word_count_floating_mode.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
+import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:re_editor/re_editor.dart';
 
 /// 字数浮窗
@@ -40,10 +40,26 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
   /// 浮窗背景不透明度（半透明效果）
   static const double _backgroundOpacity = 0.72;
 
-  /// 字号在上一版基础上再缩小三分之一
-  static const double _labelFontSize = 7;
-  static const double _valueFontSize = 7.5;
-  static const double _iconSize = 7;
+  /// 设置中未调整字号时使用的默认值
+  static const double _defaultFontSize = 8;
+
+  /// 当前生效的浮窗字号
+  ///
+  /// 独立于应用界面字号，由「其它设置 - 字数浮窗 - 字号」控制
+  double get _fontSize {
+    final double size = SettingsService.instance.wordCountFloatingFontSize;
+    return size > 0 ? size : _defaultFontSize;
+  }
+
+  /// 设置中自定义的浮窗字体颜色，未自定义时返回 null（跟随主题）
+  Color? _customFontColor(BuildContext context) {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final String? hex = isDark
+        ? SettingsService.instance.wordCountFloatingFontColorDark
+        : SettingsService.instance.wordCountFloatingFontColorLight;
+    if (hex == null || hex.isEmpty) return null;
+    return ColorUtils.parseHex(hex);
+  }
 
   @override
   void initState() {
@@ -197,6 +213,7 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
   /// 构建单行统计
   ///
   /// 按 [mode] 决定是否渲染图标与标签，数值始终显示
+  /// 字号、字体与颜色取自字数浮窗的独立设置，不跟随应用界面字体
   Widget _buildRow(
     BuildContext context, {
     required IconData icon,
@@ -205,32 +222,37 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
     required WordCountFloatingMode mode,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
+    final double fontSize = _fontSize;
+    final String? fontFamily = SettingsService.instance.wordCountFloatingFontFamily;
+    final Color? customColor = _customFontColor(context);
 
-    // 行高收紧到 1.0，与压缩后的上下内边距一起把浮窗高度降到原来的三分之二
+    // 未指定字体时不使用主题文字样式，避免继承应用界面字体
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (mode.showIcon) ...[
-          Icon(icon, size: _iconSize, color: colorScheme.primary),
+          Icon(icon, size: fontSize - 0.5, color: colorScheme.primary),
           const SizedBox(width: 2),
         ],
         if (mode.showLabel) ...[
           Text(
             label,
-            style: context.bodySmall?.copyWith(
-              fontSize: _labelFontSize,
+            style: TextStyle(
+              fontSize: fontSize - 0.5,
               height: 1,
-              color: colorScheme.onSurfaceVariant,
+              fontFamily: fontFamily,
+              color: customColor ?? colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(width: 3),
         ],
         Text(
           value,
-          style: context.bodyMedium?.copyWith(
-            fontSize: _valueFontSize,
+          style: TextStyle(
+            fontSize: fontSize,
             height: 1,
-            color: colorScheme.onSurface,
+            fontFamily: fontFamily,
+            color: customColor ?? colorScheme.onSurface,
             fontWeight: FontWeight.w600,
           ),
         ),

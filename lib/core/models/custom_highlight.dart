@@ -25,7 +25,7 @@ class CustomHighlightItem {
   factory CustomHighlightItem.fromJson(Map<String, dynamic> json) {
     return CustomHighlightItem(
       keyword: (json['keyword'] as String?) ?? '',
-      colorHex: (json['colorHex'] as String?) ?? '#FFB300',
+      colorHex: (json['colorHex'] as String?) ?? defaultColorHex,
       // 旧配置无此字段；云端下来的异常类型也一律降级为字面量，避免解析失败
       isRegex: json['isRegex'] == true,
     );
@@ -91,7 +91,7 @@ class CustomHighlightGroup {
   });
 
   /// 默认分组颜色
-  static const String defaultColorHex = '#FFB300';
+  static const String defaultColorHex = '#CF1818';
 
   /// 创建一个新分组（自动生成 id）
   factory CustomHighlightGroup.create({

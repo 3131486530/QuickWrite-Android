@@ -4,10 +4,13 @@ import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/theme_provider.dart';
 import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
+import 'package:quick_write/core/utils/bottom_overlay.dart';
+import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/home/settings/custom_theme_list.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
+import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
 /// 外观设置分组
@@ -28,6 +31,7 @@ class AppearanceSection extends StatelessWidget {
         // 界面字体：桌面端从系统字体中选择，移动端无法枚举系统字体，改为弹窗选择字体文件
         _buildAppFontTile(context, themeProvider),
         _buildAppFontSizeTile(themeProvider),
+        const _UiFontColorTile(),
         _buildDimCoverTile(context, settingsService),
       ],
     );
@@ -131,38 +135,25 @@ class AppearanceSection extends StatelessWidget {
     return family;
   }
 
-  /// 界面字号档位（小/中/大）与缩放倍数的对应关系，中档为默认大小
-  static const Map<String, double> _fontScaleOptions = {
-    'small': 0.8,
-    'medium': 1.0,
-    'large': 1.2,
-  };
+  /// 界面字号可选数字（百分比，100 为默认大小）
+  static const List<int> _fontScalePercents = [80, 90, 100, 110, 120, 130, 140, 150];
 
-  /// 界面字号档位对应的显示名称
-  static const Map<String, String> _fontScaleLabels = {
-    'small': '小',
-    'medium': '中',
-    'large': '大',
-  };
-
-  /// 根据当前缩放倍数反查所属档位，用于回显下拉框选中项
+  /// 根据当前缩放倍数反查最近的数字选项，用于回显下拉框选中项
   String _fontScaleToOption(double scale) {
-    for (final entry in _fontScaleOptions.entries) {
-      if ((entry.value - scale).abs() < 0.001) return entry.key;
+    final int percent = (scale * 100).round();
+    int closest = _fontScalePercents.first;
+    for (final int option in _fontScalePercents) {
+      if ((option - percent).abs() < (closest - percent).abs()) closest = option;
     }
-    return 'medium';
+    return '$closest';
   }
 
   /// 构建应用界面字号选择项
   ///
-  /// 提供小、中、大三档字号，用于适配不同字体在相同字号下的视觉大小差异
+  /// 以数字（百分比）形式提供字号选项，数字越大界面文字越大
   Widget _buildAppFontSizeTile(ThemeProvider themeProvider) {
-    // 档位下拉选项由档位映射表派生，保证显示名称与缩放倍数始终一致
-    final items = _fontScaleOptions.entries
-        .map((entry) => DropdownItem(
-              displayText: _fontScaleLabels[entry.key] ?? entry.key,
-              value: entry.key,
-            ))
+    final items = _fontScalePercents
+        .map((percent) => DropdownItem(displayText: '$percent', value: '$percent'))
         .toList();
 
     return SettingTile(
@@ -173,8 +164,11 @@ class AppearanceSection extends StatelessWidget {
         width: 90,
         value: _fontScaleToOption(themeProvider.appFontScale),
         items: items,
-        onChanged: (value) =>
-            themeProvider.setAppFontScale(_fontScaleOptions[value] ?? 1.0),
+        onChanged: (value) {
+          final int? percent = int.tryParse(value);
+          if (percent == null) return;
+          themeProvider.setAppFontScale(percent / 100);
+        },
       ),
     );
   }
@@ -751,6 +745,118 @@ class _ThemeCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 界面字体颜色设置项
+///
+/// 默认跟随主题文字颜色；自定义后单独作用于应用界面文字
+class _UiFontColorTile extends StatefulWidget {
+  const _UiFontColorTile();
+
+  @override
+  State<_UiFontColorTile> createState() => _UiFontColorTileState();
+}
+
+class _UiFontColorTileState extends State<_UiFontColorTile> {
+  String? get _currentHex {
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    return isDark ? SettingsService.instance.uiFontColorDark : SettingsService.instance.uiFontColorLight;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final String? hex = _currentHex;
+    final bool isCustom = hex != null && hex.isNotEmpty;
+    final Color previewColor = isCustom ? ColorUtils.parseHex(hex) : colorScheme.onSurface;
+
+    return SettingTile(
+      icon: Icons.color_lens,
+      title: '界面字体颜色',
+      subtitle: '调整应用界面文字颜色，编辑器正文不受影响',
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(
+              color: previewColor,
+              shape: BoxShape.circle,
+              border: Border.all(color: colorScheme.outlineVariant),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            isCustom ? hex.toUpperCase() : '跟随主题',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+          ),
+          const Icon(Icons.chevron_right, size: 20),
+        ],
+      ),
+      onTap: _showColorSheet,
+    );
+  }
+
+  /// 弹出颜色选择面板：跟随主题或自定义颜色
+  Future<void> _showColorSheet() async {
+    final colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final String? currentHex = _currentHex;
+
+    await showFocusSafeBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Icon(Icons.palette_outlined, color: colorScheme.onSurfaceVariant),
+                title: const Text('跟随主题'),
+                subtitle: const Text('使用当前主题的文字颜色'),
+                trailing: currentHex == null || currentHex.isEmpty
+                    ? const Icon(Icons.check_rounded, size: 20)
+                    : null,
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  await SettingsService.instance.updateUiFontColorLight(null);
+                  await SettingsService.instance.updateUiFontColorDark(null);
+                  if (mounted) setState(() {});
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.colorize_outlined, color: colorScheme.onSurfaceVariant),
+                title: const Text('自定义颜色'),
+                subtitle: const Text('从调色板中选择界面文字颜色'),
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  await ColorPickerDialog.show(
+                    context: context,
+                    title: '界面字体颜色',
+                    initialColorHex: currentHex,
+                    onColorSelected: (colorHex) async {
+                      if (isDark) {
+                        await SettingsService.instance.updateUiFontColorDark(colorHex);
+                      } else {
+                        await SettingsService.instance.updateUiFontColorLight(colorHex);
+                      }
+                      if (mounted) setState(() {});
+                    },
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
     );
   }
 }

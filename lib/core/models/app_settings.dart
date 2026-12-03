@@ -30,6 +30,12 @@ class AppSettings {
   /// 1.0 为默认大小，小于 1.0 更小、大于 1.0 更大，仅影响应用界面文字
   final double appFontScale;
 
+  /// 应用界面字体颜色（亮色主题，null 表示跟随主题）
+  final String? uiFontColorLight;
+
+  /// 应用界面字体颜色（暗色主题，null 表示跟随主题）
+  final String? uiFontColorDark;
+
   // ================= 多窗口设置 =================
   /// 是否在新窗口中打开工作台
   /// true: 工作台在新窗口中打开
@@ -369,6 +375,19 @@ class AppSettings {
   /// 字数浮窗显示样式（标准、精简、极简）
   final WordCountFloatingMode wordCountFloatingMode;
 
+  /// 字数浮窗字体名称
+  /// null 表示跟随系统字体，不随应用界面字体变化
+  final String? wordCountFloatingFontFamily;
+
+  /// 字数浮窗字号（单位：像素）
+  final double wordCountFloatingFontSize;
+
+  /// 字数浮窗文字颜色（亮色主题，null 表示跟随主题）
+  final String? wordCountFloatingFontColorLight;
+
+  /// 字数浮窗文字颜色（暗色主题，null 表示跟随主题）
+  final String? wordCountFloatingFontColorDark;
+
   // ================= 码字统计设置 =================
 
   /// 码字统计是否包含粘贴字数
@@ -435,6 +454,8 @@ class AppSettings {
     // 应用界面字体
     this.appFontFamily, // 应用界面字体名称（null 表示跟随系统默认字体）
     this.appFontScale = 1.0, // 应用界面字号缩放倍数（1.0 为默认大小）
+    this.uiFontColorLight, // 应用界面字体颜色（亮色主题）
+    this.uiFontColorDark, // 应用界面字体颜色（暗色主题）
     // 多窗口设置
     this.openWorkspaceInNewWindow = false,
     this.closeWindowAction = closeActionAsk, // 关闭主窗口时的行为
@@ -445,14 +466,14 @@ class AppSettings {
     this.autoCheckUpdate = true, // 是否在启动时自动检查更新
     // 工作台布局设置
     this.showChapterTitle = true, // 是否显示章节标题
-    this.chapterTitleTopMargin = 16.0, // 章节标题顶边距（单位：像素）
-    this.chapterTitleFontSize = 24.0, // 章节标题字体大小（单位：像素）
+    this.chapterTitleTopMargin = 0.0, // 章节标题顶边距（单位：像素）
+    this.chapterTitleFontSize = 27.0, // 章节标题字体大小（单位：像素）
     this.chapterTitleFontFamily, // 章节标题字体名称（null 表示系统默认字体）
-    this.chapterTitleAlignment = chapterTitleAlignCenter, // 章节标题对齐方式
-    this.chapterTitleColorLight, // 章节标题颜色（亮色主题，十六进制字符串）
-    this.chapterTitleColorDark, // 章节标题颜色（暗色主题，十六进制字符串）
-    this.topMargin = 4.0, // 页面顶边距（单位：百分比）
-    this.horizontalMargin = 4.0, // 页面左右边距（单位：百分比）
+    this.chapterTitleAlignment = chapterTitleAlignLeft, // 章节标题对齐方式
+    this.chapterTitleColorLight = '#CF1818', // 章节标题颜色（亮色主题，十六进制字符串）
+    this.chapterTitleColorDark = '#CF1818', // 章节标题颜色（暗色主题，十六进制字符串）
+    this.topMargin = 0.0, // 页面顶边距（单位：百分比）
+    this.horizontalMargin = 8.5, // 页面左右边距（单位：百分比）
     this.bottomMargin = 40.0, // 页面底边距（单位：百分比）
     this.isPageViewEnabled = false, // 纸张模式
     this.scrollbarAlwaysVisible = false, // 滚动条是否常驻显示
@@ -474,16 +495,16 @@ class AppSettings {
     this.lineHeight = 1.8, // 行间距倍数（1.0 = 单倍行距）
     this.isFirstLineIndentEnabled = true, // 是否开启首行缩进
     this.isFullWidthSpaceIndentEnabled = false, // 是否用全角空格实现首行缩进
-    this.autoLineBreak = true, // 是否开启自动空行
+    this.autoLineBreak = false, // 是否开启自动空行
     this.showLineSeparator = false, // 是否显示行间线条
     this.lineSeparatorStyle = 'dashed', // 行间线样式（dashed/solid）
     this.lineSeparatorOpacity = 0.3, // 行间线不透明度
-    this.dialogueHighlightEnabled = false, // 是否开启对话高亮
-    this.dialogueHighlightColorLight, // 对话高亮颜色（亮色主题）
-    this.dialogueHighlightColorDark, // 对话高亮颜色（暗色主题）
+    this.dialogueHighlightEnabled = true, // 是否开启对话高亮
+    this.dialogueHighlightColorLight = '#CF1818', // 对话高亮颜色（亮色主题）
+    this.dialogueHighlightColorDark = '#CF1818', // 对话高亮颜色（暗色主题）
     // 字体设置
     this.fontFamily = 'Microsoft YaHei', // 字体名称
-    this.fontSize = 16.0, // 字体大小（单位：像素）
+    this.fontSize = 23.0, // 字体大小（单位：像素）
     this.isBold = false, // 是否加粗
     this.isItalic = false, // 是否斜体
     this.isUnderline = false, // 是否下划线
@@ -491,12 +512,12 @@ class AppSettings {
     this.fontColorDark, // 正文字体颜色（暗色主题，十六进制字符串）
     // 大纲编辑器字体设置
     this.outlineFontFamily = 'Microsoft YaHei', // 大纲编辑器字体名称
-    this.outlineFontSize = 16.0, // 大纲编辑器字体大小（单位：像素）
+    this.outlineFontSize = 23.0, // 大纲编辑器字体大小（单位：像素）
     this.outlineTitleFontFamily, // 大纲标题字体名称（null 跟随大纲字体）
-    this.outlineTitleFontSize = 26.0, // 大纲标题字体大小（单位：像素）
+    this.outlineTitleFontSize = 27.0, // 大纲标题字体大小（单位：像素）
     this.outlineTitleAlignment = outlineTitleAlignLeft, // 大纲标题对齐方式
-    this.outlineTitleColorLight, // 大纲标题颜色（亮色主题，十六进制字符串）
-    this.outlineTitleColorDark, // 大纲标题颜色（暗色主题，十六进制字符串）
+    this.outlineTitleColorLight = '#CF1818', // 大纲标题颜色（亮色主题，十六进制字符串）
+    this.outlineTitleColorDark = '#CF1818', // 大纲标题颜色（暗色主题，十六进制字符串）
     this.outlineContentColorLight, // 大纲正文字体颜色（亮色主题，十六进制字符串）
     this.outlineContentColorDark, // 大纲正文字体颜色（暗色主题，十六进制字符串）
     // 其他设置
@@ -509,14 +530,14 @@ class AppSettings {
     this.breathingCursorEnabled = false, // 呼吸式顺滑光标（淡入淡出呼吸动画）
     this.cursorColorLight, // 光标颜色（亮色主题，null 跟随主题主色）
     this.cursorColorDark, // 光标颜色（暗色主题，null 跟随主题主色）
-    this.bottomStatusBarEnabled = true, // 是否显示底部信息栏
+    this.bottomStatusBarEnabled = false, // 是否显示底部信息栏
     this.previewModeEnabled = true, // 是否启用预览模式
     this.quickInputBarEnabled = true, // 是否显示快捷输入栏（移动端）
     this.punctuationAutoCompleteEnabled = true, // 是否开启标点符号自动补全（移动端）
-    this.pairedSymbolEnterJumpEnabled = false, // 是否开启成对符号回车跳出
-    this.quickInputBarLeftAction = 'quickPhrase', // 快捷输入栏右侧操作区左侧图标
-    this.quickInputBarRightAction = 'settings',
-    this.quickInputBarThirdAction = 'none',
+    this.pairedSymbolEnterJumpEnabled = true, // 是否开启成对符号回车跳出
+    this.quickInputBarLeftAction = 'whiteboard', // 快捷输入栏右侧操作区左侧图标
+    this.quickInputBarRightAction = 'readingMode',
+    this.quickInputBarThirdAction = 'randomName',
     this.quickInputBarFourthAction = 'none',
     this.quickInputBarFifthAction = 'none',
     this.outlineQuickInputPanelOpen = false, // 快捷输入栏右侧操作区右侧图标
@@ -525,12 +546,16 @@ class AppSettings {
     this.textReplacementRules = const [], // 正文自动替换规则
     this.autoReplaceEnabled = false, // 是否启用正文自动替换（默认关闭）
     // 字数浮窗设置（移动端）
-    this.wordCountFloatingEnabled = false, // 是否启用字数浮窗
+    this.wordCountFloatingEnabled = true, // 是否启用字数浮窗
     this.wordCountFloatingPosition = 'topRight', // 字数浮窗显示位置（默认右上）
     this.wordCountFloatingSpeedEnabled = false, // 字数浮窗是否显示码字速度
-    this.wordCountFloatingWordCountEnabled = true, // 字数浮窗是否显示本章字数
-    this.wordCountFloatingHideWordSuffix = false, // 字数浮窗是否隐藏「字」后缀
+    this.wordCountFloatingWordCountEnabled = false, // 字数浮窗是否显示本章字数
+    this.wordCountFloatingHideWordSuffix = true, // 字数浮窗是否隐藏「字」后缀
     this.wordCountFloatingMode = WordCountFloatingMode.defaultMode, // 字数浮窗显示样式
+    this.wordCountFloatingFontFamily, // 字数浮窗字体名称（null 跟随系统字体）
+    this.wordCountFloatingFontSize = 8.0, // 字数浮窗字号（单位：像素）
+    this.wordCountFloatingFontColorLight, // 字数浮窗文字颜色（亮色主题）
+    this.wordCountFloatingFontColorDark, // 字数浮窗文字颜色（暗色主题）
     // 码字统计设置
     this.statsIncludePasteWords = false, // 码字统计是否包含粘贴字数
     this.statsIncludeSettingWords = false, // 码字统计是否包含设定字数
@@ -575,6 +600,8 @@ class AppSettings {
       // 应用界面字体（全局）
       appFontFamily: globalJson['appFontFamily'] as String? ?? defaults.appFontFamily,
       appFontScale: (globalJson['appFontScale'] as num?)?.toDouble() ?? defaults.appFontScale,
+      uiFontColorLight: globalJson['uiFontColorLight'] as String? ?? defaults.uiFontColorLight,
+      uiFontColorDark: globalJson['uiFontColorDark'] as String? ?? defaults.uiFontColorDark,
       
       // 多窗口设置（全局）
       openWorkspaceInNewWindow: globalJson['openWorkspaceInNewWindow'] as bool? ?? defaults.openWorkspaceInNewWindow,
@@ -696,6 +723,14 @@ class AppSettings {
       wordCountFloatingHideWordSuffix:
           wordCountFloatingJson['hideWordSuffix'] as bool? ?? defaults.wordCountFloatingHideWordSuffix,
       wordCountFloatingMode: WordCountFloatingMode.fromId(wordCountFloatingJson['mode'] as String?),
+      wordCountFloatingFontFamily:
+          wordCountFloatingJson['fontFamily'] as String? ?? defaults.wordCountFloatingFontFamily,
+      wordCountFloatingFontSize: (wordCountFloatingJson['fontSize'] as num?)?.toDouble() ??
+          defaults.wordCountFloatingFontSize,
+      wordCountFloatingFontColorLight:
+          wordCountFloatingJson['fontColorLight'] as String? ?? defaults.wordCountFloatingFontColorLight,
+      wordCountFloatingFontColorDark:
+          wordCountFloatingJson['fontColorDark'] as String? ?? defaults.wordCountFloatingFontColorDark,
 
       // 码字统计设置（编辑器）
       statsIncludePasteWords: writingStatsJson['includePasteWords'] as bool? ?? defaults.statsIncludePasteWords,
@@ -746,6 +781,8 @@ class AppSettings {
         // 应用界面字体
         'appFontFamily': appFontFamily,
         'appFontScale': appFontScale,
+        'uiFontColorLight': uiFontColorLight,
+        'uiFontColorDark': uiFontColorDark,
         // 多窗口设置
         'openWorkspaceInNewWindow': openWorkspaceInNewWindow,
         'closeWindowAction': closeWindowAction,
@@ -865,6 +902,10 @@ class AppSettings {
           'wordCountEnabled': wordCountFloatingWordCountEnabled,
           'hideWordSuffix': wordCountFloatingHideWordSuffix,
           'mode': wordCountFloatingMode.id,
+          'fontFamily': wordCountFloatingFontFamily,
+          'fontSize': wordCountFloatingFontSize,
+          'fontColorLight': wordCountFloatingFontColorLight,
+          'fontColorDark': wordCountFloatingFontColorDark,
         },
         // 正文自动替换规则
         'textReplacement': {
@@ -900,6 +941,8 @@ class AppSettings {
     // 应用界面字体（传入 null 表示重置为跟随系统默认字体）
     Object? appFontFamily = _unset,
     double? appFontScale,
+    Object? uiFontColorLight = _unset,
+    Object? uiFontColorDark = _unset,
     // 多窗口设置
     bool? openWorkspaceInNewWindow,
     String? closeWindowAction,
@@ -1000,6 +1043,10 @@ class AppSettings {
     bool? wordCountFloatingWordCountEnabled,
     bool? wordCountFloatingHideWordSuffix,
     WordCountFloatingMode? wordCountFloatingMode,
+    Object? wordCountFloatingFontFamily = _unset,
+    double? wordCountFloatingFontSize,
+    Object? wordCountFloatingFontColorLight = _unset,
+    Object? wordCountFloatingFontColorDark = _unset,
     // 码字统计设置
     bool? statsIncludePasteWords,
     bool? statsIncludeSettingWords,
@@ -1015,6 +1062,11 @@ class AppSettings {
       // 应用界面字体
       appFontFamily: appFontFamily == _unset ? this.appFontFamily : appFontFamily as String?,
       appFontScale: appFontScale ?? this.appFontScale,
+      uiFontColorLight: identical(uiFontColorLight, _unset)
+          ? this.uiFontColorLight
+          : uiFontColorLight as String?,
+      uiFontColorDark:
+          identical(uiFontColorDark, _unset) ? this.uiFontColorDark : uiFontColorDark as String?,
       // 多窗口设置
       openWorkspaceInNewWindow: openWorkspaceInNewWindow ?? this.openWorkspaceInNewWindow,
       closeWindowAction: closeWindowAction ?? this.closeWindowAction,
@@ -1131,6 +1183,16 @@ class AppSettings {
       wordCountFloatingHideWordSuffix:
           wordCountFloatingHideWordSuffix ?? this.wordCountFloatingHideWordSuffix,
       wordCountFloatingMode: wordCountFloatingMode ?? this.wordCountFloatingMode,
+      wordCountFloatingFontFamily: identical(wordCountFloatingFontFamily, _unset)
+          ? this.wordCountFloatingFontFamily
+          : wordCountFloatingFontFamily as String?,
+      wordCountFloatingFontSize: wordCountFloatingFontSize ?? this.wordCountFloatingFontSize,
+      wordCountFloatingFontColorLight: identical(wordCountFloatingFontColorLight, _unset)
+          ? this.wordCountFloatingFontColorLight
+          : wordCountFloatingFontColorLight as String?,
+      wordCountFloatingFontColorDark: identical(wordCountFloatingFontColorDark, _unset)
+          ? this.wordCountFloatingFontColorDark
+          : wordCountFloatingFontColorDark as String?,
       // 码字统计设置
       statsIncludePasteWords: statsIncludePasteWords ?? this.statsIncludePasteWords,
       statsIncludeSettingWords: statsIncludeSettingWords ?? this.statsIncludeSettingWords,
@@ -1280,6 +1342,12 @@ class AppSettings {
            other.wordCountFloatingWordCountEnabled == wordCountFloatingWordCountEnabled &&
            other.wordCountFloatingHideWordSuffix == wordCountFloatingHideWordSuffix &&
            other.wordCountFloatingMode == wordCountFloatingMode &&
+           other.wordCountFloatingFontFamily == wordCountFloatingFontFamily &&
+           other.wordCountFloatingFontSize == wordCountFloatingFontSize &&
+           other.wordCountFloatingFontColorLight == wordCountFloatingFontColorLight &&
+           other.wordCountFloatingFontColorDark == wordCountFloatingFontColorDark &&
+           other.uiFontColorLight == uiFontColorLight &&
+           other.uiFontColorDark == uiFontColorDark &&
            // 码字统计设置
            other.statsIncludePasteWords == statsIncludePasteWords &&
            other.statsIncludeSettingWords == statsIncludeSettingWords &&
@@ -1301,6 +1369,8 @@ class AppSettings {
         // 应用界面字体
         appFontFamily,
         appFontScale,
+        uiFontColorLight,
+        uiFontColorDark,
         // 启动与恢复设置
         autoOpenLastWorkOnStartup,
         restoreTabsOnOpenWork,
@@ -1410,6 +1480,10 @@ class AppSettings {
           wordCountFloatingWordCountEnabled,
           wordCountFloatingHideWordSuffix,
           wordCountFloatingMode,
+          wordCountFloatingFontFamily,
+          wordCountFloatingFontSize,
+          wordCountFloatingFontColorLight,
+          wordCountFloatingFontColorDark,
         ),
       ),
       // 码字统计设置

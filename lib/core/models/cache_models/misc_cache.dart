@@ -80,7 +80,7 @@ class MiscCacheData {
     this.keywordHighlightEnabled = true,
     this.sensitiveWordHighlightEnabled = false,
     this.sensitiveWordColorHex = '',
-    this.customHighlightLastColorHex = '#FFB300',
+    this.customHighlightLastColorHex = '#CF1818',
     this.switchStates = const {},
     this.books = const {},
   });
@@ -123,7 +123,7 @@ class MiscCacheData {
           json['sensitiveWordHighlightEnabled'] as bool? ?? false,
       sensitiveWordColorHex: json['sensitiveWordColorHex'] as String? ?? '',
       customHighlightLastColorHex:
-          json['customHighlightLastColorHex'] as String? ?? '#FFB300',
+          json['customHighlightLastColorHex'] as String? ?? '#CF1818',
       switchStates: (json['switchStates'] as Map<String, dynamic>?)
               ?.map((key, value) => MapEntry(key, value == true)) ??
           const {},

@@ -4,6 +4,7 @@ import 'package:quick_write/core/constants/material_icons.dart';
 import 'package:quick_write/core/constants/quick_input_action.dart';
 import 'package:quick_write/core/constants/word_count_floating_mode.dart';
 import 'package:quick_write/core/services/backup_service.dart';
+import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
@@ -638,6 +639,134 @@ class _OtherPanelState extends State<OtherPanel> {
       .map((mode) => DropdownItem(displayText: mode.label, value: mode.id))
       .toList();
 
+  /// 字数浮窗字号候选项（6~24 号，纯数字）
+  static final List<DropdownItem> _wordCountFloatingFontSizeItems = List<DropdownItem>.generate(
+    19,
+    (index) {
+      final int size = 6 + index;
+      return DropdownItem(displayText: '$size', value: '$size');
+    },
+  );
+
+  /// 字数浮窗可选字体列表
+  ///
+  /// 取自系统字体服务；尚未加载完成时回退到常见中文字体
+  List<DropdownItem> _buildWordCountFloatingFontItems() {
+    final fonts = FontService().systemFonts;
+    if (fonts.isEmpty) {
+      return const [
+        DropdownItem(displayText: '微软雅黑', value: '微软雅黑'),
+        DropdownItem(displayText: '宋体', value: '宋体'),
+      ];
+    }
+    return fonts
+        .map((font) => DropdownItem(displayText: font.displayName, value: font.fontFamily))
+        .toList();
+  }
+
+  /// 构建字数浮窗字体颜色设置项
+  ///
+  /// 未自定义时跟随主题文字颜色，自定义后单独作用于浮窗文字
+  Widget _buildWordCountFloatingFontColorItem(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final String? hex = isDark
+        ? SettingsService.instance.wordCountFloatingFontColorDark
+        : SettingsService.instance.wordCountFloatingFontColorLight;
+    final bool isCustom = hex != null && hex.isNotEmpty;
+    final Color previewColor = isCustom ? ColorUtils.parseHex(hex) : colorScheme.onSurface;
+
+    return InkWellSettingItem(
+      icon: Icons.color_lens_outlined,
+      label: '字体颜色',
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(
+              color: previewColor,
+              shape: BoxShape.circle,
+              border: Border.all(color: colorScheme.outlineVariant),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            isCustom ? hex.toUpperCase() : '跟随主题',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+          ),
+          const SizedBox(width: 4),
+          Icon(Icons.chevron_right_rounded, size: 18, color: colorScheme.onSurfaceVariant),
+        ],
+      ),
+      onTap: () => _showWordCountFloatingFontColorSheet(context),
+    );
+  }
+
+  /// 弹出字数浮窗字体颜色选择面板
+  Future<void> _showWordCountFloatingFontColorSheet(BuildContext context) async {
+    final colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final String? currentHex = isDark
+        ? SettingsService.instance.wordCountFloatingFontColorDark
+        : SettingsService.instance.wordCountFloatingFontColorLight;
+
+    await showFocusSafeBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Icon(Icons.palette_outlined, color: colorScheme.onSurfaceVariant),
+                title: const Text('跟随主题'),
+                subtitle: const Text('使用当前主题的文字颜色'),
+                trailing: currentHex == null || currentHex.isEmpty
+                    ? const Icon(Icons.check_rounded, size: 20)
+                    : null,
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  await SettingsService.instance.updateWordCountFloatingFontColorLight(null);
+                  await SettingsService.instance.updateWordCountFloatingFontColorDark(null);
+                  if (mounted) setState(() {});
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.colorize_outlined, color: colorScheme.onSurfaceVariant),
+                title: const Text('自定义颜色'),
+                subtitle: const Text('从调色板中选择浮窗文字颜色'),
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  await ColorPickerDialog.show(
+                    context: context,
+                    title: '字体颜色',
+                    initialColorHex: currentHex,
+                    onColorSelected: (colorHex) async {
+                      if (isDark) {
+                        await SettingsService.instance.updateWordCountFloatingFontColorDark(colorHex);
+                      } else {
+                        await SettingsService.instance.updateWordCountFloatingFontColorLight(colorHex);
+                      }
+                      if (mounted) setState(() {});
+                    },
+                  );
+                },
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   /// 构建字数浮窗设置区块（移动端专属）
   ///
   /// 管理叠加在编辑器上的字数浮窗：开关、显示位置、显示样式、字数与码字速度
@@ -695,6 +824,35 @@ class _OtherPanelState extends State<OtherPanel> {
               setState(() {});
             },
           ),
+          _buildDropdownSettingItem(
+            context,
+            icon: Icons.font_download_outlined,
+            label: '字体',
+            value: SettingsService.instance.wordCountFloatingFontFamily ?? '',
+            items: [
+              const DropdownItem(displayText: '跟随系统', value: ''),
+              ..._buildWordCountFloatingFontItems(),
+            ],
+            onChanged: (value) {
+              SettingsService.instance
+                  .updateWordCountFloatingFontFamily(value.isEmpty ? null : value);
+              setState(() {});
+            },
+          ),
+          _buildDropdownSettingItem(
+            context,
+            icon: Icons.format_size,
+            label: '字号',
+            value: '${SettingsService.instance.wordCountFloatingFontSize.round()}',
+            items: _wordCountFloatingFontSizeItems,
+            onChanged: (value) {
+              final size = double.tryParse(value);
+              if (size == null) return;
+              SettingsService.instance.updateWordCountFloatingFontSize(size);
+              setState(() {});
+            },
+          ),
+          _buildWordCountFloatingFontColorItem(context),
           SwitchSettingItem(
             icon: Icons.text_fields_outlined,
             label: '字数统计',

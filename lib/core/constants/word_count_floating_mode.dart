@@ -28,7 +28,7 @@ enum WordCountFloatingMode {
   bool get showLabel => this == WordCountFloatingMode.standard;
 
   /// 默认显示样式
-  static const WordCountFloatingMode defaultMode = WordCountFloatingMode.standard;
+  static const WordCountFloatingMode defaultMode = WordCountFloatingMode.minimal;
 
   /// 按持久化标识解析显示样式
   ///

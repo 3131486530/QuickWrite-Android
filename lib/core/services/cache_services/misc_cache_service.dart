@@ -258,7 +258,7 @@ class MiscCacheService extends CacheService<MiscCacheData> {
   /// 获取自定义高亮上次选择的颜色
   String getCustomHighlightLastColorHex() {
     final value = _data.customHighlightLastColorHex;
-    return value.isEmpty ? '#FFB300' : value;
+    return value.isEmpty ? '#CF1818' : value;
   }
 
   /// 保存自定义高亮上次选择的颜色
