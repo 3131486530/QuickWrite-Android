@@ -28,7 +28,7 @@ class ThemeProvider extends ChangeNotifier {
   String? _appFontFamily;
 
   /// 当前应用界面字号缩放倍数（1.0 表示默认大小）
-  double _appFontScale = 1.0;
+  double _appFontScale = 1.2;
   /// 当前应用界面字体颜色（null 表示跟随主题文字颜色）
   String? _uiFontColorLight;
   String? _uiFontColorDark;

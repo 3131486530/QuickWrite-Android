@@ -439,9 +439,8 @@ class AppSettings {
 
   /// 移动端默认设置常量
   ///
-  /// 与桌面端的差异仅在大纲编辑器左右边距：移动端大纲编辑器自带左侧留白，
-  /// 右侧为贴边显示的行尾竖条，无需额外的左右边距，故默认值为 0
-  static const AppSettings mobileDefaults = AppSettings(outlineHorizontalMargin: 0.0);
+  /// 当前与桌面端默认值保持一致，保留独立常量以便后续按平台差异化
+  static const AppSettings mobileDefaults = AppSettings();
 
 
   // ================= 构造函数 =================
@@ -453,7 +452,7 @@ class AppSettings {
     this.activeCustomThemeId,
     // 应用界面字体
     this.appFontFamily, // 应用界面字体名称（null 表示跟随系统默认字体）
-    this.appFontScale = 1.0, // 应用界面字号缩放倍数（1.0 为默认大小）
+    this.appFontScale = 1.2, // 应用界面字号缩放倍数（1.2 为默认大小，即 120%）
     this.uiFontColorLight, // 应用界面字体颜色（亮色主题）
     this.uiFontColorDark, // 应用界面字体颜色（暗色主题）
     // 多窗口设置
@@ -483,13 +482,13 @@ class AppSettings {
     this.editorBackgroundColorDark, // 编辑器背景色（暗色主题，十六进制字符串）
     this.dimPaperBackground = false, // 纸张模式背景淡化开关
     // 大纲编辑器布局设置
-    this.outlineTopMargin = 4.0, // 大纲编辑器顶边距（单位：百分比）
-    this.outlineHorizontalMargin = 4.0, // 大纲编辑器左右边距（单位：百分比）
+    this.outlineTopMargin = 0.0, // 大纲编辑器顶边距（单位：百分比）
+    this.outlineHorizontalMargin = 4.5, // 大纲编辑器左右边距（单位：百分比）
     this.outlineBottomMargin = 20.0, // 大纲编辑器底边距（单位：百分比）
     this.outlineNodeSpacing = 0.0, // 大纲编辑器节点间距（单位：像素）
     this.outlinePageViewMode = 'default', // 大纲编辑器页面视图模式
     this.outlineBottomHintEnabled = true, // 是否显示大纲编辑器底部的快捷键提示
-    this.outlineShowTitle = false, // 是否在大纲编辑器第一个节点上方显示大纲标题
+    this.outlineShowTitle = true, // 是否在大纲编辑器第一个节点上方显示大纲标题
     // 工作台排版设置
     this.letterSpacing = 0.7, // 字间距（单位：像素，负值表示紧凑）
     this.lineHeight = 1.8, // 行间距倍数（1.0 = 单倍行距）
@@ -553,7 +552,7 @@ class AppSettings {
     this.wordCountFloatingHideWordSuffix = true, // 字数浮窗是否隐藏「字」后缀
     this.wordCountFloatingMode = WordCountFloatingMode.defaultMode, // 字数浮窗显示样式
     this.wordCountFloatingFontFamily, // 字数浮窗字体名称（null 跟随系统字体）
-    this.wordCountFloatingFontSize = 8.0, // 字数浮窗字号（单位：像素）
+    this.wordCountFloatingFontSize = 9.0, // 字数浮窗字号（单位：像素）
     this.wordCountFloatingFontColorLight, // 字数浮窗文字颜色（亮色主题）
     this.wordCountFloatingFontColorDark, // 字数浮窗文字颜色（暗色主题）
     // 码字统计设置

@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/utils/bottom_overlay.dart';
 import 'package:quick_write/core/constants/material_icons.dart';
@@ -10,6 +11,7 @@ import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/qw_dropdown.dart';
+import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 import '../widgets/right_sidebar_widgets.dart';
 import '../widgets/auto_replace_dialog.dart';
 import '../widgets/quick_input_symbols_dialog.dart';
@@ -45,6 +47,9 @@ class OtherPanel extends StatefulWidget {
 }
 
 class _OtherPanelState extends State<OtherPanel> {
+  /// 字数浮窗字体下拉框重建标记（选择字体文件后强制回显当前字体）
+  int _wordCountFontDropdownNonce = 0;
+
   @override
   void initState() {
     super.initState();
@@ -599,6 +604,7 @@ class _OtherPanelState extends State<OtherPanel> {
     required String value,
     required List<DropdownItem> items,
     required ValueChanged<String> onChanged,
+    Key? dropdownKey,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -624,6 +630,7 @@ class _OtherPanelState extends State<OtherPanel> {
           const SizedBox(height: 8),
           // 下拉框独占一行
           CustomDropdown(
+            key: dropdownKey,
             width: double.infinity,
             value: value,
             items: items,
@@ -648,20 +655,48 @@ class _OtherPanelState extends State<OtherPanel> {
     },
   );
 
-  /// 字数浮窗可选字体列表
+  /// 字数浮窗字体下拉框中「选择字体文件…」选项的取值
+  static const String _pickWordCountFontValue = '__pick_word_count_font__';
+
+  /// 字数浮窗可选字体列表（用户自行导入的自定义字体）
   ///
-  /// 取自系统字体服务；尚未加载完成时回退到常见中文字体
+  /// 字数浮窗字体完全由用户自定义：默认跟随系统，
+  /// 也可在此导入任意 ttf/otf/ttc 字体文件后独立使用
   List<DropdownItem> _buildWordCountFloatingFontItems() {
-    final fonts = FontService().systemFonts;
-    if (fonts.isEmpty) {
-      return const [
-        DropdownItem(displayText: '微软雅黑', value: '微软雅黑'),
-        DropdownItem(displayText: '宋体', value: '宋体'),
-      ];
-    }
+    final fonts = FontService().userFonts;
+    if (fonts.isEmpty) return const [];
     return fonts
         .map((font) => DropdownItem(displayText: font.displayName, value: font.fontFamily))
         .toList();
+  }
+
+  /// 导入自定义字体文件并应用到字数浮窗
+  Future<void> _pickWordCountFloatingFont() async {
+    // 先重建下拉框，避免其把「选择字体文件」当作已选项停留在触发器上
+    setState(() => _wordCountFontDropdownNonce++);
+
+    FilePickerResult? result;
+    try {
+      result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['ttf', 'otf', 'ttc'],
+      );
+    } catch (e) {
+      if (mounted) SnackBarService.show(context, '无法打开文件选择器');
+      return;
+    }
+
+    final String? path = result?.files.single.path;
+    if (path == null) return; // 用户取消了选择
+
+    final info = await FontService().importFontFile(path);
+    if (!mounted) return;
+    if (info == null) {
+      SnackBarService.show(context, '字体文件无法解析，请更换字体文件');
+      return;
+    }
+    await SettingsService.instance.updateWordCountFloatingFontFamily(info.fontFamily);
+    if (mounted) setState(() {});
   }
 
   /// 构建字数浮窗字体颜色设置项
@@ -829,11 +864,20 @@ class _OtherPanelState extends State<OtherPanel> {
             icon: Icons.font_download_outlined,
             label: '字体',
             value: SettingsService.instance.wordCountFloatingFontFamily ?? '',
+            dropdownKey: ValueKey('word-count-font-$_wordCountFontDropdownNonce'),
             items: [
               const DropdownItem(displayText: '跟随系统', value: ''),
               ..._buildWordCountFloatingFontItems(),
+              const DropdownItem(
+                displayText: '选择字体文件…',
+                value: _pickWordCountFontValue,
+              ),
             ],
             onChanged: (value) {
+              if (value == _pickWordCountFontValue) {
+                _pickWordCountFloatingFont();
+                return;
+              }
               SettingsService.instance
                   .updateWordCountFloatingFontFamily(value.isEmpty ? null : value);
               setState(() {});
