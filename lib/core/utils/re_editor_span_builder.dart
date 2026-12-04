@@ -217,7 +217,7 @@ class ReEditorSpanBuilder {
 
   /// 按句首区间切分后追加到 [spans]
   ///
-  /// [style] 为该段常规样式；命中句首的字符改用「加粗 + 1.25 倍字号」样式，
+  /// [style] 为该段常规样式；命中句首的字符改用「加粗 + 1.15 倍字号」样式，
   /// 并在 [annotationKeyword] 非空时同样包成关键词悬停注解，避免拆段后
   /// 丢失指针交互。
   void _appendSpans({

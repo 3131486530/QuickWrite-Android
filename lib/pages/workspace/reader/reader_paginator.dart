@@ -49,7 +49,7 @@ class ReaderPaginator {
     // 段首缩进：由编辑器排版绘制、不写入正文的两个全角空格，这里以同样方式加在段首
     if (indentPrefix.isNotEmpty) spans.add(TextSpan(text: indentPrefix));
 
-    // 句子首字：按句读标点切分后加粗并把字号放大到 1.25 倍；开关关闭时为空
+    // 句子首字：按句读标点切分后加粗并把字号放大到 1.15 倍；开关关闭时为空
     final List<({int start, int end})> leads =
         SettingsService.instance.sentenceLeadEmphasisEnabled
             ? SentenceLeadStyle.leadRanges(text, atSentenceStart: leadAtStart)
@@ -119,7 +119,7 @@ class ReaderPaginator {
   /// 按句首区间切分后追加行内片段
   ///
   /// [overlay] 为该段的高亮叠加样式，为空时片段不带样式、沿用外层文本样式，
-  /// 与原有实现保持一致；命中句首的字符统一改用「加粗 + 1.25 倍字号」样式。
+  /// 与原有实现保持一致；命中句首的字符统一改用「加粗 + 1.15 倍字号」样式。
   static void _appendSpans({
     required List<InlineSpan> spans,
     required String text,
