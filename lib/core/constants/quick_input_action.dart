@@ -36,6 +36,9 @@ enum QuickInputAction {
   /// 段落整理（合并空行、去首行缩进等）
   formatParagraph('formatParagraph', Icons.subject_rounded, '段落整理'),
 
+  /// 立即整理正文：沿用上次保存的断行规则，点一下直接整理，不打开设置卡片
+  instantFormat('instantFormat', Icons.auto_fix_high_rounded, '立即整理正文'),
+
   /// 历史版本
   history('history', Icons.history_rounded, '历史版本'),
 
@@ -83,7 +86,10 @@ enum QuickInputAction {
   /// 按持久化标识解析动作
   ///
   /// 标识为空或无法识别时回退到 [fallback]，兼容配置文件缺失该字段的情况
-  static QuickInputAction fromId(String? id, {required QuickInputAction fallback}) {
+  static QuickInputAction fromId(
+    String? id, {
+    required QuickInputAction fallback,
+  }) {
     for (final action in QuickInputAction.values) {
       if (action.id == id) return action;
     }

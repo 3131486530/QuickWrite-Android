@@ -15,6 +15,7 @@ import 'package:quick_write/pages/workspace/editor/widgets/outline_color_swatch_
 import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
 import 'package:quick_write/pages/workspace/name_gen/name_generator_dialog_mobile.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_tools_card.dart';
+import 'package:quick_write/pages/workspace/toolbar/widgets/paragraph_format_card.dart';
 import 'package:quick_write/pages/workspace/widgets/mobile_table_toolbar_binding.dart';
 import 'package:quick_write/pages/workspace/widgets/punctuation_key_button.dart';
 import 'package:quick_write/pages/workspace/widgets/quick_phrase_manager_dialog.dart';
@@ -79,7 +80,8 @@ class MobileOutlineToolbar extends StatefulWidget {
   State<MobileOutlineToolbar> createState() => _MobileOutlineToolbarState();
 }
 
-class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with WidgetsBindingObserver {
+class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
+    with WidgetsBindingObserver {
   /// 软键盘高度，大于 0 表示键盘正在显示
   double _keyboardHeight = 0;
 
@@ -110,7 +112,9 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
 
   /// 按设置决定首次唤起键盘时展开哪个面板
   static OutlineToolbarPanel? _defaultPanel() =>
-      SettingsService.instance.outlineQuickInputPanelOpen ? OutlineToolbarPanel.quickInput : null;
+      SettingsService.instance.outlineQuickInputPanelOpen
+      ? OutlineToolbarPanel.quickInput
+      : null;
 
   @override
   void initState() {
@@ -155,9 +159,11 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
   void _syncKeyboardHeight() {
     if (!mounted) return;
     final double height = View.of(context).viewInsets.bottom;
-    final bool isLandscape = MediaQuery.orientationOf(context) == Orientation.landscape;
+    final bool isLandscape =
+        MediaQuery.orientationOf(context) == Orientation.landscape;
     // 屏幕方向变化同样需要重新确定默认面板
-    final bool orientationChanged = _isLandscape != null && _isLandscape != isLandscape;
+    final bool orientationChanged =
+        _isLandscape != null && _isLandscape != isLandscape;
     final bool wasShown = _keyboardShown;
     // 从无到有表示键盘重新唤起，此时回到默认面板
     final bool keyboardOpening = _keyboardHeight <= 0 && height > 0;
@@ -215,7 +221,8 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
   /// 批量选择模式下不提供快捷输入与插入面板。
   OutlineToolbarPanel? _effectivePanel(OutlineEditorState state) {
     final bool nodeScopedPanel =
-        _panel == OutlineToolbarPanel.quickInput || _panel == OutlineToolbarPanel.insert;
+        _panel == OutlineToolbarPanel.quickInput ||
+        _panel == OutlineToolbarPanel.insert;
     if (state.isBatchSelectionMode && nodeScopedPanel) return null;
     return _panel;
   }
@@ -255,28 +262,41 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
   Widget build(BuildContext context) {
     // 切换标签页时重新判断显隐
     context.watch<WorkspaceProvider>();
-    final String? currentTabId = context.read<WorkspaceProvider>().currentTab?.id;
+    final String? currentTabId = context
+        .read<WorkspaceProvider>()
+        .currentTab
+        ?.id;
     final OutlineEditorState? state = _currentEditorState();
 
     return ValueListenableBuilder<MobileTableToolbarController?>(
       valueListenable: MobileTableToolbarBinding.active,
       builder: (context, table, _) {
         return ListenableBuilder(
-          listenable: Listenable.merge(<Listenable?>[table, state?.batchRevision]),
+          listenable: Listenable.merge(<Listenable?>[
+            table,
+            state?.batchRevision,
+          ]),
           builder: (context, _) {
             // 表格所在标签页已切走、节点正在输入或节点处于批量选择模式时，
             // 表格快捷栏让位给节点工具栏，并顺带清除表格的选中态
             final bool nodeEditing = state?.hasEditorFocus ?? false;
             final bool nodeBatchMode = state?.isBatchSelectionMode ?? false;
-            final bool tabMatches = table == null ||
+            final bool tabMatches =
+                table == null ||
                 table.tabId == null ||
                 currentTabId == null ||
                 currentTabId == table.tabId;
             final bool showTable =
-                table != null && state != null && tabMatches && !nodeEditing && !nodeBatchMode;
+                table != null &&
+                state != null &&
+                tabMatches &&
+                !nodeEditing &&
+                !nodeBatchMode;
 
             if (table != null && !showTable) {
-              WidgetsBinding.instance.addPostFrameCallback((_) => table.dismiss());
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => table.dismiss(),
+              );
             }
             if (showTable) return _buildTableToolbar(context, table);
             return _buildNodeToolbar(context);
@@ -325,9 +345,17 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
                   if (panel != null)
                     Flexible(
                       fit: FlexFit.loose,
-                      child: _buildPanel(context, state: state, table: null, panel: panel),
+                      child: _buildPanel(
+                        context,
+                        state: state,
+                        table: null,
+                        panel: panel,
+                      ),
                     ),
-                  Flexible(fit: FlexFit.loose, child: _buildMainBar(context, state, batchMode)),
+                  Flexible(
+                    fit: FlexFit.loose,
+                    child: _buildMainBar(context, state, batchMode),
+                  ),
                 ],
               ),
             ),
@@ -340,9 +368,13 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
   /// 构建表格单元格快捷操作栏
   ///
   /// 与节点工具栏共用栏体、面板容器和样式按钮，保证移动端两处交互视觉一致。
-  Widget _buildTableToolbar(BuildContext context, MobileTableToolbarController table) {
-    final OutlineToolbarPanel? panel =
-        _effectiveTablePanel(batchMode: table.isBatchMode);
+  Widget _buildTableToolbar(
+    BuildContext context,
+    MobileTableToolbarController table,
+  ) {
+    final OutlineToolbarPanel? panel = _effectiveTablePanel(
+      batchMode: table.isBatchMode,
+    );
 
     return TextFieldTapRegion(
       child: ExcludeFocus(
@@ -352,7 +384,12 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
             if (panel != null)
               Flexible(
                 fit: FlexFit.loose,
-                child: _buildPanel(context, state: null, table: table, panel: panel),
+                child: _buildPanel(
+                  context,
+                  state: null,
+                  table: table,
+                  panel: panel,
+                ),
               ),
             Flexible(
               fit: FlexFit.loose,
@@ -367,7 +404,10 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
   /// 切换表格模式的二级面板
   ///
   /// 以实际展开的面板为准，避免节点模式遗留的面板值导致按钮点亮状态错位。
-  void _toggleTablePanel(OutlineToolbarPanel entry, OutlineToolbarPanel? effective) {
+  void _toggleTablePanel(
+    OutlineToolbarPanel entry,
+    OutlineToolbarPanel? effective,
+  ) {
     setState(() => _panel = effective == entry ? null : entry);
     _rememberPanelState();
   }
@@ -393,7 +433,11 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
   ///
   /// 左侧为二级面板入口（可横向滚动），右侧为节点层级调整按钮；
   /// 批量选择模式下隐藏快捷输入入口、追加复制与删除按钮，操作对象为选中的节点。
-  Widget _buildMainBar(BuildContext context, OutlineEditorState state, bool batchMode) {
+  Widget _buildMainBar(
+    BuildContext context,
+    OutlineEditorState state,
+    bool batchMode,
+  ) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
@@ -409,13 +453,28 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
           Expanded(
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: _iconListLeftPadding, right: 4),
+              padding: const EdgeInsets.only(
+                left: _iconListLeftPadding,
+                right: 4,
+              ),
               children: [
                 // 快捷输入仅作用于当前节点，批量选择模式下不提供
                 if (!batchMode)
-                  _buildPanelEntry(OutlineToolbarPanel.quickInput, Icons.keyboard_alt_outlined, '快捷输入'),
-                _buildPanelEntry(OutlineToolbarPanel.format, Icons.text_fields_rounded, '文字格式'),
-                _buildPanelEntry(OutlineToolbarPanel.fontColor, Icons.format_color_text_rounded, '字体颜色'),
+                  _buildPanelEntry(
+                    OutlineToolbarPanel.quickInput,
+                    Icons.keyboard_alt_outlined,
+                    '快捷输入',
+                  ),
+                _buildPanelEntry(
+                  OutlineToolbarPanel.format,
+                  Icons.text_fields_rounded,
+                  '文字格式',
+                ),
+                _buildPanelEntry(
+                  OutlineToolbarPanel.fontColor,
+                  Icons.format_color_text_rounded,
+                  '字体颜色',
+                ),
                 _buildPanelEntry(
                   OutlineToolbarPanel.backgroundColor,
                   Icons.format_color_fill_rounded,
@@ -423,7 +482,11 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
                 ),
                 // 插入仅作用于当前节点，批量选择模式下不提供
                 if (!batchMode)
-                  _buildPanelEntry(OutlineToolbarPanel.insert, Icons.library_add_outlined, '插入'),
+                  _buildPanelEntry(
+                    OutlineToolbarPanel.insert,
+                    Icons.library_add_outlined,
+                    '插入',
+                  ),
                 // 批量选择模式下的复制与删除
                 if (batchMode) ...[
                   _buildActionButton(
@@ -448,16 +511,24 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
           _buildLevelButton(
             icon: Icons.first_page_rounded,
             tooltip: '提升层级',
-            enabled: batchMode ? state.canOutdentSelectedNodes : state.canOutdentActiveNode,
-            onPressed: () => _runLevelAction(batchMode ? state.outdentSelectedNodes : state.outdentActiveNode),
+            enabled: batchMode
+                ? state.canOutdentSelectedNodes
+                : state.canOutdentActiveNode,
+            onPressed: () => _runLevelAction(
+              batchMode ? state.outdentSelectedNodes : state.outdentActiveNode,
+            ),
           ),
 
           // 向右缩进为子节点
           _buildLevelButton(
             icon: Icons.last_page_rounded,
             tooltip: '缩进为子节点',
-            enabled: batchMode ? state.canIndentSelectedNodes : state.canIndentActiveNode,
-            onPressed: () => _runLevelAction(batchMode ? state.indentSelectedNodes : state.indentActiveNode),
+            enabled: batchMode
+                ? state.canIndentSelectedNodes
+                : state.canIndentActiveNode,
+            onPressed: () => _runLevelAction(
+              batchMode ? state.indentSelectedNodes : state.indentActiveNode,
+            ),
           ),
         ],
       ),
@@ -488,7 +559,10 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
           Expanded(
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: _iconListLeftPadding, right: 4),
+              padding: const EdgeInsets.only(
+                left: _iconListLeftPadding,
+                right: 4,
+              ),
               children: [
                 _buildTablePanelEntry(
                   OutlineToolbarPanel.format,
@@ -536,7 +610,10 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
               padding: const EdgeInsets.only(right: 4),
               child: Text(
                 '已选 ${table.selectedCellCount} 格',
-                style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
 
@@ -578,7 +655,11 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
   /// 构建二级面板入口按钮
   ///
   /// 对应面板展开时按钮图标点亮。
-  Widget _buildPanelEntry(OutlineToolbarPanel panel, IconData icon, String tooltip) {
+  Widget _buildPanelEntry(
+    OutlineToolbarPanel panel,
+    IconData icon,
+    String tooltip,
+  ) {
     return PressScaleIconButton(
       icon: icon,
       tooltip: tooltip,
@@ -607,7 +688,10 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
   }
 
   /// 构建工具组之间的分隔线，上下留白使线条居中
-  Widget _buildDivider(ColorScheme colorScheme, {double height = _mainDividerHeight}) {
+  Widget _buildDivider(
+    ColorScheme colorScheme, {
+    double height = _mainDividerHeight,
+  }) {
     return Padding(
       padding: EdgeInsets.symmetric(vertical: (_barHeight - height) / 2),
       child: Container(
@@ -685,13 +769,17 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
           Expanded(
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: _iconListLeftPadding, right: 4),
+              padding: const EdgeInsets.only(
+                left: _iconListLeftPadding,
+                right: 4,
+              ),
               itemCount: symbols.length,
               itemBuilder: (context, index) {
                 final symbol = symbols[index];
                 return PunctuationKeyButton(
                   symbol: symbol,
-                  onTap: () => _runAction(() => state.insertQuickSymbol(symbol)),
+                  onTap: () =>
+                      _runAction(() => state.insertQuickSymbol(symbol)),
                 );
               },
             ),
@@ -704,7 +792,9 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
               margin: const EdgeInsets.only(right: 4),
               color: colorScheme.outlineVariant,
             ),
-            ...actions.map((action) => _buildQuickInputActionButton(context, state, action)),
+            ...actions.map(
+              (action) => _buildQuickInputActionButton(context, state, action),
+            ),
             const SizedBox(width: 4),
           ],
         ],
@@ -752,15 +842,25 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
           enabled: true,
           onPressed: () {
             FocusManager.instance.primaryFocus?.unfocus();
-            context.read<WorkspaceProvider>().openRightSidebar(RightSidebarType.other);
+            context.read<WorkspaceProvider>().openRightSidebar(
+              RightSidebarType.other,
+            );
           },
+        );
+      case QuickInputAction.instantFormat:
+        return _buildActionButton(
+          icon: icon,
+          tooltip: action.label,
+          enabled: true,
+          onPressed: () => runInstantParagraphFormat(context),
         );
       case QuickInputAction.findReplace:
         return _buildActionButton(
           icon: icon,
           tooltip: action.label,
           enabled: true,
-          onPressed: () => context.read<WorkspaceProvider>().toggleFindReplace(),
+          onPressed: () =>
+              context.read<WorkspaceProvider>().toggleFindReplace(),
         );
       case QuickInputAction.fullTextSearch:
         return _buildActionButton(
@@ -769,7 +869,9 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
           enabled: true,
           onPressed: () {
             FocusManager.instance.primaryFocus?.unfocus();
-            context.read<WorkspaceProvider>().openRightSidebar(RightSidebarType.search);
+            context.read<WorkspaceProvider>().openRightSidebar(
+              RightSidebarType.search,
+            );
           },
         );
       case QuickInputAction.randomName:
@@ -786,7 +888,10 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
           enabled: true,
           onPressed: () {
             FocusManager.instance.primaryFocus?.unfocus();
-            openReadingModeFromEditor(context, context.read<WorkspaceProvider>());
+            openReadingModeFromEditor(
+              context,
+              context.read<WorkspaceProvider>(),
+            );
           },
         );
       case QuickInputAction.whiteboard:
@@ -798,7 +903,9 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
             final provider = context.read<WorkspaceProvider>();
             FocusManager.instance.primaryFocus?.unfocus();
             Navigator.of(context).push(
-              NoTransitionPageRoute<bool>(builder: (_) => GraphListPage(bookTitle: provider.bookTitle)),
+              NoTransitionPageRoute<bool>(
+                builder: (_) => GraphListPage(bookTitle: provider.bookTitle),
+              ),
             );
           },
         );
@@ -817,7 +924,8 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
           icon: icon,
           tooltip: action.label,
           enabled: true,
-          onPressed: () => handleMobileToolAction(context, _toolActionOf(action)),
+          onPressed: () =>
+              handleMobileToolAction(context, _toolActionOf(action)),
         );
     }
   }
@@ -851,7 +959,10 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
   /// 随机取名：把选中的名字插入当前大纲节点光标处
   ///
   /// 光标原本落在大纲标题时改写标题，落在节点文本时写入该节点。
-  Future<void> _handleRandomNameTap(BuildContext context, OutlineEditorState state) async {
+  Future<void> _handleRandomNameTap(
+    BuildContext context,
+    OutlineEditorState state,
+  ) async {
     final WorkspaceProvider provider = context.read<WorkspaceProvider>();
     final String? name = await showMobileNameGeneratorDialog(context: context);
     if (!mounted || name == null || name.isEmpty) return;
@@ -870,7 +981,8 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
 
   /// 以图标为锚点向上弹出快捷短语浮层
   void _openPhrasePopup(BuildContext context, OutlineEditorState state) {
-    final RenderBox? box = _phraseButtonKey.currentContext?.findRenderObject() as RenderBox?;
+    final RenderBox? box =
+        _phraseButtonKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return;
     final OverlayState? overlay = Overlay.maybeOf(context);
     if (overlay == null) return;
@@ -912,12 +1024,13 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
     _phrasePopupEntry = null;
   }
 
-
-
   /// 构建文字格式面板
   ///
   /// 提供标题级别（一级、二级、三级标题、正文）与字形样式（加粗、斜体、下划线、删除线）。
-  Widget _buildFormatPanel(BuildContext context, MobileToolbarStyleTarget target) {
+  Widget _buildFormatPanel(
+    BuildContext context,
+    MobileToolbarStyleTarget target,
+  ) {
     final int headingLevel = target.currentHeadingLevel;
     final TextStyleFlags flags = target.currentTextStyleFlags;
 
@@ -961,7 +1074,10 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
           ),
 
           // 标题级别与字形样式之间分隔线
-          _buildDivider(Theme.of(context).colorScheme, height: _panelDividerHeight),
+          _buildDivider(
+            Theme.of(context).colorScheme,
+            height: _panelDividerHeight,
+          ),
 
           _buildStyleButton(
             target,
@@ -1014,7 +1130,8 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
       size: _buttonSize,
       iconSize: iconSize,
       onPressed: () {
-        if (currentLevel != level) _runAction(() => target.setHeadingLevel(level));
+        if (currentLevel != level)
+          _runAction(() => target.setHeadingLevel(level));
       },
     );
   }
@@ -1153,7 +1270,10 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
             tooltip: '批量选择单元格',
             onPressed: table.enterBatchMode,
           ),
-          _buildDivider(Theme.of(context).colorScheme, height: _panelDividerHeight),
+          _buildDivider(
+            Theme.of(context).colorScheme,
+            height: _panelDividerHeight,
+          ),
           _buildActionButton(
             icon: Icons.backspace_outlined,
             tooltip: '清空单元格',
@@ -1209,13 +1329,21 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
     required bool isForeground,
   }) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final ({bool isUniform, Color? color}) current = target.currentColor(isForeground: isForeground);
+    final ({bool isUniform, Color? color}) current = target.currentColor(
+      isForeground: isForeground,
+    );
 
     void applyColor(Color? color) => _runAction(() {
       if (isForeground) {
-        target.applyColor(foregroundColor: color, clearForeground: color == null);
+        target.applyColor(
+          foregroundColor: color,
+          clearForeground: color == null,
+        );
       } else {
-        target.applyColor(backgroundColor: color, clearBackground: color == null);
+        target.applyColor(
+          backgroundColor: color,
+          clearBackground: color == null,
+        );
       }
     });
 
@@ -1243,8 +1371,11 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
               color: isForeground ? item.foreground : item.background,
               tooltip: item.name,
               isSelected:
-                  current.isUniform && current.color == (isForeground ? item.foreground : item.background),
-              onTap: () => applyColor(isForeground ? item.foreground : item.background),
+                  current.isUniform &&
+                  current.color ==
+                      (isForeground ? item.foreground : item.background),
+              onTap: () =>
+                  applyColor(isForeground ? item.foreground : item.background),
             ),
 
           // 自定义色与新增、删除入口，与内置色块连续排列
@@ -1261,7 +1392,8 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar> with Widget
                 ),
             ],
             pickerInitialColor:
-                current.color ?? (isForeground ? colorScheme.onSurface : colorScheme.surface),
+                current.color ??
+                (isForeground ? colorScheme.onSurface : colorScheme.surface),
             currentColor: current.color,
             isMixed: !current.isUniform,
             enabled: true,
@@ -1306,13 +1438,12 @@ class _EditorStyleTarget implements MobileToolbarStyleTarget {
     Color? backgroundColor,
     bool clearForeground = false,
     bool clearBackground = false,
-  }) =>
-      state.applyColor(
-        foregroundColor: foregroundColor,
-        backgroundColor: backgroundColor,
-        clearForeground: clearForeground,
-        clearBackground: clearBackground,
-      );
+  }) => state.applyColor(
+    foregroundColor: foregroundColor,
+    backgroundColor: backgroundColor,
+    clearForeground: clearForeground,
+    clearBackground: clearBackground,
+  );
 }
 
 /// 颜色色块按钮

@@ -10,6 +10,7 @@ import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
 import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
 import 'package:quick_write/pages/workspace/name_gen/name_generator_dialog_mobile.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_tools_card.dart';
+import 'package:quick_write/pages/workspace/toolbar/widgets/paragraph_format_card.dart';
 import 'package:quick_write/pages/workspace/widgets/punctuation_key_button.dart';
 import 'package:quick_write/pages/workspace/widgets/quick_phrase_manager_dialog.dart';
 import 'package:quick_write/pages/workspace/widgets/quick_phrase_popup.dart';
@@ -36,7 +37,8 @@ class MobileQuickInputBar extends StatefulWidget {
   State<MobileQuickInputBar> createState() => _MobileQuickInputBarState();
 }
 
-class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsBindingObserver {
+class _MobileQuickInputBarState extends State<MobileQuickInputBar>
+    with WidgetsBindingObserver {
   /// 快捷输入栏高度
   static const double _barHeight = 42;
 
@@ -145,7 +147,10 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
   /// 当前标签页的正文编辑器状态，无正文编辑器时返回 null
   NovelEditorState? _currentEditorState() {
     final tab = context.read<WorkspaceProvider>().currentTab;
-    if (tab == null || tab.textController == null || tab.isReadOnly || tab.usesOutlineEditor) {
+    if (tab == null ||
+        tab.textController == null ||
+        tab.isReadOnly ||
+        tab.usesOutlineEditor) {
       return null;
     }
     final state = tab.editorKey.currentState;
@@ -171,8 +176,12 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
     final state = _currentEditorState();
     if (state == null) return;
 
-    if (symbol.isPairStart && SettingsService.instance.punctuationAutoCompleteEnabled) {
-      state.insertText(symbol.symbol + symbol.closing!, caretOffsetInText: symbol.symbol.length);
+    if (symbol.isPairStart &&
+        SettingsService.instance.punctuationAutoCompleteEnabled) {
+      state.insertText(
+        symbol.symbol + symbol.closing!,
+        caretOffsetInText: symbol.symbol.length,
+      );
     } else {
       state.insertText(symbol.symbol);
     }
@@ -215,7 +224,9 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
     final provider = context.read<WorkspaceProvider>();
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).push(
-      NoTransitionPageRoute<bool>(builder: (_) => GraphListPage(bookTitle: provider.bookTitle)),
+      NoTransitionPageRoute<bool>(
+        builder: (_) => GraphListPage(bookTitle: provider.bookTitle),
+      ),
     );
   }
 
@@ -253,7 +264,8 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
         _phraseButtonKey.currentContext?.findRenderObject() as RenderBox?;
     if (buttonBox == null) return;
 
-    final Rect anchorRect = buttonBox.localToGlobal(Offset.zero) & buttonBox.size;
+    final Rect anchorRect =
+        buttonBox.localToGlobal(Offset.zero) & buttonBox.size;
     final OverlayEntry entry = OverlayEntry(
       builder: (overlayContext) => QuickPhrasePopup(
         anchorRect: anchorRect,
@@ -314,7 +326,10 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
   }
 
   /// 按设置的左右顺序构建右侧操作区图标按钮
-  List<Widget> _buildRightActions(NovelEditorState editorState, List<QuickInputAction> actions) {
+  List<Widget> _buildRightActions(
+    NovelEditorState editorState,
+    List<QuickInputAction> actions,
+  ) {
     return actions
         .map((action) => _buildActionButton(editorState, action))
         .toList(growable: false);
@@ -324,7 +339,10 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
   ///
   /// 关键词高亮开关需要跟随编辑器状态显示选中态，故单独处理；
   /// 当前正文未绑定关键词时不显示该按钮，避免出现无效入口。
-  Widget _buildActionButton(NovelEditorState editorState, QuickInputAction action) {
+  Widget _buildActionButton(
+    NovelEditorState editorState,
+    QuickInputAction action,
+  ) {
     // 「无」没有图标，直接返回空占位；正常渲染流程已在 _visibleActions 中过滤
     final IconData? icon = action.icon;
     if (icon == null) return const SizedBox.shrink();
@@ -336,6 +354,8 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
         // 关键词高亮已改为移动端常驻开启，不再提供开关入口；
         // 枚举仍保留以兼容旧配置文件中的持久化取值，此处直接占位不渲染
         return const SizedBox.shrink();
+      case QuickInputAction.instantFormat:
+        return _buildSmallActionButton(action, icon, _handleInstantFormatTap);
       case QuickInputAction.settings:
         return _buildSmallActionButton(action, icon, _handleSettingsTap);
       case QuickInputAction.findReplace:
@@ -381,6 +401,13 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
     QuickInputAction.backup: MobileToolAction.backup,
   };
 
+  /// 立即整理正文：按已保存的规则直接整理，不打开设置卡片
+  ///
+  /// 适合连续排版：整理后光标留在原位置，焦点也还给编辑器
+  void _handleInstantFormatTap() {
+    runInstantParagraphFormat(context);
+  }
+
   /// 触发「编辑 / 工具 / 设置」区域的功能项
   ///
   /// 先收起输入法，避免键盘遮挡随后打开的面板或弹窗
@@ -392,7 +419,11 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
   }
 
   /// 构建普通样式的操作按钮
-  Widget _buildSmallActionButton(QuickInputAction action, IconData icon, VoidCallback onPressed) {
+  Widget _buildSmallActionButton(
+    QuickInputAction action,
+    IconData icon,
+    VoidCallback onPressed,
+  ) {
     return PressScaleIconButton(
       icon: icon,
       tooltip: action.label,
@@ -424,7 +455,13 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
       behavior: HitTestBehavior.opaque,
       // 整栏不参与焦点争夺，避免点击时输入法收起
       child: ExcludeFocus(
-        child: _buildMainBar(context, colorScheme, symbols, editorState, visibleActions),
+        child: _buildMainBar(
+          context,
+          colorScheme,
+          symbols,
+          editorState,
+          visibleActions,
+        ),
       ),
     );
   }
@@ -450,11 +487,17 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar> with WidgetsB
           Expanded(
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.only(left: _keyListLeftPadding, right: 4),
+              padding: const EdgeInsets.only(
+                left: _keyListLeftPadding,
+                right: 4,
+              ),
               itemCount: symbols.length,
               itemBuilder: (context, index) {
                 final symbol = symbols[index];
-                return PunctuationKeyButton(symbol: symbol, onTap: () => _handleSymbolTap(symbol));
+                return PunctuationKeyButton(
+                  symbol: symbol,
+                  onTap: () => _handleSymbolTap(symbol),
+                );
               },
             ),
           ),

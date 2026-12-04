@@ -546,7 +546,7 @@ class AppSettings {
     this.isFullWidthSpaceIndentEnabled = false, // 是否用全角空格实现首行缩进
     this.autoLineBreak = false, // 是否开启自动空行
     this.paragraphBreakEnabled = true, // 段落整理是否按句末标点断行
-    this.paragraphBreakMarks = '。！？…', // 段落整理断行所用的句末标点
+    this.paragraphBreakMarks = '。！？…”', // 段落整理断行所用的句末标点（含右引号）
     this.paragraphReflowEnabled = true, // 段落整理是否忽略原有换行整篇重排
     this.showLineSeparator = false, // 是否显示行间线条
     this.lineSeparatorStyle = 'dashed', // 行间线样式（dashed/solid）
