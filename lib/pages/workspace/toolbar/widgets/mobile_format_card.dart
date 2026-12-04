@@ -191,6 +191,15 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                           onChanged: (value) =>
                               SettingsService.instance.updateOutlineShowTitle(value),
                         ),
+                        const SizedBox(height: 10),
+                        // 句子首字加粗放大：作用于大纲正文与白板（含只读白板）
+                        _buildSwitchRow(
+                          icon: Icons.format_size_rounded,
+                          label: '首字加粗放大',
+                          value: SettingsService.instance.outlineSentenceLeadEnabled,
+                          onChanged: (value) => SettingsService.instance
+                              .updateOutlineSentenceLeadEnabled(value),
+                        ),
                       ] else ...[
                         _buildDivider(colorScheme),
                         _buildGroupLabel('标题', colorScheme),

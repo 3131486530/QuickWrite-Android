@@ -777,6 +777,14 @@ class OutlineEditorState extends State<OutlineEditor>
 
   /// 处理设置变化
   void _onSettingsChanged() {
+    // 首字加粗放大开关变化时，已有节点控制器需同步并刷新行内切片
+    final bool leadEnabled = SettingsService.instance.outlineSentenceLeadEnabled;
+    for (final TextEditingController controller in _controllers.values) {
+      if (controller is! RichTextEditingController) continue;
+      if (controller.sentenceLeadEnabled == leadEnabled) continue;
+      controller.sentenceLeadEnabled = leadEnabled;
+      controller.notifyListeners();
+    }
     if (mounted) {
       setState(() {
         // 重新构建以应用新的布局设置
@@ -1315,6 +1323,8 @@ class OutlineEditorState extends State<OutlineEditor>
       );
       // 同步节点的样式区间到控制器
       controller.styleRanges = List.of(node.styleRanges);
+      // 句子首字加粗放大：与白板共用「首字加粗放大」设置
+      controller.sentenceLeadEnabled = SettingsService.instance.outlineSentenceLeadEnabled;
       _controllers[node.id] = controller;
       // 注册到撤销管理器，监听文本变化
       _undoManager.registerController(node.id, controller);

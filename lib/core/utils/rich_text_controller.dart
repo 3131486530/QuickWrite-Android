@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:quick_write/core/utils/sentence_lead_style.dart';
 import 'package:quick_write/core/utils/text_style_range.dart';
 
 /// 富文本编辑控制器
@@ -48,6 +49,48 @@ class RichTextEditingController extends TextEditingController {
   /// 当前选中匹配在 [findMatches] 中的索引（-1 表示无选中）
   int currentMatchIndex = -1;
 
+  /// 是否对句子首字加粗放大
+  ///
+  /// 由外部（大纲编辑器）在构建节点时按「首字加粗放大」设置赋值，
+  /// 与正文编辑器、白板共用同一套句首切分规则。
+  bool sentenceLeadEnabled = false;
+
+  /// 追加普通文本片段
+  ///
+  /// 开启句子首字强调时，把片段按句首区间再切分，首字使用放大加粗样式。
+  void _appendPlainText(
+    List<TextSpan> children,
+    String text,
+    int from,
+    int to,
+    TextStyle baseStyle, {
+    List<({int start, int end})>? leads,
+  }) {
+    if (from >= to) return;
+    if (leads == null || leads.isEmpty) {
+      children.add(TextSpan(text: text.substring(from, to), style: baseStyle));
+      return;
+    }
+    int cursor = from;
+    for (final ({int start, int end}) lead in leads) {
+      if (lead.end <= cursor) continue;
+      if (lead.start >= to) break;
+      final int start = lead.start < cursor ? cursor : lead.start;
+      if (start > cursor) {
+        children.add(TextSpan(text: text.substring(cursor, start), style: baseStyle));
+      }
+      final int end = lead.end > to ? to : lead.end;
+      children.add(TextSpan(
+        text: text.substring(start, end),
+        style: SentenceLeadStyle.emphasize(baseStyle),
+      ));
+      cursor = end;
+    }
+    if (cursor < to) {
+      children.add(TextSpan(text: text.substring(cursor, to), style: baseStyle));
+    }
+  }
+
   @override
   TextSpan buildTextSpan({
     required BuildContext context,
@@ -59,9 +102,10 @@ class RichTextEditingController extends TextEditingController {
       background: _transparentBackground,
     );
     final hasFindMatches = findMatches.isNotEmpty;
+    final bool leadOn = sentenceLeadEnabled && text.isNotEmpty;
 
-    // 无样式区间且无查找匹配时，使用默认构建
-    if (_styleRanges.isEmpty && !hasFindMatches) {
+    // 无样式区间且无查找匹配时，使用默认构建；开启句首强调时需自行分段
+    if (_styleRanges.isEmpty && !hasFindMatches && !leadOn) {
       return super.buildTextSpan(
         context: context,
         style: baseStyle,
@@ -72,6 +116,10 @@ class RichTextEditingController extends TextEditingController {
     if (text.isEmpty) {
       return TextSpan(text: '', style: baseStyle);
     }
+
+    // 句首区间只与文本内容有关，单次构建内复用
+    final List<({int start, int end})>? leads =
+        leadOn ? SentenceLeadStyle.leadRanges(text, atSentenceStart: true) : null;
 
     // 按 start 排序，确保分段顺序正确
     final sortedRanges = List<TextStyleRange>.from(_styleRanges)
@@ -91,10 +139,7 @@ class RichTextEditingController extends TextEditingController {
 
       // 添加无样式的前导段
       if (currentPos < start) {
-        children.add(TextSpan(
-          text: text.substring(currentPos, start),
-          style: baseStyle,
-        ));
+        _appendPlainText(children, text, currentPos, start, baseStyle, leads: leads);
       }
 
       // 添加带样式的段
@@ -110,10 +155,7 @@ class RichTextEditingController extends TextEditingController {
 
     // 添加尾部无样式段
     if (currentPos < text.length) {
-      children.add(TextSpan(
-        text: text.substring(currentPos),
-        style: baseStyle,
-      ));
+      _appendPlainText(children, text, currentPos, text.length, baseStyle, leads: leads);
     }
 
     // 无有效分段且无查找匹配时，回退到默认构建
@@ -127,7 +169,7 @@ class RichTextEditingController extends TextEditingController {
 
     // children 为空时（仅有查找匹配），将整段文本作为单一普通段
     if (children.isEmpty) {
-      children.add(TextSpan(text: text, style: baseStyle));
+      _appendPlainText(children, text, 0, text.length, baseStyle, leads: leads);
     }
 
     // 查找匹配底色改由 QwTextFieldPainter 绘制

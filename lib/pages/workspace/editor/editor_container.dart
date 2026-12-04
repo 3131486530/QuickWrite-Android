@@ -121,6 +121,9 @@ class _EditorContainerState extends State<EditorContainer> {
         customHighlightService: workspaceProvider.customHighlightService,
         outlineKeywordService: workspaceProvider.outlineKeywordService,
         sensitiveWordService: workspaceProvider.sensitiveWordService,
+        // 设定标签页走大纲编辑器，句子首字强调使用大纲专属开关
+        isOutline: currentTab.type == EditorTabType.settings ||
+            (currentTab.type == EditorTabType.backupPreview && currentTab.originalIsSetting),
       );
       currentTab.spanBuilder = spanBuilder;
       currentTab.textController = CodeLineEditingController(

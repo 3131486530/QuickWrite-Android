@@ -28,7 +28,18 @@ class ReEditorSpanBuilder {
     this.customHighlightService,
     this.outlineKeywordService,
     this.sensitiveWordService,
+    this.isOutline = false,
   });
+
+  /// 是否为大纲编辑器（设定标签页）
+  ///
+  /// 大纲正文与小说正文使用各自独立的「句子首字加粗放大」开关。
+  final bool isOutline;
+
+  /// 当前生效的句子首字加粗放大开关（按编辑器类型取对应设置）
+  bool get _sentenceLeadEnabled => isOutline
+      ? SettingsService.instance.outlineSentenceLeadEnabled
+      : SettingsService.instance.sentenceLeadEmphasisEnabled;
 
   /// 自定义关键词高亮服务（为 null 时不参与着色）
   final CustomHighlightService? customHighlightService;
@@ -287,7 +298,7 @@ class ReEditorSpanBuilder {
 
   /// 刷新句子首字缓存（开关关闭时清空，正文退化为不区分句首）
   void _refreshSentenceLeads(String text) {
-    if (!SettingsService.instance.sentenceLeadEmphasisEnabled) {
+    if (!_sentenceLeadEnabled) {
       _sentenceLineStarts = const [];
       _sentenceLeadStarts = const <int>{};
       return;
@@ -479,7 +490,9 @@ class ReEditorSpanBuilder {
       ..write(settings.highlightBoldEnabled)
       // 句子首字开关变化后行内切片方式随之改变，需重新计算句首缓存
       ..write('|')
-      ..write(settings.sentenceLeadEmphasisEnabled);
+      ..write(settings.sentenceLeadEmphasisEnabled)
+      ..write('|')
+      ..write(_sentenceLeadEnabled);
 
     // 关键词修饰键状态决定是否参与大纲关键词高亮；按住时还需纳入关键词索引版本
     buffer
