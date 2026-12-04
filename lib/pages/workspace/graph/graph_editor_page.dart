@@ -978,11 +978,14 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   /// 复用共享卡片入口，形态与字数统计卡片、目录卡片一致；
   /// 字号沿用白板设置，详情较长时在卡片内部滚动。
   Future<void> _showNodeDetailCard(String detail, String title) {
+    // 标题与正文共用白板字体设置，标题在卡片内单独加粗
+    final TextStyle boardStyle = _nodeTextStyle(Theme.of(context));
     return showBoardNodeDetailCard(
       context: context,
       title: title,
       detail: detail,
-      textStyle: _nodeTextStyle(Theme.of(context)),
+      textStyle: boardStyle,
+      titleStyle: boardStyle,
     );
   }
 

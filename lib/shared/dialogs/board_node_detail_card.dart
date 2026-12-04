@@ -15,12 +15,14 @@ const double _cardElevation = 8;
 /// 不穿透到下层白板画布；详情较长时在卡片内部滚动。
 ///
 /// [title] 为卡片标题（通常取节点文本），[detail] 为只读详情正文，
-/// [textStyle] 由调用方按各自白板的字号设置传入。
+/// [textStyle] 由调用方按各自白板的字号设置传入；[titleStyle] 传入后标题的
+/// 字族与字号也跟随白板设置（仅把字重提到 w600），缺省时沿用主题标题样式。
 Future<void> showBoardNodeDetailCard({
   required BuildContext context,
   required String title,
   required String detail,
   required TextStyle textStyle,
+  TextStyle? titleStyle,
 }) {
   final Size screenSize = MediaQuery.sizeOf(context);
   // 顶部状态栏取窗口视图原始内边距，避免键盘开合引起卡片位置跳动
@@ -45,6 +47,16 @@ Future<void> showBoardNodeDetailCard({
     barrierLabel: '关闭节点详情',
     pageBuilder: (BuildContext dialogContext, _, _) {
       final ColorScheme colorScheme = Theme.of(dialogContext).colorScheme;
+      // 标题字体跟随白板设置：字族、字号取白板样式，只把字重提到 w600；
+      // 颜色缺失时用主题前景色兜底，避免白板未配颜色时标题不可见
+      final TextStyle titleTextStyle = titleStyle == null
+          ? Theme.of(dialogContext).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w600) ??
+                const TextStyle(fontWeight: FontWeight.w600)
+          : titleStyle.copyWith(
+              fontWeight: FontWeight.w600,
+              color: titleStyle.color ?? colorScheme.onSurface,
+            );
       return Stack(
         children: [
           Positioned.fill(
@@ -77,12 +89,7 @@ Future<void> showBoardNodeDetailCard({
                                       title,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(dialogContext)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                                      style: titleTextStyle,
                                     ),
                                   ),
                                   IconButton(

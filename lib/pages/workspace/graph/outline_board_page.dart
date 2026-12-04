@@ -338,6 +338,7 @@ class _OutlineBoardNodeCard extends StatelessWidget {
       title: trimmedText.isEmpty ? '节点备注' : trimmedText,
       detail: _note,
       textStyle: noteStyle,
+      titleStyle: noteStyle,
     );
   }
 
