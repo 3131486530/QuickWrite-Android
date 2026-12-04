@@ -1234,6 +1234,9 @@ class SettingsService extends ChangeNotifier {
   /// 获取对话高亮颜色（暗色主题）
   String? get dialogueHighlightColorDark => _settings.dialogueHighlightColorDark;
 
+  /// 获取是否为高亮文字叠加加粗
+  bool get highlightBoldEnabled => _settings.highlightBoldEnabled;
+
   /// 更新是否开启对话高亮
   Future<bool> updateDialogueHighlightEnabled(bool value) async {
     final newSettings = _settings.copyWith(dialogueHighlightEnabled: value);
@@ -1252,12 +1255,20 @@ class SettingsService extends ChangeNotifier {
     return updateSettings(newSettings);
   }
 
+  /// 更新是否为高亮文字叠加加粗
+  ///
+  /// 开启后对话高亮与自定义高亮的文字在正文与阅读模式中加粗显示。
+  Future<bool> updateHighlightBoldEnabled(bool value) async {
+    final newSettings = _settings.copyWith(highlightBoldEnabled: value);
+    return updateSettings(newSettings);
+  }
+
   /// 获取是否开启句子首字加粗放大
   bool get sentenceLeadEmphasisEnabled => _settings.sentenceLeadEmphasisEnabled;
 
   /// 更新是否开启句子首字加粗放大
   ///
-  /// 开启后正文编辑器与阅读模式的每句首字加粗并把字号放大到 1.15 倍。
+  /// 开启后正文编辑器与阅读模式的每句首字加粗并把字号放大到 1.10 倍。
   Future<bool> updateSentenceLeadEmphasisEnabled(bool value) async {
     final newSettings = _settings.copyWith(sentenceLeadEmphasisEnabled: value);
     return updateSettings(newSettings);
@@ -1624,6 +1635,7 @@ class SettingsService extends ChangeNotifier {
       dialogueHighlightEnabled: AppSettings.defaults.dialogueHighlightEnabled,
       dialogueHighlightColorLight: AppSettings.defaults.dialogueHighlightColorLight,
       dialogueHighlightColorDark: AppSettings.defaults.dialogueHighlightColorDark,
+      highlightBoldEnabled: AppSettings.defaults.highlightBoldEnabled,
       sentenceLeadEmphasisEnabled: AppSettings.defaults.sentenceLeadEmphasisEnabled,
     );
     return updateSettings(newSettings);

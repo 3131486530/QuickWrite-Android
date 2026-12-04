@@ -97,6 +97,7 @@ class HighlightRangeResolver {
     String text,
     Color color, {
     int priority = dialoguePriority,
+    FontWeight? fontWeight,
   }) {
     final List<HighlightRange> ranges = [];
     for (final (String open, String close) in quotePairs) {
@@ -110,7 +111,13 @@ class HighlightRangeResolver {
           searchStart = openIndex + 1;
           continue;
         }
-        ranges.add(HighlightRange(openIndex, closeIndex + close.length, color, priority));
+        ranges.add(HighlightRange(
+          openIndex,
+          closeIndex + close.length,
+          color,
+          priority,
+          fontWeight: fontWeight,
+        ));
         searchStart = closeIndex + close.length;
       }
     }

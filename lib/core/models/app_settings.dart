@@ -244,6 +244,9 @@ class AppSettings {
   /// 对话高亮颜色（暗色主题，十六进制字符串，为 null 时使用默认颜色）
   final String? dialogueHighlightColorDark;
 
+  /// 是否为对话高亮 / 自定义高亮的文字叠加加粗
+  final bool highlightBoldEnabled;
+
   /// 是否开启句子首字加粗放大（默认开启）
   ///
   /// 句子按句读标点（。，？！；：、…等）切分，每句首字加粗并把字号放大到
@@ -534,7 +537,8 @@ class AppSettings {
     this.lineSeparatorOpacity = 0.3, // 行间线不透明度
     this.dialogueHighlightEnabled = true, // 是否开启对话高亮
     this.dialogueHighlightColorLight = '#CF1818', // 对话高亮颜色（亮色主题）
-    this.dialogueHighlightColorDark = '#CF1818', // 对话高亮颜色（暗色主题）
+    this.dialogueHighlightColorDark = '#CF1818',
+    this.highlightBoldEnabled = true, // 对话高亮颜色（暗色主题）
     this.sentenceLeadEmphasisEnabled = true, // 句子首字加粗放大（默认开启）
     // 字体设置
     this.fontFamily = 'Microsoft YaHei', // 字体名称
@@ -699,6 +703,7 @@ class AppSettings {
       dialogueHighlightEnabled: typographyJson['dialogueHighlight'] as bool? ?? defaults.dialogueHighlightEnabled,
       dialogueHighlightColorLight: typographyJson['dialogueHighlightColorLight'] as String? ?? defaults.dialogueHighlightColorLight,
       dialogueHighlightColorDark: typographyJson['dialogueHighlightColorDark'] as String? ?? defaults.dialogueHighlightColorDark,
+      highlightBoldEnabled: typographyJson['highlightBold'] as bool? ?? defaults.highlightBoldEnabled,
       sentenceLeadEmphasisEnabled: typographyJson['sentenceLeadEmphasis'] as bool? ?? defaults.sentenceLeadEmphasisEnabled,
       
       // 字体设置（编辑器）
@@ -928,6 +933,7 @@ class AppSettings {
           'dialogueHighlight': dialogueHighlightEnabled,
           'dialogueHighlightColorLight': dialogueHighlightColorLight,
           'dialogueHighlightColorDark': dialogueHighlightColorDark,
+          'highlightBold': highlightBoldEnabled,
           'sentenceLeadEmphasis': sentenceLeadEmphasisEnabled,
         },
         // 其他设置
@@ -1063,6 +1069,7 @@ class AppSettings {
     bool? dialogueHighlightEnabled,
     Object? dialogueHighlightColorLight = _unset,
     Object? dialogueHighlightColorDark = _unset,
+    bool? highlightBoldEnabled,
     bool? sentenceLeadEmphasisEnabled,
     // 字体设置
     String? fontFamily,
@@ -1199,6 +1206,7 @@ class AppSettings {
       dialogueHighlightEnabled: dialogueHighlightEnabled ?? this.dialogueHighlightEnabled,
       dialogueHighlightColorLight: dialogueHighlightColorLight == _unset ? this.dialogueHighlightColorLight : dialogueHighlightColorLight as String?,
       dialogueHighlightColorDark: dialogueHighlightColorDark == _unset ? this.dialogueHighlightColorDark : dialogueHighlightColorDark as String?,
+      highlightBoldEnabled: highlightBoldEnabled ?? this.highlightBoldEnabled,
       sentenceLeadEmphasisEnabled:
           sentenceLeadEmphasisEnabled ?? this.sentenceLeadEmphasisEnabled,
       // 字体设置
@@ -1397,6 +1405,7 @@ class AppSettings {
            other.dialogueHighlightEnabled == dialogueHighlightEnabled &&
            other.dialogueHighlightColorLight == dialogueHighlightColorLight &&
            other.dialogueHighlightColorDark == dialogueHighlightColorDark &&
+           other.highlightBoldEnabled == highlightBoldEnabled &&
            other.sentenceLeadEmphasisEnabled == sentenceLeadEmphasisEnabled &&
            // 字体设置
            other.fontFamily == fontFamily &&
@@ -1543,6 +1552,7 @@ class AppSettings {
         dialogueHighlightEnabled,
         dialogueHighlightColorLight,
         dialogueHighlightColorDark,
+        highlightBoldEnabled,
         sentenceLeadEmphasisEnabled,
       ),
       // 字体设置

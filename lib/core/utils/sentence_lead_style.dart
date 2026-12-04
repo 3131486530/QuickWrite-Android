@@ -12,7 +12,7 @@ class SentenceLeadStyle {
   const SentenceLeadStyle._();
 
   /// 首字字号相对正文字号的倍数（放大 0.15 → 1.15 倍）
-  static const double scale = 1.15;
+  static const double scale = 1.10;
 
   /// 句读标点：命中后其后的第一个正文用字即为下一句首字
   ///

@@ -60,6 +60,7 @@ class _TypesetPanelState extends State<TypesetPanel> {
     final lineSeparatorStyle = settingsService.lineSeparatorStyle;
     final lineSeparatorOpacity = settingsService.lineSeparatorOpacity;
     final dialogueHighlightEnabled = settingsService.dialogueHighlightEnabled;
+    final highlightBoldEnabled = settingsService.highlightBoldEnabled;
     
     // 使用 Column 布局，确保内容区域自适应填充剩余空间
     return Container(
@@ -94,7 +95,11 @@ class _TypesetPanelState extends State<TypesetPanel> {
                   const SizedBox(height: 20),
                   
                   // 对话高亮设置区块
-                  _buildDialogueHighlightSection(context, dialogueHighlightEnabled),
+                  _buildDialogueHighlightSection(
+                    context,
+                    dialogueHighlightEnabled,
+                    highlightBoldEnabled,
+                  ),
                 ],
               ),
             ),
@@ -263,7 +268,11 @@ class _TypesetPanelState extends State<TypesetPanel> {
   }
 
   /// 构建对话高亮设置区块
-  Widget _buildDialogueHighlightSection(BuildContext context, bool dialogueHighlightEnabled) {
+  Widget _buildDialogueHighlightSection(
+    BuildContext context,
+    bool dialogueHighlightEnabled,
+    bool highlightBoldEnabled,
+  ) {
     return SettingsSection(
       title: '高亮设置',
       icon: Icons.chat_bubble_outline_rounded,
@@ -274,6 +283,16 @@ class _TypesetPanelState extends State<TypesetPanel> {
           value: dialogueHighlightEnabled,
           onChanged: (value) {
             SettingsService.instance.updateDialogueHighlightEnabled(value);
+            setState(() {});
+          },
+        ),
+        const SettingDivider(),
+        SwitchSettingItem(
+          icon: Icons.format_bold_rounded,
+          label: '高亮加粗',
+          value: highlightBoldEnabled,
+          onChanged: (value) {
+            SettingsService.instance.updateHighlightBoldEnabled(value);
             setState(() {});
           },
         ),

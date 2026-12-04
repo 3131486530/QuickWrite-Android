@@ -683,6 +683,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
       ranges.addAll(HighlightRangeResolver.parseDialogueRanges(
         text,
         ColorUtils.getDialogueHighlightColorForTheme(context),
+        fontWeight: settings.highlightBoldEnabled ? FontWeight.bold : null,
       ));
     }
 
@@ -717,6 +718,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
             hit.end,
             colors[index],
             HighlightRangeResolver.customKeywordPriority,
+            fontWeight: settings.highlightBoldEnabled ? FontWeight.bold : null,
           ));
         }
       }

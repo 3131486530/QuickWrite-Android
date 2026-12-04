@@ -33,6 +33,7 @@ class HighlightComputeRequest {
     required this.text,
     required this.dialogueEnabled,
     required this.dialogueColor,
+    required this.highlightBold,
     required this.ctrlPressed,
     required this.outlineKeywords,
     required this.outlineColors,
@@ -51,6 +52,9 @@ class HighlightComputeRequest {
 
   final bool dialogueEnabled;
   final Color dialogueColor;
+
+  /// 是否为高亮文字叠加加粗
+  final bool highlightBold;
 
   /// 是否按住关键词修饰键（决定大纲关键词是否参与着色）
   final bool ctrlPressed;
@@ -165,7 +169,11 @@ HighlightComputeResult computeHighlightRanges(HighlightComputeRequest request) {
   final List<String> outlineKeywords = <String>[];
 
   if (request.dialogueEnabled) {
-    ranges.addAll(HighlightRangeResolver.parseDialogueRanges(text, request.dialogueColor));
+    ranges.addAll(HighlightRangeResolver.parseDialogueRanges(
+      text,
+      request.dialogueColor,
+      fontWeight: request.highlightBold ? FontWeight.bold : null,
+    ));
   }
 
   if (request.customEnabled) {
@@ -192,6 +200,7 @@ HighlightComputeResult computeHighlightRanges(HighlightComputeRequest request) {
           hit.end,
           items[slot].color,
           HighlightRangeResolver.customKeywordPriority,
+          fontWeight: request.highlightBold ? FontWeight.bold : null,
         ));
       }
     }

@@ -386,6 +386,7 @@ class ReEditorSpanBuilder {
       text: text,
       dialogueEnabled: settings.dialogueHighlightEnabled,
       dialogueColor: ColorUtils.getDialogueHighlightColorForTheme(context),
+      highlightBold: settings.highlightBoldEnabled,
       ctrlPressed: ctrlPressed,
       outlineKeywords: outlineKeywords,
       outlineColors: outlineColors,
@@ -473,6 +474,8 @@ class ReEditorSpanBuilder {
     final SettingsService settings = SettingsService.instance;
     final StringBuffer buffer = StringBuffer()
       ..write(settings.dialogueHighlightEnabled)
+      ..write('|')
+      ..write(settings.highlightBoldEnabled)
       // 句子首字开关变化后行内切片方式随之改变，需重新计算句首缓存
       ..write('|')
       ..write(settings.sentenceLeadEmphasisEnabled);
