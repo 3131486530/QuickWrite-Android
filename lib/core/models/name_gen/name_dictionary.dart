@@ -126,6 +126,13 @@ class NameDictionary {
   /// 预留出充足空间；自定义词典从该值起依次递增。
   static const int customOrderStart = 1000;
 
+  /// 词条前缀随机替换的字数上限
+  static const int maxPrefixLength = 5;
+
+  /// 将前缀字数限制在允许范围内（0 表示无前缀）
+  static int clampPrefixLength(int length) =>
+      length < 0 ? 0 : (length > maxPrefixLength ? maxPrefixLength : length);
+
   /// 词典唯一标识
   final String id;
 
@@ -163,6 +170,13 @@ class NameDictionary {
   /// 以整词为主时按"整词"方式选取（如西方人名的名字）。
   final Map<String, List<String>> pools;
 
+  /// 生成时随机替换的前缀字数
+  ///
+  /// 0 表示无前缀，直接整条返回词条；大于 0 时先随机抽取一个词条，取其
+  /// 前 [prefixLength] 个字作为新前缀，再随机抽取词条并把它的原前缀替换
+  /// 成该前缀。仅对词条列表词典有效。
+  final int prefixLength;
+
   const NameDictionary({
     required this.id,
     required this.name,
@@ -172,6 +186,7 @@ class NameDictionary {
     this.isCharBased = false,
     this.givenFirst = false,
     this.pools = const {},
+    this.prefixLength = 0,
   });
 
   /// 从 JSON Map 创建实例
@@ -194,6 +209,7 @@ class NameDictionary {
       isCharBased: json['isCharBased'] as bool? ?? inferCharBased(category, pools),
       givenFirst: json['givenFirst'] as bool? ?? false,
       pools: pools,
+      prefixLength: clampPrefixLength(json['prefixLength'] as int? ?? 0),
     );
   }
 
@@ -208,6 +224,7 @@ class NameDictionary {
       'isCharBased': isCharBased,
       'givenFirst': givenFirst,
       'pools': pools,
+      'prefixLength': prefixLength,
     };
   }
 
@@ -221,6 +238,7 @@ class NameDictionary {
     bool? isCharBased,
     bool? givenFirst,
     Map<String, List<String>>? pools,
+    int? prefixLength,
   }) {
     return NameDictionary(
       id: id ?? this.id,
@@ -231,6 +249,7 @@ class NameDictionary {
       isCharBased: isCharBased ?? this.isCharBased,
       givenFirst: givenFirst ?? this.givenFirst,
       pools: pools ?? this.pools,
+      prefixLength: prefixLength ?? this.prefixLength,
     );
   }
 
@@ -268,6 +287,7 @@ class NameDictionary {
     required List<String> entries,
     bool isBuiltin = false,
     int orderIndex = customOrderStart,
+    int prefixLength = 0,
   }) {
     return NameDictionary(
       id: id,
@@ -278,6 +298,7 @@ class NameDictionary {
       pools: <String, List<String>>{
         NamePoolKeys.entries: List<String>.unmodifiable(entries),
       },
+      prefixLength: clampPrefixLength(prefixLength),
     );
   }
 

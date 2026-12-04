@@ -47,6 +47,9 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
   late final FocusNode _editorFocusNode;
   late final CodeLineEditingController _editor;
 
+  /// 随机前缀字数（0 表示无前缀）
+  late int _prefixLength;
+
   @override
   void initState() {
     super.initState();
@@ -54,6 +57,8 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
     _nameController = TextEditingController(text: dictionary?.name ?? '');
     _nameFocusNode = FocusNode();
     _editorFocusNode = FocusNode();
+    _prefixLength =
+        NameDictionary.clampPrefixLength(dictionary?.prefixLength ?? 0);
 
     // 词条以顿号连接成一段连续文本，空词典保持空白
     final List<String> entries = dictionary == null
@@ -92,6 +97,7 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
       name: name.isEmpty ? '未命名词典' : name,
       entries: _parseEntries(_editor.text),
       orderIndex: origin?.orderIndex ?? NameDictionary.customOrderStart,
+      prefixLength: _prefixLength,
     );
     Navigator.of(context).pop(dictionary);
   }
@@ -127,7 +133,55 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
           const SizedBox(width: 8),
         ],
       ),
-      body: SafeArea(top: false, child: _buildEditor(context)),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            _buildPrefixSelector(context),
+            Expanded(child: _buildEditor(context)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 前缀选项：无前缀或随机替换前 N 个字
+  ///
+  /// 选择「无前缀」时按词条原样随机抽取；选择「前 N 字」时先随机抽取一个
+  /// 词条的前缀，再用它替换被抽中词条的原前缀。
+  Widget _buildPrefixSelector(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Row(
+        children: [
+          Text(
+            '随机前缀',
+            style: context.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 8),
+          DropdownButton<int>(
+            value: _prefixLength,
+            isDense: true,
+            borderRadius: BorderRadius.circular(10),
+            items: <DropdownMenuItem<int>>[
+              for (int i = 0; i <= NameDictionary.maxPrefixLength; i++)
+                DropdownMenuItem<int>(
+                  value: i,
+                  child: Text(i == 0 ? '无前缀' : '前 $i 字'),
+                ),
+            ],
+            onChanged: (int? value) {
+              if (value == null) return;
+              setState(
+                () => _prefixLength = NameDictionary.clampPrefixLength(value),
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 

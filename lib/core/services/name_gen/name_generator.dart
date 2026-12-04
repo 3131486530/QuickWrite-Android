@@ -37,6 +37,8 @@ class NameGenerator {
   /// 从词条列表随机抽取若干不重复词条
   ///
   /// 词条数不足 [count] 时按实际词条数返回，不做任何拼接组合。
+  /// 词典声明了 [NameDictionary.prefixLength] 时，先随机抽取一个词条的前缀，
+  /// 再把抽中词条的原前缀替换成该前缀；前缀字数超过词条本身长度时保持原样。
   static List<String> pickEntries(
     NameDictionary dictionary, {
     required int count,
@@ -44,13 +46,44 @@ class NameGenerator {
   }) {
     final entries = dictionary.entries.where((e) => e.trim().isNotEmpty).toList();
     if (entries.isEmpty) return const [];
-    if (entries.length <= count) return List<String>.of(entries)..shuffle(random);
-    final picked = <String>[];
-    final pool = List<String>.of(entries);
-    for (int i = 0; i < count && pool.isNotEmpty; i++) {
-      picked.add(pool.removeAt(random.nextInt(pool.length)));
+
+    final List<String> picked;
+    if (entries.length <= count) {
+      picked = List<String>.of(entries)..shuffle(random);
+    } else {
+      picked = <String>[];
+      final pool = List<String>.of(entries);
+      for (int i = 0; i < count && pool.isNotEmpty; i++) {
+        picked.add(pool.removeAt(random.nextInt(pool.length)));
+      }
     }
-    return picked;
+
+    final int prefixLength = dictionary.prefixLength;
+    if (prefixLength <= 0) return picked;
+    return [
+      for (final entry in picked)
+        _replacePrefix(entry, entries, prefixLength, random),
+    ];
+  }
+
+  /// 用随机词条的前缀替换 [entry] 的原前缀
+  ///
+  /// 新前缀取自随机词条的前 [length] 个字；词条本身不足 [length] 个字，
+  /// 或随机到的词条字数不足时，保持原词条不变。
+  static String _replacePrefix(
+    String entry,
+    List<String> sourcePool,
+    int length,
+    Random random,
+  ) {
+    final List<int> target = entry.runes.toList();
+    final String sourceEntry = sourcePool[random.nextInt(sourcePool.length)];
+    final List<int> source = sourceEntry.runes.toList();
+    if (target.length <= length || source.length < length) return entry;
+    return String.fromCharCodes(<int>[
+      ...source.take(length),
+      ...target.skip(length),
+    ]);
   }
 
   /// 批量生成名字
