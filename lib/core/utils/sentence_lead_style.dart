@@ -4,15 +4,15 @@ import 'package:flutter/material.dart';
 ///
 /// 句子按句读标点切分：段落起点以及「。，、；：？！…」等标点之后，
 /// 第一个非空白、非标点的字符即视为下一句的首字。
-/// 首字渲染为「加粗 + 字号放大到 1.5 倍」。
+/// 首字渲染为「加粗 + 字号放大到 1.25 倍」。
 ///
 /// 正文编辑器（re_editor 行样式）与阅读模式（分页 span）共用本工具，
 /// 保证两处切分规则完全一致。
 class SentenceLeadStyle {
   const SentenceLeadStyle._();
 
-  /// 首字字号相对正文字号的倍数（放大 0.5 → 1.5 倍）
-  static const double scale = 1.5;
+  /// 首字字号相对正文字号的倍数（放大 0.25 → 1.25 倍）
+  static const double scale = 1.25;
 
   /// 句读标点：命中后其后的第一个正文用字即为下一句首字
   ///
@@ -187,7 +187,7 @@ class SentenceLeadStyle {
     return (lineStarts: lineStarts, leadStarts: leadStarts);
   }
 
-  /// 首字样式：在基础样式上加粗并把字号放大到 1.5 倍
+  /// 首字样式：在基础样式上加粗并把字号放大到 1.25 倍
   ///
   /// 基础样式没有字号时只加粗，交由外层继承字号，避免产生 0 号字。
   static TextStyle emphasize(TextStyle baseStyle) {

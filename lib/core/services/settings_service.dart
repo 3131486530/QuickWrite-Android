@@ -1257,7 +1257,7 @@ class SettingsService extends ChangeNotifier {
 
   /// 更新是否开启句子首字加粗放大
   ///
-  /// 开启后正文编辑器与阅读模式的每句首字加粗并把字号放大到 1.5 倍。
+  /// 开启后正文编辑器与阅读模式的每句首字加粗并把字号放大到 1.25 倍。
   Future<bool> updateSentenceLeadEmphasisEnabled(bool value) async {
     final newSettings = _settings.copyWith(sentenceLeadEmphasisEnabled: value);
     return updateSettings(newSettings);
