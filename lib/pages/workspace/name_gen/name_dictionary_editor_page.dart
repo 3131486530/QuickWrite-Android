@@ -155,13 +155,6 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
       child: Row(
         children: [
-          Text(
-            '随机前缀',
-            style: context.bodyMedium?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(width: 8),
           DropdownButton<int>(
             value: _prefixLength,
             isDense: true,
@@ -180,7 +173,118 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
               );
             },
           ),
+          IconButton(
+            onPressed: () => _showPrefixHelp(context),
+            icon: const Icon(Icons.help_outline, size: 18),
+            color: colorScheme.onSurfaceVariant,
+            tooltip: '前缀用法',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+          ),
         ],
+      ),
+    );
+  }
+
+  /// 显示前缀用法的浮动说明卡片
+  ///
+  /// 不用对话框样式：小卡片浮在内容之上、无标题栏，点空白处即关闭。
+  Future<void> _showPrefixHelp(BuildContext context) {
+    return showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: '关闭前缀说明',
+      barrierColor: Colors.black.withValues(alpha: 0.12),
+      transitionDuration: const Duration(milliseconds: 140),
+      pageBuilder: (
+        BuildContext dialogContext,
+        Animation<double> animation,
+        Animation<double> secondaryAnimation,
+      ) {
+        final Size screen = MediaQuery.sizeOf(dialogContext);
+        return Align(
+          alignment: Alignment.topLeft,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: MediaQuery.paddingOf(dialogContext).top + 72,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: screen.width > 392 ? 360 : screen.width - 32,
+              ),
+              child: _buildPrefixHelpCard(dialogContext),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (
+        BuildContext context,
+        Animation<double> animation,
+        Animation<double> secondaryAnimation,
+        Widget child,
+      ) {
+        return FadeTransition(
+          opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+          child: child,
+        );
+      },
+    );
+  }
+
+  /// 前缀用法说明卡片
+  Widget _buildPrefixHelpCard(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final TextStyle? body = context.bodySmall?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+      height: 1.6,
+    );
+    return Material(
+      color: colorScheme.surface,
+      elevation: 6,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '前缀用法',
+              style: context.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            Text('无前缀：词条原样参与随机抽取。', style: body),
+            const SizedBox(height: 6),
+            Text(
+              '前 N 字：先随机抽一个词条，取它的前 N 个字作为新前缀；'
+              '再随机抽一个词条，把它的前 N 个字替换成该前缀。',
+              style: body,
+            ),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.4,
+                ),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '示例（前缀 2 字）\n'
+                '词条：腐朽的木棍、锋利的匕首、破旧的皮甲、生锈的铁剑\n'
+                '可能生成：锋利的木棍、生锈的铁剑、破旧的皮甲',
+                style: body,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text('词条本身不足 N 个字时不替换，保持原样。', style: body),
+          ],
+        ),
       ),
     );
   }
