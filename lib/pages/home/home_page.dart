@@ -12,11 +12,13 @@ import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/pages/home/about/about_page.dart';
 import 'package:quick_write/pages/home/bookshelf/bookshelf.dart';
 import 'package:quick_write/pages/home/cloud_sync/cloud_sync_page.dart';
+import 'package:quick_write/pages/home/help/help_page.dart';
 import 'package:quick_write/pages/home/recycle_bin/recycle_bin_page.dart';
 import 'package:quick_write/pages/home/settings/settings_page.dart';
 import 'package:quick_write/pages/home/statistics/stats_page.dart';
 import 'package:quick_write/pages/home/tools/tools_page.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
+
 import 'sidebar/sidebar.dart';
 
 /// 主页面
@@ -34,7 +36,9 @@ class _HomePageState extends State<HomePage> {
     // 菜单栏等外部入口通过该通知器请求切换主页内的页面
     HomeNavigationService.request.addListener(_handleNavigationRequest);
     // 请求可能在主页挂载前发出，首帧后补处理一次
-    WidgetsBinding.instance.addPostFrameCallback((_) => _handleNavigationRequest());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _handleNavigationRequest(),
+    );
   }
 
   @override
@@ -81,7 +85,10 @@ List<Widget> _buildHomePages() {
 
     // Index 2: 回收站
     // 注册回收站 Provider，管理回收站数据
-    ChangeNotifierProvider(create: (context) => RecycleBinProvider(), child: const RecycleBinPage()),
+    ChangeNotifierProvider(
+      create: (context) => RecycleBinProvider(),
+      child: const RecycleBinPage(),
+    ),
 
     // Index 3: 云同步（Provider 已在主页面层级注册，侧边栏的待确认角标需要共用）
     const CloudSyncPage(),
@@ -94,6 +101,9 @@ List<Widget> _buildHomePages() {
 
     // Index 6: 工具（仅移动端底部导航使用）
     const ToolsPage(),
+
+    // Index 7: 帮助
+    const HelpPage(),
   ];
 }
 
@@ -106,10 +116,14 @@ Widget _buildThemeToggle(BuildContext context) {
     height: 32,
     child: IconButton(
       icon: Icon(
-        themeProvider.themeMode == ThemeMode.dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+        themeProvider.themeMode == ThemeMode.dark
+            ? Icons.dark_mode_outlined
+            : Icons.light_mode_outlined,
       ),
       onPressed: () => themeProvider.setThemeMode(
-        themeProvider.themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
+        themeProvider.themeMode == ThemeMode.dark
+            ? ThemeMode.light
+            : ThemeMode.dark,
       ),
     ),
   );
@@ -157,7 +171,10 @@ class _DesktopHomeShell extends StatelessWidget {
           // 左侧侧边栏
           // 不再需要传递 selectedIndex 和 onIndexChanged，状态由 Provider 管理
           // 注册侧边栏状态 Provider，管理侧边栏的展开/收起状态
-          ChangeNotifierProvider(create: (context) => HomeSidebarProvider(), child: const SidebarWidget()),
+          ChangeNotifierProvider(
+            create: (context) => HomeSidebarProvider(),
+            child: const SidebarWidget(),
+          ),
           // 右侧主区域，Expanded 极其重要：它约束了右侧区域的宽度，防止内部组件引发无限尺寸错误
           Expanded(
             child: Scaffold(
@@ -165,7 +182,9 @@ class _DesktopHomeShell extends StatelessWidget {
               // macOS 上主题切换按钮隐藏：且标题栏右侧在 Mac 上不应出现冗余的自绘控件
               appBar: AppTitleBar(
                 height: 40,
-                actions: [if (!PlatformCapabilities.isMacOS) _buildThemeToggle(context)],
+                actions: [
+                  if (!PlatformCapabilities.isMacOS) _buildThemeToggle(context),
+                ],
               ),
               // 根据选中索引，显示右侧内容
               body: _buildDesktopHomeContent(context),
@@ -220,7 +239,8 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
     // 底部导航页面：首次返回提示用户，短时间内再次返回则退出应用
     final now = DateTime.now();
     final lastPressedAt = _lastBackPressedAt;
-    if (lastPressedAt == null || now.difference(lastPressedAt) > _backExitInterval) {
+    if (lastPressedAt == null ||
+        now.difference(lastPressedAt) > _backExitInterval) {
       _lastBackPressedAt = now;
       SnackBarService.show(context, '再按一次退出应用');
       return;
@@ -243,7 +263,9 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
       statusBarBrightness: theme.brightness,
       systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarIconBrightness: isDark
+          ? Brightness.light
+          : Brightness.dark,
     );
 
     // 返回键处理：停留在子页面时返回其来源页面，处于底部导航页面时连续两次返回退出应用
@@ -266,7 +288,8 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
           bottomNavigationBar: _CompactBottomBar(
             pages: HomeStateProvider.rootPages,
             selectedIndex: _primaryIndexOf(homeState),
-            onSelected: (index) => homeState.setPage(HomeStateProvider.rootPages[index]),
+            onSelected: (index) =>
+                homeState.setPage(HomeStateProvider.rootPages[index]),
           ),
         ),
       ),
@@ -293,7 +316,11 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
 /// 与 Material 自带的 NavigationBar 不同，它不使用选中指示胶囊，
 /// 仅通过图标与文字的高亮表现当前页面。
 class _CompactBottomBar extends StatelessWidget {
-  const _CompactBottomBar({required this.pages, required this.selectedIndex, required this.onSelected});
+  const _CompactBottomBar({
+    required this.pages,
+    required this.selectedIndex,
+    required this.onSelected,
+  });
 
   /// 需要展示的页面
   final List<HomePageEnum> pages;
@@ -312,7 +339,8 @@ class _CompactBottomBar extends StatelessWidget {
 
     return Material(
       // 复用全局导航栏主题的背景色，保持与整体风格一致
-      color: theme.navigationBarTheme.backgroundColor ?? theme.colorScheme.surface,
+      color:
+          theme.navigationBarTheme.backgroundColor ?? theme.colorScheme.surface,
       // 避开系统底部导航栏/手势条，避免导航项被遮挡
       child: SafeArea(
         top: false,
@@ -344,7 +372,9 @@ class _CompactBottomBar extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final bool isSelected = index == selectedIndex;
-    final Color color = isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant;
+    final Color color = isSelected
+        ? colorScheme.primary
+        : colorScheme.onSurfaceVariant;
 
     return InkWell(
       onTap: () => onSelected(index),

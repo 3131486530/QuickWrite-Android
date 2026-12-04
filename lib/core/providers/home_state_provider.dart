@@ -9,7 +9,8 @@ enum HomePageEnum {
   cloudSync(3, '云同步', Icons.cloud_outlined),
   settings(4, '设置', Icons.settings_rounded),
   about(5, '关于', Icons.info_outline_rounded),
-  tools(6, '工具', Icons.grid_view_rounded);
+  tools(6, '工具', Icons.grid_view_rounded),
+  help(7, '帮助', Icons.help_outline_rounded);
 
   final int pageIndex; // 页面索引
   final String title; // 页面标题
@@ -20,7 +21,7 @@ enum HomePageEnum {
 }
 
 /// 应用状态管理 Provider
-/// 
+///
 /// 使用 Provider 管理当前选中的页面状态，替代组件内部的 setState
 ///
 /// 成员按平台归属分为两区：上半区为桌面端与移动端共用的页面状态，
@@ -44,7 +45,7 @@ class HomeStateProvider extends ChangeNotifier {
       // 移动端专用：记录来源根页面，供子页面返回时定位来源（桌面端不依赖此字段）
       if (rootPages.contains(page)) _lastRootPage = page;
       _currentPage = page;
-      notifyListeners();  // 通知监听者状态已改变
+      notifyListeners(); // 通知监听者状态已改变
     }
   }
 
@@ -53,7 +54,7 @@ class HomeStateProvider extends ChangeNotifier {
   void setPageByIndex(int index) {
     final page = HomePageEnum.values.firstWhere(
       (p) => p.pageIndex == index,
-      orElse: () => HomePageEnum.bookshelf,  // 如果找不到对应索引，默认返回书架
+      orElse: () => HomePageEnum.bookshelf, // 如果找不到对应索引，默认返回书架
     );
     setPage(page);
   }

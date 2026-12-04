@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
 
 /// 工具页面（移动端）
 ///
@@ -45,10 +44,10 @@ class ToolsPage extends StatelessWidget {
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
           context,
-          icon: Icons.help_outline_rounded,
-          title: '帮助',
+          icon: HomePageEnum.help.icon,
+          title: HomePageEnum.help.title,
           subtitle: '使用指南与常见问题解答',
-          onTap: () => SnackBarService.show(context, '帮助功能即将上线'),
+          onTap: () => homeState.setPage(HomePageEnum.help),
         ),
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
@@ -101,7 +100,9 @@ class ToolsPage extends StatelessWidget {
       color: colorScheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -129,13 +130,17 @@ class ToolsPage extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                      style: context.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       subtitle,
                       style: context.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+                        color: colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.75,
+                        ),
                         height: 1.4,
                       ),
                     ),
@@ -144,7 +149,11 @@ class ToolsPage extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               // 进入箭头
-              Icon(Icons.chevron_right, size: 20, color: colorScheme.onSurfaceVariant),
+              Icon(
+                Icons.chevron_right,
+                size: 20,
+                color: colorScheme.onSurfaceVariant,
+              ),
             ],
           ),
         ),
