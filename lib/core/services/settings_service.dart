@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:async';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/constants/punctuation_symbols.dart';
@@ -13,24 +14,25 @@ import 'package:quick_write/core/theme/custom_theme.dart';
 import 'package:quick_write/core/theme/theme_store.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
+
 import 'app_paths.dart';
 import 'font_service.dart';
 
 /// 设置服务类
-/// 
+///
 /// 负责管理应用的全局设置，包括：
 /// - 配置文件的读写（存储在 文档/QuickWrite 目录下）
 /// - 应用首次启动时创建配置目录
 /// - 提供设置的获取、更新、保存功能
-/// 
+///
 /// 使用方式：
 /// ```dart
 /// // 初始化（在 main.dart 中调用）
 /// await SettingsService.instance.initialize();
-/// 
+///
 /// // 获取设置
 /// final settings = SettingsService.instance.settings;
-/// 
+///
 /// // 更新设置
 /// await SettingsService.instance.updateThemeMode(ThemeMode.dark);
 /// await SettingsService.instance.updateSettings(newSettings);
@@ -39,9 +41,9 @@ class SettingsService extends ChangeNotifier {
   // ================= 单例模式 =================
   static final SettingsService instance = SettingsService._internal();
   SettingsService._internal();
-  
+
   // ================= 常量定义 =================
-    
+
   /// SharedPreferences 中存储配置文件路径的 key
   static const String _configPathKey = 'config_file_path';
 
@@ -57,7 +59,7 @@ class SettingsService extends ChangeNotifier {
   static const String syncEntityId = 'appSettings';
 
   // ================= 状态属性 =================
-  
+
   /// 当前设置
   /// 使用当前平台的默认设置作为初始值，保持默认值单一数据源
   AppSettings _settings = _platformDefaults;
@@ -65,9 +67,10 @@ class SettingsService extends ChangeNotifier {
   /// 当前平台的默认设置
   ///
   /// 移动端与桌面端存在少量默认值差异（如大纲编辑器左右边距）
-  static AppSettings get _platformDefaults =>
-      PlatformCapabilities.isMobile ? AppSettings.mobileDefaults : AppSettings.defaults;
-  
+  static AppSettings get _platformDefaults => PlatformCapabilities.isMobile
+      ? AppSettings.mobileDefaults
+      : AppSettings.defaults;
+
   /// 获取当前设置（只读）
   AppSettings get settings => _settings;
 
@@ -80,11 +83,12 @@ class SettingsService extends ChangeNotifier {
 
   /// 解析后的快捷输入栏符号列表
   /// 设置变化时重新解析，避免每次读取按键时重复解析文本
-  List<PunctuationSymbol> _quickInputSymbols = PunctuationSymbols.quickInputKeys;
-  
+  List<PunctuationSymbol> _quickInputSymbols =
+      PunctuationSymbols.quickInputKeys;
+
   /// 配置文件完整路径
   String? _configFilePath;
-  
+
   /// 是否已初始化
   bool _isInitialized = false;
   bool get isInitialized => _isInitialized;
@@ -107,9 +111,9 @@ class SettingsService extends ChangeNotifier {
   static const int _saveDebounceDelay = 500;
 
   // ================= 初始化方法 =================
-  
+
   /// 初始化设置服务
-  /// 
+  ///
   /// 该方法应该在应用启动时调用（main.dart 中）
   /// 主要工作：
   /// 1. 确保 AppPaths 已初始化
@@ -119,28 +123,28 @@ class SettingsService extends ChangeNotifier {
       debugPrint('SettingsService 已经初始化，跳过重复初始化');
       return;
     }
-    
+
     try {
       // 确保 AppPaths 已初始化
       if (!AppPaths.instance.isInitialized) {
         await AppPaths.instance.initialize();
       }
-      
+
       // 从 AppPaths 获取配置文件路径
       _configFilePath = AppPaths.instance.configFilePath;
       debugPrint('配置文件路径: $_configFilePath');
-      
+
       // 保存配置目录路径到 SharedPreferences（方便后续使用）
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_configPathKey, AppPaths.instance.appRootPath);
-      
+
       // 加载配置文件
       await _loadSettings();
       _syncQuickInputSymbols();
-      
+
       // 加载自定义主题（独立存放于主题目录）
       _customThemes = await _themeStore.loadAll();
-      
+
       _isInitialized = true;
       debugPrint('SettingsService 初始化完成');
     } catch (e, stackTrace) {
@@ -153,7 +157,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   // ================= 配置文件读写 =================
-  
+
   /// 获取当前系统的默认字体
   String _getSystemDefaultFontFamily() {
     if (PlatformCapabilities.isWindows) {
@@ -178,9 +182,9 @@ class SettingsService extends ChangeNotifier {
       _settings = _platformDefaults;
       return;
     }
-    
+
     final configFile = File(_configFilePath!);
-    
+
     if (await configFile.exists()) {
       try {
         final content = await configFile.readAsString();
@@ -190,8 +194,9 @@ class SettingsService extends ChangeNotifier {
         if (_settingsSyncStamp == null) {
           // 旧版本配置没有时间戳，用文件修改时间兜底，避免被误判为刚改过
           try {
-            _settingsSyncStamp =
-                (await configFile.stat()).modified.toUtc().toIso8601String();
+            _settingsSyncStamp = (await configFile.stat()).modified
+                .toUtc()
+                .toIso8601String();
           } catch (e) {
             _settingsSyncStamp = _epochStamp;
           }
@@ -216,14 +221,14 @@ class SettingsService extends ChangeNotifier {
       await _saveSettings(stamp: _epochStamp);
     }
   }
-  
+
   /// 保存设置到配置文件
   Future<bool> _saveSettings({String? stamp}) async {
     if (_configFilePath == null) {
       debugPrint('配置文件路径为空，无法保存');
       return false;
     }
-    
+
     try {
       final configFile = File(_configFilePath!);
       final resolvedStamp = stamp ?? DateTime.now().toUtc().toIso8601String();
@@ -250,7 +255,8 @@ class SettingsService extends ChangeNotifier {
     try {
       String target = '${configFile.path}.corrupt';
       if (await File(target).exists()) {
-        target = '${configFile.path}.${DateTime.now().millisecondsSinceEpoch}.corrupt';
+        target =
+            '${configFile.path}.${DateTime.now().millisecondsSinceEpoch}.corrupt';
       }
       await configFile.copy(target);
       debugPrint('损坏的配置文件已备份: $target');
@@ -261,7 +267,9 @@ class SettingsService extends ChangeNotifier {
 
   /// 根据当前设置重新解析快捷输入栏符号列表
   void _syncQuickInputSymbols() {
-    _quickInputSymbols = PunctuationSymbols.parseSymbolList(_settings.quickInputSymbolsText);
+    _quickInputSymbols = PunctuationSymbols.parseSymbolList(
+      _settings.quickInputSymbolsText,
+    );
   }
 
   // ================= 云同步支持 =================
@@ -345,31 +353,31 @@ class SettingsService extends ChangeNotifier {
   }
 
   // ================= 主题设置相关 =================
-  
+
   /// 获取当前主题模式
   ThemeMode get themeMode => _settings.themeModeValue;
-  
+
   /// 更新主题模式
-  /// 
+  ///
   /// [mode] 新的主题模式
   /// 返回是否保存成功
   Future<bool> updateThemeMode(ThemeMode mode) async {
     final newSettings = _settings.copyWith(
       themeMode: AppSettings.themeModeToString(mode),
     );
-    
+
     if (newSettings == _settings) {
       debugPrint('主题设置未变化，跳过保存');
       return true;
     }
-    
+
     _settings = newSettings;
     final success = await _saveSettings();
-    
+
     if (success) {
       notifyListeners();
     }
-    
+
     return success;
   }
 
@@ -412,18 +420,17 @@ class SettingsService extends ChangeNotifier {
     final newSettings = _settings.copyWith(activeCustomThemeId: id);
     return updateSettings(newSettings);
   }
-  
+
   /// 是否在新窗口中打开工作台；仅 Windows 支持多窗口，其余平台恒为 false，
   /// 配置值保留待日后恢复
   ///
   /// 注意不能只排除 Linux/macOS：移动端同样没有多窗口能力，
   /// 一旦配置为 true（如从桌面端备份恢复），点书会被路由重定向拦截并尝试创建子窗口，
   /// 导致工作台完全无法打开
-  bool get openWorkspaceInNewWindow =>
-      PlatformCapabilities.supportsMultiWindow
-          ? _settings.openWorkspaceInNewWindow
-          : false;
-  
+  bool get openWorkspaceInNewWindow => PlatformCapabilities.supportsMultiWindow
+      ? _settings.openWorkspaceInNewWindow
+      : false;
+
   /// 更新是否在新窗口中打开工作台
   Future<bool> updateOpenWorkspaceInNewWindow(bool value) async {
     final newSettings = _settings.copyWith(openWorkspaceInNewWindow: value);
@@ -441,8 +448,9 @@ class SettingsService extends ChangeNotifier {
   /// 获取实际生效的关闭主窗口行为
   /// 多窗口模式下多个窗口同属一个进程，关闭主窗口会连带退出所有窗口，
   /// 因此该模式下固定为最小化至托盘，不允许用户修改
-  String get effectiveCloseWindowAction =>
-      isMultiWindowMode ? AppSettings.closeActionTray : _settings.closeWindowAction;
+  String get effectiveCloseWindowAction => isMultiWindowMode
+      ? AppSettings.closeActionTray
+      : _settings.closeWindowAction;
 
   /// 更新关闭主窗口行为
   Future<bool> updateCloseWindowAction(String value) async {
@@ -482,10 +490,10 @@ class SettingsService extends ChangeNotifier {
   }
 
   // ================= 暗色模式封面变暗设置相关 =================
-  
+
   /// 获取暗色模式下是否让封面变暗
   bool get dimCoverInDarkMode => _settings.dimCoverInDarkMode;
-  
+
   /// 更新暗色模式下是否让封面变暗
   Future<bool> updateDimCoverInDarkMode(bool value) async {
     final newSettings = _settings.copyWith(dimCoverInDarkMode: value);
@@ -533,49 +541,51 @@ class SettingsService extends ChangeNotifier {
   }
 
   // ================= 布局设置相关（右侧边栏 - 布局设置面板）=================
-  
+
   /// 获取是否显示章节标题
   bool get showChapterTitle => _settings.showChapterTitle;
-  
+
   /// 获取章节标题顶边距
   double get chapterTitleTopMargin => _settings.chapterTitleTopMargin;
-  
+
   /// 获取章节标题字体大小
   double get chapterTitleFontSize => _settings.chapterTitleFontSize;
-  
+
   /// 获取章节标题默认字号（像素）
-  double get defaultChapterTitleFontSize => AppSettings.defaults.chapterTitleFontSize;
+  double get defaultChapterTitleFontSize =>
+      AppSettings.defaults.chapterTitleFontSize;
 
   /// 获取章节标题字体名称（null 表示系统默认字体）
   ///
   /// 章节标题字体独立于正文字体与界面字体，默认使用系统字体
   String? get chapterTitleFontFamily => _settings.chapterTitleFontFamily;
-  
+
   /// 获取章节标题对齐方式（'center' 居中 / 'left' 向左对齐）
   String get chapterTitleAlignment => _settings.chapterTitleAlignment;
-  
+
   /// 章节标题是否向左对齐（false 表示居中）
   bool get isChapterTitleLeftAligned =>
       _settings.chapterTitleAlignment == AppSettings.chapterTitleAlignLeft;
-  
+
   /// 获取章节标题颜色（亮色主题，为 null 时使用主题默认颜色）
   String? get chapterTitleColorLight => _settings.chapterTitleColorLight;
 
   /// 获取章节标题颜色（暗色主题，为 null 时使用主题默认颜色）
   String? get chapterTitleColorDark => _settings.chapterTitleColorDark;
-  
+
   /// 获取页面顶边距
   double get topMargin => _settings.topMargin;
-  
+
   /// 获取页面左右边距
   double get horizontalMargin => _settings.horizontalMargin;
-  
+
   /// 获取页面底边距
   double get bottomMargin => _settings.bottomMargin;
-  
+
   /// 获取是否开启纸张模式
   /// 移动端不提供纸张模式，始终返回关闭
-  bool get isPageViewEnabled => PlatformCapabilities.isMobile ? false : _settings.isPageViewEnabled;
+  bool get isPageViewEnabled =>
+      PlatformCapabilities.isMobile ? false : _settings.isPageViewEnabled;
 
   /// 获取滚动条是否常驻显示
   bool get scrollbarAlwaysVisible => _settings.scrollbarAlwaysVisible;
@@ -584,7 +594,8 @@ class SettingsService extends ChangeNotifier {
   String get editorBackgroundMode => _settings.editorBackgroundMode;
 
   /// 获取编辑器背景色（亮色主题，为 null 时使用主题默认颜色）
-  String? get editorBackgroundColorLight => _settings.editorBackgroundColorLight;
+  String? get editorBackgroundColorLight =>
+      _settings.editorBackgroundColorLight;
 
   /// 获取编辑器背景色（暗色主题，为 null 时使用主题默认颜色）
   String? get editorBackgroundColorDark => _settings.editorBackgroundColorDark;
@@ -606,7 +617,8 @@ class SettingsService extends ChangeNotifier {
 
   /// 获取大纲编辑器页面视图模式
   /// 移动端不提供页面视图设置，始终返回默认模式
-  String get outlinePageViewMode => PlatformCapabilities.isMobile ? 'default' : _settings.outlinePageViewMode;
+  String get outlinePageViewMode =>
+      PlatformCapabilities.isMobile ? 'default' : _settings.outlinePageViewMode;
 
   /// 获取是否显示大纲编辑器底部的快捷键提示
   bool get outlineBottomHintEnabled => _settings.outlineBottomHintEnabled;
@@ -622,17 +634,23 @@ class SettingsService extends ChangeNotifier {
     final newSettings = _settings.copyWith(showChapterTitle: value);
     return updateSettings(newSettings);
   }
-  
+
   /// 更新章节标题顶边距
   /// [debounce] 是否使用防抖方式保存
-  Future<bool> updateChapterTitleTopMargin(double value, {bool debounce = false}) async {
+  Future<bool> updateChapterTitleTopMargin(
+    double value, {
+    bool debounce = false,
+  }) async {
     final newSettings = _settings.copyWith(chapterTitleTopMargin: value);
     return updateSettings(newSettings, debounce: debounce);
   }
 
   /// 更新章节标题字体大小
   /// [debounce] 是否使用防抖方式保存
-  Future<bool> updateChapterTitleFontSize(double value, {bool debounce = false}) async {
+  Future<bool> updateChapterTitleFontSize(
+    double value, {
+    bool debounce = false,
+  }) async {
     final newSettings = _settings.copyWith(chapterTitleFontSize: value);
     return updateSettings(newSettings, debounce: debounce);
   }
@@ -653,7 +671,7 @@ class SettingsService extends ChangeNotifier {
     );
     return updateSettings(newSettings);
   }
-  
+
   /// 更新章节标题颜色（亮色主题）
   Future<bool> updateChapterTitleColorLight(String? value) async {
     final newSettings = _settings.copyWith(chapterTitleColorLight: value);
@@ -665,7 +683,7 @@ class SettingsService extends ChangeNotifier {
     final newSettings = _settings.copyWith(chapterTitleColorDark: value);
     return updateSettings(newSettings);
   }
-  
+
   /// 更新页面顶边距
   /// [debounce] 是否使用防抖方式保存
   Future<bool> updateTopMargin(double value, {bool debounce = false}) async {
@@ -675,7 +693,10 @@ class SettingsService extends ChangeNotifier {
 
   /// 更新页面左右边距
   /// [debounce] 是否使用防抖方式保存
-  Future<bool> updateHorizontalMargin(double value, {bool debounce = false}) async {
+  Future<bool> updateHorizontalMargin(
+    double value, {
+    bool debounce = false,
+  }) async {
     final newSettings = _settings.copyWith(horizontalMargin: value);
     return updateSettings(newSettings, debounce: debounce);
   }
@@ -686,7 +707,7 @@ class SettingsService extends ChangeNotifier {
     final newSettings = _settings.copyWith(bottomMargin: value);
     return updateSettings(newSettings, debounce: debounce);
   }
-  
+
   /// 更新是否开启纸张模式
   Future<bool> updateIsPageViewEnabled(bool value) async {
     final newSettings = _settings.copyWith(isPageViewEnabled: value);
@@ -725,28 +746,40 @@ class SettingsService extends ChangeNotifier {
 
   /// 更新大纲编辑器顶边距
   /// [debounce] 是否使用防抖方式保存
-  Future<bool> updateOutlineTopMargin(double value, {bool debounce = false}) async {
+  Future<bool> updateOutlineTopMargin(
+    double value, {
+    bool debounce = false,
+  }) async {
     final newSettings = _settings.copyWith(outlineTopMargin: value);
     return updateSettings(newSettings, debounce: debounce);
   }
 
   /// 更新大纲编辑器左右边距
   /// [debounce] 是否使用防抖方式保存
-  Future<bool> updateOutlineHorizontalMargin(double value, {bool debounce = false}) async {
+  Future<bool> updateOutlineHorizontalMargin(
+    double value, {
+    bool debounce = false,
+  }) async {
     final newSettings = _settings.copyWith(outlineHorizontalMargin: value);
     return updateSettings(newSettings, debounce: debounce);
   }
 
   /// 更新大纲编辑器底边距
   /// [debounce] 是否使用防抖方式保存
-  Future<bool> updateOutlineBottomMargin(double value, {bool debounce = false}) async {
+  Future<bool> updateOutlineBottomMargin(
+    double value, {
+    bool debounce = false,
+  }) async {
     final newSettings = _settings.copyWith(outlineBottomMargin: value);
     return updateSettings(newSettings, debounce: debounce);
   }
 
   /// 更新大纲编辑器节点间距
   /// [debounce] 是否使用防抖方式保存
-  Future<bool> updateOutlineNodeSpacing(double value, {bool debounce = false}) async {
+  Future<bool> updateOutlineNodeSpacing(
+    double value, {
+    bool debounce = false,
+  }) async {
     final newSettings = _settings.copyWith(outlineNodeSpacing: value);
     return updateSettings(newSettings, debounce: debounce);
   }
@@ -776,22 +809,32 @@ class SettingsService extends ChangeNotifier {
   }
 
   // ================= 排版设置相关（右侧边栏 - 排版设置面板）=================
-  
+
   /// 获取字间距
   double get letterSpacing => _settings.letterSpacing;
-  
+
   /// 获取行间距倍数
   double get lineHeight => _settings.lineHeight;
-  
+
   /// 获取是否开启首行缩进
   bool get isFirstLineIndentEnabled => _settings.isFirstLineIndentEnabled;
 
   /// 获取是否用全角空格实现首行缩进
-  bool get isFullWidthSpaceIndentEnabled => _settings.isFullWidthSpaceIndentEnabled;
+  bool get isFullWidthSpaceIndentEnabled =>
+      _settings.isFullWidthSpaceIndentEnabled;
 
   /// 获取是否开启自动空行
   bool get autoLineBreak => _settings.autoLineBreak;
-  
+
+  /// 获取段落整理时是否按句末标点断行
+  bool get paragraphBreakEnabled => _settings.paragraphBreakEnabled;
+
+  /// 获取段落整理断行所用的句末标点
+  String get paragraphBreakMarks => _settings.paragraphBreakMarks;
+
+  /// 获取段落整理时是否忽略原有换行整篇重排
+  bool get paragraphReflowEnabled => _settings.paragraphReflowEnabled;
+
   /// 获取是否显示行间线条
   bool get showLineSeparator => _settings.showLineSeparator;
 
@@ -800,27 +843,27 @@ class SettingsService extends ChangeNotifier {
 
   /// 获取行间线不透明度（0.0 ~ 1.0）
   double get lineSeparatorOpacity => _settings.lineSeparatorOpacity;
-  
+
   // ================= 字体设置相关 =================
-  
+
   /// 获取字体名称
   String get fontFamily => _settings.fontFamily;
-  
+
   /// 获取字体大小
   double get fontSize => _settings.fontSize;
-  
+
   /// 获取正文默认字号（像素）
   double get defaultFontSize => AppSettings.defaults.fontSize;
-  
+
   /// 获取是否加粗
   bool get isBold => _settings.isBold;
-  
+
   /// 获取是否斜体
   bool get isItalic => _settings.isItalic;
-  
+
   /// 获取是否下划线
   bool get isUnderline => _settings.isUnderline;
-  
+
   /// 获取正文字体颜色（亮色主题，为 null 时使用主题默认颜色）
   String? get fontColorLight => _settings.fontColorLight;
 
@@ -843,7 +886,8 @@ class SettingsService extends ChangeNotifier {
   double get outlineTitleFontSize => _settings.outlineTitleFontSize;
 
   /// 获取大纲标题默认字号（像素）
-  double get defaultOutlineTitleFontSize => AppSettings.defaults.outlineTitleFontSize;
+  double get defaultOutlineTitleFontSize =>
+      AppSettings.defaults.outlineTitleFontSize;
 
   /// 大纲标题是否为向左对齐
   bool get isOutlineTitleLeftAligned =>
@@ -865,7 +909,8 @@ class SettingsService extends ChangeNotifier {
 
   /// 获取是否开启自动保存
   /// 移动端没有保存按钮，自动保存必须常开，始终返回开启
-  bool get autoSaveEnabled => PlatformCapabilities.isMobile ? true : _settings.autoSaveEnabled;
+  bool get autoSaveEnabled =>
+      PlatformCapabilities.isMobile ? true : _settings.autoSaveEnabled;
 
   /// 获取是否开启自动备份
   bool get autoBackupEnabled => _settings.autoBackupEnabled;
@@ -887,10 +932,12 @@ class SettingsService extends ChangeNotifier {
   bool get breathingCursorEnabled => _settings.breathingCursorEnabled;
 
   /// 获取字数浮窗是否显示本章字数
-  bool get wordCountFloatingWordCountEnabled => _settings.wordCountFloatingWordCountEnabled;
+  bool get wordCountFloatingWordCountEnabled =>
+      _settings.wordCountFloatingWordCountEnabled;
 
   /// 获取字数浮窗是否隐藏「字」后缀
-  bool get wordCountFloatingHideWordSuffix => _settings.wordCountFloatingHideWordSuffix;
+  bool get wordCountFloatingHideWordSuffix =>
+      _settings.wordCountFloatingHideWordSuffix;
 
   /// 获取光标颜色（亮色主题，null 表示跟随主题主色）
   String? get cursorColorLight => _settings.cursorColorLight;
@@ -903,70 +950,73 @@ class SettingsService extends ChangeNotifier {
 
   /// 获取预览模式是否启用
   /// 移动端不提供预览模式，始终返回关闭
-  bool get previewModeEnabled => PlatformCapabilities.isMobile ? false : _settings.previewModeEnabled;
+  bool get previewModeEnabled =>
+      PlatformCapabilities.isMobile ? false : _settings.previewModeEnabled;
 
   /// 获取移动端快捷输入栏是否启用
   bool get quickInputBarEnabled => _settings.quickInputBarEnabled;
 
   /// 获取标点符号自动补全是否启用
-  bool get punctuationAutoCompleteEnabled => _settings.punctuationAutoCompleteEnabled;
+  bool get punctuationAutoCompleteEnabled =>
+      _settings.punctuationAutoCompleteEnabled;
 
   /// 获取成对符号回车跳出是否启用
-  bool get pairedSymbolEnterJumpEnabled => _settings.pairedSymbolEnterJumpEnabled;
+  bool get pairedSymbolEnterJumpEnabled =>
+      _settings.pairedSymbolEnterJumpEnabled;
 
   /// 获取快捷输入栏右侧操作区左侧图标的动作
   ///
   /// 关键词高亮开关已下线（改为常驻开启），旧配置中残留该项时回退到默认动作，
   /// 避免快捷输入栏出现空白图标位。
   QuickInputAction get quickInputBarLeftAction => _normalizeQuickInputAction(
-        QuickInputAction.fromId(
-          _settings.quickInputBarLeftAction,
-          fallback: QuickInputAction.defaultLeft,
-        ),
-        fallback: QuickInputAction.defaultLeft,
-      );
+    QuickInputAction.fromId(
+      _settings.quickInputBarLeftAction,
+      fallback: QuickInputAction.defaultLeft,
+    ),
+    fallback: QuickInputAction.defaultLeft,
+  );
 
   /// 获取快捷输入栏右侧操作区右侧图标的动作
   QuickInputAction get quickInputBarRightAction => _normalizeQuickInputAction(
-        QuickInputAction.fromId(
-          _settings.quickInputBarRightAction,
-          fallback: QuickInputAction.defaultRight,
-        ),
-        fallback: QuickInputAction.defaultRight,
-      );
+    QuickInputAction.fromId(
+      _settings.quickInputBarRightAction,
+      fallback: QuickInputAction.defaultRight,
+    ),
+    fallback: QuickInputAction.defaultRight,
+  );
 
   /// 获取快捷输入栏右侧操作区第三个图标的动作
   ///
   /// 默认「无」，即右侧操作区只显示两个图标；设为具体动作后多出一个图标位
   QuickInputAction get quickInputBarThirdAction => _normalizeQuickInputAction(
-        QuickInputAction.fromId(
-          _settings.quickInputBarThirdAction,
-          fallback: QuickInputAction.none,
-        ),
-        fallback: QuickInputAction.none,
-      );
+    QuickInputAction.fromId(
+      _settings.quickInputBarThirdAction,
+      fallback: QuickInputAction.none,
+    ),
+    fallback: QuickInputAction.none,
+  );
 
   /// 获取快捷输入栏右侧操作区第四个图标的动作
   ///
   /// 与第三个图标一样默认「无」，只有设为具体动作时才会多出一个图标位
   QuickInputAction get quickInputBarFourthAction => _normalizeQuickInputAction(
-        QuickInputAction.fromId(
-          _settings.quickInputBarFourthAction,
-          fallback: QuickInputAction.none,
-        ),
-        fallback: QuickInputAction.none,
-      );
+    QuickInputAction.fromId(
+      _settings.quickInputBarFourthAction,
+      fallback: QuickInputAction.none,
+    ),
+    fallback: QuickInputAction.none,
+  );
 
   /// 获取快捷输入栏右侧操作区第五个图标的动作
   ///
   /// 与第四个图标一样默认「无」，只有设为具体动作时才会多出一个图标位
   QuickInputAction get quickInputBarFifthAction => _normalizeQuickInputAction(
-        QuickInputAction.fromId(
-          _settings.quickInputBarFifthAction,
-          fallback: QuickInputAction.none,
-        ),
-        fallback: QuickInputAction.none,
-      );
+    QuickInputAction.fromId(
+      _settings.quickInputBarFifthAction,
+      fallback: QuickInputAction.none,
+    ),
+    fallback: QuickInputAction.none,
+  );
 
   /// 大纲编辑器底部快捷输入（自定义符号栏）面板是否默认展开
   bool get outlineQuickInputPanelOpen => _settings.outlineQuickInputPanelOpen;
@@ -988,7 +1038,8 @@ class SettingsService extends ChangeNotifier {
   List<QuickPhrase> get quickPhrases => _settings.quickPhrases;
 
   /// 获取正文自动替换规则
-  List<TextReplacementRule> get textReplacementRules => _settings.textReplacementRules;
+  List<TextReplacementRule> get textReplacementRules =>
+      _settings.textReplacementRules;
 
   /// 正文自动替换总开关（默认关闭）
   bool get autoReplaceEnabled => _settings.autoReplaceEnabled;
@@ -1008,22 +1059,27 @@ class SettingsService extends ChangeNotifier {
   String get wordCountFloatingPosition => _settings.wordCountFloatingPosition;
 
   /// 获取字数浮窗是否显示码字速度
-  bool get wordCountFloatingSpeedEnabled => _settings.wordCountFloatingSpeedEnabled;
+  bool get wordCountFloatingSpeedEnabled =>
+      _settings.wordCountFloatingSpeedEnabled;
 
   /// 获取字数浮窗显示样式
-  WordCountFloatingMode get wordCountFloatingMode => _settings.wordCountFloatingMode;
+  WordCountFloatingMode get wordCountFloatingMode =>
+      _settings.wordCountFloatingMode;
 
   /// 字数浮窗字体名称（null 表示跟随系统字体）
-  String? get wordCountFloatingFontFamily => _settings.wordCountFloatingFontFamily;
+  String? get wordCountFloatingFontFamily =>
+      _settings.wordCountFloatingFontFamily;
 
   /// 字数浮窗字号（像素）
   double get wordCountFloatingFontSize => _settings.wordCountFloatingFontSize;
 
   /// 字数浮窗文字颜色（亮色主题，null 表示跟随主题）
-  String? get wordCountFloatingFontColorLight => _settings.wordCountFloatingFontColorLight;
+  String? get wordCountFloatingFontColorLight =>
+      _settings.wordCountFloatingFontColorLight;
 
   /// 字数浮窗文字颜色（暗色主题，null 表示跟随主题）
-  String? get wordCountFloatingFontColorDark => _settings.wordCountFloatingFontColorDark;
+  String? get wordCountFloatingFontColorDark =>
+      _settings.wordCountFloatingFontColorDark;
 
   // ================= 白板设置 =================
 
@@ -1040,20 +1096,26 @@ class SettingsService extends ChangeNotifier {
   String? get whiteboardFontColorDark => _settings.whiteboardFontColorDark;
 
   /// 白板标题字体名称（null 表示跟随系统字体）
-  String? get whiteboardHeadingFontFamily => _settings.whiteboardHeadingFontFamily;
+  String? get whiteboardHeadingFontFamily =>
+      _settings.whiteboardHeadingFontFamily;
 
   /// 白板标题字号（像素）
   double get whiteboardHeadingFontSize => _settings.whiteboardHeadingFontSize;
 
   /// 白板标题文字颜色（亮色主题，null 表示跟随主题）
-  String? get whiteboardHeadingFontColorLight => _settings.whiteboardHeadingFontColorLight;
+  String? get whiteboardHeadingFontColorLight =>
+      _settings.whiteboardHeadingFontColorLight;
 
   /// 白板标题文字颜色（暗色主题，null 表示跟随主题）
-  String? get whiteboardHeadingFontColorDark => _settings.whiteboardHeadingFontColorDark;
+  String? get whiteboardHeadingFontColorDark =>
+      _settings.whiteboardHeadingFontColorDark;
 
   /// 更新字间距
   /// [debounce] 是否使用防抖方式保存
-  Future<bool> updateLetterSpacing(double value, {bool debounce = false}) async {
+  Future<bool> updateLetterSpacing(
+    double value, {
+    bool debounce = false,
+  }) async {
     final newSettings = _settings.copyWith(letterSpacing: value);
     return updateSettings(newSettings, debounce: debounce);
   }
@@ -1064,39 +1126,39 @@ class SettingsService extends ChangeNotifier {
     final newSettings = _settings.copyWith(lineHeight: value);
     return updateSettings(newSettings, debounce: debounce);
   }
-  
+
   // ================= 字体设置相关 =================
-  
+
   /// 更新字体名称
   Future<bool> updateFontFamily(String value) async {
     final newSettings = _settings.copyWith(fontFamily: value);
     return updateSettings(newSettings);
   }
-  
+
   /// 更新字体大小
   Future<bool> updateFontSize(double value) async {
     final newSettings = _settings.copyWith(fontSize: value);
     return updateSettings(newSettings);
   }
-  
+
   /// 更新是否加粗
   Future<bool> updateIsBold(bool value) async {
     final newSettings = _settings.copyWith(isBold: value);
     return updateSettings(newSettings);
   }
-  
+
   /// 更新是否斜体
   Future<bool> updateIsItalic(bool value) async {
     final newSettings = _settings.copyWith(isItalic: value);
     return updateSettings(newSettings);
   }
-  
+
   /// 更新是否下划线
   Future<bool> updateIsUnderline(bool value) async {
     final newSettings = _settings.copyWith(isUnderline: value);
     return updateSettings(newSettings);
   }
-  
+
   /// 更新正文字体颜色（亮色主题）
   Future<bool> updateFontColorLight(String? value) async {
     final newSettings = _settings.copyWith(fontColorLight: value);
@@ -1196,7 +1258,6 @@ class SettingsService extends ChangeNotifier {
     await updateSettings(newSettings);
   }
 
-  
   /// 更新是否开启首行缩进
   Future<bool> updateIsFirstLineIndentEnabled(bool value) async {
     final newSettings = _settings.copyWith(isFirstLineIndentEnabled: value);
@@ -1205,7 +1266,9 @@ class SettingsService extends ChangeNotifier {
 
   /// 更新是否用全角空格实现首行缩进
   Future<bool> updateIsFullWidthSpaceIndentEnabled(bool value) async {
-    final newSettings = _settings.copyWith(isFullWidthSpaceIndentEnabled: value);
+    final newSettings = _settings.copyWith(
+      isFullWidthSpaceIndentEnabled: value,
+    );
     return updateSettings(newSettings);
   }
 
@@ -1214,7 +1277,27 @@ class SettingsService extends ChangeNotifier {
     final newSettings = _settings.copyWith(autoLineBreak: value);
     return updateSettings(newSettings);
   }
-  
+
+  /// 更新段落整理时是否按句末标点断行
+  Future<bool> updateParagraphBreakEnabled(bool value) async {
+    final newSettings = _settings.copyWith(paragraphBreakEnabled: value);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新段落整理断行所用的句末标点
+  ///
+  /// [marks] 为标点字符集合，顺序即写入设置的顺序
+  Future<bool> updateParagraphBreakMarks(String marks) async {
+    final newSettings = _settings.copyWith(paragraphBreakMarks: marks);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新段落整理时是否忽略原有换行整篇重排
+  Future<bool> updateParagraphReflowEnabled(bool value) async {
+    final newSettings = _settings.copyWith(paragraphReflowEnabled: value);
+    return updateSettings(newSettings);
+  }
+
   /// 更新是否显示行间线条
   Future<bool> updateShowLineSeparator(bool value) async {
     final newSettings = _settings.copyWith(showLineSeparator: value);
@@ -1229,7 +1312,10 @@ class SettingsService extends ChangeNotifier {
 
   /// 更新行间线不透明度
   /// [debounce] 是否使用防抖方式保存
-  Future<bool> updateLineSeparatorOpacity(double value, {bool debounce = false}) async {
+  Future<bool> updateLineSeparatorOpacity(
+    double value, {
+    bool debounce = false,
+  }) async {
     final newSettings = _settings.copyWith(lineSeparatorOpacity: value);
     return updateSettings(newSettings, debounce: debounce);
   }
@@ -1238,10 +1324,12 @@ class SettingsService extends ChangeNotifier {
   bool get dialogueHighlightEnabled => _settings.dialogueHighlightEnabled;
 
   /// 获取对话高亮颜色（亮色主题）
-  String? get dialogueHighlightColorLight => _settings.dialogueHighlightColorLight;
+  String? get dialogueHighlightColorLight =>
+      _settings.dialogueHighlightColorLight;
 
   /// 获取对话高亮颜色（暗色主题）
-  String? get dialogueHighlightColorDark => _settings.dialogueHighlightColorDark;
+  String? get dialogueHighlightColorDark =>
+      _settings.dialogueHighlightColorDark;
 
   /// 获取是否为高亮文字叠加加粗
   bool get highlightBoldEnabled => _settings.highlightBoldEnabled;
@@ -1307,7 +1395,10 @@ class SettingsService extends ChangeNotifier {
   /// 更新历史记录保存天数
   /// 1~365 表示保留对应天数，0 表示永久保留
   /// [debounce] 是否使用防抖方式保存
-  Future<bool> updateHistoryRetentionDays(int value, {bool debounce = false}) async {
+  Future<bool> updateHistoryRetentionDays(
+    int value, {
+    bool debounce = false,
+  }) async {
     final newSettings = _settings.copyWith(historyRetentionDays: value);
     return updateSettings(newSettings, debounce: debounce);
   }
@@ -1342,19 +1433,25 @@ class SettingsService extends ChangeNotifier {
 
   /// 更新字数浮窗的本章字数显示开关
   Future<bool> updateWordCountFloatingWordCountEnabled(bool value) async {
-    final newSettings = _settings.copyWith(wordCountFloatingWordCountEnabled: value);
+    final newSettings = _settings.copyWith(
+      wordCountFloatingWordCountEnabled: value,
+    );
     return updateSettings(newSettings);
   }
 
   /// 更新字数浮窗的「字」后缀显隐
   Future<bool> updateWordCountFloatingHideWordSuffix(bool value) async {
-    final newSettings = _settings.copyWith(wordCountFloatingHideWordSuffix: value);
+    final newSettings = _settings.copyWith(
+      wordCountFloatingHideWordSuffix: value,
+    );
     return updateSettings(newSettings);
   }
 
   /// 更新字数浮窗字体名称（null 表示跟随系统字体）
   Future<bool> updateWordCountFloatingFontFamily(String? fontFamily) async {
-    final newSettings = _settings.copyWith(wordCountFloatingFontFamily: fontFamily);
+    final newSettings = _settings.copyWith(
+      wordCountFloatingFontFamily: fontFamily,
+    );
     return updateSettings(newSettings);
   }
 
@@ -1366,13 +1463,17 @@ class SettingsService extends ChangeNotifier {
 
   /// 更新字数浮窗文字颜色（亮色主题，null 表示跟随主题）
   Future<bool> updateWordCountFloatingFontColorLight(String? colorHex) async {
-    final newSettings = _settings.copyWith(wordCountFloatingFontColorLight: colorHex);
+    final newSettings = _settings.copyWith(
+      wordCountFloatingFontColorLight: colorHex,
+    );
     return updateSettings(newSettings);
   }
 
   /// 更新字数浮窗文字颜色（暗色主题，null 表示跟随主题）
   Future<bool> updateWordCountFloatingFontColorDark(String? colorHex) async {
-    final newSettings = _settings.copyWith(wordCountFloatingFontColorDark: colorHex);
+    final newSettings = _settings.copyWith(
+      wordCountFloatingFontColorDark: colorHex,
+    );
     return updateSettings(newSettings);
   }
 
@@ -1402,7 +1503,9 @@ class SettingsService extends ChangeNotifier {
 
   /// 更新白板标题字体名称（null 表示跟随系统字体）
   Future<bool> updateWhiteboardHeadingFontFamily(String? fontFamily) async {
-    final newSettings = _settings.copyWith(whiteboardHeadingFontFamily: fontFamily);
+    final newSettings = _settings.copyWith(
+      whiteboardHeadingFontFamily: fontFamily,
+    );
     return updateSettings(newSettings);
   }
 
@@ -1414,13 +1517,17 @@ class SettingsService extends ChangeNotifier {
 
   /// 更新白板标题文字颜色（亮色主题，null 表示跟随主题）
   Future<bool> updateWhiteboardHeadingFontColorLight(String? colorHex) async {
-    final newSettings = _settings.copyWith(whiteboardHeadingFontColorLight: colorHex);
+    final newSettings = _settings.copyWith(
+      whiteboardHeadingFontColorLight: colorHex,
+    );
     return updateSettings(newSettings);
   }
 
   /// 更新白板标题文字颜色（暗色主题，null 表示跟随主题）
   Future<bool> updateWhiteboardHeadingFontColorDark(String? colorHex) async {
-    final newSettings = _settings.copyWith(whiteboardHeadingFontColorDark: colorHex);
+    final newSettings = _settings.copyWith(
+      whiteboardHeadingFontColorDark: colorHex,
+    );
     return updateSettings(newSettings);
   }
 
@@ -1460,7 +1567,9 @@ class SettingsService extends ChangeNotifier {
 
   /// 更新标点符号自动补全开关
   Future<bool> updatePunctuationAutoCompleteEnabled(bool value) async {
-    final newSettings = _settings.copyWith(punctuationAutoCompleteEnabled: value);
+    final newSettings = _settings.copyWith(
+      punctuationAutoCompleteEnabled: value,
+    );
     return updateSettings(newSettings);
   }
 
@@ -1521,7 +1630,9 @@ class SettingsService extends ChangeNotifier {
   }
 
   /// 更新正文自动替换规则
-  Future<bool> updateTextReplacementRules(List<TextReplacementRule> rules) async {
+  Future<bool> updateTextReplacementRules(
+    List<TextReplacementRule> rules,
+  ) async {
     final newSettings = _settings.copyWith(textReplacementRules: rules);
     return updateSettings(newSettings);
   }
@@ -1540,7 +1651,9 @@ class SettingsService extends ChangeNotifier {
 
   /// 更新字数浮窗码字速度开关
   Future<bool> updateWordCountFloatingSpeedEnabled(bool value) async {
-    final newSettings = _settings.copyWith(wordCountFloatingSpeedEnabled: value);
+    final newSettings = _settings.copyWith(
+      wordCountFloatingSpeedEnabled: value,
+    );
     return updateSettings(newSettings);
   }
 
@@ -1571,7 +1684,8 @@ class SettingsService extends ChangeNotifier {
   }
 
   /// 码字统计是否按章节记录今日字数
-  bool get statsChapterWordCountEnabled => _settings.statsChapterWordCountEnabled;
+  bool get statsChapterWordCountEnabled =>
+      _settings.statsChapterWordCountEnabled;
 
   /// 更新是否按章节记录今日字数
   Future<bool> updateStatsChapterWordCountEnabled(bool value) async {
@@ -1589,7 +1703,7 @@ class SettingsService extends ChangeNotifier {
   }
 
   // ================= 重置布局和排版设置 =================
-  
+
   /// 重置布局设置为默认值
   /// 从当前平台的默认设置获取默认值，保留其他设置不变
   Future<bool> resetLayoutSettings() async {
@@ -1603,7 +1717,8 @@ class SettingsService extends ChangeNotifier {
       scrollbarAlwaysVisible: AppSettings.defaults.scrollbarAlwaysVisible,
       // 编辑器背景设置
       editorBackgroundMode: AppSettings.defaults.editorBackgroundMode,
-      editorBackgroundColorLight: AppSettings.defaults.editorBackgroundColorLight,
+      editorBackgroundColorLight:
+          AppSettings.defaults.editorBackgroundColorLight,
       editorBackgroundColorDark: AppSettings.defaults.editorBackgroundColorDark,
       dimPaperBackground: AppSettings.defaults.dimPaperBackground,
       outlineTopMargin: _platformDefaults.outlineTopMargin,
@@ -1613,7 +1728,8 @@ class SettingsService extends ChangeNotifier {
       outlinePageViewMode: _platformDefaults.outlinePageViewMode,
       outlineBottomHintEnabled: _platformDefaults.outlineBottomHintEnabled,
       outlineShowTitle: _platformDefaults.outlineShowTitle,
-      outlineSentenceLeadEnabled: AppSettings.defaults.outlineSentenceLeadEnabled,
+      outlineSentenceLeadEnabled:
+          AppSettings.defaults.outlineSentenceLeadEnabled,
     );
     return updateSettings(newSettings);
   }
@@ -1629,7 +1745,7 @@ class SettingsService extends ChangeNotifier {
     );
     return updateSettings(newSettings);
   }
-  
+
   /// 重置排版设置为默认值
   /// 从 AppSettings.defaults 获取默认值，保留其他设置不变
   Future<bool> resetTypesetSettings() async {
@@ -1637,16 +1753,23 @@ class SettingsService extends ChangeNotifier {
       letterSpacing: AppSettings.defaults.letterSpacing,
       lineHeight: AppSettings.defaults.lineHeight,
       isFirstLineIndentEnabled: AppSettings.defaults.isFirstLineIndentEnabled,
-      isFullWidthSpaceIndentEnabled: AppSettings.defaults.isFullWidthSpaceIndentEnabled,
+      isFullWidthSpaceIndentEnabled:
+          AppSettings.defaults.isFullWidthSpaceIndentEnabled,
       autoLineBreak: AppSettings.defaults.autoLineBreak,
+      paragraphBreakEnabled: AppSettings.defaults.paragraphBreakEnabled,
+      paragraphBreakMarks: AppSettings.defaults.paragraphBreakMarks,
+      paragraphReflowEnabled: AppSettings.defaults.paragraphReflowEnabled,
       showLineSeparator: AppSettings.defaults.showLineSeparator,
       lineSeparatorStyle: AppSettings.defaults.lineSeparatorStyle,
       lineSeparatorOpacity: AppSettings.defaults.lineSeparatorOpacity,
       dialogueHighlightEnabled: AppSettings.defaults.dialogueHighlightEnabled,
-      dialogueHighlightColorLight: AppSettings.defaults.dialogueHighlightColorLight,
-      dialogueHighlightColorDark: AppSettings.defaults.dialogueHighlightColorDark,
+      dialogueHighlightColorLight:
+          AppSettings.defaults.dialogueHighlightColorLight,
+      dialogueHighlightColorDark:
+          AppSettings.defaults.dialogueHighlightColorDark,
       highlightBoldEnabled: AppSettings.defaults.highlightBoldEnabled,
-      sentenceLeadEmphasisEnabled: AppSettings.defaults.sentenceLeadEmphasisEnabled,
+      sentenceLeadEmphasisEnabled:
+          AppSettings.defaults.sentenceLeadEmphasisEnabled,
     );
     return updateSettings(newSettings);
   }
@@ -1661,21 +1784,25 @@ class SettingsService extends ChangeNotifier {
       historyRetentionDays: AppSettings.defaults.historyRetentionDays,
       openChapterCursorMode: AppSettings.defaults.openChapterCursorMode,
       quickInputBarEnabled: AppSettings.defaults.quickInputBarEnabled,
-      punctuationAutoCompleteEnabled: AppSettings.defaults.punctuationAutoCompleteEnabled,
-      pairedSymbolEnterJumpEnabled: AppSettings.defaults.pairedSymbolEnterJumpEnabled,
+      punctuationAutoCompleteEnabled:
+          AppSettings.defaults.punctuationAutoCompleteEnabled,
+      pairedSymbolEnterJumpEnabled:
+          AppSettings.defaults.pairedSymbolEnterJumpEnabled,
       quickInputBarLeftAction: AppSettings.defaults.quickInputBarLeftAction,
       quickInputBarRightAction: AppSettings.defaults.quickInputBarRightAction,
       quickInputBarThirdAction: AppSettings.defaults.quickInputBarThirdAction,
       quickInputBarFourthAction: AppSettings.defaults.quickInputBarFourthAction,
       quickInputBarFifthAction: AppSettings.defaults.quickInputBarFifthAction,
-      outlineQuickInputPanelOpen: AppSettings.defaults.outlineQuickInputPanelOpen,
+      outlineQuickInputPanelOpen:
+          AppSettings.defaults.outlineQuickInputPanelOpen,
       quickInputSymbolsText: AppSettings.defaults.quickInputSymbolsText,
       quickPhrases: AppSettings.defaults.quickPhrases,
       textReplacementRules: AppSettings.defaults.textReplacementRules,
       autoReplaceEnabled: AppSettings.defaults.autoReplaceEnabled,
       wordCountFloatingEnabled: AppSettings.defaults.wordCountFloatingEnabled,
       wordCountFloatingPosition: AppSettings.defaults.wordCountFloatingPosition,
-      wordCountFloatingSpeedEnabled: AppSettings.defaults.wordCountFloatingSpeedEnabled,
+      wordCountFloatingSpeedEnabled:
+          AppSettings.defaults.wordCountFloatingSpeedEnabled,
       wordCountFloatingMode: AppSettings.defaults.wordCountFloatingMode,
     );
     return updateSettings(newSettings);
@@ -1699,7 +1826,10 @@ class SettingsService extends ChangeNotifier {
   /// [newSettings] 新的设置对象
   /// [debounce] 是否使用防抖方式保存，适用于滑块拖动等连续操作场景
   /// 返回是否保存成功
-  Future<bool> updateSettings(AppSettings newSettings, {bool debounce = false}) async {
+  Future<bool> updateSettings(
+    AppSettings newSettings, {
+    bool debounce = false,
+  }) async {
     if (newSettings == _settings) {
       debugPrint('设置未变化，跳过保存');
       return true;
@@ -1750,36 +1880,36 @@ class SettingsService extends ChangeNotifier {
     _saveDebounceTimer?.cancel();
     _saveDebounceTimer = null;
   }
-  
+
   /// 重置所有设置为默认值
   Future<bool> resetToDefault() async {
     _settings = _platformDefaults;
     _syncQuickInputSymbols();
     final success = await _saveSettings();
-    
+
     if (success) {
       notifyListeners();
     }
-    
+
     return success;
   }
 
   // ================= 工具方法 =================
-  
+
   /// 获取配置目录路径
   Future<String?> getConfigDirectory() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(_configPathKey);
   }
-  
+
   /// 导出配置到指定路径
   Future<bool> exportConfig(String targetPath) async {
     if (_configFilePath == null) return false;
-    
+
     try {
       final sourceFile = File(_configFilePath!);
       if (!await sourceFile.exists()) return false;
-      
+
       await sourceFile.copy(targetPath);
       debugPrint('配置已导出到: $targetPath');
       return true;
@@ -1788,23 +1918,23 @@ class SettingsService extends ChangeNotifier {
       return false;
     }
   }
-  
+
   /// 从指定路径导入配置
   Future<bool> importConfig(String sourcePath) async {
     if (_configFilePath == null) return false;
-    
+
     try {
       final sourceFile = File(sourcePath);
       if (!await sourceFile.exists()) return false;
-      
+
       final content = await sourceFile.readAsString();
       final jsonMap = json.decode(content) as Map<String, dynamic>;
       _settings = AppSettings.fromJson(jsonMap);
       _syncQuickInputSymbols();
-      
+
       await _saveSettings();
       notifyListeners();
-      
+
       debugPrint('配置已从 $sourcePath 导入');
       return true;
     } catch (e) {

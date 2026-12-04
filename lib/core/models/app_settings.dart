@@ -5,7 +5,7 @@ import 'package:quick_write/core/models/quick_phrase.dart';
 import 'package:quick_write/core/models/text_replacement_rule.dart';
 
 /// 应用全局设置模型类
-/// 
+///
 /// 该类定义了应用的所有设置项，使用 JSON 序列化/反序列化来支持配置文件的读写
 class AppSettings {
   // ================= 主题设置 =================
@@ -64,22 +64,22 @@ class AppSettings {
   final bool autoCheckUpdate;
 
   // ================= 编辑器字体设置 =================
-  
+
   /// 字体名称
   final String fontFamily;
-  
+
   /// 字体大小（单位：像素）
   final double fontSize;
-  
+
   /// 是否加粗
   final bool isBold;
-  
+
   /// 是否斜体
   final bool isItalic;
-  
+
   /// 是否下划线
   final bool isUnderline;
-  
+
   /// 正文字体颜色（亮色主题，十六进制字符串）
   final String? fontColorLight;
 
@@ -119,13 +119,13 @@ class AppSettings {
   final String? outlineContentColorDark;
 
   // ================= 布局设置（右侧边栏 - 布局设置面板）=================
-  
+
   /// 是否显示章节标题
   final bool showChapterTitle;
-  
+
   /// 章节标题顶边距（单位：像素）
   final double chapterTitleTopMargin;
-  
+
   /// 章节标题字体大小（单位：像素）
   final double chapterTitleFontSize;
 
@@ -133,26 +133,26 @@ class AppSettings {
   ///
   /// null 表示使用系统默认字体；该字体独立于正文字体与界面字体
   final String? chapterTitleFontFamily;
-  
+
   /// 章节标题对齐方式
   /// 'center' - 居中 / 'left' - 向左对齐
   final String chapterTitleAlignment;
-  
+
   /// 章节标题颜色（亮色主题，十六进制字符串）
   final String? chapterTitleColorLight;
 
   /// 章节标题颜色（暗色主题，十六进制字符串）
   final String? chapterTitleColorDark;
-  
+
   /// 页面顶边距（单位：百分比）
   final double topMargin;
-  
+
   /// 页面左右边距（单位：百分比）
   final double horizontalMargin;
-  
+
   /// 页面底边距（单位：百分比）
   final double bottomMargin;
-  
+
   /// 是否开启纸张模式
   /// 开启后正文编辑器内容以 A4 纸宽度显示，并具备纸张背景色与投影效果
   final bool isPageViewEnabled;
@@ -209,13 +209,13 @@ class AppSettings {
   final bool outlineSentenceLeadEnabled;
 
   // ================= 排版设置（右侧边栏 - 排版设置面板）=================
-  
+
   /// 字间距（单位：像素，负值表示紧凑）
   final double letterSpacing;
-  
+
   /// 行间距倍数（1.0 = 单倍行距）
   final double lineHeight;
-  
+
   /// 是否开启首行缩进
   final bool isFirstLineIndentEnabled;
 
@@ -228,7 +228,16 @@ class AppSettings {
 
   /// 是否开启自动空行（段间距）
   final bool autoLineBreak;
-  
+
+  /// 段落整理时是否按句末标点断行
+  final bool paragraphBreakEnabled;
+
+  /// 段落整理断行所用的句末标点，每个字符视为一种标点
+  final String paragraphBreakMarks;
+
+  /// 段落整理时是否忽略原有换行、把整篇重新断句
+  final bool paragraphReflowEnabled;
+
   /// 是否显示行间线条
   final bool showLineSeparator;
 
@@ -257,13 +266,13 @@ class AppSettings {
   final bool sentenceLeadEmphasisEnabled;
 
   // ================= 其他设置（右侧边栏 - 其他设置面板）=================
-  
+
   /// 是否开启自动保存
   final bool autoSaveEnabled;
-  
+
   /// 是否开启自动备份
   final bool autoBackupEnabled;
-  
+
   /// 备份间隔（单位：分钟）
   final int backupInterval;
 
@@ -482,7 +491,6 @@ class AppSettings {
   /// 当前与桌面端默认值保持一致，保留独立常量以便后续按平台差异化
   static const AppSettings mobileDefaults = AppSettings();
 
-
   // ================= 构造函数 =================
   const AppSettings({
     this.themeMode = 'system',
@@ -517,7 +525,8 @@ class AppSettings {
     this.isPageViewEnabled = false, // 纸张模式
     this.scrollbarAlwaysVisible = false, // 滚动条是否常驻显示
     // 编辑器背景设置
-    this.editorBackgroundMode = 'default', // 编辑器背景色模式（default 跟随主题 / custom 自定义）
+    this.editorBackgroundMode =
+        'default', // 编辑器背景色模式（default 跟随主题 / custom 自定义）
     this.editorBackgroundColorLight, // 编辑器背景色（亮色主题，十六进制字符串）
     this.editorBackgroundColorDark, // 编辑器背景色（暗色主题，十六进制字符串）
     this.dimPaperBackground = false, // 纸张模式背景淡化开关
@@ -536,6 +545,9 @@ class AppSettings {
     this.isFirstLineIndentEnabled = true, // 是否开启首行缩进
     this.isFullWidthSpaceIndentEnabled = false, // 是否用全角空格实现首行缩进
     this.autoLineBreak = false, // 是否开启自动空行
+    this.paragraphBreakEnabled = true, // 段落整理是否按句末标点断行
+    this.paragraphBreakMarks = '。！？…', // 段落整理断行所用的句末标点
+    this.paragraphReflowEnabled = true, // 段落整理是否忽略原有换行整篇重排
     this.showLineSeparator = false, // 是否显示行间线条
     this.lineSeparatorStyle = 'dashed', // 行间线样式（dashed/solid）
     this.lineSeparatorOpacity = 0.3, // 行间线不透明度
@@ -615,7 +627,7 @@ class AppSettings {
   });
 
   // ================= JSON 序列化 =================
-  
+
   /// 从 JSON Map 创建 AppSettings 实例
   /// 所有默认值均从 defaults 常量获取，确保与构造函数一致
   /// 支持新的嵌套 JSON 结构：global、editor 两大类
@@ -629,187 +641,370 @@ class AppSettings {
     final fontJson = editorJson['font'] as Map<String, dynamic>? ?? {};
     final fontColorJson = fontJson['color'] as Map<String, dynamic>? ?? {};
     final layoutJson = editorJson['layout'] as Map<String, dynamic>? ?? {};
-    final chapterTitleJson = layoutJson['chapterTitle'] as Map<String, dynamic>? ?? {};
-    final chapterTitleColorJson = chapterTitleJson['color'] as Map<String, dynamic>? ?? {};
+    final chapterTitleJson =
+        layoutJson['chapterTitle'] as Map<String, dynamic>? ?? {};
+    final chapterTitleColorJson =
+        chapterTitleJson['color'] as Map<String, dynamic>? ?? {};
     final pageJson = layoutJson['page'] as Map<String, dynamic>? ?? {};
-    final backgroundJson = layoutJson['background'] as Map<String, dynamic>? ?? {};
-    final backgroundColorJson = backgroundJson['color'] as Map<String, dynamic>? ?? {};
-    final outlineLayoutJson = layoutJson['outline'] as Map<String, dynamic>? ?? {};
-    final typographyJson = editorJson['typography'] as Map<String, dynamic>? ?? {};
+    final backgroundJson =
+        layoutJson['background'] as Map<String, dynamic>? ?? {};
+    final backgroundColorJson =
+        backgroundJson['color'] as Map<String, dynamic>? ?? {};
+    final outlineLayoutJson =
+        layoutJson['outline'] as Map<String, dynamic>? ?? {};
+    final typographyJson =
+        editorJson['typography'] as Map<String, dynamic>? ?? {};
     final autoSaveJson = editorJson['autoSave'] as Map<String, dynamic>? ?? {};
-    final autoBackupJson = editorJson['autoBackup'] as Map<String, dynamic>? ?? {};
-    final wordCountFloatingJson = editorJson['wordCountFloating'] as Map<String, dynamic>? ?? {};
-    final whiteboardJson = editorJson['whiteboard'] as Map<String, dynamic>? ?? {};
-    final writingStatsJson = editorJson['writingStats'] as Map<String, dynamic>? ?? {};
-    final textReplacementJson = editorJson['textReplacement'] as Map<String, dynamic>? ?? {};
+    final autoBackupJson =
+        editorJson['autoBackup'] as Map<String, dynamic>? ?? {};
+    final wordCountFloatingJson =
+        editorJson['wordCountFloating'] as Map<String, dynamic>? ?? {};
+    final whiteboardJson =
+        editorJson['whiteboard'] as Map<String, dynamic>? ?? {};
+    final writingStatsJson =
+        editorJson['writingStats'] as Map<String, dynamic>? ?? {};
+    final textReplacementJson =
+        editorJson['textReplacement'] as Map<String, dynamic>? ?? {};
 
     return AppSettings(
       // 主题设置（全局）
       themeMode: themeJson['mode'] as String? ?? defaults.themeMode,
-      dimCoverInDarkMode: themeJson['dimCoverInDarkMode'] as bool? ?? defaults.dimCoverInDarkMode,
+      dimCoverInDarkMode:
+          themeJson['dimCoverInDarkMode'] as bool? ??
+          defaults.dimCoverInDarkMode,
       activeCustomThemeId: themeJson['activeCustomThemeId'] as String?,
 
       // 应用界面字体（全局）
-      appFontFamily: globalJson['appFontFamily'] as String? ?? defaults.appFontFamily,
-      appFontScale: (globalJson['appFontScale'] as num?)?.toDouble() ?? defaults.appFontScale,
-      uiFontColorLight: globalJson['uiFontColorLight'] as String? ?? defaults.uiFontColorLight,
-      uiFontColorDark: globalJson['uiFontColorDark'] as String? ?? defaults.uiFontColorDark,
-      
+      appFontFamily:
+          globalJson['appFontFamily'] as String? ?? defaults.appFontFamily,
+      appFontScale:
+          (globalJson['appFontScale'] as num?)?.toDouble() ??
+          defaults.appFontScale,
+      uiFontColorLight:
+          globalJson['uiFontColorLight'] as String? ??
+          defaults.uiFontColorLight,
+      uiFontColorDark:
+          globalJson['uiFontColorDark'] as String? ?? defaults.uiFontColorDark,
+
       // 多窗口设置（全局）
-      openWorkspaceInNewWindow: globalJson['openWorkspaceInNewWindow'] as bool? ?? defaults.openWorkspaceInNewWindow,
-      closeWindowAction: globalJson['closeWindowAction'] as String? ?? defaults.closeWindowAction,
+      openWorkspaceInNewWindow:
+          globalJson['openWorkspaceInNewWindow'] as bool? ??
+          defaults.openWorkspaceInNewWindow,
+      closeWindowAction:
+          globalJson['closeWindowAction'] as String? ??
+          defaults.closeWindowAction,
 
       // 启动与恢复设置（全局）
-      autoOpenLastWorkOnStartup: globalJson['autoOpenLastWorkOnStartup'] as bool? ?? defaults.autoOpenLastWorkOnStartup,
-      restoreTabsOnOpenWork: globalJson['restoreTabsOnOpenWork'] as bool? ?? defaults.restoreTabsOnOpenWork,
+      autoOpenLastWorkOnStartup:
+          globalJson['autoOpenLastWorkOnStartup'] as bool? ??
+          defaults.autoOpenLastWorkOnStartup,
+      restoreTabsOnOpenWork:
+          globalJson['restoreTabsOnOpenWork'] as bool? ??
+          defaults.restoreTabsOnOpenWork,
 
       // 更新设置（全局）
-      autoCheckUpdate: globalJson['autoCheckUpdate'] as bool? ?? defaults.autoCheckUpdate,
-      
+      autoCheckUpdate:
+          globalJson['autoCheckUpdate'] as bool? ?? defaults.autoCheckUpdate,
+
       // 布局设置（编辑器）
-      showChapterTitle: chapterTitleJson['show'] as bool? ?? defaults.showChapterTitle,
-      chapterTitleTopMargin: (chapterTitleJson['topMargin'] as num?)?.toDouble() ?? defaults.chapterTitleTopMargin,
-      chapterTitleFontSize: (chapterTitleJson['fontSize'] as num?)?.toDouble() ?? defaults.chapterTitleFontSize,
-      chapterTitleFontFamily: chapterTitleJson['family'] as String? ?? defaults.chapterTitleFontFamily,
-      chapterTitleAlignment: chapterTitleJson['alignment'] as String? ?? defaults.chapterTitleAlignment,
-      chapterTitleColorLight: chapterTitleColorJson['light'] as String? ?? defaults.chapterTitleColorLight,
-      chapterTitleColorDark: chapterTitleColorJson['dark'] as String? ?? defaults.chapterTitleColorDark,
-      topMargin: (pageJson['topMargin'] as num?)?.toDouble() ?? defaults.topMargin,
-      horizontalMargin: (pageJson['horizontalMargin'] as num?)?.toDouble() ?? defaults.horizontalMargin,
-      bottomMargin: (pageJson['bottomMargin'] as num?)?.toDouble() ?? defaults.bottomMargin,
-      isPageViewEnabled: pageJson['viewEnabled'] as bool? ?? defaults.isPageViewEnabled,
-      scrollbarAlwaysVisible: pageJson['scrollbarAlwaysVisible'] as bool? ?? defaults.scrollbarAlwaysVisible,
+      showChapterTitle:
+          chapterTitleJson['show'] as bool? ?? defaults.showChapterTitle,
+      chapterTitleTopMargin:
+          (chapterTitleJson['topMargin'] as num?)?.toDouble() ??
+          defaults.chapterTitleTopMargin,
+      chapterTitleFontSize:
+          (chapterTitleJson['fontSize'] as num?)?.toDouble() ??
+          defaults.chapterTitleFontSize,
+      chapterTitleFontFamily:
+          chapterTitleJson['family'] as String? ??
+          defaults.chapterTitleFontFamily,
+      chapterTitleAlignment:
+          chapterTitleJson['alignment'] as String? ??
+          defaults.chapterTitleAlignment,
+      chapterTitleColorLight:
+          chapterTitleColorJson['light'] as String? ??
+          defaults.chapterTitleColorLight,
+      chapterTitleColorDark:
+          chapterTitleColorJson['dark'] as String? ??
+          defaults.chapterTitleColorDark,
+      topMargin:
+          (pageJson['topMargin'] as num?)?.toDouble() ?? defaults.topMargin,
+      horizontalMargin:
+          (pageJson['horizontalMargin'] as num?)?.toDouble() ??
+          defaults.horizontalMargin,
+      bottomMargin:
+          (pageJson['bottomMargin'] as num?)?.toDouble() ??
+          defaults.bottomMargin,
+      isPageViewEnabled:
+          pageJson['viewEnabled'] as bool? ?? defaults.isPageViewEnabled,
+      scrollbarAlwaysVisible:
+          pageJson['scrollbarAlwaysVisible'] as bool? ??
+          defaults.scrollbarAlwaysVisible,
 
       // 编辑器背景设置（编辑器）
-      editorBackgroundMode: backgroundJson['mode'] as String? ?? defaults.editorBackgroundMode,
-      editorBackgroundColorLight: backgroundColorJson['light'] as String? ?? defaults.editorBackgroundColorLight,
-      editorBackgroundColorDark: backgroundColorJson['dark'] as String? ?? defaults.editorBackgroundColorDark,
-      dimPaperBackground: backgroundJson['dimPaper'] as bool? ?? defaults.dimPaperBackground,
+      editorBackgroundMode:
+          backgroundJson['mode'] as String? ?? defaults.editorBackgroundMode,
+      editorBackgroundColorLight:
+          backgroundColorJson['light'] as String? ??
+          defaults.editorBackgroundColorLight,
+      editorBackgroundColorDark:
+          backgroundColorJson['dark'] as String? ??
+          defaults.editorBackgroundColorDark,
+      dimPaperBackground:
+          backgroundJson['dimPaper'] as bool? ?? defaults.dimPaperBackground,
 
       // 大纲编辑器布局设置（编辑器）
-      outlineTopMargin: (outlineLayoutJson['topMargin'] as num?)?.toDouble() ?? defaults.outlineTopMargin,
-      outlineHorizontalMargin: (outlineLayoutJson['horizontalMargin'] as num?)?.toDouble() ?? defaults.outlineHorizontalMargin,
-      outlineBottomMargin: (outlineLayoutJson['bottomMargin'] as num?)?.toDouble() ?? defaults.outlineBottomMargin,
-      outlineNodeSpacing: (outlineLayoutJson['nodeSpacing'] as num?)?.toDouble() ?? defaults.outlineNodeSpacing,
-      outlinePageViewMode: outlineLayoutJson['pageViewMode'] as String? ?? defaults.outlinePageViewMode,
-      outlineBottomHintEnabled: outlineLayoutJson['bottomHintEnabled'] as bool? ?? defaults.outlineBottomHintEnabled,
-      outlineShowTitle: outlineLayoutJson['showTitle'] as bool? ?? defaults.outlineShowTitle,
-      outlineSentenceLeadEnabled: outlineLayoutJson['sentenceLead'] as bool? ?? defaults.outlineSentenceLeadEnabled,
+      outlineTopMargin:
+          (outlineLayoutJson['topMargin'] as num?)?.toDouble() ??
+          defaults.outlineTopMargin,
+      outlineHorizontalMargin:
+          (outlineLayoutJson['horizontalMargin'] as num?)?.toDouble() ??
+          defaults.outlineHorizontalMargin,
+      outlineBottomMargin:
+          (outlineLayoutJson['bottomMargin'] as num?)?.toDouble() ??
+          defaults.outlineBottomMargin,
+      outlineNodeSpacing:
+          (outlineLayoutJson['nodeSpacing'] as num?)?.toDouble() ??
+          defaults.outlineNodeSpacing,
+      outlinePageViewMode:
+          outlineLayoutJson['pageViewMode'] as String? ??
+          defaults.outlinePageViewMode,
+      outlineBottomHintEnabled:
+          outlineLayoutJson['bottomHintEnabled'] as bool? ??
+          defaults.outlineBottomHintEnabled,
+      outlineShowTitle:
+          outlineLayoutJson['showTitle'] as bool? ?? defaults.outlineShowTitle,
+      outlineSentenceLeadEnabled:
+          outlineLayoutJson['sentenceLead'] as bool? ??
+          defaults.outlineSentenceLeadEnabled,
 
       // 排版设置（编辑器）
-      letterSpacing: (typographyJson['letterSpacing'] as num?)?.toDouble() ?? defaults.letterSpacing,
-      lineHeight: (typographyJson['lineHeight'] as num?)?.toDouble() ?? defaults.lineHeight,
-      isFirstLineIndentEnabled: typographyJson['firstLineIndent'] as bool? ?? defaults.isFirstLineIndentEnabled,
-      isFullWidthSpaceIndentEnabled: typographyJson['fullWidthSpaceIndent'] as bool? ?? defaults.isFullWidthSpaceIndentEnabled,
-      autoLineBreak: typographyJson['autoLineBreak'] as bool? ?? defaults.autoLineBreak,
-      showLineSeparator: typographyJson['lineSeparator'] as bool? ?? defaults.showLineSeparator,
-      lineSeparatorStyle: typographyJson['lineSeparatorStyle'] as String? ?? defaults.lineSeparatorStyle,
-      lineSeparatorOpacity: (typographyJson['lineSeparatorOpacity'] as num?)?.toDouble() ?? defaults.lineSeparatorOpacity,
-      dialogueHighlightEnabled: typographyJson['dialogueHighlight'] as bool? ?? defaults.dialogueHighlightEnabled,
-      dialogueHighlightColorLight: typographyJson['dialogueHighlightColorLight'] as String? ?? defaults.dialogueHighlightColorLight,
-      dialogueHighlightColorDark: typographyJson['dialogueHighlightColorDark'] as String? ?? defaults.dialogueHighlightColorDark,
-      highlightBoldEnabled: typographyJson['highlightBold'] as bool? ?? defaults.highlightBoldEnabled,
-      sentenceLeadEmphasisEnabled: typographyJson['sentenceLeadEmphasis'] as bool? ?? defaults.sentenceLeadEmphasisEnabled,
-      
+      letterSpacing:
+          (typographyJson['letterSpacing'] as num?)?.toDouble() ??
+          defaults.letterSpacing,
+      lineHeight:
+          (typographyJson['lineHeight'] as num?)?.toDouble() ??
+          defaults.lineHeight,
+      isFirstLineIndentEnabled:
+          typographyJson['firstLineIndent'] as bool? ??
+          defaults.isFirstLineIndentEnabled,
+      isFullWidthSpaceIndentEnabled:
+          typographyJson['fullWidthSpaceIndent'] as bool? ??
+          defaults.isFullWidthSpaceIndentEnabled,
+      autoLineBreak:
+          typographyJson['autoLineBreak'] as bool? ?? defaults.autoLineBreak,
+      paragraphBreakEnabled:
+          typographyJson['paragraphBreak'] as bool? ??
+          defaults.paragraphBreakEnabled,
+      paragraphBreakMarks:
+          typographyJson['paragraphBreakMarks'] as String? ??
+          defaults.paragraphBreakMarks,
+      paragraphReflowEnabled:
+          typographyJson['paragraphReflow'] as bool? ??
+          defaults.paragraphReflowEnabled,
+      showLineSeparator:
+          typographyJson['lineSeparator'] as bool? ??
+          defaults.showLineSeparator,
+      lineSeparatorStyle:
+          typographyJson['lineSeparatorStyle'] as String? ??
+          defaults.lineSeparatorStyle,
+      lineSeparatorOpacity:
+          (typographyJson['lineSeparatorOpacity'] as num?)?.toDouble() ??
+          defaults.lineSeparatorOpacity,
+      dialogueHighlightEnabled:
+          typographyJson['dialogueHighlight'] as bool? ??
+          defaults.dialogueHighlightEnabled,
+      dialogueHighlightColorLight:
+          typographyJson['dialogueHighlightColorLight'] as String? ??
+          defaults.dialogueHighlightColorLight,
+      dialogueHighlightColorDark:
+          typographyJson['dialogueHighlightColorDark'] as String? ??
+          defaults.dialogueHighlightColorDark,
+      highlightBoldEnabled:
+          typographyJson['highlightBold'] as bool? ??
+          defaults.highlightBoldEnabled,
+      sentenceLeadEmphasisEnabled:
+          typographyJson['sentenceLeadEmphasis'] as bool? ??
+          defaults.sentenceLeadEmphasisEnabled,
+
       // 字体设置（编辑器）
       fontFamily: fontJson['family'] as String? ?? defaults.fontFamily,
       fontSize: (fontJson['size'] as num?)?.toDouble() ?? defaults.fontSize,
       isBold: fontJson['bold'] as bool? ?? defaults.isBold,
       isItalic: fontJson['italic'] as bool? ?? defaults.isItalic,
       isUnderline: fontJson['underline'] as bool? ?? defaults.isUnderline,
-      fontColorLight: fontColorJson['light'] as String? ?? defaults.fontColorLight,
+      fontColorLight:
+          fontColorJson['light'] as String? ?? defaults.fontColorLight,
       fontColorDark: fontColorJson['dark'] as String? ?? defaults.fontColorDark,
 
       // 大纲编辑器字体设置（编辑器）
-      outlineFontFamily: fontJson['outlineFamily'] as String? ?? defaults.outlineFontFamily,
-      outlineFontSize: (fontJson['outlineSize'] as num?)?.toDouble() ?? defaults.outlineFontSize,
+      outlineFontFamily:
+          fontJson['outlineFamily'] as String? ?? defaults.outlineFontFamily,
+      outlineFontSize:
+          (fontJson['outlineSize'] as num?)?.toDouble() ??
+          defaults.outlineFontSize,
       outlineTitleFontFamily:
-          fontJson['outlineTitleFamily'] as String? ?? defaults.outlineTitleFontFamily,
+          fontJson['outlineTitleFamily'] as String? ??
+          defaults.outlineTitleFontFamily,
       outlineTitleFontSize:
-          (fontJson['outlineTitleSize'] as num?)?.toDouble() ?? defaults.outlineTitleFontSize,
+          (fontJson['outlineTitleSize'] as num?)?.toDouble() ??
+          defaults.outlineTitleFontSize,
       outlineTitleAlignment:
-          fontJson['outlineTitleAlign'] as String? ?? defaults.outlineTitleAlignment,
+          fontJson['outlineTitleAlign'] as String? ??
+          defaults.outlineTitleAlignment,
       outlineTitleColorLight:
-          fontJson['outlineTitleColorLight'] as String? ?? defaults.outlineTitleColorLight,
+          fontJson['outlineTitleColorLight'] as String? ??
+          defaults.outlineTitleColorLight,
       outlineTitleColorDark:
-          fontJson['outlineTitleColorDark'] as String? ?? defaults.outlineTitleColorDark,
+          fontJson['outlineTitleColorDark'] as String? ??
+          defaults.outlineTitleColorDark,
       outlineContentColorLight:
-          fontJson['outlineContentColorLight'] as String? ?? defaults.outlineContentColorLight,
+          fontJson['outlineContentColorLight'] as String? ??
+          defaults.outlineContentColorLight,
       outlineContentColorDark:
-          fontJson['outlineContentColorDark'] as String? ?? defaults.outlineContentColorDark,
+          fontJson['outlineContentColorDark'] as String? ??
+          defaults.outlineContentColorDark,
 
       // 其他设置（编辑器）
-      autoSaveEnabled: autoSaveJson['enabled'] as bool? ?? defaults.autoSaveEnabled,
-      autoBackupEnabled: autoBackupJson['enabled'] as bool? ?? defaults.autoBackupEnabled,
-      backupInterval: autoBackupJson['interval'] as int? ?? defaults.backupInterval,
-      historyRetentionDays: autoBackupJson['historyRetentionDays'] as int? ?? defaults.historyRetentionDays,
-      openChapterCursorMode: autoBackupJson['openCursorMode'] as String? ?? defaults.openChapterCursorMode,
-      staticCursorEnabled: autoBackupJson['staticCursor'] as bool? ?? defaults.staticCursorEnabled,
-      breathingCursorEnabled: autoBackupJson['breathingCursor'] as bool? ?? defaults.breathingCursorEnabled,
-      cursorColorLight: autoBackupJson['cursorColorLight'] as String? ?? defaults.cursorColorLight,
-      cursorColorDark: autoBackupJson['cursorColorDark'] as String? ?? defaults.cursorColorDark,
+      autoSaveEnabled:
+          autoSaveJson['enabled'] as bool? ?? defaults.autoSaveEnabled,
+      autoBackupEnabled:
+          autoBackupJson['enabled'] as bool? ?? defaults.autoBackupEnabled,
+      backupInterval:
+          autoBackupJson['interval'] as int? ?? defaults.backupInterval,
+      historyRetentionDays:
+          autoBackupJson['historyRetentionDays'] as int? ??
+          defaults.historyRetentionDays,
+      openChapterCursorMode:
+          autoBackupJson['openCursorMode'] as String? ??
+          defaults.openChapterCursorMode,
+      staticCursorEnabled:
+          autoBackupJson['staticCursor'] as bool? ??
+          defaults.staticCursorEnabled,
+      breathingCursorEnabled:
+          autoBackupJson['breathingCursor'] as bool? ??
+          defaults.breathingCursorEnabled,
+      cursorColorLight:
+          autoBackupJson['cursorColorLight'] as String? ??
+          defaults.cursorColorLight,
+      cursorColorDark:
+          autoBackupJson['cursorColorDark'] as String? ??
+          defaults.cursorColorDark,
       bottomStatusBarEnabled:
-          autoBackupJson['bottomStatusBar'] as bool? ?? defaults.bottomStatusBarEnabled,
-      previewModeEnabled: autoBackupJson['previewModeEnabled'] as bool? ?? defaults.previewModeEnabled,
-      quickInputBarEnabled: autoBackupJson['quickInputBarEnabled'] as bool? ?? defaults.quickInputBarEnabled,
-      punctuationAutoCompleteEnabled: autoBackupJson['punctuationAutoCompleteEnabled'] as bool? ?? defaults.punctuationAutoCompleteEnabled,
-      pairedSymbolEnterJumpEnabled: autoBackupJson['pairedSymbolEnterJumpEnabled'] as bool? ?? defaults.pairedSymbolEnterJumpEnabled,
-      quickInputBarLeftAction: autoBackupJson['quickInputBarLeftAction'] as String? ?? defaults.quickInputBarLeftAction,
-      quickInputBarRightAction: autoBackupJson['quickInputBarRightAction'] as String? ?? defaults.quickInputBarRightAction,
-      quickInputBarThirdAction: autoBackupJson['quickInputBarThirdAction'] as String? ?? defaults.quickInputBarThirdAction,
+          autoBackupJson['bottomStatusBar'] as bool? ??
+          defaults.bottomStatusBarEnabled,
+      previewModeEnabled:
+          autoBackupJson['previewModeEnabled'] as bool? ??
+          defaults.previewModeEnabled,
+      quickInputBarEnabled:
+          autoBackupJson['quickInputBarEnabled'] as bool? ??
+          defaults.quickInputBarEnabled,
+      punctuationAutoCompleteEnabled:
+          autoBackupJson['punctuationAutoCompleteEnabled'] as bool? ??
+          defaults.punctuationAutoCompleteEnabled,
+      pairedSymbolEnterJumpEnabled:
+          autoBackupJson['pairedSymbolEnterJumpEnabled'] as bool? ??
+          defaults.pairedSymbolEnterJumpEnabled,
+      quickInputBarLeftAction:
+          autoBackupJson['quickInputBarLeftAction'] as String? ??
+          defaults.quickInputBarLeftAction,
+      quickInputBarRightAction:
+          autoBackupJson['quickInputBarRightAction'] as String? ??
+          defaults.quickInputBarRightAction,
+      quickInputBarThirdAction:
+          autoBackupJson['quickInputBarThirdAction'] as String? ??
+          defaults.quickInputBarThirdAction,
       quickInputBarFourthAction:
-          autoBackupJson['quickInputBarFourthAction'] as String? ?? defaults.quickInputBarFourthAction,
+          autoBackupJson['quickInputBarFourthAction'] as String? ??
+          defaults.quickInputBarFourthAction,
       quickInputBarFifthAction:
-          autoBackupJson['quickInputBarFifthAction'] as String? ?? defaults.quickInputBarFifthAction,
-      outlineQuickInputPanelOpen: autoBackupJson['outlineQuickInputPanelOpen'] as bool? ?? defaults.outlineQuickInputPanelOpen,
+          autoBackupJson['quickInputBarFifthAction'] as String? ??
+          defaults.quickInputBarFifthAction,
+      outlineQuickInputPanelOpen:
+          autoBackupJson['outlineQuickInputPanelOpen'] as bool? ??
+          defaults.outlineQuickInputPanelOpen,
       quickInputSymbolsText: autoBackupJson['quickInputSymbolsText'] as String?,
       quickPhrases: _parseQuickPhrases(autoBackupJson['quickPhrases']),
 
       // 正文自动替换规则（编辑器）
-      textReplacementRules: _parseTextReplacementRules(textReplacementJson['rules']),
-      autoReplaceEnabled: textReplacementJson['enabled'] as bool? ?? defaults.autoReplaceEnabled,
+      textReplacementRules: _parseTextReplacementRules(
+        textReplacementJson['rules'],
+      ),
+      autoReplaceEnabled:
+          textReplacementJson['enabled'] as bool? ??
+          defaults.autoReplaceEnabled,
 
       // 字数浮窗设置（编辑器）
-      wordCountFloatingEnabled: wordCountFloatingJson['enabled'] as bool? ?? defaults.wordCountFloatingEnabled,
-      wordCountFloatingPosition: wordCountFloatingJson['position'] as String? ?? defaults.wordCountFloatingPosition,
-      wordCountFloatingSpeedEnabled: wordCountFloatingJson['speedEnabled'] as bool? ?? defaults.wordCountFloatingSpeedEnabled,
+      wordCountFloatingEnabled:
+          wordCountFloatingJson['enabled'] as bool? ??
+          defaults.wordCountFloatingEnabled,
+      wordCountFloatingPosition:
+          wordCountFloatingJson['position'] as String? ??
+          defaults.wordCountFloatingPosition,
+      wordCountFloatingSpeedEnabled:
+          wordCountFloatingJson['speedEnabled'] as bool? ??
+          defaults.wordCountFloatingSpeedEnabled,
       wordCountFloatingWordCountEnabled:
-          wordCountFloatingJson['wordCountEnabled'] as bool? ?? defaults.wordCountFloatingWordCountEnabled,
+          wordCountFloatingJson['wordCountEnabled'] as bool? ??
+          defaults.wordCountFloatingWordCountEnabled,
       wordCountFloatingHideWordSuffix:
-          wordCountFloatingJson['hideWordSuffix'] as bool? ?? defaults.wordCountFloatingHideWordSuffix,
-      wordCountFloatingMode: WordCountFloatingMode.fromId(wordCountFloatingJson['mode'] as String?),
+          wordCountFloatingJson['hideWordSuffix'] as bool? ??
+          defaults.wordCountFloatingHideWordSuffix,
+      wordCountFloatingMode: WordCountFloatingMode.fromId(
+        wordCountFloatingJson['mode'] as String?,
+      ),
       wordCountFloatingFontFamily:
-          wordCountFloatingJson['fontFamily'] as String? ?? defaults.wordCountFloatingFontFamily,
-      wordCountFloatingFontSize: (wordCountFloatingJson['fontSize'] as num?)?.toDouble() ??
+          wordCountFloatingJson['fontFamily'] as String? ??
+          defaults.wordCountFloatingFontFamily,
+      wordCountFloatingFontSize:
+          (wordCountFloatingJson['fontSize'] as num?)?.toDouble() ??
           defaults.wordCountFloatingFontSize,
       wordCountFloatingFontColorLight:
-          wordCountFloatingJson['fontColorLight'] as String? ?? defaults.wordCountFloatingFontColorLight,
+          wordCountFloatingJson['fontColorLight'] as String? ??
+          defaults.wordCountFloatingFontColorLight,
       wordCountFloatingFontColorDark:
-          wordCountFloatingJson['fontColorDark'] as String? ?? defaults.wordCountFloatingFontColorDark,
+          wordCountFloatingJson['fontColorDark'] as String? ??
+          defaults.wordCountFloatingFontColorDark,
 
       // 白板设置（编辑器）
-      whiteboardFontFamily: whiteboardJson['fontFamily'] as String? ?? defaults.whiteboardFontFamily,
+      whiteboardFontFamily:
+          whiteboardJson['fontFamily'] as String? ??
+          defaults.whiteboardFontFamily,
       whiteboardFontSize:
-          (whiteboardJson['fontSize'] as num?)?.toDouble() ?? defaults.whiteboardFontSize,
+          (whiteboardJson['fontSize'] as num?)?.toDouble() ??
+          defaults.whiteboardFontSize,
       whiteboardFontColorLight:
-          whiteboardJson['fontColorLight'] as String? ?? defaults.whiteboardFontColorLight,
+          whiteboardJson['fontColorLight'] as String? ??
+          defaults.whiteboardFontColorLight,
       whiteboardFontColorDark:
-          whiteboardJson['fontColorDark'] as String? ?? defaults.whiteboardFontColorDark,
-      whiteboardHeadingFontFamily: whiteboardJson['headingFontFamily'] as String? ??
+          whiteboardJson['fontColorDark'] as String? ??
+          defaults.whiteboardFontColorDark,
+      whiteboardHeadingFontFamily:
+          whiteboardJson['headingFontFamily'] as String? ??
           defaults.whiteboardHeadingFontFamily,
-      whiteboardHeadingFontSize: (whiteboardJson['headingFontSize'] as num?)?.toDouble() ??
+      whiteboardHeadingFontSize:
+          (whiteboardJson['headingFontSize'] as num?)?.toDouble() ??
           defaults.whiteboardHeadingFontSize,
-      whiteboardHeadingFontColorLight: whiteboardJson['headingFontColorLight'] as String? ??
+      whiteboardHeadingFontColorLight:
+          whiteboardJson['headingFontColorLight'] as String? ??
           defaults.whiteboardHeadingFontColorLight,
-      whiteboardHeadingFontColorDark: whiteboardJson['headingFontColorDark'] as String? ??
+      whiteboardHeadingFontColorDark:
+          whiteboardJson['headingFontColorDark'] as String? ??
           defaults.whiteboardHeadingFontColorDark,
 
       // 码字统计设置（编辑器）
-      statsIncludePasteWords: writingStatsJson['includePasteWords'] as bool? ?? defaults.statsIncludePasteWords,
-      statsIncludeSettingWords: writingStatsJson['includeSettingWords'] as bool? ?? defaults.statsIncludeSettingWords,
-      statsChapterWordCountEnabled: writingStatsJson['chapterWordCountEnabled'] as bool? ??
+      statsIncludePasteWords:
+          writingStatsJson['includePasteWords'] as bool? ??
+          defaults.statsIncludePasteWords,
+      statsIncludeSettingWords:
+          writingStatsJson['includeSettingWords'] as bool? ??
+          defaults.statsIncludeSettingWords,
+      statsChapterWordCountEnabled:
+          writingStatsJson['chapterWordCountEnabled'] as bool? ??
           defaults.statsChapterWordCountEnabled,
-      statsIdleThresholdSeconds: writingStatsJson['idleThresholdSeconds'] as int? ?? defaults.statsIdleThresholdSeconds,
+      statsIdleThresholdSeconds:
+          writingStatsJson['idleThresholdSeconds'] as int? ??
+          defaults.statsIdleThresholdSeconds,
     );
   }
 
@@ -833,7 +1028,10 @@ class AppSettings {
     if (raw is! List) return const [];
     return raw
         .whereType<Map>()
-        .map((item) => TextReplacementRule.fromJson(Map<String, dynamic>.from(item)))
+        .map(
+          (item) =>
+              TextReplacementRule.fromJson(Map<String, dynamic>.from(item)),
+        )
         .where((rule) => rule.trigger.isNotEmpty)
         .toList(growable: false);
   }
@@ -873,10 +1071,7 @@ class AppSettings {
           'bold': isBold,
           'italic': isItalic,
           'underline': isUnderline,
-          'color': {
-            'light': fontColorLight,
-            'dark': fontColorDark,
-          },
+          'color': {'light': fontColorLight, 'dark': fontColorDark},
           'outlineFamily': outlineFontFamily,
           'outlineSize': outlineFontSize,
           'outlineTitleFamily': outlineTitleFontFamily,
@@ -933,6 +1128,9 @@ class AppSettings {
           'firstLineIndent': isFirstLineIndentEnabled,
           'fullWidthSpaceIndent': isFullWidthSpaceIndentEnabled,
           'autoLineBreak': autoLineBreak,
+          'paragraphBreak': paragraphBreakEnabled,
+          'paragraphBreakMarks': paragraphBreakMarks,
+          'paragraphReflow': paragraphReflowEnabled,
           'lineSeparator': showLineSeparator,
           'lineSeparatorStyle': lineSeparatorStyle,
           'lineSeparatorOpacity': lineSeparatorOpacity,
@@ -943,9 +1141,7 @@ class AppSettings {
           'sentenceLeadEmphasis': sentenceLeadEmphasisEnabled,
         },
         // 其他设置
-        'autoSave': {
-          'enabled': autoSaveEnabled,
-        },
+        'autoSave': {'enabled': autoSaveEnabled},
         'autoBackup': {
           'enabled': autoBackupEnabled,
           'interval': backupInterval,
@@ -967,7 +1163,9 @@ class AppSettings {
           'quickInputBarFifthAction': quickInputBarFifthAction,
           'outlineQuickInputPanelOpen': outlineQuickInputPanelOpen,
           'quickInputSymbolsText': quickInputSymbolsText,
-          'quickPhrases': quickPhrases.map((phrase) => phrase.toJson()).toList(growable: false),
+          'quickPhrases': quickPhrases
+              .map((phrase) => phrase.toJson())
+              .toList(growable: false),
         },
         // 字数浮窗设置（移动端）
         'wordCountFloating': {
@@ -996,7 +1194,9 @@ class AppSettings {
         // 正文自动替换规则
         'textReplacement': {
           'enabled': autoReplaceEnabled,
-          'rules': textReplacementRules.map((rule) => rule.toJson()).toList(growable: false),
+          'rules': textReplacementRules
+              .map((rule) => rule.toJson())
+              .toList(growable: false),
         },
         // 码字统计设置
         'writingStats': {
@@ -1010,7 +1210,7 @@ class AppSettings {
   }
 
   // ================= 辅助方法 =================
-  
+
   /// copyWith 中用于区分"未传入参数"和"传入 null"的哨兵值
   static const Object _unset = Object();
 
@@ -1070,6 +1270,9 @@ class AppSettings {
     bool? isFirstLineIndentEnabled,
     bool? isFullWidthSpaceIndentEnabled,
     bool? autoLineBreak,
+    bool? paragraphBreakEnabled,
+    String? paragraphBreakMarks,
+    bool? paragraphReflowEnabled,
     bool? showLineSeparator,
     String? lineSeparatorStyle,
     double? lineSeparatorOpacity,
@@ -1156,64 +1359,98 @@ class AppSettings {
       // 暗色模式下封面变暗
       dimCoverInDarkMode: dimCoverInDarkMode ?? this.dimCoverInDarkMode,
       // 自定义主题
-      activeCustomThemeId: activeCustomThemeId == _unset ? this.activeCustomThemeId : activeCustomThemeId as String?,
+      activeCustomThemeId: activeCustomThemeId == _unset
+          ? this.activeCustomThemeId
+          : activeCustomThemeId as String?,
       // 应用界面字体
-      appFontFamily: appFontFamily == _unset ? this.appFontFamily : appFontFamily as String?,
+      appFontFamily: appFontFamily == _unset
+          ? this.appFontFamily
+          : appFontFamily as String?,
       appFontScale: appFontScale ?? this.appFontScale,
       uiFontColorLight: identical(uiFontColorLight, _unset)
           ? this.uiFontColorLight
           : uiFontColorLight as String?,
-      uiFontColorDark:
-          identical(uiFontColorDark, _unset) ? this.uiFontColorDark : uiFontColorDark as String?,
+      uiFontColorDark: identical(uiFontColorDark, _unset)
+          ? this.uiFontColorDark
+          : uiFontColorDark as String?,
       // 多窗口设置
-      openWorkspaceInNewWindow: openWorkspaceInNewWindow ?? this.openWorkspaceInNewWindow,
+      openWorkspaceInNewWindow:
+          openWorkspaceInNewWindow ?? this.openWorkspaceInNewWindow,
       closeWindowAction: closeWindowAction ?? this.closeWindowAction,
       // 启动与恢复设置
-      autoOpenLastWorkOnStartup: autoOpenLastWorkOnStartup ?? this.autoOpenLastWorkOnStartup,
-      restoreTabsOnOpenWork: restoreTabsOnOpenWork ?? this.restoreTabsOnOpenWork,
+      autoOpenLastWorkOnStartup:
+          autoOpenLastWorkOnStartup ?? this.autoOpenLastWorkOnStartup,
+      restoreTabsOnOpenWork:
+          restoreTabsOnOpenWork ?? this.restoreTabsOnOpenWork,
       // 更新设置
       autoCheckUpdate: autoCheckUpdate ?? this.autoCheckUpdate,
       // 布局设置（右侧边栏 - 布局设置面板）
       showChapterTitle: showChapterTitle ?? this.showChapterTitle,
-      chapterTitleTopMargin: chapterTitleTopMargin ?? this.chapterTitleTopMargin,
+      chapterTitleTopMargin:
+          chapterTitleTopMargin ?? this.chapterTitleTopMargin,
       chapterTitleFontSize: chapterTitleFontSize ?? this.chapterTitleFontSize,
       chapterTitleFontFamily: chapterTitleFontFamily == _unset
           ? this.chapterTitleFontFamily
           : chapterTitleFontFamily as String?,
-      chapterTitleAlignment: chapterTitleAlignment ?? this.chapterTitleAlignment,
-      chapterTitleColorLight: chapterTitleColorLight == _unset ? this.chapterTitleColorLight : chapterTitleColorLight as String?,
-      chapterTitleColorDark: chapterTitleColorDark == _unset ? this.chapterTitleColorDark : chapterTitleColorDark as String?,
+      chapterTitleAlignment:
+          chapterTitleAlignment ?? this.chapterTitleAlignment,
+      chapterTitleColorLight: chapterTitleColorLight == _unset
+          ? this.chapterTitleColorLight
+          : chapterTitleColorLight as String?,
+      chapterTitleColorDark: chapterTitleColorDark == _unset
+          ? this.chapterTitleColorDark
+          : chapterTitleColorDark as String?,
       topMargin: topMargin ?? this.topMargin,
       horizontalMargin: horizontalMargin ?? this.horizontalMargin,
       bottomMargin: bottomMargin ?? this.bottomMargin,
       isPageViewEnabled: isPageViewEnabled ?? this.isPageViewEnabled,
-      scrollbarAlwaysVisible: scrollbarAlwaysVisible ?? this.scrollbarAlwaysVisible,
+      scrollbarAlwaysVisible:
+          scrollbarAlwaysVisible ?? this.scrollbarAlwaysVisible,
       // 编辑器背景设置
       editorBackgroundMode: editorBackgroundMode ?? this.editorBackgroundMode,
-      editorBackgroundColorLight: editorBackgroundColorLight == _unset ? this.editorBackgroundColorLight : editorBackgroundColorLight as String?,
-      editorBackgroundColorDark: editorBackgroundColorDark == _unset ? this.editorBackgroundColorDark : editorBackgroundColorDark as String?,
+      editorBackgroundColorLight: editorBackgroundColorLight == _unset
+          ? this.editorBackgroundColorLight
+          : editorBackgroundColorLight as String?,
+      editorBackgroundColorDark: editorBackgroundColorDark == _unset
+          ? this.editorBackgroundColorDark
+          : editorBackgroundColorDark as String?,
       dimPaperBackground: dimPaperBackground ?? this.dimPaperBackground,
       // 大纲编辑器布局设置
       outlineTopMargin: outlineTopMargin ?? this.outlineTopMargin,
-      outlineHorizontalMargin: outlineHorizontalMargin ?? this.outlineHorizontalMargin,
+      outlineHorizontalMargin:
+          outlineHorizontalMargin ?? this.outlineHorizontalMargin,
       outlineBottomMargin: outlineBottomMargin ?? this.outlineBottomMargin,
       outlineNodeSpacing: outlineNodeSpacing ?? this.outlineNodeSpacing,
       outlinePageViewMode: outlinePageViewMode ?? this.outlinePageViewMode,
-      outlineBottomHintEnabled: outlineBottomHintEnabled ?? this.outlineBottomHintEnabled,
+      outlineBottomHintEnabled:
+          outlineBottomHintEnabled ?? this.outlineBottomHintEnabled,
       outlineShowTitle: outlineShowTitle ?? this.outlineShowTitle,
-      outlineSentenceLeadEnabled: outlineSentenceLeadEnabled ?? this.outlineSentenceLeadEnabled,
+      outlineSentenceLeadEnabled:
+          outlineSentenceLeadEnabled ?? this.outlineSentenceLeadEnabled,
       // 排版设置（右侧边栏 - 排版设置面板）
       letterSpacing: letterSpacing ?? this.letterSpacing,
       lineHeight: lineHeight ?? this.lineHeight,
-      isFirstLineIndentEnabled: isFirstLineIndentEnabled ?? this.isFirstLineIndentEnabled,
-      isFullWidthSpaceIndentEnabled: isFullWidthSpaceIndentEnabled ?? this.isFullWidthSpaceIndentEnabled,
+      isFirstLineIndentEnabled:
+          isFirstLineIndentEnabled ?? this.isFirstLineIndentEnabled,
+      isFullWidthSpaceIndentEnabled:
+          isFullWidthSpaceIndentEnabled ?? this.isFullWidthSpaceIndentEnabled,
       autoLineBreak: autoLineBreak ?? this.autoLineBreak,
+      paragraphBreakEnabled:
+          paragraphBreakEnabled ?? this.paragraphBreakEnabled,
+      paragraphBreakMarks: paragraphBreakMarks ?? this.paragraphBreakMarks,
+      paragraphReflowEnabled:
+          paragraphReflowEnabled ?? this.paragraphReflowEnabled,
       showLineSeparator: showLineSeparator ?? this.showLineSeparator,
       lineSeparatorStyle: lineSeparatorStyle ?? this.lineSeparatorStyle,
       lineSeparatorOpacity: lineSeparatorOpacity ?? this.lineSeparatorOpacity,
-      dialogueHighlightEnabled: dialogueHighlightEnabled ?? this.dialogueHighlightEnabled,
-      dialogueHighlightColorLight: dialogueHighlightColorLight == _unset ? this.dialogueHighlightColorLight : dialogueHighlightColorLight as String?,
-      dialogueHighlightColorDark: dialogueHighlightColorDark == _unset ? this.dialogueHighlightColorDark : dialogueHighlightColorDark as String?,
+      dialogueHighlightEnabled:
+          dialogueHighlightEnabled ?? this.dialogueHighlightEnabled,
+      dialogueHighlightColorLight: dialogueHighlightColorLight == _unset
+          ? this.dialogueHighlightColorLight
+          : dialogueHighlightColorLight as String?,
+      dialogueHighlightColorDark: dialogueHighlightColorDark == _unset
+          ? this.dialogueHighlightColorDark
+          : dialogueHighlightColorDark as String?,
       highlightBoldEnabled: highlightBoldEnabled ?? this.highlightBoldEnabled,
       sentenceLeadEmphasisEnabled:
           sentenceLeadEmphasisEnabled ?? this.sentenceLeadEmphasisEnabled,
@@ -1223,8 +1460,12 @@ class AppSettings {
       isBold: isBold ?? this.isBold,
       isItalic: isItalic ?? this.isItalic,
       isUnderline: isUnderline ?? this.isUnderline,
-      fontColorLight: fontColorLight == _unset ? this.fontColorLight : fontColorLight as String?,
-      fontColorDark: fontColorDark == _unset ? this.fontColorDark : fontColorDark as String?,
+      fontColorLight: fontColorLight == _unset
+          ? this.fontColorLight
+          : fontColorLight as String?,
+      fontColorDark: fontColorDark == _unset
+          ? this.fontColorDark
+          : fontColorDark as String?,
       // 大纲编辑器字体设置
       outlineFontFamily: outlineFontFamily ?? this.outlineFontFamily,
       outlineFontSize: outlineFontSize ?? this.outlineFontSize,
@@ -1232,7 +1473,8 @@ class AppSettings {
           ? this.outlineTitleFontFamily
           : outlineTitleFontFamily as String?,
       outlineTitleFontSize: outlineTitleFontSize ?? this.outlineTitleFontSize,
-      outlineTitleAlignment: outlineTitleAlignment ?? this.outlineTitleAlignment,
+      outlineTitleAlignment:
+          outlineTitleAlignment ?? this.outlineTitleAlignment,
       outlineTitleColorLight: outlineTitleColorLight == _unset
           ? this.outlineTitleColorLight
           : outlineTitleColorLight as String?,
@@ -1250,49 +1492,74 @@ class AppSettings {
       autoBackupEnabled: autoBackupEnabled ?? this.autoBackupEnabled,
       backupInterval: backupInterval ?? this.backupInterval,
       historyRetentionDays: historyRetentionDays ?? this.historyRetentionDays,
-      openChapterCursorMode: openChapterCursorMode ?? this.openChapterCursorMode,
+      openChapterCursorMode:
+          openChapterCursorMode ?? this.openChapterCursorMode,
       staticCursorEnabled: staticCursorEnabled ?? this.staticCursorEnabled,
-      breathingCursorEnabled: breathingCursorEnabled ?? this.breathingCursorEnabled,
-      cursorColorLight:
-          cursorColorLight == _unset ? this.cursorColorLight : cursorColorLight as String?,
-      cursorColorDark:
-          cursorColorDark == _unset ? this.cursorColorDark : cursorColorDark as String?,
-      bottomStatusBarEnabled: bottomStatusBarEnabled ?? this.bottomStatusBarEnabled,
+      breathingCursorEnabled:
+          breathingCursorEnabled ?? this.breathingCursorEnabled,
+      cursorColorLight: cursorColorLight == _unset
+          ? this.cursorColorLight
+          : cursorColorLight as String?,
+      cursorColorDark: cursorColorDark == _unset
+          ? this.cursorColorDark
+          : cursorColorDark as String?,
+      bottomStatusBarEnabled:
+          bottomStatusBarEnabled ?? this.bottomStatusBarEnabled,
       previewModeEnabled: previewModeEnabled ?? this.previewModeEnabled,
       quickInputBarEnabled: quickInputBarEnabled ?? this.quickInputBarEnabled,
-      punctuationAutoCompleteEnabled: punctuationAutoCompleteEnabled ?? this.punctuationAutoCompleteEnabled,
-      pairedSymbolEnterJumpEnabled: pairedSymbolEnterJumpEnabled ?? this.pairedSymbolEnterJumpEnabled,
+      punctuationAutoCompleteEnabled:
+          punctuationAutoCompleteEnabled ?? this.punctuationAutoCompleteEnabled,
+      pairedSymbolEnterJumpEnabled:
+          pairedSymbolEnterJumpEnabled ?? this.pairedSymbolEnterJumpEnabled,
       // 快捷输入栏右侧操作区图标
-      quickInputBarLeftAction: quickInputBarLeftAction ?? this.quickInputBarLeftAction,
-      quickInputBarRightAction: quickInputBarRightAction ?? this.quickInputBarRightAction,
-      quickInputBarThirdAction: quickInputBarThirdAction ?? this.quickInputBarThirdAction,
-      quickInputBarFourthAction: quickInputBarFourthAction ?? this.quickInputBarFourthAction,
-      quickInputBarFifthAction: quickInputBarFifthAction ?? this.quickInputBarFifthAction,
-      outlineQuickInputPanelOpen: outlineQuickInputPanelOpen ?? this.outlineQuickInputPanelOpen,
+      quickInputBarLeftAction:
+          quickInputBarLeftAction ?? this.quickInputBarLeftAction,
+      quickInputBarRightAction:
+          quickInputBarRightAction ?? this.quickInputBarRightAction,
+      quickInputBarThirdAction:
+          quickInputBarThirdAction ?? this.quickInputBarThirdAction,
+      quickInputBarFourthAction:
+          quickInputBarFourthAction ?? this.quickInputBarFourthAction,
+      quickInputBarFifthAction:
+          quickInputBarFifthAction ?? this.quickInputBarFifthAction,
+      outlineQuickInputPanelOpen:
+          outlineQuickInputPanelOpen ?? this.outlineQuickInputPanelOpen,
       // 快捷输入栏自定义符号列表
-      quickInputSymbolsText: quickInputSymbolsText == _unset ? this.quickInputSymbolsText : quickInputSymbolsText as String?,
+      quickInputSymbolsText: quickInputSymbolsText == _unset
+          ? this.quickInputSymbolsText
+          : quickInputSymbolsText as String?,
       // 快捷短语列表
       quickPhrases: quickPhrases ?? this.quickPhrases,
       // 正文自动替换规则
       textReplacementRules: textReplacementRules ?? this.textReplacementRules,
       autoReplaceEnabled: autoReplaceEnabled ?? this.autoReplaceEnabled,
       // 字数浮窗设置（移动端）
-      wordCountFloatingEnabled: wordCountFloatingEnabled ?? this.wordCountFloatingEnabled,
-      wordCountFloatingPosition: wordCountFloatingPosition ?? this.wordCountFloatingPosition,
-      wordCountFloatingSpeedEnabled: wordCountFloatingSpeedEnabled ?? this.wordCountFloatingSpeedEnabled,
+      wordCountFloatingEnabled:
+          wordCountFloatingEnabled ?? this.wordCountFloatingEnabled,
+      wordCountFloatingPosition:
+          wordCountFloatingPosition ?? this.wordCountFloatingPosition,
+      wordCountFloatingSpeedEnabled:
+          wordCountFloatingSpeedEnabled ?? this.wordCountFloatingSpeedEnabled,
       wordCountFloatingWordCountEnabled:
-          wordCountFloatingWordCountEnabled ?? this.wordCountFloatingWordCountEnabled,
+          wordCountFloatingWordCountEnabled ??
+          this.wordCountFloatingWordCountEnabled,
       wordCountFloatingHideWordSuffix:
-          wordCountFloatingHideWordSuffix ?? this.wordCountFloatingHideWordSuffix,
-      wordCountFloatingMode: wordCountFloatingMode ?? this.wordCountFloatingMode,
-      wordCountFloatingFontFamily: identical(wordCountFloatingFontFamily, _unset)
+          wordCountFloatingHideWordSuffix ??
+          this.wordCountFloatingHideWordSuffix,
+      wordCountFloatingMode:
+          wordCountFloatingMode ?? this.wordCountFloatingMode,
+      wordCountFloatingFontFamily:
+          identical(wordCountFloatingFontFamily, _unset)
           ? this.wordCountFloatingFontFamily
           : wordCountFloatingFontFamily as String?,
-      wordCountFloatingFontSize: wordCountFloatingFontSize ?? this.wordCountFloatingFontSize,
-      wordCountFloatingFontColorLight: identical(wordCountFloatingFontColorLight, _unset)
+      wordCountFloatingFontSize:
+          wordCountFloatingFontSize ?? this.wordCountFloatingFontSize,
+      wordCountFloatingFontColorLight:
+          identical(wordCountFloatingFontColorLight, _unset)
           ? this.wordCountFloatingFontColorLight
           : wordCountFloatingFontColorLight as String?,
-      wordCountFloatingFontColorDark: identical(wordCountFloatingFontColorDark, _unset)
+      wordCountFloatingFontColorDark:
+          identical(wordCountFloatingFontColorDark, _unset)
           ? this.wordCountFloatingFontColorDark
           : wordCountFloatingFontColorDark as String?,
       // 白板设置
@@ -1306,22 +1573,29 @@ class AppSettings {
       whiteboardFontColorDark: identical(whiteboardFontColorDark, _unset)
           ? this.whiteboardFontColorDark
           : whiteboardFontColorDark as String?,
-      whiteboardHeadingFontFamily: identical(whiteboardHeadingFontFamily, _unset)
+      whiteboardHeadingFontFamily:
+          identical(whiteboardHeadingFontFamily, _unset)
           ? this.whiteboardHeadingFontFamily
           : whiteboardHeadingFontFamily as String?,
       whiteboardHeadingFontSize:
           whiteboardHeadingFontSize ?? this.whiteboardHeadingFontSize,
-      whiteboardHeadingFontColorLight: identical(whiteboardHeadingFontColorLight, _unset)
+      whiteboardHeadingFontColorLight:
+          identical(whiteboardHeadingFontColorLight, _unset)
           ? this.whiteboardHeadingFontColorLight
           : whiteboardHeadingFontColorLight as String?,
-      whiteboardHeadingFontColorDark: identical(whiteboardHeadingFontColorDark, _unset)
+      whiteboardHeadingFontColorDark:
+          identical(whiteboardHeadingFontColorDark, _unset)
           ? this.whiteboardHeadingFontColorDark
           : whiteboardHeadingFontColorDark as String?,
       // 码字统计设置
-      statsIncludePasteWords: statsIncludePasteWords ?? this.statsIncludePasteWords,
-      statsIncludeSettingWords: statsIncludeSettingWords ?? this.statsIncludeSettingWords,
-      statsChapterWordCountEnabled: statsChapterWordCountEnabled ?? this.statsChapterWordCountEnabled,
-      statsIdleThresholdSeconds: statsIdleThresholdSeconds ?? this.statsIdleThresholdSeconds,
+      statsIncludePasteWords:
+          statsIncludePasteWords ?? this.statsIncludePasteWords,
+      statsIncludeSettingWords:
+          statsIncludeSettingWords ?? this.statsIncludeSettingWords,
+      statsChapterWordCountEnabled:
+          statsChapterWordCountEnabled ?? this.statsChapterWordCountEnabled,
+      statsIdleThresholdSeconds:
+          statsIdleThresholdSeconds ?? this.statsIdleThresholdSeconds,
     );
   }
 
@@ -1361,134 +1635,144 @@ class AppSettings {
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
-    return other is AppSettings && 
-           other.themeMode == themeMode &&
-           other.dimCoverInDarkMode == dimCoverInDarkMode &&
-           other.activeCustomThemeId == activeCustomThemeId &&
-           // 应用界面字体
-           other.appFontFamily == appFontFamily &&
-           other.appFontScale == appFontScale &&
-           other.openWorkspaceInNewWindow == openWorkspaceInNewWindow &&
-           other.closeWindowAction == closeWindowAction &&
-           // 启动与恢复设置
-           other.autoOpenLastWorkOnStartup == autoOpenLastWorkOnStartup &&
-           other.restoreTabsOnOpenWork == restoreTabsOnOpenWork &&
-           // 更新设置
-           other.autoCheckUpdate == autoCheckUpdate &&
-           // 布局设置（右侧边栏 - 布局设置面板）
-           other.showChapterTitle == showChapterTitle &&
-           other.chapterTitleTopMargin == chapterTitleTopMargin &&
-           other.chapterTitleFontSize == chapterTitleFontSize &&
-           other.chapterTitleFontFamily == chapterTitleFontFamily &&
-           other.chapterTitleAlignment == chapterTitleAlignment &&
-           other.chapterTitleColorLight == chapterTitleColorLight &&
-           other.chapterTitleColorDark == chapterTitleColorDark &&
-           other.topMargin == topMargin &&
-           other.horizontalMargin == horizontalMargin &&
-           other.bottomMargin == bottomMargin &&
-           other.isPageViewEnabled == isPageViewEnabled &&
-           other.scrollbarAlwaysVisible == scrollbarAlwaysVisible &&
-           // 编辑器背景设置
-           other.editorBackgroundMode == editorBackgroundMode &&
-           other.editorBackgroundColorLight == editorBackgroundColorLight &&
-           other.editorBackgroundColorDark == editorBackgroundColorDark &&
-           other.dimPaperBackground == dimPaperBackground &&
-           // 大纲编辑器布局设置
-           other.outlineTopMargin == outlineTopMargin &&
-           other.outlineHorizontalMargin == outlineHorizontalMargin &&
-           other.outlineBottomMargin == outlineBottomMargin &&
-           other.outlineNodeSpacing == outlineNodeSpacing &&
-           other.outlinePageViewMode == outlinePageViewMode &&
-           other.outlineBottomHintEnabled == outlineBottomHintEnabled &&
-           other.outlineShowTitle == outlineShowTitle &&
-           other.outlineSentenceLeadEnabled == outlineSentenceLeadEnabled &&
-           // 排版设置（右侧边栏 - 排版设置面板）
-           other.letterSpacing == letterSpacing &&
-           other.lineHeight == lineHeight &&
-           other.isFirstLineIndentEnabled == isFirstLineIndentEnabled &&
-           other.isFullWidthSpaceIndentEnabled == isFullWidthSpaceIndentEnabled &&
-           other.autoLineBreak == autoLineBreak &&
-           other.showLineSeparator == showLineSeparator &&
-           other.lineSeparatorStyle == lineSeparatorStyle &&
-           other.lineSeparatorOpacity == lineSeparatorOpacity &&
-           other.dialogueHighlightEnabled == dialogueHighlightEnabled &&
-           other.dialogueHighlightColorLight == dialogueHighlightColorLight &&
-           other.dialogueHighlightColorDark == dialogueHighlightColorDark &&
-           other.highlightBoldEnabled == highlightBoldEnabled &&
-           other.sentenceLeadEmphasisEnabled == sentenceLeadEmphasisEnabled &&
-           // 字体设置
-           other.fontFamily == fontFamily &&
-           other.fontSize == fontSize &&
-           other.isBold == isBold &&
-           other.isItalic == isItalic &&
-           other.isUnderline == isUnderline &&
-           other.fontColorLight == fontColorLight &&
-           other.fontColorDark == fontColorDark &&
-           // 大纲编辑器字体设置
-           other.outlineFontFamily == outlineFontFamily &&
-           other.outlineFontSize == outlineFontSize &&
-           other.outlineTitleFontFamily == outlineTitleFontFamily &&
-           other.outlineTitleFontSize == outlineTitleFontSize &&
-           other.outlineTitleAlignment == outlineTitleAlignment &&
-           other.outlineTitleColorLight == outlineTitleColorLight &&
-           other.outlineTitleColorDark == outlineTitleColorDark &&
-           other.outlineContentColorLight == outlineContentColorLight &&
-           other.outlineContentColorDark == outlineContentColorDark &&
-           // 其他设置（右侧边栏 - 其他设置面板）
-           other.autoSaveEnabled == autoSaveEnabled &&
-           other.autoBackupEnabled == autoBackupEnabled &&
-           other.backupInterval == backupInterval &&
-           other.historyRetentionDays == historyRetentionDays &&
-           other.openChapterCursorMode == openChapterCursorMode &&
-           other.staticCursorEnabled == staticCursorEnabled &&
-           other.breathingCursorEnabled == breathingCursorEnabled &&
-           other.cursorColorLight == cursorColorLight &&
-           other.cursorColorDark == cursorColorDark &&
-           other.bottomStatusBarEnabled == bottomStatusBarEnabled &&
-           other.previewModeEnabled == previewModeEnabled &&
-           other.quickInputBarEnabled == quickInputBarEnabled &&
-           other.punctuationAutoCompleteEnabled == punctuationAutoCompleteEnabled &&
-           other.pairedSymbolEnterJumpEnabled == pairedSymbolEnterJumpEnabled &&
-           // 快捷输入栏右侧操作区图标
-           other.quickInputBarLeftAction == quickInputBarLeftAction &&
-           other.quickInputBarRightAction == quickInputBarRightAction &&
-           other.quickInputBarThirdAction == quickInputBarThirdAction &&
-           other.quickInputBarFourthAction == quickInputBarFourthAction &&
-           other.quickInputBarFifthAction == quickInputBarFifthAction &&
-           other.outlineQuickInputPanelOpen == outlineQuickInputPanelOpen &&
-           other.quickInputSymbolsText == quickInputSymbolsText &&
-           // 快捷短语列表
-           listEquals(other.quickPhrases, quickPhrases) &&
-           // 正文自动替换规则
-           listEquals(other.textReplacementRules, textReplacementRules) &&
-           other.autoReplaceEnabled == autoReplaceEnabled &&
-           // 字数浮窗设置（移动端）
-           other.wordCountFloatingEnabled == wordCountFloatingEnabled &&
-           other.wordCountFloatingPosition == wordCountFloatingPosition &&
-           other.wordCountFloatingSpeedEnabled == wordCountFloatingSpeedEnabled &&
-           other.wordCountFloatingWordCountEnabled == wordCountFloatingWordCountEnabled &&
-           other.wordCountFloatingHideWordSuffix == wordCountFloatingHideWordSuffix &&
-           other.wordCountFloatingMode == wordCountFloatingMode &&
-           other.wordCountFloatingFontFamily == wordCountFloatingFontFamily &&
-           other.wordCountFloatingFontSize == wordCountFloatingFontSize &&
-           other.wordCountFloatingFontColorLight == wordCountFloatingFontColorLight &&
-           other.wordCountFloatingFontColorDark == wordCountFloatingFontColorDark &&
-           // 白板设置
-           other.whiteboardFontFamily == whiteboardFontFamily &&
-           other.whiteboardFontSize == whiteboardFontSize &&
-           other.whiteboardFontColorLight == whiteboardFontColorLight &&
-           other.whiteboardFontColorDark == whiteboardFontColorDark &&
-           other.whiteboardHeadingFontFamily == whiteboardHeadingFontFamily &&
-           other.whiteboardHeadingFontSize == whiteboardHeadingFontSize &&
-           other.whiteboardHeadingFontColorLight == whiteboardHeadingFontColorLight &&
-           other.whiteboardHeadingFontColorDark == whiteboardHeadingFontColorDark &&
-           other.uiFontColorLight == uiFontColorLight &&
-           other.uiFontColorDark == uiFontColorDark &&
-           // 码字统计设置
-           other.statsIncludePasteWords == statsIncludePasteWords &&
-           other.statsIncludeSettingWords == statsIncludeSettingWords &&
-           other.statsChapterWordCountEnabled == statsChapterWordCountEnabled &&
-           other.statsIdleThresholdSeconds == statsIdleThresholdSeconds;
+    return other is AppSettings &&
+        other.themeMode == themeMode &&
+        other.dimCoverInDarkMode == dimCoverInDarkMode &&
+        other.activeCustomThemeId == activeCustomThemeId &&
+        // 应用界面字体
+        other.appFontFamily == appFontFamily &&
+        other.appFontScale == appFontScale &&
+        other.openWorkspaceInNewWindow == openWorkspaceInNewWindow &&
+        other.closeWindowAction == closeWindowAction &&
+        // 启动与恢复设置
+        other.autoOpenLastWorkOnStartup == autoOpenLastWorkOnStartup &&
+        other.restoreTabsOnOpenWork == restoreTabsOnOpenWork &&
+        // 更新设置
+        other.autoCheckUpdate == autoCheckUpdate &&
+        // 布局设置（右侧边栏 - 布局设置面板）
+        other.showChapterTitle == showChapterTitle &&
+        other.chapterTitleTopMargin == chapterTitleTopMargin &&
+        other.chapterTitleFontSize == chapterTitleFontSize &&
+        other.chapterTitleFontFamily == chapterTitleFontFamily &&
+        other.chapterTitleAlignment == chapterTitleAlignment &&
+        other.chapterTitleColorLight == chapterTitleColorLight &&
+        other.chapterTitleColorDark == chapterTitleColorDark &&
+        other.topMargin == topMargin &&
+        other.horizontalMargin == horizontalMargin &&
+        other.bottomMargin == bottomMargin &&
+        other.isPageViewEnabled == isPageViewEnabled &&
+        other.scrollbarAlwaysVisible == scrollbarAlwaysVisible &&
+        // 编辑器背景设置
+        other.editorBackgroundMode == editorBackgroundMode &&
+        other.editorBackgroundColorLight == editorBackgroundColorLight &&
+        other.editorBackgroundColorDark == editorBackgroundColorDark &&
+        other.dimPaperBackground == dimPaperBackground &&
+        // 大纲编辑器布局设置
+        other.outlineTopMargin == outlineTopMargin &&
+        other.outlineHorizontalMargin == outlineHorizontalMargin &&
+        other.outlineBottomMargin == outlineBottomMargin &&
+        other.outlineNodeSpacing == outlineNodeSpacing &&
+        other.outlinePageViewMode == outlinePageViewMode &&
+        other.outlineBottomHintEnabled == outlineBottomHintEnabled &&
+        other.outlineShowTitle == outlineShowTitle &&
+        other.outlineSentenceLeadEnabled == outlineSentenceLeadEnabled &&
+        // 排版设置（右侧边栏 - 排版设置面板）
+        other.letterSpacing == letterSpacing &&
+        other.lineHeight == lineHeight &&
+        other.isFirstLineIndentEnabled == isFirstLineIndentEnabled &&
+        other.isFullWidthSpaceIndentEnabled == isFullWidthSpaceIndentEnabled &&
+        other.autoLineBreak == autoLineBreak &&
+        other.paragraphBreakEnabled == paragraphBreakEnabled &&
+        other.paragraphBreakMarks == paragraphBreakMarks &&
+        other.paragraphReflowEnabled == paragraphReflowEnabled &&
+        other.showLineSeparator == showLineSeparator &&
+        other.lineSeparatorStyle == lineSeparatorStyle &&
+        other.lineSeparatorOpacity == lineSeparatorOpacity &&
+        other.dialogueHighlightEnabled == dialogueHighlightEnabled &&
+        other.dialogueHighlightColorLight == dialogueHighlightColorLight &&
+        other.dialogueHighlightColorDark == dialogueHighlightColorDark &&
+        other.highlightBoldEnabled == highlightBoldEnabled &&
+        other.sentenceLeadEmphasisEnabled == sentenceLeadEmphasisEnabled &&
+        // 字体设置
+        other.fontFamily == fontFamily &&
+        other.fontSize == fontSize &&
+        other.isBold == isBold &&
+        other.isItalic == isItalic &&
+        other.isUnderline == isUnderline &&
+        other.fontColorLight == fontColorLight &&
+        other.fontColorDark == fontColorDark &&
+        // 大纲编辑器字体设置
+        other.outlineFontFamily == outlineFontFamily &&
+        other.outlineFontSize == outlineFontSize &&
+        other.outlineTitleFontFamily == outlineTitleFontFamily &&
+        other.outlineTitleFontSize == outlineTitleFontSize &&
+        other.outlineTitleAlignment == outlineTitleAlignment &&
+        other.outlineTitleColorLight == outlineTitleColorLight &&
+        other.outlineTitleColorDark == outlineTitleColorDark &&
+        other.outlineContentColorLight == outlineContentColorLight &&
+        other.outlineContentColorDark == outlineContentColorDark &&
+        // 其他设置（右侧边栏 - 其他设置面板）
+        other.autoSaveEnabled == autoSaveEnabled &&
+        other.autoBackupEnabled == autoBackupEnabled &&
+        other.backupInterval == backupInterval &&
+        other.historyRetentionDays == historyRetentionDays &&
+        other.openChapterCursorMode == openChapterCursorMode &&
+        other.staticCursorEnabled == staticCursorEnabled &&
+        other.breathingCursorEnabled == breathingCursorEnabled &&
+        other.cursorColorLight == cursorColorLight &&
+        other.cursorColorDark == cursorColorDark &&
+        other.bottomStatusBarEnabled == bottomStatusBarEnabled &&
+        other.previewModeEnabled == previewModeEnabled &&
+        other.quickInputBarEnabled == quickInputBarEnabled &&
+        other.punctuationAutoCompleteEnabled ==
+            punctuationAutoCompleteEnabled &&
+        other.pairedSymbolEnterJumpEnabled == pairedSymbolEnterJumpEnabled &&
+        // 快捷输入栏右侧操作区图标
+        other.quickInputBarLeftAction == quickInputBarLeftAction &&
+        other.quickInputBarRightAction == quickInputBarRightAction &&
+        other.quickInputBarThirdAction == quickInputBarThirdAction &&
+        other.quickInputBarFourthAction == quickInputBarFourthAction &&
+        other.quickInputBarFifthAction == quickInputBarFifthAction &&
+        other.outlineQuickInputPanelOpen == outlineQuickInputPanelOpen &&
+        other.quickInputSymbolsText == quickInputSymbolsText &&
+        // 快捷短语列表
+        listEquals(other.quickPhrases, quickPhrases) &&
+        // 正文自动替换规则
+        listEquals(other.textReplacementRules, textReplacementRules) &&
+        other.autoReplaceEnabled == autoReplaceEnabled &&
+        // 字数浮窗设置（移动端）
+        other.wordCountFloatingEnabled == wordCountFloatingEnabled &&
+        other.wordCountFloatingPosition == wordCountFloatingPosition &&
+        other.wordCountFloatingSpeedEnabled == wordCountFloatingSpeedEnabled &&
+        other.wordCountFloatingWordCountEnabled ==
+            wordCountFloatingWordCountEnabled &&
+        other.wordCountFloatingHideWordSuffix ==
+            wordCountFloatingHideWordSuffix &&
+        other.wordCountFloatingMode == wordCountFloatingMode &&
+        other.wordCountFloatingFontFamily == wordCountFloatingFontFamily &&
+        other.wordCountFloatingFontSize == wordCountFloatingFontSize &&
+        other.wordCountFloatingFontColorLight ==
+            wordCountFloatingFontColorLight &&
+        other.wordCountFloatingFontColorDark ==
+            wordCountFloatingFontColorDark &&
+        // 白板设置
+        other.whiteboardFontFamily == whiteboardFontFamily &&
+        other.whiteboardFontSize == whiteboardFontSize &&
+        other.whiteboardFontColorLight == whiteboardFontColorLight &&
+        other.whiteboardFontColorDark == whiteboardFontColorDark &&
+        other.whiteboardHeadingFontFamily == whiteboardHeadingFontFamily &&
+        other.whiteboardHeadingFontSize == whiteboardHeadingFontSize &&
+        other.whiteboardHeadingFontColorLight ==
+            whiteboardHeadingFontColorLight &&
+        other.whiteboardHeadingFontColorDark ==
+            whiteboardHeadingFontColorDark &&
+        other.uiFontColorLight == uiFontColorLight &&
+        other.uiFontColorDark == uiFontColorDark &&
+        // 码字统计设置
+        other.statsIncludePasteWords == statsIncludePasteWords &&
+        other.statsIncludeSettingWords == statsIncludeSettingWords &&
+        other.statsChapterWordCountEnabled == statsChapterWordCountEnabled &&
+        other.statsIdleThresholdSeconds == statsIdleThresholdSeconds;
   }
 
   @override
@@ -1497,7 +1781,7 @@ class AppSettings {
     return Object.hash(
       // 基础设置（主题、多窗口）
       Object.hash(
-        themeMode, 
+        themeMode,
         dimCoverInDarkMode,
         openWorkspaceInNewWindow,
         closeWindowAction,
@@ -1553,6 +1837,9 @@ class AppSettings {
         isFirstLineIndentEnabled,
         isFullWidthSpaceIndentEnabled,
         autoLineBreak,
+        paragraphBreakEnabled,
+        paragraphBreakMarks,
+        paragraphReflowEnabled,
         showLineSeparator,
         lineSeparatorStyle,
         lineSeparatorOpacity,

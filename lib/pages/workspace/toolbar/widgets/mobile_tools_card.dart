@@ -8,12 +8,11 @@ import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/utils/clipboard_state_cache.dart';
 import 'package:quick_write/core/utils/code_line_selection_utils.dart';
 import 'package:quick_write/core/utils/no_transition_route.dart';
-import 'package:quick_write/core/utils/paragraph_formatter.dart';
-import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
 import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
 import 'package:quick_write/pages/workspace/name_gen/name_generator_dialog_mobile.dart';
 import 'package:quick_write/pages/workspace/reader/reading_mode_page.dart';
 import 'package:quick_write/pages/workspace/sensitive_word/sensitive_word_check_dialog.dart';
+import 'package:quick_write/pages/workspace/toolbar/widgets/paragraph_format_card.dart';
 import 'package:quick_write/shared/dialogs/export_dialog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
@@ -21,32 +20,46 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 enum MobileToolAction {
   /// 查找替换
   findReplace,
+
   /// 全文搜索
   fullTextSearch,
+
   /// 段落整理
   formatParagraph,
+
   /// 历史版本
   history,
+
   /// 导出本章
   exportChapter,
+
   /// 码字统计
   writingStats,
+
   /// 阅读模式
   readMode,
+
   /// 复制本章
   copyChapter,
+
   /// 随机取名
   randomName,
+
   /// 敏感词检测
   sensitiveWordCheck,
+
   /// 白板
   graph,
+
   /// 布局设置
   layout,
+
   /// 排版设置
   typeset,
+
   /// 备份设置
   backup,
+
   /// 其他设置
   other,
 }
@@ -73,19 +86,45 @@ class MobileToolsCard extends StatelessWidget {
   static const List<_ToolSection> _sections = [
     // 针对当前文档的编辑与检索操作
     _ToolSection('编辑', [
-      _ToolEntry(MobileToolAction.findReplace, Icons.find_replace_rounded, '查找替换'),
+      _ToolEntry(
+        MobileToolAction.findReplace,
+        Icons.find_replace_rounded,
+        '查找替换',
+      ),
       _ToolEntry(MobileToolAction.fullTextSearch, Icons.search_rounded, '全文搜索'),
-      _ToolEntry(MobileToolAction.formatParagraph, Icons.format_align_left_rounded, '段落整理'),
+      _ToolEntry(
+        MobileToolAction.formatParagraph,
+        Icons.format_align_left_rounded,
+        '段落整理',
+      ),
     ]),
     // 内容辅助工具
     _ToolSection('工具', [
       _ToolEntry(MobileToolAction.history, Icons.history_rounded, '历史版本'),
-      _ToolEntry(MobileToolAction.exportChapter, Icons.file_download_outlined, '导出本章'),
+      _ToolEntry(
+        MobileToolAction.exportChapter,
+        Icons.file_download_outlined,
+        '导出本章',
+      ),
       _ToolEntry(MobileToolAction.writingStats, Icons.insights_rounded, '码字统计'),
-      _ToolEntry(MobileToolAction.readMode, Icons.auto_stories_outlined, '阅读模式', chapterOnly: true),
-      _ToolEntry(MobileToolAction.copyChapter, Icons.copy_all_rounded, '复制本章', chapterOnly: true),
+      _ToolEntry(
+        MobileToolAction.readMode,
+        Icons.auto_stories_outlined,
+        '阅读模式',
+        chapterOnly: true,
+      ),
+      _ToolEntry(
+        MobileToolAction.copyChapter,
+        Icons.copy_all_rounded,
+        '复制本章',
+        chapterOnly: true,
+      ),
       _ToolEntry(MobileToolAction.randomName, Icons.casino_rounded, '随机取名'),
-      _ToolEntry(MobileToolAction.sensitiveWordCheck, Icons.gpp_bad_outlined, '敏感词检测'),
+      _ToolEntry(
+        MobileToolAction.sensitiveWordCheck,
+        Icons.gpp_bad_outlined,
+        '敏感词检测',
+      ),
       _ToolEntry(MobileToolAction.graph, Icons.account_tree_rounded, '白板'),
     ]),
     // 各类设置面板入口
@@ -162,7 +201,11 @@ class MobileToolsCard extends StatelessWidget {
   }
 
   /// 构建分区标签（主色竖条 + 分区名称）
-  Widget _buildGroupLabel(BuildContext context, String text, ColorScheme colorScheme) {
+  Widget _buildGroupLabel(
+    BuildContext context,
+    String text,
+    ColorScheme colorScheme,
+  ) {
     return Row(
       children: [
         Container(
@@ -177,9 +220,9 @@ class MobileToolsCard extends StatelessWidget {
         Text(
           text,
           style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: colorScheme.onSurface,
-                fontWeight: FontWeight.w600,
-              ),
+            color: colorScheme.onSurface,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ],
     );
@@ -189,7 +232,10 @@ class MobileToolsCard extends StatelessWidget {
   Widget _buildDivider(ColorScheme colorScheme) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Divider(height: 1, color: colorScheme.outlineVariant.withValues(alpha: 0.4)),
+      child: Divider(
+        height: 1,
+        color: colorScheme.outlineVariant.withValues(alpha: 0.4),
+      ),
     );
   }
 
@@ -200,7 +246,12 @@ class MobileToolsCard extends StatelessWidget {
     final rows = <Widget>[];
     for (int i = 0; i < entries.length; i += _columns) {
       if (i > 0) rows.add(const SizedBox(height: 6));
-      rows.add(_buildRow(entries.sublist(i, math.min(i + _columns, entries.length)), isChapterTab));
+      rows.add(
+        _buildRow(
+          entries.sublist(i, math.min(i + _columns, entries.length)),
+          isChapterTab,
+        ),
+      );
     }
     return rows;
   }
@@ -217,7 +268,8 @@ class MobileToolsCard extends StatelessWidget {
               onTap: () => onSelected(entry.action),
             ),
           ),
-        for (int i = entries.length; i < _columns; i++) const Expanded(child: SizedBox()),
+        for (int i = entries.length; i < _columns; i++)
+          const Expanded(child: SizedBox()),
       ],
     );
   }
@@ -283,9 +335,13 @@ class _ToolItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final Color disabledColor = colorScheme.onSurfaceVariant.withValues(alpha: _disabledOpacity);
+    final Color disabledColor = colorScheme.onSurfaceVariant.withValues(
+      alpha: _disabledOpacity,
+    );
     final Color iconColor = enabled ? colorScheme.primary : disabledColor;
-    final Color labelColor = enabled ? colorScheme.onSurfaceVariant : disabledColor;
+    final Color labelColor = enabled
+        ? colorScheme.onSurfaceVariant
+        : disabledColor;
     final Color background = enabled
         ? colorScheme.primary.withValues(alpha: 0.08)
         : colorScheme.onSurfaceVariant.withValues(alpha: 0.08);
@@ -315,7 +371,8 @@ class _ToolItem extends StatelessWidget {
               entry.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: labelColor),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: labelColor),
             ),
           ],
         ),
@@ -327,7 +384,10 @@ class _ToolItem extends StatelessWidget {
 /// 执行移动端工具卡片所选的动作
 ///
 /// [context] 为顶部操作栏所在上下文（位于工作台 Provider 之下）
-Future<void> handleMobileToolAction(BuildContext context, MobileToolAction action) async {
+Future<void> handleMobileToolAction(
+  BuildContext context,
+  MobileToolAction action,
+) async {
   final provider = context.read<WorkspaceProvider>();
 
   switch (action) {
@@ -340,8 +400,10 @@ Future<void> handleMobileToolAction(BuildContext context, MobileToolAction actio
       provider.openRightSidebar(RightSidebarType.search);
       break;
     case MobileToolAction.formatParagraph:
-      // 依据排版设置一键整理当前段落
-      _formatCurrentParagraph(provider);
+      // 打开段落整理卡片，在卡片内配置断行规则并执行整理
+      await showParagraphFormatCard(context, provider);
+      // 卡片收起后把光标还给编辑器
+      await _restoreEditorFocusAfterOverlay(provider);
       break;
     case MobileToolAction.history:
       // 打开历史版本面板
@@ -371,7 +433,9 @@ Future<void> handleMobileToolAction(BuildContext context, MobileToolAction actio
         // 工具卡片本身会先抢走焦点，故不能只看「此刻是否聚焦」，
         // 还要看最近一次聚焦的是编辑器正文还是标题（章节标题、大纲标题）
         final bool editorHadFocus = provider.hasRecentEditorInput;
-        final String? name = await showMobileNameGeneratorDialog(context: context);
+        final String? name = await showMobileNameGeneratorDialog(
+          context: context,
+        );
         if (name != null && editorHadFocus) {
           // 最近聚焦的是标题时写进标题，否则写进正文
           provider.insertTextToRecentInput(name);
@@ -438,7 +502,10 @@ Future<void> _restoreEditorFocusAfterOverlay(WorkspaceProvider provider) async {
 ///
 /// 章节正文按需加载；当前正在编辑的章节直接取编辑器里的文本，
 /// 保证刚写下还没落盘的内容也能立刻读到。
-Future<void> openReadingModeFromEditor(BuildContext context, WorkspaceProvider provider) async {
+Future<void> openReadingModeFromEditor(
+  BuildContext context,
+  WorkspaceProvider provider,
+) async {
   final List<ChapterModel> chapters = provider.chapters;
   if (chapters.isEmpty) {
     SnackBarService.show(context, '本书还没有章节');
@@ -449,17 +516,21 @@ Future<void> openReadingModeFromEditor(BuildContext context, WorkspaceProvider p
   int initialIndex = 0;
   final tab = provider.currentTab;
   if (tab != null && tab.type == EditorTabType.chapter) {
-    final int found = chapters.indexWhere((ChapterModel item) => item.uuid == tab.id);
+    final int found = chapters.indexWhere(
+      (ChapterModel item) => item.uuid == tab.id,
+    );
     if (found >= 0) initialIndex = found;
   }
 
   final List<ReaderChapter> readerChapters = chapters
-      .map((ChapterModel chapter) => ReaderChapter(
-            title: chapter.title.isEmpty ? '未命名章节' : chapter.title,
-            loadContent: () => _readChapterContentForReader(provider, chapter),
-            saveContent: (String content) =>
-                _writeChapterContentFromReader(provider, chapter, content),
-          ))
+      .map(
+        (ChapterModel chapter) => ReaderChapter(
+          title: chapter.title.isEmpty ? '未命名章节' : chapter.title,
+          loadContent: () => _readChapterContentForReader(provider, chapter),
+          saveContent: (String content) =>
+              _writeChapterContentFromReader(provider, chapter, content),
+        ),
+      )
       .toList();
 
   // 阅读模式占满全屏，先收起输入法避免键盘遮住正文
@@ -482,7 +553,9 @@ Future<String> _readChapterContentForReader(
   ChapterModel chapter,
 ) async {
   final tab = provider.currentTab;
-  if (tab != null && tab.type == EditorTabType.chapter && tab.id == chapter.uuid) {
+  if (tab != null &&
+      tab.type == EditorTabType.chapter &&
+      tab.id == chapter.uuid) {
     final String? text = tab.textController?.text;
     if (text != null) return text;
   }
@@ -499,17 +572,23 @@ Future<bool> _writeChapterContentFromReader(
   String content,
 ) async {
   final tab = provider.currentTab;
-  if (tab != null && tab.type == EditorTabType.chapter && tab.id == chapter.uuid) {
+  if (tab != null &&
+      tab.type == EditorTabType.chapter &&
+      tab.id == chapter.uuid) {
     final controller = tab.textController;
     if (controller != null && controller.text != content) {
-      final TextSelection oldSelection =
-          CodeLineSelectionUtils.flatSelectionOf(controller.text, controller.selection);
+      final TextSelection oldSelection = CodeLineSelectionUtils.flatSelectionOf(
+        controller.text,
+        controller.selection,
+      );
       final int offset = oldSelection.baseOffset < 0
           ? content.length
           : oldSelection.baseOffset.clamp(0, content.length);
       controller.text = content;
-      controller.selection =
-          CodeLineSelectionUtils.collapsedSelection(content, offset);
+      controller.selection = CodeLineSelectionUtils.collapsedSelection(
+        content,
+        offset,
+      );
     }
   }
   try {
@@ -523,7 +602,10 @@ Future<bool> _writeChapterContentFromReader(
 ///
 /// 文本取自当前编辑器的文本控制器（与段落整理一致，包含尚未落盘的改动），
 /// 写入沿用系统剪贴板与应用内复制状态标记，不额外读取章节文件。
-Future<void> _copyCurrentChapter(BuildContext context, WorkspaceProvider provider) async {
+Future<void> _copyCurrentChapter(
+  BuildContext context,
+  WorkspaceProvider provider,
+) async {
   final tab = provider.currentTab;
   // 设定项等非章节标签页不复制；正常情况下该入口已置灰禁用，此处仅作兜底
   if (tab == null || tab.type != EditorTabType.chapter) return;
@@ -539,39 +621,6 @@ Future<void> _copyCurrentChapter(BuildContext context, WorkspaceProvider provide
   ClipboardStateCache.markHasContent();
   if (!context.mounted) return;
   SnackBarService.show(context, '已复制本章');
-}
-
-/// 依据排版设置一键整理当前标签页的段落
-///
-/// 仅对正文编辑器（拥有文本控制器的标签页）生效
-void _formatCurrentParagraph(WorkspaceProvider provider) {
-  final tab = provider.currentTab;
-  if (tab == null || tab.textController == null) return;
-
-  final controller = tab.textController!;
-  final String currentText = controller.text;
-  if (currentText.isEmpty) return;
-
-  final String formattedText = ParagraphFormatter.formatText(currentText);
-  if (formattedText == currentText) return;
-
-  // 程序化改写全文，不产生编辑事件
-  tab.resetWordCountBaseline();
-  NovelEditorState.runSilently(() {
-    controller.text = formattedText;
-    controller.selection = CodeLineSelectionUtils.collapsedSelection(formattedText, 0);
-  });
-
-  // 标记为已修改并更新字数统计
-  if (!tab.isModified) {
-    tab.isModified = true;
-    provider.notifyTabModified(tab.id);
-  }
-  tab.updateWordCount();
-  provider.notifyWordCountUpdated();
-
-  // 触发自动保存
-  provider.triggerAutoSave();
 }
 
 /// 导出当前标签页对应的章节
