@@ -224,3 +224,4 @@ jobs:
 # retrigger 1796500999
 
 # retrigger 1796368980
+# trigger-refresh: 重跑 CI 产出 5.3.9900040+186（上一轮 Build release APK 卡住被取消）
