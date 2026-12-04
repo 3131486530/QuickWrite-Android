@@ -8,6 +8,7 @@ import 'package:quick_write/core/services/graph_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/pages/workspace/graph/widgets/graph_canvas_painter.dart';
+import 'package:quick_write/shared/dialogs/board_node_detail_card.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 
 /// 白板编辑页
@@ -952,9 +953,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
 
   /// 点击右上角详情符号：弹出节点详情弹窗（只读）
   ///
-  /// 样式与阅读模式选中段落的弹窗一致：复用公共面板（贴底浮出、四周留白、
-  /// 圆角 14、elevation 4、160ms 淡入、随输入法整体上移）。
-  /// 弹窗只展示节点详情正文（字体、字号、颜色跟随白板设置），
+  /// 改用自定义浮动卡片：透明遮罩 + surface 底色 + elevation 8 + 18 圆角，
+  /// 点遮罩只关闭卡片、不穿透到画布，详情过长时在卡片内部滚动。
+  /// 卡片只展示节点详情正文（字体、字号、颜色跟随白板设置），
   /// 不提供编辑动作，编辑入口保留在顶部菜单。
   Future<void> _viewNodeDetail(GraphNode node) async {
     if (mounted) {
@@ -968,17 +969,20 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     if (detail.isEmpty) return;
     final String trimmedText = node.text.trim();
     final String title = trimmedText.isEmpty ? '节点详情' : trimmedText;
-    final TextStyle textStyle = _nodeTextStyle(Theme.of(context));
-    await showDialogBase<void>(
+    // 详情改为自定义浮动卡片，与目录卡片、字数统计卡片同一套形态
+    await _showNodeDetailCard(detail, title);
+  }
+
+  /// 以自定义浮动卡片展示节点详情
+  ///
+  /// 复用共享卡片入口，形态与字数统计卡片、目录卡片一致；
+  /// 字号沿用白板设置，详情较长时在卡片内部滚动。
+  Future<void> _showNodeDetailCard(String detail, String title) {
+    return showBoardNodeDetailCard(
       context: context,
       title: title,
-      width: 360,
-      height: 300,
-      adaptiveHeight: true,
-      content: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-        child: SelectableText(detail, style: textStyle),
-      ),
+      detail: detail,
+      textStyle: _nodeTextStyle(Theme.of(context)),
     );
   }
 

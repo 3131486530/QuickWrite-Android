@@ -7,7 +7,7 @@ import 'package:quick_write/core/models/outline_models.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/outline_board_layout.dart';
-import 'package:quick_write/shared/widgets/qw_dialogs.dart';
+import 'package:quick_write/shared/dialogs/board_node_detail_card.dart';
 
 import 'widgets/graph_canvas_painter.dart';
 
@@ -332,16 +332,12 @@ class _OutlineBoardNodeCard extends StatelessWidget {
         ? boardStyle.copyWith(color: colorScheme.onSurface)
         : boardStyle;
     final String trimmedText = node.text.trim();
-    await showDialogBase<void>(
+    // 备注以自定义浮动卡片展示，与工具页白板、字数统计卡片同一套形态
+    await showBoardNodeDetailCard(
       context: context,
       title: trimmedText.isEmpty ? '节点备注' : trimmedText,
-      width: 360,
-      height: 300,
-      adaptiveHeight: true,
-      content: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-        child: SelectableText(_note, style: noteStyle),
-      ),
+      detail: _note,
+      textStyle: noteStyle,
     );
   }
 

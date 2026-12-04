@@ -4,6 +4,7 @@ name: Build Android debug
 # trigger-refresh: 节点行构建拆分（_buildNodeTile 子逻辑抽出）
 # trigger-refresh: 重跑 CI（上一轮 Build release APK 卡住 30 分钟被取消）5.3.9900026+170
 # trigger-refresh: 字数统计弹窗改为自定义浮动卡片 5.3.9900027+171
+# trigger-refresh: 白板眼睛图标详情弹窗改为自定义浮动卡片 5.3.9900028+172
 
 # 零 Secrets 出包：仓库里不配置任何签名材料，build.gradle.kts 会自动回退到
 # key.properties 指向的调试签名。本工作流自己生成一把固定的测试用密钥，
