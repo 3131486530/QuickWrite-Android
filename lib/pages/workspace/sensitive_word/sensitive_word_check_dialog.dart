@@ -59,9 +59,6 @@ class _SensitiveWordCheckDialog extends StatefulWidget {
 }
 
 class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
-  /// 弹窗内最多展示的命中行数量
-  static const int _maxVisibleLines = 5;
-
   /// 扫描结果
   List<SensitiveWordScanResult> _results = const [];
 
@@ -114,14 +111,12 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
   /// 未自定义时以主题错误色作为选择器初始值；选色后写入杂项缓存并参与云同步。
   Future<void> _pickHighlightColor() async {
     final service = widget.provider.sensitiveWordService;
-    final current = service.colorHex.isEmpty
-        ? null
-        : service.colorHex;
+    final current = service.colorHex.isEmpty ? null : service.colorHex;
     await ColorPickerDialog.show(
       context: context,
       title: '选择敏感词标红颜色',
-      initialColorHex: current ??
-          ColorUtils.toHex(Theme.of(context).colorScheme.error),
+      initialColorHex:
+          current ?? ColorUtils.toHex(Theme.of(context).colorScheme.error),
       onColorSelected: (colorHex) async {
         await service.setColorHex(colorHex);
         if (mounted) setState(() {});
@@ -406,7 +401,7 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
                   if (result.groupName.isNotEmpty) ...[
                     Text(
                       '${result.groupName} · ',
-                      style: context.labelSmall?.copyWith(
+                      style: context.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -414,7 +409,7 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
                   Expanded(
                     child: Text(
                       result.title,
-                      style: context.titleSmall?.copyWith(
+                      style: context.titleMedium?.copyWith(
                         color: colorScheme.onSurface,
                         fontWeight: FontWeight.w600,
                       ),
@@ -448,24 +443,10 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
         ),
 
         // 命中行列表
-        ...result.matchLines
-            .take(_maxVisibleLines)
-            .map(
-              (matchLine) =>
-                  _buildMatchLineItem(context, result, matchLine, words),
-            ),
-
-        // 超出展示上限时提示剩余数量
-        if (result.matchLines.length > _maxVisibleLines)
-          Padding(
-            padding: const EdgeInsets.only(left: 16, bottom: 4),
-            child: Text(
-              '还有 ${result.matchLines.length - _maxVisibleLines} 处命中...',
-              style: context.labelSmall?.copyWith(
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-              ),
-            ),
-          ),
+        // 命中行全部展开，不做数量截断
+        ...result.matchLines.map(
+          (matchLine) => _buildMatchLineItem(context, result, matchLine, words),
+        ),
 
         const SizedBox(height: 4),
       ],
@@ -499,8 +480,8 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
                 margin: const EdgeInsets.only(right: 6, top: 1),
                 child: Text(
                   'L${matchLine.lineNumber}',
-                  style: context.labelSmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                  style: context.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
                     fontFeatures: [const FontFeature.tabularFigures()],
                   ),
                   textAlign: TextAlign.right,
@@ -531,9 +512,7 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
     List<String> words,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
-    final TextStyle? baseStyle = context.bodySmall?.copyWith(
-      color: colorScheme.onSurface,
-    );
+    final TextStyle baseStyle = _resultTextStyle(context, colorScheme);
     final String lowerText = text.toLowerCase();
 
     // 收集所有词条的命中区间（区间端点基于原始文本索引）
@@ -552,8 +531,6 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
 
     if (matches.isEmpty) {
       return RichText(
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
         text: TextSpan(style: baseStyle, text: text),
       );
     }
@@ -590,9 +567,16 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
     }
 
     return RichText(
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
       text: TextSpan(style: baseStyle, children: spans),
     );
+  }
+
+  /// 命中行正文样式：比全文搜索结果再大一档，行高放宽，长行整行换行
+  TextStyle _resultTextStyle(BuildContext context, ColorScheme colorScheme) {
+    return context.bodyLarge?.copyWith(
+          color: colorScheme.onSurface,
+          height: 1.5,
+        ) ??
+        TextStyle(fontSize: 16, height: 1.5, color: colorScheme.onSurface);
   }
 }

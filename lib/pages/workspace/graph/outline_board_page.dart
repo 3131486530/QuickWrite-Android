@@ -67,7 +67,9 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
   /// 同步白板设置（正文与标题各自的字体、字号、深浅色颜色），按新样式重建投影
   void _syncBoardStyle() {
     final TextStyle style = _resolveBoardTextStyle(Theme.of(context));
-    final TextStyle headingStyle = _resolveBoardHeadingTextStyle(Theme.of(context));
+    final TextStyle headingStyle = _resolveBoardHeadingTextStyle(
+      Theme.of(context),
+    );
     // 句子首字开关会改变正文的换行宽度与实测高度，同样需要重建投影
     final bool sentenceLead =
         SettingsService.instance.outlineSentenceLeadEnabled;
@@ -258,7 +260,8 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
       appBar: AppBar(
         title: Text(
           widget.bookTitle,
-          style: const TextStyle(fontSize: 17),
+          // 设定名跟随白板设置里的标题字体、字号与颜色
+          style: _resolveBoardHeadingTextStyle(Theme.of(context)),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

@@ -465,7 +465,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                     _doc.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
+                    // 白板名跟随白板设置里的标题字体、字号与颜色
+                    style: _headingTextStyle(theme)
+                        .copyWith(fontWeight: FontWeight.w600),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -661,7 +663,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                   SentenceLeadSpan.build(
                     node.text,
                     baseStyle: labelStyle ?? const TextStyle(),
-                    enabled: SettingsService.instance.outlineSentenceLeadEnabled,
+                    enabled:
+                        SettingsService.instance.outlineSentenceLeadEnabled,
                   ),
                   textAlign: TextAlign.center,
                   softWrap: true,

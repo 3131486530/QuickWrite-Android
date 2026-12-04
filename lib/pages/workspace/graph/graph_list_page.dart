@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
+import 'package:quick_write/core/services/settings_service.dart';
+import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/pages/workspace/graph/graph_editor_page.dart';
 import 'package:quick_write/pages/workspace/graph/whiteboard_settings_sheet.dart';
@@ -179,6 +181,23 @@ class _GraphListPageState extends State<GraphListPage> {
     );
   }
 
+  /// 白板名跟随白板设置里的标题字体、字号与颜色
+  TextStyle _boardTitleStyle(ThemeData theme) {
+    final SettingsService settings = SettingsService.instance;
+    final String? hex = theme.brightness == Brightness.dark
+        ? settings.whiteboardHeadingFontColorDark
+        : settings.whiteboardHeadingFontColorLight;
+    final TextStyle base =
+        theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14);
+    return base.copyWith(
+      fontFamily: settings.whiteboardHeadingFontFamily,
+      fontSize: settings.whiteboardHeadingFontSize,
+      color: hex != null && hex.isNotEmpty
+          ? ColorUtils.parseHex(hex)
+          : theme.colorScheme.onSurface,
+    );
+  }
+
   Widget _buildDocumentTile(ThemeData theme, GraphDocument doc) {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -187,7 +206,12 @@ class _GraphListPageState extends State<GraphListPage> {
           backgroundColor: theme.colorScheme.surfaceContainerHighest,
           child: Icon(Icons.dashboard_customize_outlined, size: 20),
         ),
-        title: Text(doc.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(
+          doc.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: _boardTitleStyle(theme),
+        ),
         subtitle: Text(
           '${doc.nodes.length} 节点 · ${_formatTime(doc.updatedAt)}',
           style: theme.textTheme.bodySmall,
