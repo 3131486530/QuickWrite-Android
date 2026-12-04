@@ -403,6 +403,19 @@ class AppSettings {
   /// 白板节点文字颜色（暗色主题，null 表示跟随主题）
   final String? whiteboardFontColorDark;
 
+  /// 白板标题字体名称
+  /// null 表示跟随系统字体
+  final String? whiteboardHeadingFontFamily;
+
+  /// 白板标题字号（单位：像素）
+  final double whiteboardHeadingFontSize;
+
+  /// 白板标题文字颜色（亮色主题，null 表示跟随主题）
+  final String? whiteboardHeadingFontColorLight;
+
+  /// 白板标题文字颜色（暗色主题，null 表示跟随主题）
+  final String? whiteboardHeadingFontColorDark;
+
   // ================= 码字统计设置 =================
 
   /// 码字统计是否包含粘贴字数
@@ -575,6 +588,10 @@ class AppSettings {
     this.whiteboardFontSize = 17.0, // 白板节点字号（单位：像素）
     this.whiteboardFontColorLight, // 白板节点文字颜色（亮色主题）
     this.whiteboardFontColorDark, // 白板节点文字颜色（暗色主题）
+    this.whiteboardHeadingFontFamily, // 白板标题字体名称（null 跟随系统字体）
+    this.whiteboardHeadingFontSize = 20.0, // 白板标题字号（单位：像素）
+    this.whiteboardHeadingFontColorLight, // 白板标题文字颜色（亮色主题）
+    this.whiteboardHeadingFontColorDark, // 白板标题文字颜色（暗色主题）
     // 码字统计设置
     this.statsIncludePasteWords = false, // 码字统计是否包含粘贴字数
     this.statsIncludeSettingWords = false, // 码字统计是否包含设定字数
@@ -760,6 +777,14 @@ class AppSettings {
           whiteboardJson['fontColorLight'] as String? ?? defaults.whiteboardFontColorLight,
       whiteboardFontColorDark:
           whiteboardJson['fontColorDark'] as String? ?? defaults.whiteboardFontColorDark,
+      whiteboardHeadingFontFamily: whiteboardJson['headingFontFamily'] as String? ??
+          defaults.whiteboardHeadingFontFamily,
+      whiteboardHeadingFontSize: (whiteboardJson['headingFontSize'] as num?)?.toDouble() ??
+          defaults.whiteboardHeadingFontSize,
+      whiteboardHeadingFontColorLight: whiteboardJson['headingFontColorLight'] as String? ??
+          defaults.whiteboardHeadingFontColorLight,
+      whiteboardHeadingFontColorDark: whiteboardJson['headingFontColorDark'] as String? ??
+          defaults.whiteboardHeadingFontColorDark,
 
       // 码字统计设置（编辑器）
       statsIncludePasteWords: writingStatsJson['includePasteWords'] as bool? ?? defaults.statsIncludePasteWords,
@@ -942,6 +967,10 @@ class AppSettings {
           'fontSize': whiteboardFontSize,
           'fontColorLight': whiteboardFontColorLight,
           'fontColorDark': whiteboardFontColorDark,
+          'headingFontFamily': whiteboardHeadingFontFamily,
+          'headingFontSize': whiteboardHeadingFontSize,
+          'headingFontColorLight': whiteboardHeadingFontColorLight,
+          'headingFontColorDark': whiteboardHeadingFontColorDark,
         },
         // 正文自动替换规则
         'textReplacement': {
@@ -1088,6 +1117,10 @@ class AppSettings {
     double? whiteboardFontSize,
     Object? whiteboardFontColorLight = _unset,
     Object? whiteboardFontColorDark = _unset,
+    Object? whiteboardHeadingFontFamily = _unset,
+    double? whiteboardHeadingFontSize,
+    Object? whiteboardHeadingFontColorLight = _unset,
+    Object? whiteboardHeadingFontColorDark = _unset,
     // 码字统计设置
     bool? statsIncludePasteWords,
     bool? statsIncludeSettingWords,
@@ -1245,6 +1278,17 @@ class AppSettings {
       whiteboardFontColorDark: identical(whiteboardFontColorDark, _unset)
           ? this.whiteboardFontColorDark
           : whiteboardFontColorDark as String?,
+      whiteboardHeadingFontFamily: identical(whiteboardHeadingFontFamily, _unset)
+          ? this.whiteboardHeadingFontFamily
+          : whiteboardHeadingFontFamily as String?,
+      whiteboardHeadingFontSize:
+          whiteboardHeadingFontSize ?? this.whiteboardHeadingFontSize,
+      whiteboardHeadingFontColorLight: identical(whiteboardHeadingFontColorLight, _unset)
+          ? this.whiteboardHeadingFontColorLight
+          : whiteboardHeadingFontColorLight as String?,
+      whiteboardHeadingFontColorDark: identical(whiteboardHeadingFontColorDark, _unset)
+          ? this.whiteboardHeadingFontColorDark
+          : whiteboardHeadingFontColorDark as String?,
       // 码字统计设置
       statsIncludePasteWords: statsIncludePasteWords ?? this.statsIncludePasteWords,
       statsIncludeSettingWords: statsIncludeSettingWords ?? this.statsIncludeSettingWords,
@@ -1403,6 +1447,10 @@ class AppSettings {
            other.whiteboardFontSize == whiteboardFontSize &&
            other.whiteboardFontColorLight == whiteboardFontColorLight &&
            other.whiteboardFontColorDark == whiteboardFontColorDark &&
+           other.whiteboardHeadingFontFamily == whiteboardHeadingFontFamily &&
+           other.whiteboardHeadingFontSize == whiteboardHeadingFontSize &&
+           other.whiteboardHeadingFontColorLight == whiteboardHeadingFontColorLight &&
+           other.whiteboardHeadingFontColorDark == whiteboardHeadingFontColorDark &&
            other.uiFontColorLight == uiFontColorLight &&
            other.uiFontColorDark == uiFontColorDark &&
            // 码字统计设置
@@ -1549,6 +1597,10 @@ class AppSettings {
         whiteboardFontSize,
         whiteboardFontColorLight,
         whiteboardFontColorDark,
+        whiteboardHeadingFontFamily,
+        whiteboardHeadingFontSize,
+        whiteboardHeadingFontColorLight,
+        whiteboardHeadingFontColorDark,
       ),
       // 码字统计设置
       Object.hash(

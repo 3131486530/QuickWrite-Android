@@ -38,6 +38,9 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
 
   /// 当前投影使用的文字样式，用于判断设置是否发生变化
   TextStyle? _boardStyle;
+
+  /// 上一次注入的标题文字样式
+  TextStyle? _headingBoardStyle;
   final TransformationController _controller = TransformationController();
 
   /// 画布可视区域尺寸，供「适配屏幕」换算
@@ -58,13 +61,16 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
     _syncBoardStyle();
   }
 
-  /// 同步白板设置（字体、字号、深浅色字体颜色），按新样式重建投影
+  /// 同步白板设置（正文与标题各自的字体、字号、深浅色颜色），按新样式重建投影
   void _syncBoardStyle() {
     final TextStyle style = _resolveBoardTextStyle(Theme.of(context));
-    if (_boardStyle == style) return;
+    final TextStyle headingStyle = _resolveBoardHeadingTextStyle(Theme.of(context));
+    if (_boardStyle == style && _headingBoardStyle == headingStyle) return;
     final bool isFirst = _boardStyle == null;
     _boardStyle = style;
+    _headingBoardStyle = headingStyle;
     OutlineBoardLayout.applyTextStyle(style);
+    OutlineBoardLayout.applyHeadingTextStyle(headingStyle);
     _document = OutlineBoardLayout.build(
       bookTitle: widget.bookTitle,
       roots: widget.roots,
@@ -78,6 +84,23 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
       });
     }
     setState(() {});
+  }
+
+  /// 白板设置里的标题字体、字号与深浅色标题颜色
+  TextStyle _resolveBoardHeadingTextStyle(ThemeData theme) {
+    final SettingsService settings = SettingsService.instance;
+    final String? hex = theme.brightness == Brightness.dark
+        ? settings.whiteboardHeadingFontColorDark
+        : settings.whiteboardHeadingFontColorLight;
+    final TextStyle base =
+        theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14);
+    return base.copyWith(
+      fontFamily: settings.whiteboardHeadingFontFamily,
+      fontSize: settings.whiteboardHeadingFontSize,
+      color: hex != null && hex.isNotEmpty
+          ? ColorUtils.parseHex(hex)
+          : theme.colorScheme.onSurface,
+    );
   }
 
   /// 白板设置里的字体、字号与深浅色字体颜色
@@ -101,6 +124,7 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
   void dispose() {
     // 退出时清掉注入样式，避免影响其它白板投影
     OutlineBoardLayout.applyTextStyle(null);
+    OutlineBoardLayout.applyHeadingTextStyle(null);
     _controller.dispose();
     super.dispose();
   }
@@ -325,12 +349,19 @@ class _OutlineBoardNodeCard extends StatelessWidget {
   /// 查看备注：只读弹窗，不提供任何编辑动作
   Future<void> _showNote(BuildContext context) async {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final TextStyle boardStyle = OutlineBoardLayout.textStyleOf(
-      isHeading: node.shape == 'h1',
+    // 正文与标题分别取白板的正文字体设置与标题字体设置
+    final TextStyle bodyStyle = OutlineBoardLayout.textStyleOf(
+      isHeading: false,
     );
-    final TextStyle noteStyle = boardStyle.color == null
-        ? boardStyle.copyWith(color: colorScheme.onSurface)
-        : boardStyle;
+    final TextStyle headingStyle = OutlineBoardLayout.textStyleOf(
+      isHeading: true,
+    );
+    final TextStyle noteStyle = bodyStyle.color == null
+        ? bodyStyle.copyWith(color: colorScheme.onSurface)
+        : bodyStyle;
+    final TextStyle noteTitleStyle = headingStyle.color == null
+        ? headingStyle.copyWith(color: colorScheme.onSurface)
+        : headingStyle;
     final String trimmedText = node.text.trim();
     // 备注以自定义浮动卡片展示，与工具页白板、字数统计卡片同一套形态
     await showBoardNodeDetailCard(
@@ -338,7 +369,7 @@ class _OutlineBoardNodeCard extends StatelessWidget {
       title: trimmedText.isEmpty ? '节点备注' : trimmedText,
       detail: _note,
       textStyle: noteStyle,
-      titleStyle: noteStyle,
+      titleStyle: noteTitleStyle,
     );
   }
 

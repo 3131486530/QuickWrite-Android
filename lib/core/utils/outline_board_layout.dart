@@ -129,13 +129,16 @@ class OutlineBoardLayout {
   /// 用完全相同的字体度量；否则主题里的 letterSpacing 会让文本多折一行，
   /// 而卡片高度是按测量值算的，最终表现为最后一行被裁掉。
   static TextStyle textStyleOf({required bool isHeading}) {
-    final double fontSize = _customStyle?.fontSize ??
-        (isHeading ? _headingFontSize : _bodyFontSize);
+    // 标题优先用独立的标题样式，未设置时退回正文样式
+    final TextStyle? style =
+        isHeading ? (_customHeadingStyle ?? _customStyle) : _customStyle;
+    final double fontSize =
+        style?.fontSize ?? (isHeading ? _headingFontSize : _bodyFontSize);
     return TextStyle(
       inherit: false,
-      fontFamily: _customStyle?.fontFamily,
+      fontFamily: style?.fontFamily,
       fontSize: fontSize,
-      color: _customStyle?.color,
+      color: style?.color,
       fontWeight: isHeading ? FontWeight.w600 : FontWeight.w400,
       height: _lineHeight,
       letterSpacing: 0,
@@ -146,11 +149,21 @@ class OutlineBoardLayout {
   /// 白板设置解析出的文字样式，投影测量与卡片渲染共用
   static TextStyle? _customStyle;
 
+  /// 白板设置解析出的标题文字样式（字体、字号、颜色）
+  static TextStyle? _customHeadingStyle;
+
   /// 注入白板设置（字体、字号、字体颜色）；传 null 恢复默认度量
   ///
   /// 字号参与节点宽高测量，因此更换设置后需重新 [build] 投影文档。
   static void applyTextStyle(TextStyle? style) {
     _customStyle = style;
+  }
+
+  /// 注入白板标题设置（字体、字号、标题颜色）；传 null 表示标题跟随正文
+  ///
+  /// 标题字号同样参与节点宽高测量，设置变化后需重新 [build] 投影文档。
+  static void applyHeadingTextStyle(TextStyle? style) {
+    _customHeadingStyle = style;
   }
 
   /// 按最长一行的字数估算节点宽度，超出上限后交给换行增高

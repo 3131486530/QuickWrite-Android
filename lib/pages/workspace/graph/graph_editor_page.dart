@@ -125,6 +125,24 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     );
   }
 
+  /// 当前白板标题文字样式（详情卡片标题等）
+  ///
+  /// 标题字体、字号与颜色取自白板独立设置，未设置时跟随主题
+  TextStyle _headingTextStyle(ThemeData theme) {
+    final settings = SettingsService.instance;
+    final String? hex = theme.brightness == Brightness.dark
+        ? settings.whiteboardHeadingFontColorDark
+        : settings.whiteboardHeadingFontColorLight;
+    final base = theme.textTheme.bodyMedium ?? const TextStyle(fontSize: 14);
+    return base.copyWith(
+      fontFamily: settings.whiteboardHeadingFontFamily,
+      fontSize: settings.whiteboardHeadingFontSize,
+      color: hex != null && hex.isNotEmpty
+          ? ColorUtils.parseHex(hex)
+          : theme.colorScheme.onSurface,
+    );
+  }
+
   // ===================== 保存 =====================
 
   void _markDirty() {
@@ -978,14 +996,13 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   /// 复用共享卡片入口，形态与字数统计卡片、目录卡片一致；
   /// 字号沿用白板设置，详情较长时在卡片内部滚动。
   Future<void> _showNodeDetailCard(String detail, String title) {
-    // 标题与正文共用白板字体设置，标题在卡片内单独加粗
-    final TextStyle boardStyle = _nodeTextStyle(Theme.of(context));
+    // 正文用白板正文设置，标题用白板标题设置（卡片内再加粗）
     return showBoardNodeDetailCard(
       context: context,
       title: title,
       detail: detail,
-      textStyle: boardStyle,
-      titleStyle: boardStyle,
+      textStyle: _nodeTextStyle(Theme.of(context)),
+      titleStyle: _headingTextStyle(Theme.of(context)),
     );
   }
 

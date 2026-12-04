@@ -39,6 +39,9 @@ class _WhiteboardSettingsSheetState extends State<WhiteboardSettingsSheet> {
   /// 字体下拉框重建标记（选择字体文件后强制回显当前字体）
   int _fontDropdownNonce = 0;
 
+  /// 标题字体下拉框重建标记
+  int _headingFontDropdownNonce = 0;
+
   /// 白板字号候选项（8~40 号，纯数字）
   static final List<DropdownItem> _fontSizeItems = List<DropdownItem>.generate(
     33,
@@ -60,10 +63,16 @@ class _WhiteboardSettingsSheetState extends State<WhiteboardSettingsSheet> {
     ];
   }
 
-  /// 唤起文件选择器导入字体并应用到白板节点
-  Future<void> _pickFont() async {
+  /// 唤起文件选择器导入字体并应用到白板节点（[heading] 为真时应用到标题）
+  Future<void> _pickFont({bool heading = false}) async {
     // 先重建下拉框，避免其把「选择字体文件」当作已选项停留在触发器上
-    setState(() => _fontDropdownNonce++);
+    setState(() {
+      if (heading) {
+        _headingFontDropdownNonce++;
+      } else {
+        _fontDropdownNonce++;
+      }
+    });
 
     FilePickerResult? result;
     try {
@@ -85,17 +94,35 @@ class _WhiteboardSettingsSheetState extends State<WhiteboardSettingsSheet> {
       SnackBarService.show(context, '字体文件无法解析，请更换字体文件');
       return;
     }
-    await SettingsService.instance.updateWhiteboardFontFamily(info.fontFamily);
+    if (heading) {
+      await SettingsService.instance.updateWhiteboardHeadingFontFamily(
+        info.fontFamily,
+      );
+    } else {
+      await SettingsService.instance.updateWhiteboardFontFamily(
+        info.fontFamily,
+      );
+    }
     if (mounted) setState(() {});
   }
 
   /// 弹出字体颜色选择面板（跟随主题 / 自定义颜色）
-  Future<void> _showColorSheet(BuildContext context) async {
+  ///
+  /// [heading] 为真时读写标题颜色，否则读写节点正文颜色
+  Future<void> _showColorSheet(
+    BuildContext context, {
+    bool heading = false,
+  }) async {
     final colorScheme = Theme.of(context).colorScheme;
     final bool isDark = Theme.of(context).brightness == Brightness.dark;
-    final String? currentHex = isDark
-        ? SettingsService.instance.whiteboardFontColorDark
-        : SettingsService.instance.whiteboardFontColorLight;
+    final SettingsService settings = SettingsService.instance;
+    final String? currentHex = heading
+        ? (isDark
+              ? settings.whiteboardHeadingFontColorDark
+              : settings.whiteboardHeadingFontColorLight)
+        : (isDark
+              ? settings.whiteboardFontColorDark
+              : settings.whiteboardFontColorLight);
 
     await showFocusSafeBottomSheet<void>(
       context: context,
@@ -118,12 +145,17 @@ class _WhiteboardSettingsSheetState extends State<WhiteboardSettingsSheet> {
                     : null,
                 onTap: () async {
                   Navigator.of(sheetContext).pop();
-                  await SettingsService.instance.updateWhiteboardFontColorLight(
-                    null,
-                  );
-                  await SettingsService.instance.updateWhiteboardFontColorDark(
-                    null,
-                  );
+                  if (heading) {
+                    await SettingsService.instance
+                        .updateWhiteboardHeadingFontColorLight(null);
+                    await SettingsService.instance
+                        .updateWhiteboardHeadingFontColorDark(null);
+                  } else {
+                    await SettingsService.instance
+                        .updateWhiteboardFontColorLight(null);
+                    await SettingsService.instance
+                        .updateWhiteboardFontColorDark(null);
+                  }
                   if (mounted) setState(() {});
                 },
               ),
@@ -138,15 +170,25 @@ class _WhiteboardSettingsSheetState extends State<WhiteboardSettingsSheet> {
                   Navigator.of(sheetContext).pop();
                   await ColorPickerDialog.show(
                     context: context,
-                    title: '白板字体颜色',
+                    title: heading ? '白板标题颜色' : '白板字体颜色',
                     initialColorHex: currentHex,
                     onColorSelected: (colorHex) async {
-                      if (isDark) {
-                        await SettingsService.instance
-                            .updateWhiteboardFontColorDark(colorHex);
+                      if (heading) {
+                        if (isDark) {
+                          await SettingsService.instance
+                              .updateWhiteboardHeadingFontColorDark(colorHex);
+                        } else {
+                          await SettingsService.instance
+                              .updateWhiteboardHeadingFontColorLight(colorHex);
+                        }
                       } else {
-                        await SettingsService.instance
-                            .updateWhiteboardFontColorLight(colorHex);
+                        if (isDark) {
+                          await SettingsService.instance
+                              .updateWhiteboardFontColorDark(colorHex);
+                        } else {
+                          await SettingsService.instance
+                              .updateWhiteboardFontColorLight(colorHex);
+                        }
                       }
                       if (mounted) setState(() {});
                     },
@@ -167,6 +209,7 @@ class _WhiteboardSettingsSheetState extends State<WhiteboardSettingsSheet> {
     required String label,
     required String subtitle,
     required String? hex,
+    VoidCallback? onTap,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     final bool isCustom = hex != null && hex.isNotEmpty;
@@ -175,7 +218,7 @@ class _WhiteboardSettingsSheetState extends State<WhiteboardSettingsSheet> {
         : colorScheme.onSurface;
 
     return InkWell(
-      onTap: () => _showColorSheet(context),
+      onTap: onTap ?? () => _showColorSheet(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         child: Row(
@@ -235,6 +278,9 @@ class _WhiteboardSettingsSheetState extends State<WhiteboardSettingsSheet> {
     final String? currentHex = isDark
         ? settings.whiteboardFontColorDark
         : settings.whiteboardFontColorLight;
+    final String? currentHeadingHex = isDark
+        ? settings.whiteboardHeadingFontColorDark
+        : settings.whiteboardHeadingFontColorLight;
 
     return SafeArea(
       top: false,
@@ -246,6 +292,15 @@ class _WhiteboardSettingsSheetState extends State<WhiteboardSettingsSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
               child: Text('白板设置', style: theme.textTheme.titleMedium),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                '正文',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+              ),
             ),
             // 字体
             Padding(
@@ -337,8 +392,113 @@ class _WhiteboardSettingsSheetState extends State<WhiteboardSettingsSheet> {
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
               child: Text(
                 currentHex == null || currentHex.isEmpty
-                    ? '当前主题下文字颜色跟随界面'
-                    : '当前主题下文字颜色为 ${currentHex.toUpperCase()}',
+                    ? '正文颜色跟随界面'
+                    : '当前主题下正文颜色为 ${currentHex.toUpperCase()}',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            // 标题：详情弹窗标题与大纲白板的一级节点
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Text(
+                '标题',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.title,
+                    size: 20,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 12),
+                  Text('标题字体', style: theme.textTheme.bodyMedium),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: CustomDropdown(
+                key: ValueKey('whiteboard-heading-font-$_headingFontDropdownNonce'),
+                width: double.infinity,
+                value: settings.whiteboardHeadingFontFamily ?? '',
+                items: _buildFontItems(),
+                onChanged: (value) {
+                  if (value == _pickFontValue) {
+                    _pickFont(heading: true);
+                    return;
+                  }
+                  SettingsService.instance.updateWhiteboardHeadingFontFamily(
+                    value.isEmpty ? null : value,
+                  );
+                  setState(() {});
+                },
+              ),
+            ),
+            const SizedBox(height: 18),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.format_size,
+                    size: 20,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 12),
+                  Text('标题字号', style: theme.textTheme.bodyMedium),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: CustomDropdown(
+                width: double.infinity,
+                value: '${settings.whiteboardHeadingFontSize.round()}',
+                items: _fontSizeItems,
+                onChanged: (value) {
+                  final size = double.tryParse(value);
+                  if (size == null) return;
+                  SettingsService.instance.updateWhiteboardHeadingFontSize(size);
+                  setState(() {});
+                },
+              ),
+            ),
+            const SizedBox(height: 18),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Text('标题颜色', style: theme.textTheme.bodyMedium),
+            ),
+            const SizedBox(height: 4),
+            _buildColorRow(
+              context,
+              label: '亮色主题',
+              subtitle: '浅色界面下白板标题的颜色',
+              hex: settings.whiteboardHeadingFontColorLight,
+              onTap: () => _showColorSheet(context, heading: true),
+            ),
+            _buildColorRow(
+              context,
+              label: '暗色主题',
+              subtitle: '深色界面下白板标题的颜色',
+              hex: settings.whiteboardHeadingFontColorDark,
+              onTap: () => _showColorSheet(context, heading: true),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+              child: Text(
+                currentHeadingHex == null || currentHeadingHex.isEmpty
+                    ? '标题颜色跟随界面'
+                    : '当前主题下标题颜色为 ${currentHeadingHex.toUpperCase()}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),

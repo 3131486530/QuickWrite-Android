@@ -1030,6 +1030,18 @@ class SettingsService extends ChangeNotifier {
   /// 白板节点文字颜色（暗色主题，null 表示跟随主题）
   String? get whiteboardFontColorDark => _settings.whiteboardFontColorDark;
 
+  /// 白板标题字体名称（null 表示跟随系统字体）
+  String? get whiteboardHeadingFontFamily => _settings.whiteboardHeadingFontFamily;
+
+  /// 白板标题字号（像素）
+  double get whiteboardHeadingFontSize => _settings.whiteboardHeadingFontSize;
+
+  /// 白板标题文字颜色（亮色主题，null 表示跟随主题）
+  String? get whiteboardHeadingFontColorLight => _settings.whiteboardHeadingFontColorLight;
+
+  /// 白板标题文字颜色（暗色主题，null 表示跟随主题）
+  String? get whiteboardHeadingFontColorDark => _settings.whiteboardHeadingFontColorDark;
+
   /// 更新字间距
   /// [debounce] 是否使用防抖方式保存
   Future<bool> updateLetterSpacing(double value, {bool debounce = false}) async {
@@ -1354,6 +1366,30 @@ class SettingsService extends ChangeNotifier {
   /// 更新白板节点文字颜色（暗色主题，null 表示跟随主题）
   Future<bool> updateWhiteboardFontColorDark(String? colorHex) async {
     final newSettings = _settings.copyWith(whiteboardFontColorDark: colorHex);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新白板标题字体名称（null 表示跟随系统字体）
+  Future<bool> updateWhiteboardHeadingFontFamily(String? fontFamily) async {
+    final newSettings = _settings.copyWith(whiteboardHeadingFontFamily: fontFamily);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新白板标题字号（像素）
+  Future<bool> updateWhiteboardHeadingFontSize(double size) async {
+    final newSettings = _settings.copyWith(whiteboardHeadingFontSize: size);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新白板标题文字颜色（亮色主题，null 表示跟随主题）
+  Future<bool> updateWhiteboardHeadingFontColorLight(String? colorHex) async {
+    final newSettings = _settings.copyWith(whiteboardHeadingFontColorLight: colorHex);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新白板标题文字颜色（暗色主题，null 表示跟随主题）
+  Future<bool> updateWhiteboardHeadingFontColorDark(String? colorHex) async {
+    final newSettings = _settings.copyWith(whiteboardHeadingFontColorDark: colorHex);
     return updateSettings(newSettings);
   }
 
