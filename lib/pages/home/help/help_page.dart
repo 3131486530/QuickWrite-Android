@@ -541,10 +541,11 @@ class _HelpPageState extends State<HelpPage> {
           color: colorScheme.outlineVariant.withValues(alpha: 0.6),
         ),
       ),
-      child: Theme(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
         key: ValueKey(entry.title + _keyword),
         initiallyExpanded: _keyword.isNotEmpty,
+        shape: const Border(),
+        collapsedShape: const Border(),
         tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
