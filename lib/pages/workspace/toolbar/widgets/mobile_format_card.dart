@@ -89,6 +89,17 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                       _buildSettingRow(Icons.format_size_rounded, '字号', _buildFontSizeDropdown()),
                       const SizedBox(height: 10),
                       _wrapDisabled(_buildStyleRow()),
+                      // 句子首字强调只作用于小说正文与阅读模式，大纲编辑器不展示该开关
+                      if (!widget.isOutline) ...[
+                        const SizedBox(height: 10),
+                        _buildSwitchRow(
+                          icon: Icons.text_format_rounded,
+                          label: '句子首字加粗放大',
+                          value: SettingsService.instance.sentenceLeadEmphasisEnabled,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateSentenceLeadEmphasisEnabled(value),
+                        ),
+                      ],
                       // 大纲编辑器展示「大纲标题」样式，小说编辑器展示「章节标题」样式
                       if (widget.isOutline) ...[
                         _buildDivider(colorScheme),

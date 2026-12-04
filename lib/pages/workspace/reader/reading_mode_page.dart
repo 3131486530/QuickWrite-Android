@@ -13,6 +13,7 @@ import 'package:quick_write/core/services/workspace/outline_keyword_service.dart
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/custom_highlight_regex.dart';
 import 'package:quick_write/core/utils/highlight_range_resolver.dart';
+import 'package:quick_write/core/utils/sentence_lead_style.dart';
 import 'package:quick_write/pages/workspace/reader/reader_paginator.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
@@ -905,6 +906,9 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
           baseStyle: bodyStyle,
           // 只有段落首块带首行缩进
           indentPrefix: block.start == 0 ? _firstLineIndent : '',
+          // 块首紧跟在句读标点之后时，首字符依然是句首
+          leadAtStart: start == 0 ||
+              SentenceLeadStyle.isBreakCodeUnit(paragraph.codeUnitAt(start - 1)),
         ),
       ),
     );

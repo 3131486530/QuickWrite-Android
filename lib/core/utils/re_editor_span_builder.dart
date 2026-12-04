@@ -10,6 +10,7 @@ import 'package:quick_write/core/models/outline_keyword.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/highlight_range_worker.dart';
 import 'package:quick_write/core/utils/highlight_range_resolver.dart';
+import 'package:quick_write/core/utils/sentence_lead_style.dart';
 import 'package:re_editor/re_editor.dart';
 
 /// re_editor 行样式构建器
@@ -67,6 +68,15 @@ class ReEditorSpanBuilder {
   /// 缓存：每一行在全文中的起始偏移量
   List<int> _lineStarts = const [];
 
+  /// 缓存：每一行在全文中的起始偏移量（句首开关开启时单独维护）
+  ///
+  /// 高亮范围为空时 [_lineStarts] 会被清空，句首渲染仍需按行取全文偏移，
+  /// 因此这里独立缓存一份，避免两套逻辑互相牵制。
+  List<int> _sentenceLineStarts = const [];
+
+  /// 缓存：全文所有句子首字的起始偏移（句首开关关闭时为空集）
+  Set<int> _sentenceLeadStarts = const <int>{};
+
   /// 高亮范围异步刷新回调
   ///
   /// 后台解析完成后范围才落地，逐行 TextSpan 需要重建，由编辑器在此挂重绘。
@@ -98,6 +108,7 @@ class ReEditorSpanBuilder {
     if (text == _text && signature == _configSignature) return;
     _text = text;
     _configSignature = signature;
+    _refreshSentenceLeads(text);
 
     final HighlightComputeRequest request = _buildRequest(context, text);
     if (text.length <= _asyncParseThreshold) {
@@ -134,7 +145,9 @@ class ReEditorSpanBuilder {
     // 行首缩进等空白不属于正文内容，下划线不绘制在其下方
     final int indentLength = settings.isUnderline ? _leadingWhitespaceLength(lineText) : 0;
     final List<HighlightRange> lineRanges = _rangesForLine(index, lineText.length);
-    if (lineRanges.isEmpty && indentLength == 0) {
+    // 本行各句首字符的区间（相对行首偏移）；开关关闭时为空，退化为原有切片
+    final List<({int start, int end})> leads = _sentenceLeadsForLine(index, lineText);
+    if (lineRanges.isEmpty && indentLength == 0 && leads.isEmpty) {
       return TextSpan(text: lineText, style: baseStyle);
     }
     final TextStyle plainStyle =
@@ -155,7 +168,14 @@ class ReEditorSpanBuilder {
       final int start = (range.start - lineStart).clamp(cursor, lineText.length);
       final int end = (range.end - lineStart).clamp(start, lineText.length);
       if (start > cursor) {
-        spans.add(TextSpan(text: lineText.substring(cursor, start), style: baseStyle));
+        _appendSpans(
+          spans: spans,
+          lineText: lineText,
+          from: cursor,
+          to: start,
+          style: baseStyle,
+          leads: leads,
+        );
       }
       if (end > start) {
         // 查找匹配以文字底色标识，其余高亮覆盖文字颜色并可按范围叠加字重
@@ -170,28 +190,112 @@ class ReEditorSpanBuilder {
           );
         }
         final String? keyword = _outlineKeywordFor(range.start, range.end);
-        if (keyword != null && onKeywordHover != null) {
-          // 大纲关键词命中段包成悬停注解，指针进入时由 re_editor 回调
-          spans.add(MouseTrackerAnnotationTextSpan(
-            text: lineText.substring(start, end),
-            style: highlightStyle,
-            mouseCursor: SystemMouseCursors.click,
-            onEnterWithRect: (event, id, rects) => onKeywordHover?.call(keyword, rects),
-            onExitWithRect: (event, id, rects) => onKeywordHoverExit?.call(keyword),
-          ));
-        } else {
-          spans.add(TextSpan(
-            text: lineText.substring(start, end),
-            style: highlightStyle,
-          ));
-        }
+        _appendSpans(
+          spans: spans,
+          lineText: lineText,
+          from: start,
+          to: end,
+          style: highlightStyle,
+          leads: leads,
+          annotationKeyword: keyword != null && onKeywordHover != null ? keyword : null,
+        );
       }
       cursor = end;
     }
     if (cursor < lineText.length) {
-      spans.add(TextSpan(text: lineText.substring(cursor), style: baseStyle));
+      _appendSpans(
+        spans: spans,
+        lineText: lineText,
+        from: cursor,
+        to: lineText.length,
+        style: baseStyle,
+        leads: leads,
+      );
     }
     return TextSpan(children: spans, style: baseStyle);
+  }
+
+  /// 按句首区间切分后追加到 [spans]
+  ///
+  /// [style] 为该段常规样式；命中句首的字符改用「加粗 + 1.5 倍字号」样式，
+  /// 并在 [annotationKeyword] 非空时同样包成关键词悬停注解，避免拆段后
+  /// 丢失指针交互。
+  void _appendSpans({
+    required List<InlineSpan> spans,
+    required String lineText,
+    required int from,
+    required int to,
+    required TextStyle style,
+    required List<({int start, int end})> leads,
+    String? annotationKeyword,
+  }) {
+    if (from >= to) return;
+    int cursor = from;
+    for (final ({int start, int end}) lead in leads) {
+      if (lead.start < cursor) continue;
+      if (lead.start >= to) break;
+      if (lead.start > cursor) {
+        spans.add(_decoratedSpan(lineText.substring(cursor, lead.start), style, annotationKeyword));
+      }
+      final int end = lead.end < to ? lead.end : to;
+      spans.add(_decoratedSpan(
+        lineText.substring(lead.start, end),
+        SentenceLeadStyle.emphasize(style),
+        annotationKeyword,
+      ));
+      cursor = end;
+    }
+    if (cursor < to) {
+      spans.add(_decoratedSpan(lineText.substring(cursor, to), style, annotationKeyword));
+    }
+  }
+
+  /// 生成文本片段：关键词命中段需要保留悬停注解，其余为普通 TextSpan
+  InlineSpan _decoratedSpan(String text, TextStyle style, String? annotationKeyword) {
+    if (text.isEmpty) return const TextSpan(text: '');
+    if (annotationKeyword == null || onKeywordHover == null) {
+      return TextSpan(text: text, style: style);
+    }
+    return MouseTrackerAnnotationTextSpan(
+      text: text,
+      style: style,
+      mouseCursor: SystemMouseCursors.click,
+      onEnterWithRect: (event, id, rects) => onKeywordHover?.call(annotationKeyword, rects),
+      onExitWithRect: (event, id, rects) => onKeywordHoverExit?.call(annotationKeyword),
+    );
+  }
+
+  /// 取本行句首字符区间（相对行首偏移）
+  ///
+  /// 句首集合按全文偏移保存，这里换算到行内；开关关闭或文本为空时返回空列表。
+  List<({int start, int end})> _sentenceLeadsForLine(int index, String lineText) {
+    if (_sentenceLeadStarts.isEmpty || lineText.isEmpty) return const [];
+    if (index < 0 || index >= _sentenceLineStarts.length) return const [];
+    final int lineStart = _sentenceLineStarts[index];
+    final List<({int start, int end})> result = <({int start, int end})>[];
+    final int length = lineText.length;
+    int i = 0;
+    while (i < length) {
+      final int end = SentenceLeadStyle.charEnd(lineText, i);
+      if (_sentenceLeadStarts.contains(lineStart + i)) {
+        result.add((start: i, end: end));
+      }
+      i = end;
+    }
+    return result;
+  }
+
+  /// 刷新句子首字缓存（开关关闭时清空，正文退化为不区分句首）
+  void _refreshSentenceLeads(String text) {
+    if (!SettingsService.instance.sentenceLeadEmphasisEnabled) {
+      _sentenceLineStarts = const [];
+      _sentenceLeadStarts = const <int>{};
+      return;
+    }
+    final ({List<int> lineStarts, Set<int> leadStarts}) scan =
+        SentenceLeadStyle.scanDocument(text);
+    _sentenceLineStarts = scan.lineStarts;
+    _sentenceLeadStarts = scan.leadStarts;
   }
 
   /// 计算行首连续空白字符的数量（首行缩进等）
@@ -368,7 +472,10 @@ class ReEditorSpanBuilder {
   String _configSignatureOf() {
     final SettingsService settings = SettingsService.instance;
     final StringBuffer buffer = StringBuffer()
-      ..write(settings.dialogueHighlightEnabled);
+      ..write(settings.dialogueHighlightEnabled)
+      // 句子首字开关变化后行内切片方式随之改变，需重新计算句首缓存
+      ..write('|')
+      ..write(settings.sentenceLeadEmphasisEnabled);
 
     // 关键词修饰键状态决定是否参与大纲关键词高亮；按住时还需纳入关键词索引版本
     buffer

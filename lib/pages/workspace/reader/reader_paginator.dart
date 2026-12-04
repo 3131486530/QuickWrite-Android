@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/highlight_range_resolver.dart';
+import 'package:quick_write/core/utils/sentence_lead_style.dart';
 
 /// 阅读模式正文分页器
 ///
@@ -41,13 +43,28 @@ class ReaderPaginator {
     required List<HighlightRange> ranges,
     required TextStyle baseStyle,
     String indentPrefix = '',
+    bool leadAtStart = true,
   }) {
     final List<InlineSpan> spans = <InlineSpan>[];
     // 段首缩进：由编辑器排版绘制、不写入正文的两个全角空格，这里以同样方式加在段首
     if (indentPrefix.isNotEmpty) spans.add(TextSpan(text: indentPrefix));
 
+    // 句子首字：按句读标点切分后加粗并把字号放大到 1.5 倍；开关关闭时为空
+    final List<({int start, int end})> leads =
+        SettingsService.instance.sentenceLeadEmphasisEnabled
+            ? SentenceLeadStyle.leadRanges(text, atSentenceStart: leadAtStart)
+            : const <({int start, int end})>[];
+
     if (ranges.isEmpty || text.isEmpty) {
-      spans.add(TextSpan(text: text));
+      _appendSpans(
+        spans: spans,
+        text: text,
+        from: 0,
+        to: text.length,
+        baseStyle: baseStyle,
+        overlay: null,
+        leads: leads,
+      );
       return spans;
     }
 
@@ -61,21 +78,75 @@ class ReaderPaginator {
       final int start = math.max(range.start, startOffset);
       final int end = math.min(range.end, endOffset);
       if (start > cursor) {
-        spans.add(TextSpan(text: text.substring(cursor - startOffset, start - startOffset)));
+        _appendSpans(
+          spans: spans,
+          text: text,
+          from: cursor - startOffset,
+          to: start - startOffset,
+          baseStyle: baseStyle,
+          overlay: null,
+          leads: leads,
+        );
       }
       if (end > start) {
-        spans.add(TextSpan(
-          text: text.substring(start - startOffset, end - startOffset),
-          style: _rangeStyle(range),
-        ));
+        _appendSpans(
+          spans: spans,
+          text: text,
+          from: start - startOffset,
+          to: end - startOffset,
+          baseStyle: baseStyle,
+          overlay: _rangeStyle(range),
+          leads: leads,
+        );
       }
       cursor = end;
     }
 
     if (cursor < endOffset) {
-      spans.add(TextSpan(text: text.substring(cursor - startOffset)));
+      _appendSpans(
+        spans: spans,
+        text: text,
+        from: cursor - startOffset,
+        to: endOffset - startOffset,
+        baseStyle: baseStyle,
+        overlay: null,
+        leads: leads,
+      );
     }
     return spans;
+  }
+
+  /// 按句首区间切分后追加行内片段
+  ///
+  /// [overlay] 为该段的高亮叠加样式，为空时片段不带样式、沿用外层文本样式，
+  /// 与原有实现保持一致；命中句首的字符统一改用「加粗 + 1.5 倍字号」样式。
+  static void _appendSpans({
+    required List<InlineSpan> spans,
+    required String text,
+    required int from,
+    required int to,
+    required TextStyle baseStyle,
+    required TextStyle? overlay,
+    required List<({int start, int end})> leads,
+  }) {
+    if (from >= to) return;
+    int cursor = from;
+    for (final ({int start, int end}) lead in leads) {
+      if (lead.start < cursor) continue;
+      if (lead.start >= to) break;
+      if (lead.start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, lead.start), style: overlay));
+      }
+      final int end = lead.end < to ? lead.end : to;
+      // 先叠加高亮样式，再由首字样式统一加粗放大，避免高亮字重把首字改细
+      final TextStyle leadStyle =
+          SentenceLeadStyle.emphasize(overlay == null ? baseStyle : baseStyle.merge(overlay));
+      spans.add(TextSpan(text: text.substring(lead.start, end), style: leadStyle));
+      cursor = end;
+    }
+    if (cursor < to) {
+      spans.add(TextSpan(text: text.substring(cursor, to), style: overlay));
+    }
   }
 
   /// 高亮范围对应的叠加样式
@@ -228,6 +299,9 @@ class ReaderPaginator {
   }
 
   /// 实测单段文本的排版高度（含段首缩进与高亮样式）
+  ///
+  /// [leadAtStart] 表示 [text] 的首字符是否处于新句开头：整段测量为 true，
+  /// 超长段落按行切块时需按切块前的字符判断，保证测量与渲染的句首样式一致。
   static double _measureParagraphHeight({
     required String text,
     required int startOffset,
@@ -235,6 +309,7 @@ class ReaderPaginator {
     required TextStyle bodyStyle,
     required double maxWidth,
     required String indentPrefix,
+    bool leadAtStart = true,
   }) {
     return measureSpan(
       TextSpan(
@@ -245,6 +320,7 @@ class ReaderPaginator {
           ranges: ranges,
           baseStyle: bodyStyle,
           indentPrefix: indentPrefix,
+          leadAtStart: leadAtStart,
         ),
       ),
       maxWidth: maxWidth,
@@ -282,6 +358,8 @@ class ReaderPaginator {
       bodyStyle: bodyStyle,
       maxWidth: maxWidth,
       indentPrefix: from == 0 ? prefix : '',
+      // 切块起点紧跟在句读标点之后时，块首字符依然算句首
+      leadAtStart: from == 0 || SentenceLeadStyle.isBreakCodeUnit(text.codeUnitAt(from - 1)),
     );
 
     int lineIndex = 0;

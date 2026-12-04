@@ -1252,6 +1252,17 @@ class SettingsService extends ChangeNotifier {
     return updateSettings(newSettings);
   }
 
+  /// 获取是否开启句子首字加粗放大
+  bool get sentenceLeadEmphasisEnabled => _settings.sentenceLeadEmphasisEnabled;
+
+  /// 更新是否开启句子首字加粗放大
+  ///
+  /// 开启后正文编辑器与阅读模式的每句首字加粗并把字号放大到 1.5 倍。
+  Future<bool> updateSentenceLeadEmphasisEnabled(bool value) async {
+    final newSettings = _settings.copyWith(sentenceLeadEmphasisEnabled: value);
+    return updateSettings(newSettings);
+  }
+
   // ================= 其他设置更新方法 =================
 
   /// 更新是否开启自动保存
@@ -1613,6 +1624,7 @@ class SettingsService extends ChangeNotifier {
       dialogueHighlightEnabled: AppSettings.defaults.dialogueHighlightEnabled,
       dialogueHighlightColorLight: AppSettings.defaults.dialogueHighlightColorLight,
       dialogueHighlightColorDark: AppSettings.defaults.dialogueHighlightColorDark,
+      sentenceLeadEmphasisEnabled: AppSettings.defaults.sentenceLeadEmphasisEnabled,
     );
     return updateSettings(newSettings);
   }
