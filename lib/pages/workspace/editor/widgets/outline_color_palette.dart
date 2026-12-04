@@ -13,17 +13,20 @@ class OutlineColorPalette {
   OutlineColorPalette._();
 
   /// 单个颜色项
+  ///
+  /// 前景色统一加深到与首个红色 `#CF1818` 同一明度区间，避免内置颜色在浅色
+  /// 画布上偏浅看不清；符号栏字色、节点关键词等使用本调色板的地方一并跟随。
   static const List<({Color foreground, Color background, String name})> colors = [
-    (foreground: Color(0xFFD32F2F), background: Color(0xFFFFCDD2), name: '红色'),
-    (foreground: Color(0xFFE65100), background: Color(0xFFFFE0B2), name: '橙色'),
-    (foreground: Color(0xFFF57F17), background: Color(0xFFFFF9C4), name: '黄色'),
-    (foreground: Color(0xFF2E7D32), background: Color(0xFFC8E6C9), name: '绿色'),
-    (foreground: Color(0xFF00838F), background: Color(0xFFB2EBF2), name: '青色'),
+    (foreground: Color(0xFFCF1818), background: Color(0xFFFFCDD2), name: '红色'),
+    (foreground: Color(0xFFD25600), background: Color(0xFFFFE0B2), name: '橙色'),
+    (foreground: Color(0xFFBF8500), background: Color(0xFFFFF3C4), name: '黄色'),
+    (foreground: Color(0xFF21813D), background: Color(0xFFC8E6C9), name: '绿色'),
+    (foreground: Color(0xFF0E7A85), background: Color(0xFFB2EBF2), name: '青色'),
     // 蓝色字底用 Light Blue 100（带青调），与选区色 #ADD6FF 区分
-    (foreground: Color(0xFF1565C0), background: Color(0xFFB3E5FC), name: '蓝色'),
-    (foreground: Color(0xFF6A1B9A), background: Color(0xFFE1BEE7), name: '紫色'),
-    // 灰色：前景用 Gray 700，背景用 Gray 300
-    (foreground: Color(0xFF616161), background: Color(0xFFE0E0E0), name: '灰色'),
+    (foreground: Color(0xFF14509E), background: Color(0xFFB3E5FC), name: '蓝色'),
+    (foreground: Color(0xFF5E1A8A), background: Color(0xFFE1BEE7), name: '紫色'),
+    // 灰色：前景用深灰，背景用浅灰
+    (foreground: Color(0xFF4F4F4F), background: Color(0xFFE0E0E0), name: '灰色'),
   ];
 
   /// 按主题明暗调整颜色亮度，使其作为文字色时在对应背景上保持可读

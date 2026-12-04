@@ -101,10 +101,12 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
     if (mounted) setState(() {});
   }
 
-  /// 当前标红颜色：未自定义时回落到主题错误色
+  /// 敏感词标红颜色：未自定义时统一用 #CF1818，与正文高亮默认值一致
+  static const Color _defaultHighlightColor = Color(0xFFCF1818);
+
   Color _currentHighlightColor(ColorScheme colorScheme) {
     final hex = widget.provider.sensitiveWordService.colorHex;
-    return hex.isEmpty ? colorScheme.error : ColorUtils.parseHex(hex);
+    return hex.isEmpty ? _defaultHighlightColor : ColorUtils.parseHex(hex);
   }
 
   /// 选择正文敏感词标红颜色

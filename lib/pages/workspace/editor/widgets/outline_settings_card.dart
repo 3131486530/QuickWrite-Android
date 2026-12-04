@@ -179,6 +179,15 @@ class OutlineEditorSettingsCard extends StatelessWidget {
                   value: settings.outlineShowTitle,
                   onChanged: (value) => settings.updateOutlineShowTitle(value),
                 ),
+                const SizedBox(height: _rowSpacing),
+                // 句子首字加粗放大：只作用于大纲正文，白板与只读白板同步生效
+                _buildSwitchRow(
+                  context,
+                  icon: Icons.format_size_rounded,
+                  label: '首字加粗放大',
+                  value: settings.outlineSentenceLeadEnabled,
+                  onChanged: (value) => settings.updateOutlineSentenceLeadEnabled(value),
+                ),
                 // 底部快捷键提示仅桌面端可用，移动端没有物理键盘
                 if (!PlatformCapabilities.isMobile) ...[
                   const SizedBox(height: _rowSpacing),

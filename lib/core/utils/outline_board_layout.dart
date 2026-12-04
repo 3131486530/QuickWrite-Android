@@ -13,6 +13,8 @@ library;
 import 'package:flutter/painting.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/models/outline_models.dart';
+import 'package:quick_write/core/utils/sentence_lead_span.dart';
+import 'package:quick_write/core/utils/sentence_lead_style.dart';
 
 /// 把大纲树投影成一份只读的白板文档
 class OutlineBoardLayout {
@@ -149,6 +151,29 @@ class OutlineBoardLayout {
   /// 白板设置解析出的文字样式，投影测量与卡片渲染共用
   static TextStyle? _customStyle;
 
+  /// 是否对正文节点启用句子首字加粗放大；标题节点不参与，保持标题统一
+  static bool _sentenceLeadEnabled = true;
+
+  /// 注入句子首字开关；开关只改变文本富文本构成，字号度量随之变化，需重建投影
+  static void applySentenceLeadEnabled(bool enabled) {
+    _sentenceLeadEnabled = enabled;
+  }
+
+  /// 节点文本的富文本：正文按句子首字加粗放大，标题保持单一 span
+  ///
+  /// 测量与渲染必须共用本方法，样式才可能逐字对齐。
+  static InlineSpan spanOf(
+    String text, {
+    required bool isHeading,
+    TextStyle? baseStyle,
+  }) {
+    return SentenceLeadSpan.build(
+      text,
+      baseStyle: baseStyle ?? textStyleOf(isHeading: isHeading),
+      enabled: !isHeading && _sentenceLeadEnabled,
+    );
+  }
+
   /// 白板设置解析出的标题文字样式（字体、字号、颜色）
   static TextStyle? _customHeadingStyle;
 
@@ -173,7 +198,11 @@ class OutlineBoardLayout {
       final int length = line.runes.length;
       if (length > longest) longest = length;
     }
-    final double width = longest * _fontSizeOf(node) + _hPad * 2;
+    // 首字放大后单字横向占位变大，按比例补足估算余量，避免首字被压到下一行
+    final double leadExtra = _sentenceLeadEnabled && node.headingLevel != 1
+        ? _fontSizeOf(node) * (SentenceLeadStyle.scale - 1) * 2
+        : 0;
+    final double width = longest * _fontSizeOf(node) + _hPad * 2 + leadExtra;
     if (width < _minWidth) return _minWidth;
     if (width > _maxWidth) return _maxWidth;
     return width;
@@ -182,9 +211,9 @@ class OutlineBoardLayout {
   /// 按节点宽度换行实测节点高度，保证文本完整显示
   static double _ownHeight(OutlineNode node, double width) {
     final TextPainter painter = TextPainter(
-      text: TextSpan(
-        text: _displayText(node),
-        style: textStyleOf(isHeading: node.headingLevel == 1),
+      text: spanOf(
+        _displayText(node),
+        isHeading: node.headingLevel == 1,
       ),
       textDirection: TextDirection.ltr,
       textScaler: TextScaler.noScaling,

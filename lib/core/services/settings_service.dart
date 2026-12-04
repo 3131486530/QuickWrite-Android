@@ -614,6 +614,9 @@ class SettingsService extends ChangeNotifier {
   /// 获取是否在大纲编辑器第一个节点上方显示大纲标题
   bool get outlineShowTitle => _settings.outlineShowTitle;
 
+  /// 获取大纲正文句子首字是否加粗放大（白板与只读白板共用）
+  bool get outlineSentenceLeadEnabled => _settings.outlineSentenceLeadEnabled;
+
   /// 更新是否显示章节标题
   Future<bool> updateShowChapterTitle(bool value) async {
     final newSettings = _settings.copyWith(showChapterTitle: value);
@@ -763,6 +766,12 @@ class SettingsService extends ChangeNotifier {
   /// 更新是否在大纲编辑器第一个节点上方显示大纲标题
   Future<bool> updateOutlineShowTitle(bool value) async {
     final newSettings = _settings.copyWith(outlineShowTitle: value);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新大纲正文句子首字是否加粗放大
+  Future<bool> updateOutlineSentenceLeadEnabled(bool value) async {
+    final newSettings = _settings.copyWith(outlineSentenceLeadEnabled: value);
     return updateSettings(newSettings);
   }
 
@@ -1604,6 +1613,7 @@ class SettingsService extends ChangeNotifier {
       outlinePageViewMode: _platformDefaults.outlinePageViewMode,
       outlineBottomHintEnabled: _platformDefaults.outlineBottomHintEnabled,
       outlineShowTitle: _platformDefaults.outlineShowTitle,
+      outlineSentenceLeadEnabled: AppSettings.defaults.outlineSentenceLeadEnabled,
     );
     return updateSettings(newSettings);
   }

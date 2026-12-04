@@ -205,6 +205,9 @@ class AppSettings {
   /// 大纲编辑器是否显示大纲标题
   final bool outlineShowTitle;
 
+  /// 大纲正文是否对句子首字加粗放大（白板与只读白板共用）
+  final bool outlineSentenceLeadEnabled;
+
   // ================= 排版设置（右侧边栏 - 排版设置面板）=================
   
   /// 字间距（单位：像素，负值表示紧凑）
@@ -526,6 +529,7 @@ class AppSettings {
     this.outlinePageViewMode = 'default', // 大纲编辑器页面视图模式
     this.outlineBottomHintEnabled = true, // 是否显示大纲编辑器底部的快捷键提示
     this.outlineShowTitle = true, // 是否在大纲编辑器第一个节点上方显示大纲标题
+    this.outlineSentenceLeadEnabled = true, // 大纲正文句子首字是否加粗放大
     // 工作台排版设置
     this.letterSpacing = 0.7, // 字间距（单位：像素，负值表示紧凑）
     this.lineHeight = 1.8, // 行间距倍数（1.0 = 单倍行距）
@@ -690,6 +694,7 @@ class AppSettings {
       outlinePageViewMode: outlineLayoutJson['pageViewMode'] as String? ?? defaults.outlinePageViewMode,
       outlineBottomHintEnabled: outlineLayoutJson['bottomHintEnabled'] as bool? ?? defaults.outlineBottomHintEnabled,
       outlineShowTitle: outlineLayoutJson['showTitle'] as bool? ?? defaults.outlineShowTitle,
+      outlineSentenceLeadEnabled: outlineLayoutJson['sentenceLead'] as bool? ?? defaults.outlineSentenceLeadEnabled,
 
       // 排版设置（编辑器）
       letterSpacing: (typographyJson['letterSpacing'] as num?)?.toDouble() ?? defaults.letterSpacing,
@@ -918,6 +923,7 @@ class AppSettings {
             'pageViewMode': outlinePageViewMode,
             'bottomHintEnabled': outlineBottomHintEnabled,
             'showTitle': outlineShowTitle,
+            'sentenceLead': outlineSentenceLeadEnabled,
           },
         },
         // 排版设置
@@ -1057,6 +1063,7 @@ class AppSettings {
     String? outlinePageViewMode,
     bool? outlineBottomHintEnabled,
     bool? outlineShowTitle,
+    bool? outlineSentenceLeadEnabled,
     // 排版设置（右侧边栏 - 排版设置面板）
     double? letterSpacing,
     double? lineHeight,
@@ -1194,6 +1201,7 @@ class AppSettings {
       outlinePageViewMode: outlinePageViewMode ?? this.outlinePageViewMode,
       outlineBottomHintEnabled: outlineBottomHintEnabled ?? this.outlineBottomHintEnabled,
       outlineShowTitle: outlineShowTitle ?? this.outlineShowTitle,
+      outlineSentenceLeadEnabled: outlineSentenceLeadEnabled ?? this.outlineSentenceLeadEnabled,
       // 排版设置（右侧边栏 - 排版设置面板）
       letterSpacing: letterSpacing ?? this.letterSpacing,
       lineHeight: lineHeight ?? this.lineHeight,
@@ -1393,6 +1401,7 @@ class AppSettings {
            other.outlinePageViewMode == outlinePageViewMode &&
            other.outlineBottomHintEnabled == outlineBottomHintEnabled &&
            other.outlineShowTitle == outlineShowTitle &&
+           other.outlineSentenceLeadEnabled == outlineSentenceLeadEnabled &&
            // 排版设置（右侧边栏 - 排版设置面板）
            other.letterSpacing == letterSpacing &&
            other.lineHeight == lineHeight &&
@@ -1535,6 +1544,7 @@ class AppSettings {
         outlinePageViewMode,
         outlineBottomHintEnabled,
         outlineShowTitle,
+        outlineSentenceLeadEnabled,
       ),
       // 排版设置（右侧边栏 - 排版设置面板）
       Object.hash(

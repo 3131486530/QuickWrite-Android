@@ -41,6 +41,9 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
 
   /// 上一次注入的标题文字样式
   TextStyle? _headingBoardStyle;
+
+  /// 上一次注入的句子首字加粗放大开关
+  bool? _sentenceLead;
   final TransformationController _controller = TransformationController();
 
   /// 画布可视区域尺寸，供「适配屏幕」换算
@@ -65,12 +68,21 @@ class _OutlineBoardPageState extends State<OutlineBoardPage> {
   void _syncBoardStyle() {
     final TextStyle style = _resolveBoardTextStyle(Theme.of(context));
     final TextStyle headingStyle = _resolveBoardHeadingTextStyle(Theme.of(context));
-    if (_boardStyle == style && _headingBoardStyle == headingStyle) return;
+    // 句子首字开关会改变正文的换行宽度与实测高度，同样需要重建投影
+    final bool sentenceLead =
+        SettingsService.instance.outlineSentenceLeadEnabled;
+    if (_boardStyle == style &&
+        _headingBoardStyle == headingStyle &&
+        _sentenceLead == sentenceLead) {
+      return;
+    }
     final bool isFirst = _boardStyle == null;
     _boardStyle = style;
     _headingBoardStyle = headingStyle;
+    _sentenceLead = sentenceLead;
     OutlineBoardLayout.applyTextStyle(style);
     OutlineBoardLayout.applyHeadingTextStyle(headingStyle);
+    OutlineBoardLayout.applySentenceLeadEnabled(sentenceLead);
     _document = OutlineBoardLayout.build(
       bookTitle: widget.bookTitle,
       roots: widget.roots,
@@ -398,14 +410,16 @@ class _OutlineBoardNodeCard extends StatelessWidget {
             border: Border.all(color: colorScheme.outlineVariant, width: 1.4),
           ),
           alignment: Alignment.center,
-          child: Text(
-            node.text,
+          child: Text.rich(
+            OutlineBoardLayout.spanOf(
+              node.text,
+              isHeading: node.shape == 'h1',
+              baseStyle: labelStyle,
+            ),
             textAlign: TextAlign.center,
             softWrap: true,
             // 跟随投影测量值，不受系统字号缩放影响
             textScaler: TextScaler.noScaling,
-            // 与投影测量使用同一套样式，且不做行数截断
-            style: labelStyle,
           ),
         ),
       ),

@@ -371,12 +371,13 @@ class ReEditorSpanBuilder {
     final SensitiveWordService? sensitiveService = sensitiveWordService;
     final bool sensitiveEnabled = sensitiveService != null && sensitiveService.highlightEnabled;
     final List<String> sensitiveWords = <String>[];
-    Color sensitiveColor = Theme.of(context).colorScheme.error;
+    // 未自定义颜色时使用统一的标红默认值 #CF1818，不再跟随主题错误色
+    Color sensitiveColor = const Color(0xFFCF1818);
     if (sensitiveEnabled) {
       for (final String word in sensitiveService.words) {
         if (word.isNotEmpty) sensitiveWords.add(word.toLowerCase());
       }
-      // 颜色优先取用户自定义值，未设置时跟随主题错误色
+      // 颜色优先取用户自定义值，未设置时用默认标红
       final String customHex = sensitiveService.colorHex;
       if (customHex.isNotEmpty) sensitiveColor = ColorUtils.parseHex(customHex);
     }

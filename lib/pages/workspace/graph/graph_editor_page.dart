@@ -7,6 +7,7 @@ import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
+import 'package:quick_write/core/utils/sentence_lead_span.dart';
 import 'package:quick_write/pages/workspace/graph/widgets/graph_canvas_painter.dart';
 import 'package:quick_write/shared/dialogs/board_node_detail_card.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
@@ -594,7 +595,11 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   double _measureNodeHeight(ThemeData theme, GraphNode node) {
     final TextStyle style = _nodeTextStyle(theme);
     final TextPainter painter = TextPainter(
-      text: TextSpan(text: node.text, style: style),
+      text: SentenceLeadSpan.build(
+        node.text,
+        baseStyle: style,
+        enabled: SettingsService.instance.outlineSentenceLeadEnabled,
+      ),
       textDirection: TextDirection.ltr,
       textScaler: TextScaler.noScaling,
       maxLines: null,
@@ -652,12 +657,15 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                     width: isSelected || isLinkSource ? 2 : 1,
                   ),
                 ),
-                child: Text(
-                  node.text,
+                child: Text.rich(
+                  SentenceLeadSpan.build(
+                    node.text,
+                    baseStyle: labelStyle ?? const TextStyle(),
+                    enabled: SettingsService.instance.outlineSentenceLeadEnabled,
+                  ),
                   textAlign: TextAlign.center,
                   softWrap: true,
                   textScaler: TextScaler.noScaling,
-                  style: labelStyle,
                 ),
               ),
               // 有详情的节点右上角带一个详情符号，点它查看，不额外标注底色

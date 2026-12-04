@@ -377,6 +377,22 @@ class _SearchPanelState extends State<SearchPanel> {
     );
   }
 
+  /// 打开并定位到某条搜索结果
+  ///
+  /// 移动端搜索面板以覆盖式弹窗呈现，定位完成后需要自动关闭，否则会挡住刚打开的正文；
+  /// 桌面端保留面板，方便连续查看其它匹配。
+  Future<void> _openSearchResult(
+    WorkspaceProvider provider,
+    GlobalSearchResult result,
+    GlobalSearchMatchLine matchLine,
+  ) async {
+    await provider.navigateToGlobalSearchResult(result, matchLine);
+    if (!mounted) return;
+    if (PlatformCapabilities.isMobile) {
+      provider.closeRightSidebar();
+    }
+  }
+
   /// 构建单个文件的搜索结果项
   Widget _buildFileResultItem(
     BuildContext context,
@@ -393,7 +409,9 @@ class _SearchPanelState extends State<SearchPanel> {
           onTap: () {
             // 点击文件标题，跳转到第一个匹配行
             if (result.matchLines.isNotEmpty) {
-              provider.navigateToGlobalSearchResult(result, result.matchLines.first);
+              unawaited(
+                _openSearchResult(provider, result, result.matchLines.first),
+              );
             }
           },
           child: MouseRegion(
@@ -479,7 +497,7 @@ class _SearchPanelState extends State<SearchPanel> {
   ) {
     return GestureDetector(
       onTap: () {
-        provider.navigateToGlobalSearchResult(result, matchLine);
+        unawaited(_openSearchResult(provider, result, matchLine));
       },
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -521,10 +539,8 @@ class _SearchPanelState extends State<SearchPanel> {
     // 无关键词时直接返回普通文本
     if (keywords.isEmpty) {
       return RichText(
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
         text: TextSpan(
-          style: context.bodySmall?.copyWith(color: colorScheme.onSurface),
+          style: _resultTextStyle(context, colorScheme),
           text: text,
         ),
       );
@@ -535,10 +551,8 @@ class _SearchPanelState extends State<SearchPanel> {
     // 无命中时直接返回普通文本
     if (matches.isEmpty) {
       return RichText(
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
         text: TextSpan(
-          style: context.bodySmall?.copyWith(color: colorScheme.onSurface),
+          style: _resultTextStyle(context, colorScheme),
           text: text,
         ),
       );
@@ -573,13 +587,20 @@ class _SearchPanelState extends State<SearchPanel> {
     }
 
     return RichText(
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
       text: TextSpan(
-        style: context.bodySmall?.copyWith(color: colorScheme.onSurface),
+        style: _resultTextStyle(context, colorScheme),
         children: spans,
       ),
     );
+  }
+
+  /// 搜索结果正文样式：比标签字号大一档，允许整行换行完整显示
+  TextStyle _resultTextStyle(BuildContext context, ColorScheme colorScheme) {
+    return context.bodyMedium?.copyWith(
+          color: colorScheme.onSurface,
+          height: 1.35,
+        ) ??
+        TextStyle(fontSize: 14, height: 1.35, color: colorScheme.onSurface);
   }
 
   /// 计算关键词在文本中的命中区间（已排序、已去重叠）
