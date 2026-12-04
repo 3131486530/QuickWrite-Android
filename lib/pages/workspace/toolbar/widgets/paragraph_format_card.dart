@@ -43,7 +43,10 @@ ParagraphFormatResult applyParagraphFormat(WorkspaceProvider provider) {
 
   // 记录整理前光标所在的扁平偏移量，整理后按同一处文字还原
   final selection = controller.selection;
-  final int caretOffset = selection.isValid
+  // 选择范围未初始化时 extent 为 -1，此时按文首处理
+  final bool hasCaret =
+      selection.extentIndex >= 0 && selection.extentOffset >= 0;
+  final int caretOffset = hasCaret
       ? CodeLineSelectionUtils.flatOffsetOf(
           currentText,
           selection.extentIndex,
