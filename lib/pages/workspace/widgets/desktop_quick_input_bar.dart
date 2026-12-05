@@ -120,7 +120,7 @@ class _DesktopQuickInputBarState extends State<DesktopQuickInputBar> {
         await _handleRandomName(provider);
         return;
       case QuickInputAction.readingMode:
-        await openReadingModeFromEditor(context, provider);
+        await openReadingModeForChapter(context, provider);
         return;
       case QuickInputAction.whiteboard:
         Navigator.of(context).push(
