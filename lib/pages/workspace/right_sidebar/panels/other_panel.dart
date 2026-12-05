@@ -530,15 +530,17 @@ class _OtherPanelState extends State<OtherPanel> {
             ),
           ),
         ],
-        SwitchSettingItem(
-          icon: Icons.keyboard_alt_outlined,
-          label: '大纲符号栏默认展开',
-          value: SettingsService.instance.outlineQuickInputPanelOpen,
-          onChanged: (value) {
-            SettingsService.instance.updateOutlineQuickInputPanelOpen(value);
-            setState(() {});
-          },
-        ),
+        // 大纲符号栏默认展开只对移动端的大纲符号面板生效，桌面端大纲工具条常驻展示
+        if (PlatformCapabilities.isMobile)
+          SwitchSettingItem(
+            icon: Icons.keyboard_alt_outlined,
+            label: '大纲符号栏默认展开',
+            value: SettingsService.instance.outlineQuickInputPanelOpen,
+            onChanged: (value) {
+              SettingsService.instance.updateOutlineQuickInputPanelOpen(value);
+              setState(() {});
+            },
+          ),
         SwitchSettingItem(
           icon: Icons.auto_fix_high_outlined,
           label: '标点自动补全',
@@ -548,23 +550,26 @@ class _OtherPanelState extends State<OtherPanel> {
             setState(() {});
           },
         ),
-        SwitchSettingItem(
-          icon: Icons.keyboard_return,
-          label: '成对符号回车跳出',
-          value: pairedSymbolEnterJumpEnabled,
-          onChanged: (value) {
-            SettingsService.instance.updatePairedSymbolEnterJumpEnabled(value);
-            setState(() {});
-          },
-        ),
-        // 自动替换规则配置入口
-        InkWellSettingItem(
-          icon: Icons.repeat_rounded,
-          label: '自动替换',
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
-          trailing: Icon(Icons.chevron_right_rounded, size: 18, color: colorScheme.onSurfaceVariant),
-          onTap: () => showAutoReplaceRulesDialog(context: context),
-        ),
+        // 成对符号回车跳出与自动替换在桌面端已归属「输入习惯」区块，此处不再重复展示
+        if (PlatformCapabilities.isMobile) ...[
+          SwitchSettingItem(
+            icon: Icons.keyboard_return,
+            label: '成对符号回车跳出',
+            value: pairedSymbolEnterJumpEnabled,
+            onChanged: (value) {
+              SettingsService.instance.updatePairedSymbolEnterJumpEnabled(value);
+              setState(() {});
+            },
+          ),
+          // 自动替换规则配置入口
+          InkWellSettingItem(
+            icon: Icons.repeat_rounded,
+            label: '自动替换',
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+            trailing: Icon(Icons.chevron_right_rounded, size: 18, color: colorScheme.onSurfaceVariant),
+            onTap: () => showAutoReplaceRulesDialog(context: context),
+          ),
+        ],
       ],
     );
   }
