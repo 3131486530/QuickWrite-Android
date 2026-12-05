@@ -162,6 +162,28 @@ class _ToolsPanelState extends State<ToolsPanel> {
         onTap: _openReadingMode,
       ),
     );
+    // 写作统计与备份：移动端工具卡直达，
+    // 桌面端此前只能进入侧栏却找不到这两个分区入口
+    buttons.add(const SizedBox(height: 8));
+    buttons.add(
+      _buildToolButton(
+        context,
+        icon: Icons.insights_rounded,
+        title: '写作统计',
+        description: '查看本书码字量与写作趋势',
+        onTap: _openWritingStats,
+      ),
+    );
+    buttons.add(const SizedBox(height: 8));
+    buttons.add(
+      _buildToolButton(
+        context,
+        icon: Icons.backup_rounded,
+        title: '备份设置',
+        description: '本地与云端备份、恢复数据',
+        onTap: _openBackupSettings,
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -259,6 +281,18 @@ class _ToolsPanelState extends State<ToolsPanel> {
   /// 从当前标签页对应的章节开始，可跨章连续翻页阅读。
   Future<void> _openReadingMode() async {
     await openReadingModeForChapter(context, context.read<WorkspaceProvider>());
+  }
+
+  /// 打开写作统计分区
+  ///
+  /// 侧栏切换到统计类型后仅展示码字统计区块，与移动端工具卡行为一致。
+  void _openWritingStats() {
+    context.read<WorkspaceProvider>().openRightSidebar(RightSidebarType.stats);
+  }
+
+  /// 打开备份设置分区
+  void _openBackupSettings() {
+    context.read<WorkspaceProvider>().openRightSidebar(RightSidebarType.backup);
   }
 
   /// 构建功能按钮卡片

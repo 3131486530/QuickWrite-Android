@@ -10,6 +10,7 @@ import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/pages/workspace/editor/utils/shortcut_catalog.dart';
 import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/chapter_title_format_panel.dart';
+import 'package:quick_write/pages/workspace/toolbar/widgets/desktop_typography_panel.dart';
 import 'package:quick_write/pages/workspace/widgets/quick_symbol_panel.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
@@ -222,6 +223,19 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
                         },
                         leadingIcon: const Icon(Icons.tag_rounded, size: 18),
                         child: const Text('插入符号'),
+                      ),
+                      // 字体与颜色：桌面端补齐章节标题字体与大纲编辑器的
+                      // 字体、字号、对齐、颜色入口，移动端由格式卡承担
+                      MenuItemButton(
+                        onPressed: () {
+                          _formatMenuController.close();
+                          Future<void>.delayed(const Duration(milliseconds: 120), () {
+                            if (!mounted) return;
+                            showDesktopTypographyPanel(context);
+                          });
+                        },
+                        leadingIcon: const Icon(Icons.text_fields_rounded, size: 18),
+                        child: const Text('字体与颜色'),
                       ),
                     ],
                   ],
