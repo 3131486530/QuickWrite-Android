@@ -1,6 +1,17 @@
 name: Build Linux installer (deb)
 
 on:
+  # 桌面端改动推送到 main 自动触发构建校验并出包，避免手工 dispatch
+  # （令牌若缺 actions:write 权限无法手动触发，只能靠 push 事件）。
+  push:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'assets/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'linux/**'
+      - '.github/workflows/build-linux-deb.yml'
   workflow_dispatch:
   workflow_call:
 
