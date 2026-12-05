@@ -1,4 +1,4 @@
-; 基于用户原有的 quickwrite.iss 对齐，仅做 CI 适配：
+﻿; 基于用户原有的 quickwrite.iss 对齐，仅做 CI 适配：
 ; 1) 版本号由 workflow 通过 /dMyAppVersion= 传入，脚本里保留默认值兜底
 ; 2) 本机绝对路径改为相对脚本目录的路径，OutputDir 由 ISCC 的 /O 参数指定
 ; 其余 AppId、安装模式、语言等保持与原脚本一致，避免覆盖安装行为变化；
@@ -6,6 +6,13 @@
 
 #ifndef MyAppVersion
   #define MyAppVersion "0.0.0"
+#endif
+
+; VersionInfoVersion 只接受 4 段数值版本且每段不超过 65535，而 pubspec 的补丁位可能
+; 远大于该上限（当前 5.3.9900045），因此数值版本由 workflow 单独传入，缺省时按
+; MyAppVersion 拼接，保证本地直接编译也不会失败。
+#ifndef MyAppVersionInfo
+  #define MyAppVersionInfo MyAppVersion + ".0"
 #endif
 
 #define MyAppName "快码字"
@@ -17,7 +24,7 @@
 AppId={{C249FB4B-F543-4351-AF29-D2D23F21C307}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-VersionInfoVersion={#MyAppVersion}.0
+VersionInfoVersion={#MyAppVersionInfo}
 AppVerName={#MyAppName} v{#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}

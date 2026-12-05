@@ -9,6 +9,7 @@ import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/segmented_control.dart';
 import '../widgets/right_sidebar_widgets.dart';
 import '../widgets/custom_highlight_dialog.dart';
+import '../../toolbar/widgets/paragraph_format_card.dart';
 
 /// 排版设置面板
 /// 
@@ -61,6 +62,7 @@ class _TypesetPanelState extends State<TypesetPanel> {
     final lineSeparatorOpacity = settingsService.lineSeparatorOpacity;
     final dialogueHighlightEnabled = settingsService.dialogueHighlightEnabled;
     final highlightBoldEnabled = settingsService.highlightBoldEnabled;
+    final sentenceLeadEmphasisEnabled = settingsService.sentenceLeadEmphasisEnabled;
     
     // 使用 Column 布局，确保内容区域自适应填充剩余空间
     return Container(
@@ -85,6 +87,7 @@ class _TypesetPanelState extends State<TypesetPanel> {
                     isFirstLineIndentEnabled,
                     isFullWidthSpaceIndentEnabled,
                     autoLineBreak,
+                    sentenceLeadEmphasisEnabled,
                   ),
                   
                   const SizedBox(height: 20),
@@ -152,6 +155,7 @@ class _TypesetPanelState extends State<TypesetPanel> {
     bool isFirstLineIndentEnabled,
     bool isFullWidthSpaceIndentEnabled,
     bool autoLineBreak,
+    bool sentenceLeadEmphasisEnabled,
   ) {
     return SettingsSection(
       title: '段落格式',
@@ -189,6 +193,30 @@ class _TypesetPanelState extends State<TypesetPanel> {
             SettingsService.instance.updateAutoLineBreak(value);
             setState(() {});
           },
+        ),
+
+        const SettingDivider(),
+        // 与手机端格式卡片保持同一开关，桌面端正文/阅读模式的句首强调同样受此控制
+        SwitchSettingItem(
+          icon: Icons.text_format_rounded,
+          label: '句子首字加粗放大',
+          value: sentenceLeadEmphasisEnabled,
+          onChanged: (value) async {
+            await SettingsService.instance.updateSentenceLeadEmphasisEnabled(value);
+            if (mounted) setState(() {});
+          },
+        ),
+
+        const SettingDivider(),
+        // 桌面端原先只能按设置一键整理，这里补齐手机端的规则配置入口
+        InkWellSettingItem(
+          icon: Icons.format_align_left_rounded,
+          label: '段落整理规则',
+          trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+          onTap: () => showParagraphFormatCard(
+            context,
+            context.read<WorkspaceProvider>(),
+          ),
         ),
       ],
     );

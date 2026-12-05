@@ -66,6 +66,24 @@ jobs:
           $fullVersion = ($versionLine -replace '^version:\s*', '').Trim()
           $appVersion = ($fullVersion -split '\+')[0]
 
+          # Inno Setup 的 VersionInfoVersion 只接受 4 段、每段 0-65535 的数值版本；
+          # pubspec 的补丁位常常超出上限（如 5.3.9900045），此时改用构建号占第三段，
+          # 例如 5.3.9900045+191 -> 5.3.191.0。安装包文件名仍使用完整的 $appVersion。
+          $buildNumber = if ($fullVersion -match '\+(\d+)') { [int]$Matches[1] } else { 0 }
+          $versionParts = $appVersion -split '\.'
+          $major = if ($versionParts.Length -ge 1) { [long]$versionParts[0] } else { 0 }
+          $minor = if ($versionParts.Length -ge 2) { [long]$versionParts[1] } else { 0 }
+          $patchRaw = if ($versionParts.Length -ge 3) { [long]$versionParts[2] } else { 0 }
+          $major = [long]([math]::Min($major, 65535))
+          $minor = [long]([math]::Min($minor, 65535))
+          # 用 -join 拼接，避免双引号内 "$a.$b" 被解析成属性访问
+          if ($patchRaw -le 65535) {
+            $appVersionInfo = (@($major, $minor, $patchRaw, $buildNumber) -join '.')
+          } else {
+            $appVersionInfo = (@($major, $minor, $buildNumber, 0) -join '.')
+          }
+          Write-Host "安装包版本号 $appVersion，版本信息 $appVersionInfo"
+
           $runnerDir = Join-Path $env:GITHUB_WORKSPACE 'build\windows\x64\runner\Release'
           if (-not (Test-Path (Join-Path $runnerDir 'QuickWrite.exe'))) {
             throw "未找到 $runnerDir\QuickWrite.exe"
@@ -81,7 +99,7 @@ jobs:
           $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $iscc) { throw '未找到 Inno Setup 6 的 ISCC.exe' }
 
-          & $iscc "/dMyAppVersion=$appVersion" "/O$outDir" 'scripts\windows\setup.iss'
+          & $iscc "/dMyAppVersion=$appVersion" "/dMyAppVersionInfo=$appVersionInfo" "/O$outDir" 'scripts\windows\setup.iss'
           if ($LASTEXITCODE -ne 0) { throw "ISCC 退出码 $LASTEXITCODE" }
 
           Get-ChildItem $outDir | ForEach-Object { Write-Host "已生成 $($_.Name) ($($_.Length) bytes)" }
