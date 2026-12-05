@@ -486,6 +486,19 @@ class AppSettings {
   /// 应用默认设置常量
   static const AppSettings defaults = AppSettings();
 
+  /// 升级前的默认断行标点（未包含右引号以外的右括号）
+  static const String legacyParagraphBreakMarks = '。！？…”';
+
+  /// 读取断行标点时把旧默认值升级为新默认值
+  ///
+  /// 只替换与旧默认完全一致的存档，用户自行调整过的标点原样保留，
+  /// 否则老安装升级后仍然看不到新的默认符号。
+  static String _upgradeBreakMarks(String? raw) {
+    if (raw == null || raw.isEmpty) return defaults.paragraphBreakMarks;
+    if (raw == legacyParagraphBreakMarks) return defaults.paragraphBreakMarks;
+    return raw;
+  }
+
   /// 移动端默认设置常量
   ///
   /// 当前与桌面端默认值保持一致，保留独立常量以便后续按平台差异化
@@ -546,7 +559,7 @@ class AppSettings {
     this.isFullWidthSpaceIndentEnabled = false, // 是否用全角空格实现首行缩进
     this.autoLineBreak = false, // 是否开启自动空行
     this.paragraphBreakEnabled = true, // 段落整理是否按句末标点断行
-    this.paragraphBreakMarks = '。！？…”', // 段落整理断行所用的句末标点（含右引号）
+    this.paragraphBreakMarks = '。！？…”】」', // 段落整理断行所用的句末标点（含右引号与右括号）
     this.paragraphReflowEnabled = true, // 段落整理是否忽略原有换行整篇重排
     this.showLineSeparator = false, // 是否显示行间线条
     this.lineSeparatorStyle = 'dashed', // 行间线样式（dashed/solid）
@@ -796,9 +809,9 @@ class AppSettings {
       paragraphBreakEnabled:
           typographyJson['paragraphBreak'] as bool? ??
           defaults.paragraphBreakEnabled,
-      paragraphBreakMarks:
-          typographyJson['paragraphBreakMarks'] as String? ??
-          defaults.paragraphBreakMarks,
+      paragraphBreakMarks: _upgradeBreakMarks(
+        typographyJson['paragraphBreakMarks'] as String?,
+      ),
       paragraphReflowEnabled:
           typographyJson['paragraphReflow'] as bool? ??
           defaults.paragraphReflowEnabled,
