@@ -44,6 +44,25 @@ class DesktopQuickInputBar extends StatefulWidget {
 }
 
 class _DesktopQuickInputBarState extends State<DesktopQuickInputBar> {
+  /// 是否已排过帧后刷新，避免首帧编辑器状态未就绪时整条栏不显示
+  bool _refreshScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleRefresh();
+  }
+
+  /// 编辑器状态在首帧构建后才可用，等一帧再刷新一次
+  void _scheduleRefresh() {
+    if (_refreshScheduled) return;
+    _refreshScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshScheduled = false;
+      if (mounted) setState(() {});
+    });
+  }
+
   /// 当前标签页的正文编辑器状态，无正文编辑器时返回 null
   NovelEditorState? _currentEditorState() {
     final tab = context.read<WorkspaceProvider>().currentTab;
@@ -215,7 +234,14 @@ class _DesktopQuickInputBarState extends State<DesktopQuickInputBar> {
   Widget build(BuildContext context) {
     // 切换标签页、修改设置后需要重新判断显隐与符号列表
     context.watch<WorkspaceProvider>();
-    if (!_shouldShow) return const SizedBox.shrink();
+    if (!_shouldShow) {
+      // 首帧 editorKey 尚未挂上，等下一帧再试，否则打开章节后整条栏不会出现
+      if (PlatformCapabilities.isDesktop &&
+          SettingsService.instance.quickInputBarEnabled) {
+        _scheduleRefresh();
+      }
+      return const SizedBox.shrink();
+    }
 
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final List<PunctuationSymbol> symbols =
