@@ -7,12 +7,12 @@ import 'right_sidebar_widgets.dart';
 
 /// 显示快捷键列表对话框
 ///
-/// 左右两列分别展示正文编辑器与大纲编辑器的快捷键，两列各自独立滚动。
+/// 三列分别展示正文编辑器、大纲编辑器与工作台的快捷键，各列独立滚动。
 Future<void> showShortcutDialog({required BuildContext context}) {
   return showDialogBase(
     context: context,
     title: '快捷键',
-    width: 680,
+    width: 840,
     height: 820,
     content: const _ShortcutDialogContent(),
   );
@@ -20,7 +20,8 @@ Future<void> showShortcutDialog({required BuildContext context}) {
 
 /// 快捷键列表对话框内容
 ///
-/// 左列为扁平列表的正文编辑器快捷键，右列为按功能分组的大纲编辑器快捷键。
+/// 首列为扁平列表的正文编辑器快捷键，中列为按功能分组的大纲编辑器快捷键，
+/// 末列为工作台层（侧栏与全局入口）的快捷键。
 class _ShortcutDialogContent extends StatelessWidget {
   const _ShortcutDialogContent();
 
@@ -41,13 +42,23 @@ class _ShortcutDialogContent extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 16),
-          // 右列：大纲编辑器快捷键
+          // 中列：大纲编辑器快捷键
           Expanded(
             child: _buildColumn(
               context,
               title: '大纲编辑器',
               icon: Icons.account_tree_outlined,
               list: _buildOutlineList(context),
+            ),
+          ),
+          const SizedBox(width: 16),
+          // 末列：工作台快捷键
+          Expanded(
+            child: _buildColumn(
+              context,
+              title: '工作台',
+              icon: Icons.widgets_outlined,
+              list: SingleChildScrollView(child: _buildEntryCard(context, workspaceShortcuts)),
             ),
           ),
         ],

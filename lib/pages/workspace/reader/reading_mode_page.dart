@@ -187,6 +187,9 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
   /// 根节点 Key：长按后把屏幕坐标换算成浮层坐标
   final GlobalKey _rootKey = GlobalKey();
 
+  /// 阅读页根焦点：桌面端键盘翻页依赖该节点持有焦点
+  final FocusNode _rootFocusNode = FocusNode(debugLabel: 'reading_mode_root');
+
   /// 长按选中的段落序号（null 表示没有选中）
   int? _selectedParagraph;
 
@@ -231,6 +234,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
 
   @override
   void dispose() {
+    _rootFocusNode.dispose();
     widget.outlineKeywordService?.removeListener(_onKeywordIndexChanged);
     WidgetsBinding.instance.removeObserver(this);
     _tts.dispose();
@@ -265,6 +269,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
       body: MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
         child: Focus(
+          focusNode: _rootFocusNode,
           autofocus: true,
           onKeyEvent: _handleKeyEvent,
           child: Stack(
@@ -327,14 +332,26 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final LogicalKeyboardKey key = event.logicalKey;
-    if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.pageUp) {
+    if (key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.pageUp) {
       _turnBack();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.arrowDown ||
         key == LogicalKeyboardKey.pageDown ||
         key == LogicalKeyboardKey.space) {
       _turnForward();
+      return KeyEventResult.handled;
+    }
+    // Home / End 跳到本章首页与末页
+    if (key == LogicalKeyboardKey.home) {
+      _jumpToPage(0);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.end) {
+      _jumpToPage(_pages.length - 1);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) {
@@ -835,7 +852,9 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
         } else if (x > width * 2 / 3) {
           _turnForward();
         } else {
+          // 显隐顶栏后把焦点交回根节点，保证方向键/翻页键仍然生效
           setState(() => _chromeVisible = !_chromeVisible);
+          _rootFocusNode.requestFocus();
         }
       },
       child: PageView.builder(
@@ -1417,6 +1436,17 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
         );
       },
     );
+  }
+
+  /// 跳转到本章指定页
+  ///
+  /// 仅用于 Home / End 快速定位，不触发章节切换，供键盘操作使用。
+  void _jumpToPage(int index) {
+    if (_pages.isEmpty) return;
+    _hideSelectionBar();
+    _pauseForManualTurn();
+    final int target = index.clamp(0, _pages.length - 1);
+    _pageController.jumpToPage(target);
   }
 
   /// 上一页：首页时回到上一章的最后一页

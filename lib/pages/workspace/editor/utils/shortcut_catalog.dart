@@ -150,3 +150,14 @@ final List<ShortcutGroup> outlineEditorShortcutGroups = [
     ShortcutEntry(description: '退出全屏', keys: 'Esc'),
   ]),
 ];
+
+/// 工作台快捷键列表
+///
+/// 桌面端工作台层的快捷键，不要求编辑器获得焦点，正文、大纲或侧栏中均可触发。
+final List<ShortcutEntry> workspaceShortcuts = [
+  ShortcutEntry(description: '插入符号面板', keys: 'Ctrl+Shift+U'),
+  ShortcutEntry(description: '快捷短语面板', keys: 'Ctrl+Shift+P'),
+  ShortcutEntry(description: '阅读模式', keys: 'Ctrl+Shift+R'),
+  ShortcutEntry(description: '编辑区全屏', keys: 'F11', macOSKeys: '⌘⇧F'),
+  ShortcutEntry(description: '退出全屏', keys: 'Esc'),
+];

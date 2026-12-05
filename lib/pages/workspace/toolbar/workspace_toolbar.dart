@@ -10,6 +10,7 @@ import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/pages/workspace/editor/utils/shortcut_catalog.dart';
 import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/chapter_title_format_panel.dart';
+import 'package:quick_write/pages/workspace/widgets/quick_symbol_panel.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
@@ -206,6 +207,23 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
                     ChapterTitleFormatPanel(
                       onCloseMenu: () => _formatMenuController.close(),
                     ),
+                    // 符号插入入口：与「更多格式」的其他项同属格式操作，
+                    // 菜单关闭后再弹面板，避免两层弹层叠加导致点击穿透。
+                    // 移动端已有常驻的快捷输入栏，这里只为桌面端补入口
+                    if (!PlatformCapabilities.isMobile) ...[
+                      const Divider(height: 1),
+                      MenuItemButton(
+                        onPressed: () {
+                          _formatMenuController.close();
+                          Future<void>.delayed(const Duration(milliseconds: 120), () {
+                            if (!mounted) return;
+                            showQuickSymbolPanel(context);
+                          });
+                        },
+                        leadingIcon: const Icon(Icons.tag_rounded, size: 18),
+                        child: const Text('插入符号'),
+                      ),
+                    ],
                   ],
                   builder: (context, controller, child) {
                     return SmallToolbarButton(

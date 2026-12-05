@@ -1,10 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:quick_write/core/models/quick_phrase.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/clipboard_state_cache.dart';
 import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
@@ -14,8 +10,8 @@ import 'package:quick_write/pages/workspace/right_sidebar/widgets/book_info_sect
 import 'package:quick_write/pages/workspace/right_sidebar/widgets/tools_display_settings.dart';
 import 'package:quick_write/pages/workspace/right_sidebar/widgets/writing_stats_section.dart';
 import 'package:quick_write/pages/workspace/sensitive_word/sensitive_word_check_dialog.dart';
-import 'package:quick_write/pages/workspace/widgets/quick_phrase_manager_dialog.dart';
-import 'package:quick_write/shared/widgets/qw_dialogs.dart';
+import 'package:quick_write/pages/workspace/widgets/quick_phrase_panel.dart';
+import 'package:quick_write/pages/workspace/widgets/quick_symbol_panel.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 
 /// 工具面板
@@ -131,12 +127,22 @@ class _ToolsPanelState extends State<ToolsPanel> {
       buttons.add(button);
     }
 
-    // 桌面端补齐的常用入口：快捷短语与阅读模式
+    // 桌面端补齐的常用入口：符号插入、快捷短语与阅读模式
     //
-    // 这两项在移动端由工具栏与工具卡片承载，桌面端此前没有任何入口；
+    // 这三项在移动端由快捷输入栏、工具栏与工具卡片承载，桌面端此前没有任何入口；
     // 这里固定渲染在可配置项之后，不写入显示设置的可配置列表，
     // 避免影响已有的功能区顺序缓存。
     if (buttons.isNotEmpty) buttons.add(const SizedBox(height: 8));
+    buttons.add(
+      _buildToolButton(
+        context,
+        icon: Icons.tag_rounded,
+        title: '插入符号',
+        description: '标点与常用符号，点选插入光标处',
+        onTap: _openSymbolPanel,
+      ),
+    );
+    buttons.add(const SizedBox(height: 8));
     buttons.add(
       _buildToolButton(
         context,
@@ -237,28 +243,16 @@ class _ToolsPanelState extends State<ToolsPanel> {
     );
   }
 
+  /// 打开插入符号面板
+  void _openSymbolPanel() {
+    showQuickSymbolPanel(context);
+  }
+
   /// 打开快捷短语面板
   ///
   /// 选中短语后插入到当前编辑器光标处；没有可插入的编辑器时退化为复制到剪贴板，
   /// 与移动端快捷输入栏的插入行为保持一致。
-  Future<void> _openQuickPhrases() async {
-    final provider = context.read<WorkspaceProvider>();
-    final QuickPhrase? selected = await showDialogBase<QuickPhrase>(
-      context: context,
-      title: '快捷短语',
-      subtitle: '点击短语即可插入正文',
-      titleIcon: Icons.quickreply_rounded,
-      width: 480,
-      height: 520,
-      content: const _QuickPhrasePicker(),
-    );
-    if (!mounted || selected == null) return;
-    if (provider.insertTextToRecentInput(selected.content)) return;
-    await Clipboard.setData(ClipboardData(text: selected.content));
-    ClipboardStateCache.markHasContent();
-    if (!mounted) return;
-    SnackBarService.show(context, '已复制：${selected.displayText}');
-  }
+  Future<void> _openQuickPhrases() => showQuickPhrasePanel(context);
 
   /// 打开阅读模式
   ///
@@ -319,102 +313,6 @@ class _ToolsPanelState extends State<ToolsPanel> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// 快捷短语选择器
-///
-/// 列出全部快捷短语，点击返回所选短语由调用方插入正文；
-/// 底部提供「管理短语」入口，管理弹窗关闭后重新读取最新列表。
-class _QuickPhrasePicker extends StatefulWidget {
-  const _QuickPhrasePicker();
-
-  @override
-  State<_QuickPhrasePicker> createState() => _QuickPhrasePickerState();
-}
-
-class _QuickPhrasePickerState extends State<_QuickPhrasePicker> {
-  /// 当前短语列表（与管理弹窗保存后的结果保持同步）
-  late List<QuickPhrase> _phrases;
-
-  @override
-  void initState() {
-    super.initState();
-    _phrases = List<QuickPhrase>.of(SettingsService.instance.quickPhrases);
-  }
-
-  /// 打开管理弹窗，关闭后刷新列表
-  Future<void> _openManager() async {
-    await showQuickPhraseManagerDialog(context: context);
-    if (!mounted) return;
-    setState(() => _phrases = List<QuickPhrase>.of(SettingsService.instance.quickPhrases));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Column(
-      children: [
-        Expanded(
-          child: _phrases.isEmpty
-              ? Center(
-                  child: Text(
-                    '还没有快捷短语，点击下方「管理短语」添加',
-                    style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  itemCount: _phrases.length,
-                  itemBuilder: (BuildContext context, int index) {
-                    final QuickPhrase phrase = _phrases[index];
-                    return InkWell(
-                      onTap: () => Navigator.of(context).pop(phrase),
-                      hoverColor: colorScheme.primary.withValues(alpha: 0.08),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    phrase.displayText,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: context.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      color: colorScheme.onSurface,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    phrase.content,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Icon(Icons.add_rounded, size: 18, color: colorScheme.primary),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-        Divider(height: 1, color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-        TextButton.icon(
-          onPressed: _openManager,
-          icon: const Icon(Icons.edit_note_rounded, size: 18),
-          label: const Text('管理短语'),
-        ),
-      ],
     );
   }
 }

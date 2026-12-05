@@ -15,6 +15,9 @@ import 'package:quick_write/core/utils/tab_close_guard.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'package:quick_write/pages/workspace/left_sidebar/widgets/left_sidebar_expand_btn.dart';
+import 'package:quick_write/pages/workspace/reader/reading_mode_entry.dart';
+import 'package:quick_write/pages/workspace/widgets/quick_phrase_panel.dart';
+import 'package:quick_write/pages/workspace/widgets/quick_symbol_panel.dart';
 import 'package:quick_write/pages/workspace/editor/utils/shortcut_catalog.dart';
 import 'package:quick_write/shared/dialogs/word_count_dialog.dart';
 import 'package:quick_write/shared/widgets/mobile_contents_card_scope.dart';
@@ -288,9 +291,39 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
         // macOS 键盘没有可用的 F11，改用 Command+Shift+F 切换编辑区全屏
         const SingleActivator(LogicalKeyboardKey.keyF, meta: true, shift: true, includeRepeats: false):
             _toggleEditorFullscreen,
+        // Ctrl+Shift+U 打开插入符号面板，macOS 使用 Command 键
+        const SingleActivator(LogicalKeyboardKey.keyU, control: true, shift: true, includeRepeats: false):
+            _openSymbolPanel,
+        const SingleActivator(LogicalKeyboardKey.keyU, meta: true, shift: true, includeRepeats: false):
+            _openSymbolPanel,
+        // Ctrl+Shift+P 打开快捷短语面板
+        const SingleActivator(LogicalKeyboardKey.keyP, control: true, shift: true, includeRepeats: false):
+            _openQuickPhrasePanel,
+        const SingleActivator(LogicalKeyboardKey.keyP, meta: true, shift: true, includeRepeats: false):
+            _openQuickPhrasePanel,
+        // Ctrl+Shift+R 进入当前章节的阅读模式
+        const SingleActivator(LogicalKeyboardKey.keyR, control: true, shift: true, includeRepeats: false):
+            _openReadingModePanel,
+        const SingleActivator(LogicalKeyboardKey.keyR, meta: true, shift: true, includeRepeats: false):
+            _openReadingModePanel,
       },
       child: _buildDesktopLayout(context, isEditorFullscreen: isEditorFullscreen),
     );
+  }
+
+  /// 打开插入符号面板（桌面端快捷键 Ctrl/⌘+Shift+U）
+  void _openSymbolPanel() {
+    showQuickSymbolPanel(context);
+  }
+
+  /// 打开快捷短语面板（桌面端快捷键 Ctrl/⌘+Shift+P）
+  void _openQuickPhrasePanel() {
+    showQuickPhrasePanel(context);
+  }
+
+  /// 进入当前章节的阅读模式（桌面端快捷键 Ctrl/⌘+Shift+R）
+  void _openReadingModePanel() {
+    openReadingModeForChapter(context, context.read<WorkspaceProvider>());
   }
 
   /// 在焦点分发前拦截按键
