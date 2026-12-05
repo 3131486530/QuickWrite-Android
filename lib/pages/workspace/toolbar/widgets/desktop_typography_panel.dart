@@ -84,7 +84,7 @@ class _DesktopTypographyPanelState extends State<DesktopTypographyPanel> {
             Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                child: AnimatedBuilder(
+                child: ListenableBuilder(
                   listenable: _settings,
                   builder: (context, _) {
                     return Column(
