@@ -4,6 +4,7 @@ import 'package:quick_write/core/constants/material_icons.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
+import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/segmented_control.dart';
@@ -22,6 +23,9 @@ class TypesetPanel extends StatefulWidget {
 }
 
 class _TypesetPanelState extends State<TypesetPanel> {
+  /// 字体选择中「系统默认」选项的取值，用于与真实字体名区分
+  static const String _systemFontValue = '__system_font__';
+
   @override
   void initState() {
     super.initState();
@@ -92,6 +96,11 @@ class _TypesetPanelState extends State<TypesetPanel> {
                   
                   const SizedBox(height: 20),
                   
+                  // 标题格式设置区块
+                  _buildTitleFormatSection(context),
+
+                  const SizedBox(height: 20),
+
                   // 显示效果设置区块
                   _buildDisplayEffectSection(context, showLineSeparator, lineSeparatorStyle, lineSeparatorOpacity),
                   
@@ -395,4 +404,306 @@ class _TypesetPanelState extends State<TypesetPanel> {
       },
     );
   }
+
+  // ================= 标题格式 =================
+
+  /// 构建标题格式设置区块
+  ///
+  /// 补齐安卓端已有的章节标题与大纲标题样式设置：显示开关、字体、字号、
+  /// 对齐方式、颜色，以及章节标题的顶边距。所有取值直接读写 SettingsService，
+  /// 修改后立即作用于编辑器渲染。
+  Widget _buildTitleFormatSection(BuildContext context) {
+    final settings = SettingsService.instance;
+
+    return SettingsSection(
+      title: '标题格式',
+      icon: Icons.title_rounded,
+      children: [
+        SwitchSettingItem(
+          icon: Icons.text_fields_rounded,
+          label: '显示章节标题',
+          value: settings.showChapterTitle,
+          onChanged: (value) async {
+            await settings.updateShowChapterTitle(value);
+            if (mounted) setState(() {});
+          },
+        ),
+        if (settings.showChapterTitle) ...[
+          const SettingDivider(),
+          _buildFontSettingItem(
+            context,
+            label: '章节标题字体',
+            currentFontFamily: settings.chapterTitleFontFamily,
+            isOutlineTitle: false,
+          ),
+          const SettingDivider(),
+          SliderSettingItem(
+            icon: Icons.format_size_rounded,
+            label: '章节标题字号',
+            value: settings.chapterTitleFontSize,
+            min: 12,
+            max: 48,
+            divisions: 36,
+            unit: 'px',
+            onChanged: (value) {
+              settings.updateChapterTitleFontSize(value, debounce: true);
+              setState(() {});
+            },
+          ),
+          const SettingDivider(),
+          _buildAlignmentSettingItem(
+            context,
+            label: '章节标题对齐',
+            leftAligned: settings.isChapterTitleLeftAligned,
+            isOutlineTitle: false,
+          ),
+          const SettingDivider(),
+          SettingItem(
+            icon: Icons.color_lens_outlined,
+            label: '章节标题颜色',
+            trailing: ColorIndicator(color: ColorUtils.getChapterTitleColorForTheme(context)),
+            onTap: () => _showChapterTitleColorPicker(context),
+          ),
+          const SettingDivider(),
+          SliderSettingItem(
+            icon: Icons.vertical_align_top_rounded,
+            label: '章节标题顶边距',
+            value: settings.chapterTitleTopMargin,
+            min: 0,
+            max: 120,
+            divisions: 120,
+            unit: 'px',
+            onChanged: (value) {
+              settings.updateChapterTitleTopMargin(value, debounce: true);
+              setState(() {});
+            },
+          ),
+        ],
+        const SizedBox(height: 4),
+        const SettingDivider(),
+        SwitchSettingItem(
+          icon: Icons.list_alt_rounded,
+          label: '显示大纲标题',
+          value: settings.outlineShowTitle,
+          onChanged: (value) async {
+            await settings.updateOutlineShowTitle(value);
+            if (mounted) setState(() {});
+          },
+        ),
+        if (settings.outlineShowTitle) ...[
+          const SettingDivider(),
+          _buildFontSettingItem(
+            context,
+            label: '大纲标题字体',
+            currentFontFamily: settings.outlineTitleFontFamily,
+            isOutlineTitle: true,
+          ),
+          const SettingDivider(),
+          SliderSettingItem(
+            icon: Icons.format_size_rounded,
+            label: '大纲标题字号',
+            value: settings.outlineTitleFontSize,
+            min: 12,
+            max: 48,
+            divisions: 36,
+            unit: 'px',
+            onChanged: (value) {
+              settings.updateOutlineTitleFontSize(value);
+              setState(() {});
+            },
+          ),
+          const SettingDivider(),
+          _buildAlignmentSettingItem(
+            context,
+            label: '大纲标题对齐',
+            leftAligned: settings.isOutlineTitleLeftAligned,
+            isOutlineTitle: true,
+          ),
+          const SettingDivider(),
+          SettingItem(
+            icon: Icons.color_lens_outlined,
+            label: '大纲标题颜色',
+            trailing: ColorIndicator(color: ColorUtils.getOutlineTitleColorForTheme(context, Theme.of(context).colorScheme.onSurface)),
+            onTap: () => _showOutlineTitleColorPicker(context),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// 构建字体设置项
+  ///
+  /// [currentFontFamily] 为空表示跟随系统默认字体；已导入字体按显示名展示。
+  Widget _buildFontSettingItem(
+    BuildContext context, {
+    required String label,
+    required String? currentFontFamily,
+    required bool isOutlineTitle,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    String display = '系统默认';
+    if (currentFontFamily != null && currentFontFamily.isNotEmpty) {
+      display = currentFontFamily;
+      for (final font in FontService().userFonts) {
+        if (font.fontFamily == currentFontFamily) {
+          display = font.displayName;
+          break;
+        }
+      }
+    }
+
+    return SettingItem(
+      icon: Icons.font_download_rounded,
+      label: label,
+      trailing: Text(
+        display,
+        style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+      ),
+      onTap: () => _showFontPicker(
+        context,
+        title: label,
+        currentFontFamily: currentFontFamily,
+        isOutlineTitle: isOutlineTitle,
+      ),
+    );
+  }
+
+  /// 弹出字体选择对话框
+  ///
+  /// 列表首项为「系统默认」，其余为已导入字体；选择后写回对应标题字体设置。
+  Future<void> _showFontPicker(
+    BuildContext context, {
+    required String title,
+    required String? currentFontFamily,
+    required bool isOutlineTitle,
+  }) async {
+    final colorScheme = Theme.of(context).colorScheme;
+    final fonts = FontService().userFonts;
+    final String currentValue =
+        (currentFontFamily == null || currentFontFamily.isEmpty) ? _systemFontValue : currentFontFamily;
+
+    final String? picked = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return SimpleDialog(
+          title: Text(title),
+          children: [
+            _buildFontOption(dialogContext, '系统默认', _systemFontValue, currentValue, colorScheme),
+            for (final font in fonts)
+              _buildFontOption(
+                dialogContext,
+                font.displayName,
+                font.fontFamily,
+                currentValue,
+                colorScheme,
+              ),
+          ],
+        );
+      },
+    );
+
+    if (picked == null) return;
+    final settings = SettingsService.instance;
+    if (isOutlineTitle) {
+      await settings.updateOutlineTitleFontFamily(picked == _systemFontValue ? null : picked);
+    } else {
+      await settings.updateChapterTitleFontFamily(picked == _systemFontValue ? null : picked);
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// 构建字体选择对话框中的单个选项
+  Widget _buildFontOption(
+    BuildContext dialogContext,
+    String displayText,
+    String value,
+    String currentValue,
+    ColorScheme colorScheme,
+  ) {
+    final bool selected = value == currentValue;
+    return SimpleDialogOption(
+      onPressed: () => Navigator.of(dialogContext).pop(value),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              displayText,
+              style: dialogContext.bodyMedium?.copyWith(
+                color: selected ? colorScheme.primary : colorScheme.onSurface,
+                fontFamily: value == _systemFontValue ? null : value,
+              ),
+            ),
+          ),
+          if (selected) Icon(Icons.check_rounded, size: 18, color: colorScheme.primary),
+        ],
+      ),
+    );
+  }
+
+  /// 构建标题对齐设置项（居中 / 向左）
+  Widget _buildAlignmentSettingItem(
+    BuildContext context, {
+    required String label,
+    required bool leftAligned,
+    required bool isOutlineTitle,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.format_align_left_rounded, size: 18, color: colorScheme.onSurfaceVariant),
+              const SizedBox(width: 10),
+              Text(label, style: context.titleSmall?.copyWith(color: colorScheme.onSurface)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SegmentedControl(
+            labels: const ['居中', '向左'],
+            selectedIndex: leftAligned ? 1 : 0,
+            onChanged: (index) {
+              final bool toLeft = index == 1;
+              if (isOutlineTitle) {
+                SettingsService.instance.updateOutlineTitleAlignment(toLeft);
+              } else {
+                SettingsService.instance.updateChapterTitleAlignment(toLeft);
+              }
+              setState(() {});
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 选择章节标题颜色
+  void _showChapterTitleColorPicker(BuildContext context) {
+    ColorPickerDialog.show(
+      context: context,
+      title: '选择章节标题颜色',
+      initialColorHex: ColorUtils.getChapterTitleColorHexForTheme(context),
+      onColorSelected: (colorHex) {
+        ColorUtils.updateChapterTitleColorForTheme(context, colorHex);
+        setState(() {});
+      },
+    );
+  }
+
+  /// 选择大纲标题颜色
+  void _showOutlineTitleColorPicker(BuildContext context) {
+    ColorPickerDialog.show(
+      context: context,
+      title: '选择大纲标题颜色',
+      initialColorHex: ColorUtils.getOutlineTitleColorHexForTheme(context),
+      onColorSelected: (colorHex) {
+        ColorUtils.updateOutlineTitleColorForTheme(context, colorHex);
+        setState(() {});
+      },
+    );
+  }
+
 }
