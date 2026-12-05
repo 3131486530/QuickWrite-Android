@@ -16,6 +16,7 @@ import '../widgets/right_sidebar_widgets.dart';
 import '../widgets/auto_replace_dialog.dart';
 import '../widgets/quick_input_symbols_dialog.dart';
 import '../widgets/shortcut_dialog.dart';
+import '../../widgets/quick_phrase_manager_dialog.dart';
 
 /// 其他设置面板的区块范围
 ///
@@ -409,6 +410,14 @@ class _OtherPanelState extends State<OtherPanel> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
           trailing: Icon(Icons.chevron_right_rounded, size: 18, color: colorScheme.onSurfaceVariant),
           onTap: () => showAutoReplaceRulesDialog(context: context),
+        ),
+        // 快捷短语管理入口：移动端在快捷输入栏内进入，桌面端在此提供
+        InkWellSettingItem(
+          icon: Icons.quickreply_rounded,
+          label: '快捷短语',
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+          trailing: Icon(Icons.chevron_right_rounded, size: 18, color: colorScheme.onSurfaceVariant),
+          onTap: () => showQuickPhraseManagerDialog(context: context),
         ),
       ],
     );

@@ -16,6 +16,7 @@ import 'package:quick_write/core/utils/reorder_utils.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/dialogs/new_chapter_dialog.dart';
 import 'package:quick_write/shared/dialogs/export_dialog.dart';
+import 'package:quick_write/pages/workspace/reader/reading_mode_entry.dart';
 import 'package:quick_write/core/utils/batch_selection_controller.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:quick_write/shared/widgets/sortable/sliver_sortable_list.dart';
@@ -1321,6 +1322,15 @@ class _ChapterPanelState extends State<ChapterPanel>
             bookTitle: provider.bookTitle,
           );
         },
+      ),
+      // 复制与阅读是移动端工具栏已有的能力，桌面端此前没有入口，在此补齐
+      ContextMenuItem(
+        labelText: '复制本章',
+        onTap: () => copyChapterContentToClipboard(context, provider, chapterUuid: chapter.uuid),
+      ),
+      ContextMenuItem(
+        labelText: '阅读本章',
+        onTap: () => openReadingModeForChapter(context, provider, chapterUuid: chapter.uuid),
       ),
       const ContextMenuItem.divider(),
       ContextMenuItem(
