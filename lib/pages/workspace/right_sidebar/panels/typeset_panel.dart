@@ -80,6 +80,11 @@ class _TypesetPanelState extends State<TypesetPanel> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // 标题格式设置区块（章节标题与大纲标题的字体、字号、对齐与颜色）
+                  _buildTitleFormatSection(context),
+                  
+                  const SizedBox(height: 20),
+                  
                   // 文字间距设置区块
                   _buildTextSpacingSection(context, letterSpacing, lineHeight),
                   
@@ -96,10 +101,6 @@ class _TypesetPanelState extends State<TypesetPanel> {
                   
                   const SizedBox(height: 20),
                   
-                  // 标题格式设置区块
-                  _buildTitleFormatSection(context),
-
-                  const SizedBox(height: 20),
 
                   // 显示效果设置区块
                   _buildDisplayEffectSection(context, showLineSeparator, lineSeparatorStyle, lineSeparatorOpacity),
