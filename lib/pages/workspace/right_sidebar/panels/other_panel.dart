@@ -145,8 +145,9 @@ class _OtherPanelState extends State<OtherPanel> {
                     _buildInputHabitSection(context, pairedSymbolEnterJumpEnabled),
                   ],
 
-                  // 快捷输入设置区块（移动端专属，「备份设置」入口下隐藏）
-                  if (PlatformCapabilities.isMobile && widget.scope != OtherPanelScope.backup) ...[
+                  // 快捷输入设置区块（双端通用，「备份设置」入口下隐藏）
+                  // 桌面端对应编辑区底部的常驻快捷符号条，与移动端共用同一份配置
+                  if (widget.scope != OtherPanelScope.backup) ...[
                     const SizedBox(height: 20),
                     _buildQuickInputSection(
                       context,

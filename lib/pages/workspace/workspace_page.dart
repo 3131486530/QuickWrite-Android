@@ -28,6 +28,8 @@ import 'toolbar/workspace_toolbar.dart';
 import 'editor/editor_container.dart';
 import 'editor/outline_editor.dart';
 import 'widgets/cloud_sync_status_icon.dart';
+import 'widgets/desktop_outline_toolbar.dart';
+import 'widgets/desktop_quick_input_bar.dart';
 import 'widgets/mobile_workspace_app_bar.dart';
 import 'widgets/mobile_quick_input_bar.dart';
 import 'widgets/mobile_outline_toolbar.dart';
@@ -812,7 +814,17 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
       ),
       // 裁剪子组件，确保圆角生效
       clipBehavior: Clip.antiAlias,
-      child: EditorContainer(hideTabBar: hideTabBar),
+      child: Column(
+        children: [
+          // 桌面端大纲工具条：节点层级、字形样式与插入操作的可视化入口
+          // 内部按平台与标签页类型自判，非桌面端或非大纲页时为零高度
+          const DesktopOutlineToolbar(),
+          Expanded(child: EditorContainer(hideTabBar: hideTabBar)),
+          // 桌面端正文常驻快捷符号条：对应移动端键盘上方的快捷输入栏
+          // 内部按平台、开关与标签页类型自判，不满足时为零高度
+          const DesktopQuickInputBar(),
+        ],
+      ),
     );
   }
 
