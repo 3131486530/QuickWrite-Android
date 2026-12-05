@@ -34,6 +34,9 @@ class _CodeField extends SingleChildRenderObjectWidget {
 
   /// 像素剑光标：为 true 时用像素风勇者之剑替代竖条光标
   final bool swordCursor;
+
+  /// emoji 光标内容：非空时用该文本替代竖条光标
+  final String? emojiCursorText;
   final double floatingCursorWidth;
   final EdgeInsetsGeometry padding;
   final bool readOnly;
@@ -76,6 +79,7 @@ class _CodeField extends SingleChildRenderObjectWidget {
     this.lineSeparator,
     required this.cursorWidth,
     this.swordCursor = false,
+    this.emojiCursorText,
     floatingCursorWidth,
     required this.padding,
     required this.readOnly,
@@ -120,6 +124,7 @@ class _CodeField extends SingleChildRenderObjectWidget {
     lineSeparator: lineSeparator,
     cursorWidth: cursorWidth,
     swordCursor: swordCursor,
+    emojiCursorText: emojiCursorText,
     floatingCursorWidth: floatingCursorWidth,
     padding: padding,
     readOnly: readOnly,
@@ -162,6 +167,7 @@ class _CodeField extends SingleChildRenderObjectWidget {
       ..lineSeparator = lineSeparator
       ..cursorWidth = cursorWidth
       ..swordCursor = swordCursor
+      ..emojiCursorText = emojiCursorText
       ..floatingCursorWidth = floatingCursorWidth
       ..padding = padding
       ..readOnly = readOnly
@@ -248,6 +254,9 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   /// 像素剑光标：为 true 时用像素风勇者之剑替代竖条光标
   bool _swordCursor = false;
 
+  /// emoji 光标内容：非空时用该文本替代竖条光标
+  String? _emojiCursorText;
+
   _CodeFieldRender({
     required ViewportOffset verticalViewport,
     required ViewportOffset? horizontalViewport,
@@ -277,6 +286,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     required double cursorWidth,
     required double floatingCursorWidth,
     bool swordCursor = false,
+    String? emojiCursorText,
     required EdgeInsetsGeometry padding,
     required bool readOnly,
     int? maxLengthSingleLineRendering,
@@ -318,6 +328,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     _startHandleLayerLink = startHandleLayerLink,
     _endHandleLayerLink = endHandleLayerLink {
     _swordCursor = swordCursor;
+    _emojiCursorText = emojiCursorText;
     _findMatchPainter = _CodeFieldHighlightPainter(
       findMatchColor ?? Colors.transparent,
       const [],
@@ -351,6 +362,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
           visible: _showCursorNotifier.value,
           opacity: _cursorOpacityNotifier?.value ?? 1.0,
           sword: _swordCursor,
+          emojiText: _emojiCursorText,
         ),
         _CodeFieldFloatingCursorPainter(
           position: _floatingCursorNotifier.value,
@@ -694,6 +706,15 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     }
     _swordCursor = value;
     _foregroundRender.find<_CodeFieldCursorPainter>().sword = value;
+  }
+
+  /// emoji 光标内容：切换后仅影响光标绘制造型
+  set emojiCursorText(String? value) {
+    if (_emojiCursorText == value) {
+      return;
+    }
+    _emojiCursorText = value;
+    _foregroundRender.find<_CodeFieldCursorPainter>().emojiText = value;
   }
 
   set floatingCursorWidth(double value) {
@@ -2366,6 +2387,7 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
   bool _willDraw;
   double _opacity;
   bool _sword;
+  String? _emojiText;
 
   _CodeFieldCursorPainter({
     required CodeLinePosition position,
@@ -2375,6 +2397,7 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
     required bool visible,
     double opacity = 1.0,
     bool sword = false,
+    String? emojiText,
   }) : _position = position,
     _color = color,
     _width = width,
@@ -2383,6 +2406,7 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
     _willDraw = true,
     _opacity = opacity,
     _sword = sword,
+    _emojiText = emojiText,
     _paint = Paint();
 
   set position(CodeLinePosition value) {
@@ -2446,6 +2470,16 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
 
   double get opacity => _opacity;
 
+  /// emoji 光标内容：非空时按 emoji 造型绘制
+  set emojiText(String? value) {
+    final String? next = (value == null || value.trim().isEmpty) ? null : value;
+    if (_emojiText == next) {
+      return;
+    }
+    _emojiText = next;
+    notifyListeners();
+  }
+
   /// 是否绘制像素勇者之剑造型（替代竖条光标）
   set sword(bool value) {
     if (_sword == value) {
@@ -2457,7 +2491,13 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
 
   @override
   void paint(Canvas canvas, Size size, _CodeFieldRender render) {
-    if (!_visible || !_willDraw || _color == Colors.transparent || _color.alpha == 0 || _opacity <= 0.01) {
+    final String emojiText = _emojiText?.trim() ?? '';
+    final bool emojiActive = emojiText.isNotEmpty;
+    if (!_visible || !_willDraw || _opacity <= 0.01) {
+      return;
+    }
+    // emoji 图案自带颜色，不受光标颜色影响（光标色为透明时仍可显示）
+    if (!emojiActive && (_color == Colors.transparent || _color.alpha == 0)) {
       return;
     }
     final CodeLineRenderParagraph? paragraph = render.findDisplayParagraphByLineIndex(_position.index);
@@ -2476,6 +2516,18 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
   }
 
   void _drawCaret(Canvas canvas, Offset offset, Size size) {
+    final String emojiText = _emojiText?.trim() ?? '';
+    if (emojiText.isNotEmpty) {
+      // emoji 光标：图案跨在插入点两侧、落在行的下半部，像挂在两个字之间的下方
+      EmojiCursor.paint(
+        canvas,
+        caretOffset: offset,
+        lineHeight: _height > 1 ? _height : 16.0,
+        text: emojiText,
+        opacity: _opacity,
+      );
+      return;
+    }
     if (_sword) {
       // 编辑器光标色在暗色主题下偏浅、亮色主题下偏深，据此推断主题明暗，
       // 以选择像素猫的配色，避免为一层配色再向下传递 context。

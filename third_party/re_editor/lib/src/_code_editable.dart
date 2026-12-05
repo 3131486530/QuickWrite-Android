@@ -36,6 +36,9 @@ class _CodeEditable extends StatefulWidget {
 
   /// 像素剑光标：为 true 时用像素风勇者之剑替代竖条光标
   final bool swordCursor;
+
+  /// emoji 光标内容：非空时用该文本替代竖条光标
+  final String? emojiCursorText;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry margin;
   final Widget? leadingDivider;
@@ -91,6 +94,7 @@ class _CodeEditable extends StatefulWidget {
     this.staticCursor = false,
     this.breathingCursor = false,
     this.swordCursor = false,
+    this.emojiCursorText,
     required this.padding,
     required this.margin,
     required this.leadingDivider,
@@ -361,6 +365,7 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
       lineSeparator: widget.lineSeparator,
       cursorWidth: widget.cursorWidth,
       swordCursor: widget.swordCursor,
+      emojiCursorText: widget.emojiCursorText,
       padding: widget.padding,
       readOnly: widget.readOnly,
       // Enable long text rendering when the find is on.

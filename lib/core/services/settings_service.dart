@@ -934,6 +934,12 @@ class SettingsService extends ChangeNotifier {
   /// 获取像素剑光标是否启用（true 表示用像素风勇者之剑替代竖条光标）
   bool get whaleCursorEnabled => _settings.whaleCursorEnabled;
 
+  /// 获取 emoji 光标是否启用（true 表示用自定义 emoji 图案替代竖条光标）
+  bool get emojiCursorEnabled => _settings.emojiCursorEnabled;
+
+  /// 获取 emoji 光标显示的图案内容（默认 🕸）
+  String get emojiCursorContent => _settings.emojiCursorContent;
+
   /// 获取字数浮窗是否显示本章字数
   bool get wordCountFloatingWordCountEnabled =>
       _settings.wordCountFloatingWordCountEnabled;
@@ -1433,7 +1439,33 @@ class SettingsService extends ChangeNotifier {
   ///
   /// 剑形光标绘制与光标动画（静态 / 呼吸）相互独立，可同时生效
   Future<bool> updateWhaleCursorEnabled(bool value) async {
-    final newSettings = _settings.copyWith(whaleCursorEnabled: value);
+    final newSettings = _settings.copyWith(
+      whaleCursorEnabled: value,
+      // 与 emoji 光标同属光标造型，互斥：开启像素猫光标时关掉 emoji 光标
+      emojiCursorEnabled: value ? false : _settings.emojiCursorEnabled,
+    );
+    return updateSettings(newSettings);
+  }
+
+  /// 更新 emoji 光标开关
+  ///
+  /// emoji 光标与像素猫光标互斥，开启 emoji 光标会同时关闭像素猫光标
+  Future<bool> updateEmojiCursorEnabled(bool value) async {
+    final newSettings = _settings.copyWith(
+      emojiCursorEnabled: value,
+      whaleCursorEnabled: value ? false : _settings.whaleCursorEnabled,
+    );
+    return updateSettings(newSettings);
+  }
+
+  /// 更新 emoji 光标的图案内容
+  ///
+  /// 传入空内容时回落到默认图案 🕸
+  Future<bool> updateEmojiCursorContent(String content) async {
+    final String trimmed = content.trim();
+    final newSettings = _settings.copyWith(
+      emojiCursorContent: trimmed.isEmpty ? '🕸' : trimmed,
+    );
     return updateSettings(newSettings);
   }
 
