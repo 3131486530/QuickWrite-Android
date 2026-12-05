@@ -221,9 +221,6 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     });
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
   /// CI 冒烟测试：进入工作台后打开第一章
   ///
   /// 冒烟环境是全新数据库，没有可恢复的标签页会话，工作台会停在空态，
@@ -243,6 +240,9 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     );
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     // 挂载或窗口尺寸变化时同步键盘显示状态
     _keyboardVisible = View.of(context).viewInsets.bottom > 0;
     // 监听窗口宽度变化，更新可用宽度并自动调整边栏
