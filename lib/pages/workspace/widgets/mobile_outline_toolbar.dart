@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/material_icons.dart';
+import 'package:quick_write/core/constants/punctuation_symbols.dart';
 import 'package:quick_write/core/constants/quick_input_action.dart';
 import 'package:quick_write/core/models/outline_table.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
@@ -757,8 +758,11 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
   ///
   /// 提供常用标点符号，成对符号按设置自动补全；符号表支持用户自定义。
   Widget _buildQuickInputPanel(BuildContext context, OutlineEditorState state) {
-    // 读取当前生效的符号表，用户修改后展开面板即按新列表显示
-    final symbols = SettingsService.instance.quickInputSymbols;
+    // 读取当前生效的符号表，用户修改后展开面板即按新列表显示；
+    // 成对符号只展示结束符号，起始符号由标点自动补全一并插入
+    final symbols = PunctuationSymbols.displayKeys(
+      SettingsService.instance.quickInputSymbols,
+    );
     final actions = _quickInputActions();
     final colorScheme = Theme.of(context).colorScheme;
 

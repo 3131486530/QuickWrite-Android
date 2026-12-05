@@ -28,7 +28,29 @@ class PunctuationSymbols {
   static final RegExp _quotedTokenPattern = RegExp(r"'([^']*)'");
 
   /// 默认的快捷输入栏按键顺序
+  ///
+  /// 成对符号同时保留起始与结束符号，供标点自动补全与回车跳出识别；
+  /// 快捷输入栏展示时会剔掉起始符号，只显示结束符号。
   static const List<PunctuationSymbol> quickInputKeys = [
+    PunctuationSymbol('、'),
+    PunctuationSymbol('……'),
+    PunctuationSymbol('“', closing: '”'),
+    PunctuationSymbol('”'),
+    PunctuationSymbol('「', closing: '」'),
+    PunctuationSymbol('」'),
+    PunctuationSymbol('《', closing: '》'),
+    PunctuationSymbol('》'),
+    PunctuationSymbol('（', closing: '）'),
+    PunctuationSymbol('）'),
+    PunctuationSymbol('【', closing: '】'),
+    PunctuationSymbol('】'),
+  ];
+
+  /// 历史版本的默认快捷输入栏按键顺序
+  ///
+  /// 仅用于识别用户设置里沿用旧默认值的符号列表，命中时自动升级为新默认，
+  /// 避免老用户看不到新的按键顺序。
+  static const List<PunctuationSymbol> legacyQuickInputKeys = [
     PunctuationSymbol('，'),
     PunctuationSymbol('。'),
     PunctuationSymbol('？'),
@@ -53,25 +75,67 @@ class PunctuationSymbols {
     PunctuationSymbol('·'),
   ];
 
+  /// 快捷输入栏实际展示的按键
+  ///
+  /// 开启标点自动补全时，成对符号一次插入左右两个符号，起始符号不必单独
+  /// 占据按键位，因此这里剔掉起始符号、只保留结束符号；若用户只写了成对
+  /// 符号而没有单独列出结束符号，则按结束符号补一个按键，保证仍可点按。
+  static List<PunctuationSymbol> displayKeys(
+    Iterable<PunctuationSymbol> symbols,
+  ) {
+    final List<PunctuationSymbol> source = symbols.toList();
+    final Set<String> explicitSymbols = <String>{
+      for (final PunctuationSymbol symbol in source)
+        if (!symbol.isPairStart) symbol.symbol,
+    };
+    final List<PunctuationSymbol> result = <PunctuationSymbol>[];
+    for (final PunctuationSymbol symbol in source) {
+      final String? closing = symbol.closing;
+      if (closing == null) {
+        result.add(symbol);
+        continue;
+      }
+      if (explicitSymbols.contains(closing)) continue;
+      result.add(PunctuationSymbol(closing));
+    }
+    return result;
+  }
+
+  /// 判断符号列表文本是否仍为历史版本的默认值
+  static bool isLegacyDefaultText(String? text) {
+    if (text == null) return false;
+    return _normalizeSymbolText(text) ==
+        _normalizeSymbolText(formatSymbolList(legacyQuickInputKeys));
+  }
+
+  /// 归一化符号列表文本，忽略行首尾空白与空行
+  static String _normalizeSymbolText(String text) => text
+      .split('\n')
+      .map((String line) => line.trim())
+      .where((String line) => line.isNotEmpty)
+      .join('\n');
+
   /// 将符号列表格式化为可编辑文本
   ///
   /// 每行一个符号并以单引号包裹，成对符号在其后追加 `, closing: '结束符号'`，
   /// 与源码中的书写格式保持一致。
   static String formatSymbolList(Iterable<PunctuationSymbol> symbols) {
-    return symbols.map((symbol) {
-      final String head = "'${symbol.symbol}'";
-      final String? closing = symbol.closing;
-      return closing == null ? head : "$head, closing: '$closing'";
-    }).join('\n');
+    return symbols
+        .map((symbol) {
+          final String head = "'${symbol.symbol}'";
+          final String? closing = symbol.closing;
+          return closing == null ? head : "$head, closing: '$closing'";
+        })
+        .join('\n');
   }
 
   /// 解析符号列表文本
   ///
   /// 逐行读取单引号中的内容：第一个是按键符号，第二个（存在时）为成对符号的
-  /// 结束符号。空行与不含符号的行会被跳过；文本为空或没有任何有效符号时
-  /// 返回默认符号列表。
+  /// 结束符号。空行与不含符号的行会被跳过；文本为空、没有任何有效符号、
+  /// 或仍是历史版本默认值时返回默认符号列表。
   static List<PunctuationSymbol> parseSymbolList(String? text) {
-    if (text == null) return quickInputKeys;
+    if (text == null || isLegacyDefaultText(text)) return quickInputKeys;
 
     final List<PunctuationSymbol> symbols = [];
     for (final String line in text.split('\n')) {
@@ -81,10 +145,12 @@ class PunctuationSymbols {
           .where((token) => token.isNotEmpty)
           .toList();
       if (tokens.isEmpty) continue;
-      symbols.add(PunctuationSymbol(
-        tokens.first,
-        closing: tokens.length > 1 ? tokens[1] : null,
-      ));
+      symbols.add(
+        PunctuationSymbol(
+          tokens.first,
+          closing: tokens.length > 1 ? tokens[1] : null,
+        ),
+      );
     }
     return symbols.isEmpty ? quickInputKeys : symbols;
   }

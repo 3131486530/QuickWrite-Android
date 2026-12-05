@@ -1045,10 +1045,16 @@ class SettingsService extends ChangeNotifier {
   bool get autoReplaceEnabled => _settings.autoReplaceEnabled;
 
   /// 获取快捷输入栏符号列表的可编辑文本
-  /// 用户未自定义时返回内置默认列表格式化后的文本
-  String get quickInputSymbolsText =>
-      _settings.quickInputSymbolsText ??
-      PunctuationSymbols.formatSymbolList(PunctuationSymbols.quickInputKeys);
+  /// 用户未自定义、或设置里仍是历史版本默认值时，返回内置默认列表的文本
+  String get quickInputSymbolsText {
+    final String? text = _settings.quickInputSymbolsText;
+    if (text == null || PunctuationSymbols.isLegacyDefaultText(text)) {
+      return PunctuationSymbols.formatSymbolList(
+        PunctuationSymbols.quickInputKeys,
+      );
+    }
+    return text;
+  }
 
   /// 获取字数浮窗是否启用
   /// 移动端专属功能，桌面端始终返回关闭
