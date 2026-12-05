@@ -5,8 +5,8 @@ part of re_editor;
 /// 占位约定（与「光标位置在前」的观感对齐）：
 /// 1. 图案水平中心对准插入点 `dx`，即落在前后两个字之间的缝隙上，
 ///    不偏向任何一侧，也不会把前一个字整段盖住；
-/// 2. 图案垂直方向压在行的下半部：顶部约在 0.46 行高以下，
-///    底边贴住行底，因此主要覆盖基线及以下的空白区域，尽量少压字；
+/// 2. 图案垂直方向整体下移一个图案高度：顶部落在行底附近，
+///    图案本身悬在行的下方（下一行的上半部），不再占用本行字面空间；
 /// 3. 字号按行高比例缩放，行高变化时图案大小随之变化，
 ///    但始终只占行高的一半左右，保持「挂在两字之间下方」的观感。
 class EmojiCursor {
@@ -18,8 +18,11 @@ class EmojiCursor {
   /// 字号相对行高的比例
   static const double _fontSizeRatio = 0.46;
 
-  /// 图案底边相对行顶的位置比例（贴住行底，不下溢到下一行）
+  /// 图案底边相对行顶的基准位置比例（以行底为基准）
   static const double _bottomRatio = 1.0;
+
+  /// 图案再整体下移的距离，单位是图案自身高度（1.0 即下移一个 emoji）
+  static const double _dropRatio = 1.0;
 
   /// 文本排版结果缓存：光标每帧重绘，避免重复 layout
   static final Map<String, TextPainter> _painterCache = <String, TextPainter>{};
@@ -75,9 +78,10 @@ class EmojiCursor {
 
     // 水平居中于插入点：图案跨在前后两个字的缝隙上
     final double left = caretOffset.dx - painter.width / 2;
-    // 底边贴住行底，整体落在行的下半部
-    final double top =
-        caretOffset.dy + lineHeight * _bottomRatio - painter.height;
+    // 先以行底为基准，再整体下移一个图案高度，让图案悬在行的下方
+    final double baseBottom = caretOffset.dy + lineHeight * _bottomRatio;
+    final double bottom = baseBottom + painter.height * _dropRatio;
+    final double top = bottom - painter.height;
     final Rect bounds = Rect.fromLTWH(left, top, painter.width, painter.height);
 
     final bool needLayer = alpha < 0.999;
