@@ -226,3 +226,4 @@ jobs:
 # retrigger 1796368980
 # trigger-refresh: 重跑 CI 产出 5.3.9900040+186（上一轮 Build release APK 卡住被取消）
 # trigger-refresh: 段落整理默认断行标点调整 5.3.9900043+189
+# retrigger 1796523000 assembleRelease 卡住重跑 5.3.9900043+189
