@@ -50,6 +50,11 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
   /// 随机前缀字数（0 表示无前缀）
   late int _prefixLength;
 
+  /// 随机后缀字数（0 表示无后缀）
+  ///
+  /// 与前缀互斥：任一时刻只有一侧可大于 0。
+  late int _suffixLength;
+
   @override
   void initState() {
     super.initState();
@@ -57,8 +62,12 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
     _nameController = TextEditingController(text: dictionary?.name ?? '');
     _nameFocusNode = FocusNode();
     _editorFocusNode = FocusNode();
-    _prefixLength =
-        NameDictionary.clampPrefixLength(dictionary?.prefixLength ?? 0);
+    final affix = NameDictionary.resolveAffix(
+      dictionary?.prefixLength ?? 0,
+      dictionary?.suffixLength ?? 0,
+    );
+    _prefixLength = affix.prefix;
+    _suffixLength = affix.suffix;
 
     // 词条以顿号连接成一段连续文本，空词典保持空白
     final List<String> entries = dictionary == null
@@ -98,6 +107,7 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
       entries: _parseEntries(_editor.text),
       orderIndex: origin?.orderIndex ?? NameDictionary.customOrderStart,
       prefixLength: _prefixLength,
+    suffixLength: _suffixLength,
     );
     Navigator.of(context).pop(dictionary);
   }
@@ -137,7 +147,7 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
         top: false,
         child: Column(
           children: [
-            _buildPrefixSelector(context),
+            _buildAffixSelector(context),
             Expanded(child: _buildEditor(context)),
           ],
         ),
@@ -145,56 +155,87 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
     );
   }
 
-  /// 前缀选项：无前缀或随机替换前 N 个字
+  /// 前缀 / 后缀选项
   ///
-  /// 选择「无前缀」时按词条原样随机抽取；选择「前 N 字」时先随机抽取一个
-  /// 词条的前缀，再用它替换被抽中词条的原前缀。
-  Widget _buildPrefixSelector(BuildContext context) {
+  /// 两者互斥：选择「前 N 字」时后缀自动回到「无后缀」并禁用；选择「后 N 字」
+  /// 时前缀自动回到「无前缀」并禁用，因此不会出现前后缀同时替换。
+  Widget _buildAffixSelector(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
       child: Row(
         children: [
-          DropdownButton<int>(
+          _buildAffixDropdown(
             value: _prefixLength,
-            isDense: true,
-            borderRadius: BorderRadius.circular(10),
-            items: <DropdownMenuItem<int>>[
-              for (int i = 0; i <= NameDictionary.maxPrefixLength; i++)
-                DropdownMenuItem<int>(
-                  value: i,
-                  child: Text(i == 0 ? '无前缀' : '前 $i 字'),
-                ),
-            ],
-            onChanged: (int? value) {
-              if (value == null) return;
-              setState(
-                () => _prefixLength = NameDictionary.clampPrefixLength(value),
-              );
-            },
+            maxLength: NameDictionary.maxPrefixLength,
+            enabled: _suffixLength == 0,
+            label: (int length) => length == 0 ? '无前缀' : '前 $length 字',
+            onChanged: (int value) => setState(() {
+              _prefixLength = NameDictionary.clampPrefixLength(value);
+              if (_prefixLength > 0) _suffixLength = 0;
+            }),
           ),
           IconButton(
-            onPressed: () => _showPrefixHelp(context),
+            onPressed: () => _showAffixHelp(context),
             icon: const Icon(Icons.help_outline, size: 18),
             color: colorScheme.onSurfaceVariant,
-            tooltip: '前缀用法',
+            tooltip: '前后缀用法',
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+          ),
+          const SizedBox(width: 8),
+          _buildAffixDropdown(
+            value: _suffixLength,
+            maxLength: NameDictionary.maxSuffixLength,
+            enabled: _prefixLength == 0,
+            label: (int length) => length == 0 ? '无后缀' : '后 $length 字',
+            onChanged: (int value) => setState(() {
+              _suffixLength = NameDictionary.clampSuffixLength(value);
+              if (_suffixLength > 0) _prefixLength = 0;
+            }),
           ),
         ],
       ),
     );
   }
 
-  /// 显示前缀用法的浮动说明卡片
+  /// 单个前后缀下拉：0 显示「无前缀 / 无后缀」，其余显示「前 N 字 / 后 N 字」
+  ///
+  /// [enabled] 为 false 时下拉置灰不可选，但仍显示 0 对应的无前后缀文案，
+  /// 与互斥后的真实状态保持一致。
+  Widget _buildAffixDropdown({
+    required int value,
+    required int maxLength,
+    required bool enabled,
+    required String Function(int length) label,
+    required ValueChanged<int> onChanged,
+  }) {
+    return DropdownButton<int>(
+      value: value,
+      isDense: true,
+      borderRadius: BorderRadius.circular(10),
+      items: <DropdownMenuItem<int>>[
+        for (int i = 0; i <= maxLength; i++)
+          DropdownMenuItem<int>(value: i, child: Text(label(i))),
+      ],
+      onChanged: enabled
+          ? (int? next) {
+              if (next == null) return;
+              onChanged(next);
+            }
+          : null,
+    );
+  }
+
+  /// 显示前后缀用法的浮动说明卡片
   ///
   /// 不用对话框样式：小卡片浮在内容之上、无标题栏，点空白处即关闭。
-  Future<void> _showPrefixHelp(BuildContext context) {
+  Future<void> _showAffixHelp(BuildContext context) {
     return showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: '关闭前缀说明',
+      barrierLabel: '关闭前后缀说明',
       barrierColor: Colors.black.withValues(alpha: 0.12),
       transitionDuration: const Duration(milliseconds: 140),
       pageBuilder: (
@@ -215,7 +256,7 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
               constraints: BoxConstraints(
                 maxWidth: screen.width > 392 ? 360 : screen.width - 32,
               ),
-              child: _buildPrefixHelpCard(dialogContext),
+              child: _buildAffixHelpCard(dialogContext),
             ),
           ),
         );
@@ -234,8 +275,8 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
     );
   }
 
-  /// 前缀用法说明卡片
-  Widget _buildPrefixHelpCard(BuildContext context) {
+  /// 前后缀用法说明卡片
+  Widget _buildAffixHelpCard(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final TextStyle? body = context.bodySmall?.copyWith(
       color: colorScheme.onSurfaceVariant,
@@ -253,15 +294,21 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '前缀用法',
+              '前后缀用法',
               style: context.titleSmall?.copyWith(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
-            Text('无前缀：词条原样参与随机抽取。', style: body),
+            Text('无前缀 / 无后缀：词条原样参与随机抽取。', style: body),
             const SizedBox(height: 6),
             Text(
               '前 N 字：先随机抽一个词条，取它的前 N 个字作为新前缀；'
               '再随机抽一个词条，把它的前 N 个字替换成该前缀。',
+              style: body,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '后 N 字：先随机抽一个词条，取它的后 N 个字作为新后缀；'
+              '再随机抽一个词条，把它的后 N 个字替换成该后缀。',
               style: body,
             ),
             const SizedBox(height: 10),
@@ -277,11 +324,19 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
               child: Text(
                 '示例（前缀 2 字）\n'
                 '词条：腐朽的木棍、锋利的匕首、破旧的皮甲、生锈的铁剑\n'
-                '可能生成：锋利的木棍、生锈的铁剑、破旧的皮甲',
+                '可能生成：锋利的木棍、生锈的铁剑、破旧的皮甲\n\n'
+                '示例（后缀 2 字）\n'
+                '可能生成：腐朽的木棍、锋利的匕首、破旧的铁剑',
                 style: body,
               ),
             ),
             const SizedBox(height: 10),
+            Text(
+              '前缀与后缀不能同时启用：选了任意一侧，另一侧自动回到'
+              '「无前缀」或「无后缀」。',
+              style: body,
+            ),
+            const SizedBox(height: 6),
             Text('词条本身不足 N 个字时不替换，保持原样。', style: body),
           ],
         ),
@@ -292,6 +347,8 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
   /// 全屏编辑器：正文以顿号分隔词条
   Widget _buildEditor(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    // 正文字体与章节编辑器保持一致，保证词条排版和写作界面同源
+    final settings = SettingsService.instance.settings;
     final bool breathing = PlatformCapabilities.isMobile &&
         SettingsService.instance.settings.breathingCursorEnabled;
     return CodeEditor(
@@ -304,8 +361,10 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
       staticCursor: SettingsService.instance.settings.staticCursorEnabled,
       breathingCursor: breathing,
       style: CodeEditorStyle(
-        fontSize: 16,
-        fontHeight: 1.6,
+        fontSize: settings.fontSize,
+        fontFamily: settings.fontFamily.isEmpty ? null : settings.fontFamily,
+        fontHeight: settings.lineHeight,
+        letterSpacing: settings.letterSpacing,
         textColor: ColorUtils.getFontColorForTheme(context),
         backgroundColor: Colors.transparent,
         cursorColor:

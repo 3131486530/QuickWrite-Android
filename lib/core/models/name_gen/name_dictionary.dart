@@ -129,9 +129,26 @@ class NameDictionary {
   /// 词条前缀随机替换的字数上限
   static const int maxPrefixLength = 5;
 
+  /// 词条后缀随机替换的字数上限
+  static const int maxSuffixLength = 5;
+
   /// 将前缀字数限制在允许范围内（0 表示无前缀）
   static int clampPrefixLength(int length) =>
       length < 0 ? 0 : (length > maxPrefixLength ? maxPrefixLength : length);
+
+  /// 将后缀字数限制在允许范围内（0 表示无后缀）
+  static int clampSuffixLength(int length) =>
+      length < 0 ? 0 : (length > maxSuffixLength ? maxSuffixLength : length);
+
+  /// 前缀与后缀互斥：两者同时启用时只保留前缀
+  ///
+  /// 早期词典只声明了前缀，读取旧数据时保持原有行为。
+  static ({int prefix, int suffix}) resolveAffix(int prefix, int suffix) {
+    final int p = clampPrefixLength(prefix);
+    final int f = clampSuffixLength(suffix);
+    if (p > 0 && f > 0) return (prefix: p, suffix: 0);
+    return (prefix: p, suffix: f);
+  }
 
   /// 词典唯一标识
   final String id;
@@ -177,6 +194,13 @@ class NameDictionary {
   /// 成该前缀。仅对词条列表词典有效。
   final int prefixLength;
 
+  /// 生成时随机替换的后缀字数
+  ///
+  /// 0 表示无后缀；大于 0 时先随机抽取一个词条，取其末 [suffixLength] 个字
+  /// 作为新后缀，再随机抽取词条并把它的原后缀替换成该后缀。
+  /// 与前缀互斥，不会同时大于 0。仅对词条列表词典有效。
+  final int suffixLength;
+
   const NameDictionary({
     required this.id,
     required this.name,
@@ -187,6 +211,7 @@ class NameDictionary {
     this.givenFirst = false,
     this.pools = const {},
     this.prefixLength = 0,
+    this.suffixLength = 0,
   });
 
   /// 从 JSON Map 创建实例
@@ -198,6 +223,9 @@ class NameDictionary {
     });
 
     final category = NameCategory.fromId(json['category'] as String? ?? '');
+    final int prefix = json['prefixLength'] as int? ?? 0;
+    final int suffix = json['suffixLength'] as int? ?? 0;
+    final affix = resolveAffix(prefix, suffix);
 
     return NameDictionary(
       id: json['id'] as String? ?? '',
@@ -209,7 +237,8 @@ class NameDictionary {
       isCharBased: json['isCharBased'] as bool? ?? inferCharBased(category, pools),
       givenFirst: json['givenFirst'] as bool? ?? false,
       pools: pools,
-      prefixLength: clampPrefixLength(json['prefixLength'] as int? ?? 0),
+      prefixLength: affix.prefix,
+      suffixLength: affix.suffix,
     );
   }
 
@@ -225,6 +254,7 @@ class NameDictionary {
       'givenFirst': givenFirst,
       'pools': pools,
       'prefixLength': prefixLength,
+      'suffixLength': suffixLength,
     };
   }
 
@@ -239,7 +269,17 @@ class NameDictionary {
     bool? givenFirst,
     Map<String, List<String>>? pools,
     int? prefixLength,
+    int? suffixLength,
   }) {
+    // 前缀与后缀互斥：本次显式启用哪一侧，就清空另一侧；都启用时以前缀优先
+    final int nextPrefix = clampPrefixLength(prefixLength ?? this.prefixLength);
+    final int nextSuffix = clampSuffixLength(suffixLength ?? this.suffixLength);
+    final bool suffixOnly = suffixLength != null &&
+        nextSuffix > 0 &&
+        (prefixLength == null || nextPrefix == 0);
+    final ({int prefix, int suffix}) affix = suffixOnly
+        ? (prefix: 0, suffix: nextSuffix)
+        : resolveAffix(nextPrefix, nextSuffix);
     return NameDictionary(
       id: id ?? this.id,
       name: name ?? this.name,
@@ -249,7 +289,8 @@ class NameDictionary {
       isCharBased: isCharBased ?? this.isCharBased,
       givenFirst: givenFirst ?? this.givenFirst,
       pools: pools ?? this.pools,
-      prefixLength: prefixLength ?? this.prefixLength,
+      prefixLength: affix.prefix,
+      suffixLength: affix.suffix,
     );
   }
 
@@ -288,7 +329,9 @@ class NameDictionary {
     bool isBuiltin = false,
     int orderIndex = customOrderStart,
     int prefixLength = 0,
+    int suffixLength = 0,
   }) {
+    final affix = resolveAffix(prefixLength, suffixLength);
     return NameDictionary(
       id: id,
       name: name,
@@ -298,7 +341,8 @@ class NameDictionary {
       pools: <String, List<String>>{
         NamePoolKeys.entries: List<String>.unmodifiable(entries),
       },
-      prefixLength: clampPrefixLength(prefixLength),
+      prefixLength: affix.prefix,
+      suffixLength: affix.suffix,
     );
   }
 

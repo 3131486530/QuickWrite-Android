@@ -37,8 +37,9 @@ class NameGenerator {
   /// 从词条列表随机抽取若干不重复词条
   ///
   /// 词条数不足 [count] 时按实际词条数返回，不做任何拼接组合。
-  /// 词典声明了 [NameDictionary.prefixLength] 时，先随机抽取一个词条的前缀，
-  /// 再把抽中词条的原前缀替换成该前缀；前缀字数超过词条本身长度时保持原样。
+  /// 词典声明了 [NameDictionary.prefixLength] 或 [NameDictionary.suffixLength]
+  /// 时，先随机抽取一个词条的前缀/后缀，再把抽中词条的原前缀/后缀替换成该
+  /// 片段；片段字数超过词条本身长度时保持原样。两者互斥，以前缀优先。
   static List<String> pickEntries(
     NameDictionary dictionary, {
     required int count,
@@ -59,10 +60,13 @@ class NameGenerator {
     }
 
     final int prefixLength = dictionary.prefixLength;
-    if (prefixLength <= 0) return picked;
+    final int suffixLength = dictionary.suffixLength;
+    if (prefixLength <= 0 && suffixLength <= 0) return picked;
     return [
       for (final entry in picked)
-        _replacePrefix(entry, entries, prefixLength, random),
+        suffixLength > 0
+            ? _replaceSuffix(entry, entries, suffixLength, random)
+            : _replacePrefix(entry, entries, prefixLength, random),
     ];
   }
 
@@ -83,6 +87,26 @@ class NameGenerator {
     return String.fromCharCodes(<int>[
       ...source.take(length),
       ...target.skip(length),
+    ]);
+  }
+
+  /// 用随机词条的后缀替换 [entry] 的原后缀
+  ///
+  /// 新后缀取自随机词条的末 [length] 个字；词条本身不足 [length] 个字，
+  /// 或随机到的词条字数不足时，保持原词条不变。
+  static String _replaceSuffix(
+    String entry,
+    List<String> sourcePool,
+    int length,
+    Random random,
+  ) {
+    final List<int> target = entry.runes.toList();
+    final String sourceEntry = sourcePool[random.nextInt(sourcePool.length)];
+    final List<int> source = sourceEntry.runes.toList();
+    if (target.length <= length || source.length < length) return entry;
+    return String.fromCharCodes(<int>[
+      ...target.take(target.length - length),
+      ...source.skip(source.length - length),
     ]);
   }
 
