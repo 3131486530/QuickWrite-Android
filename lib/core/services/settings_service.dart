@@ -931,9 +931,6 @@ class SettingsService extends ChangeNotifier {
   /// 获取呼吸式顺滑光标是否启用（true 表示光标做淡入淡出的呼吸动画）
   bool get breathingCursorEnabled => _settings.breathingCursorEnabled;
 
-  /// 获取像素剑光标是否启用（true 表示用像素风勇者之剑替代竖条光标）
-  bool get whaleCursorEnabled => _settings.whaleCursorEnabled;
-
   /// 获取 emoji 光标是否启用（true 表示用自定义 emoji 图案替代竖条光标）
   bool get emojiCursorEnabled => _settings.emojiCursorEnabled;
 
@@ -1435,26 +1432,11 @@ class SettingsService extends ChangeNotifier {
     return updateSettings(newSettings);
   }
 
-  /// 更新像素剑光标开关
-  ///
-  /// 剑形光标绘制与光标动画（静态 / 呼吸）相互独立，可同时生效
-  Future<bool> updateWhaleCursorEnabled(bool value) async {
-    final newSettings = _settings.copyWith(
-      whaleCursorEnabled: value,
-      // 与 emoji 光标同属光标造型，互斥：开启像素猫光标时关掉 emoji 光标
-      emojiCursorEnabled: value ? false : _settings.emojiCursorEnabled,
-    );
-    return updateSettings(newSettings);
-  }
-
   /// 更新 emoji 光标开关
   ///
-  /// emoji 光标与像素猫光标互斥，开启 emoji 光标会同时关闭像素猫光标
+  /// emoji 光标为全站统一的输入光标造型，开关对正文编辑器与所有输入框同时生效
   Future<bool> updateEmojiCursorEnabled(bool value) async {
-    final newSettings = _settings.copyWith(
-      emojiCursorEnabled: value,
-      whaleCursorEnabled: value ? false : _settings.whaleCursorEnabled,
-    );
+    final newSettings = _settings.copyWith(emojiCursorEnabled: value);
     return updateSettings(newSettings);
   }
 

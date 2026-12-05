@@ -250,7 +250,7 @@ class _QwTextFieldState extends State<QwTextField>
   ///
   /// 与正文编辑器（re_editor 的 _CodeCursorBlinkController）呼吸周期一致，
   /// 两端光标节奏相同才不会出现大纲忽快忽慢的观感。
-  static const int _breathPeriodMs = 1500;
+  static const int _breathPeriodMs = 1600;
 
   /// 动画控制器单程时长
   ///
@@ -261,7 +261,10 @@ class _QwTextFieldState extends State<QwTextField>
       Duration(milliseconds: _breathPeriodMs ~/ 2);
 
   /// 呼吸动画最暗时的不透明度
-  static const double _breathMinOpacity = 0.15;
+  static const double _breathMinOpacity = 0.10;
+
+  /// 亮度曲线幂次：大于 1 时高亮段停留更久、变暗段更短，观感更接近自然呼吸
+  static const double _breathCurvePower = 1.45;
 
   Color _focusedColor(BuildContext context) =>
       widget.selectionColor ??
@@ -408,6 +411,15 @@ class _QwTextFieldState extends State<QwTextField>
       opacity: mode == QwCaretMode.breathing ? null : 1.0,
       caretColor: _caretColor(context),
     );
+    _caretPainter.updateEmoji(_resolveCaretEmoji());
+  }
+
+  /// 当前应绘制的 emoji 光标图案：未开启或显式隐藏光标时返回 null
+  String? _resolveCaretEmoji() {
+    if (widget.showCursor == false) return null;
+    final SettingsService settings = SettingsService.instance;
+    if (!settings.emojiCursorEnabled) return null;
+    return settings.emojiCursorContent;
   }
 
   /// 自定义光标颜色，与内置光标默认取色保持一致
@@ -427,7 +439,10 @@ class _QwTextFieldState extends State<QwTextField>
   void _onBreathTick() {
     // 余弦映射：value 0 → 最亮、1 → 最暗，往返即完整一个余弦周期，
     // 与正文编辑器 opacity = min + (1 - min) * (0.5 + 0.5 * cos(2πp)) 同曲线
-    final double wave = 0.5 + 0.5 * math.cos(math.pi * _breathController.value);
+    final double wave = math.pow(
+      0.5 + 0.5 * math.cos(math.pi * _breathController.value),
+      _breathCurvePower,
+    ).toDouble();
     _caretPainter.updateCaret(
       opacity: _breathMinOpacity + (1 - _breathMinOpacity) * wave,
     );
@@ -526,7 +541,8 @@ class _QwTextFieldState extends State<QwTextField>
           cursorHeight: widget.cursorHeight,
           cursorRadius: widget.cursorRadius,
           cursorOpacityAnimates: widget.cursorOpacityAnimates,
-          cursorColor: _caretMode == QwCaretMode.system
+          cursorColor:
+              _caretMode == QwCaretMode.system && _resolveCaretEmoji() == null
               ? (widget.cursorColor ?? _customCursorColor(context))
               : Colors.transparent,
           cursorErrorColor: widget.cursorErrorColor,

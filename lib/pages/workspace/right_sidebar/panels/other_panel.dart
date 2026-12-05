@@ -348,17 +348,7 @@ class _OtherPanelState extends State<OtherPanel> {
         ),
         // 光标颜色：默认跟随主题主色，可自定义
         _buildCursorColorItem(context),
-        // 像素猫光标开关：用像素风猫咪替代竖条光标
-        SwitchSettingItem(
-          icon: Icons.pets,
-          label: '像素猫光标',
-          value: SettingsService.instance.whaleCursorEnabled,
-          onChanged: (value) {
-            SettingsService.instance.updateWhaleCursorEnabled(value);
-            setState(() {});
-          },
-        ),
-        // emoji 光标开关：用自定义 emoji 图案替代竖条光标（与像素猫光标互斥）
+        // emoji 光标开关：全站输入框统一用自定义 emoji 图案替代竖条光标
         SwitchSettingItem(
           icon: Icons.emoji_emotions_outlined,
           label: 'Emoji 光标',

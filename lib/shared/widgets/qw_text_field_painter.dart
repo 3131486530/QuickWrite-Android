@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:quick_write/core/utils/rich_text_controller.dart';
+import 'package:re_editor/re_editor.dart';
 
 /// QwTextField 的统一背景绘制器
 ///
@@ -36,6 +37,9 @@ class QwCaretPainter extends RenderEditablePainter {
   /// 自定义光标颜色，为空时取内置光标颜色
   Color? caretColor;
 
+  /// 自定义光标图案：非空时用该文本（通常是单个 emoji）替代竖条光标
+  String caretEmoji = '';
+
   void updateCaret({
     QwCaretMode? mode,
     double? opacity,
@@ -52,6 +56,16 @@ class QwCaretPainter extends RenderEditablePainter {
     this.mode = nextMode;
     this.opacity = nextOpacity;
     this.caretColor = nextColor;
+    notifyListeners();
+  }
+
+  /// 更新光标图案：传空字符串表示恢复默认竖条光标
+  void updateEmoji(String? emoji) {
+    final String next = emoji?.trim() ?? '';
+    if (next == caretEmoji) {
+      return;
+    }
+    caretEmoji = next;
     notifyListeners();
   }
 
@@ -84,10 +98,15 @@ class QwCaretPainter extends RenderEditablePainter {
   bool shouldRepaint(covariant QwCaretPainter oldDelegate) =>
       oldDelegate.mode != mode ||
       oldDelegate.opacity != opacity ||
-      oldDelegate.caretColor != caretColor;
+      oldDelegate.caretColor != caretColor ||
+      oldDelegate.caretEmoji != caretEmoji;
 
   @override
   void paint(Canvas canvas, Size size, RenderEditable renderEditable) {
+    if (caretEmoji.isNotEmpty) {
+      _paintEmoji(canvas, renderEditable);
+      return;
+    }
     if (renderEditable.paintCursorAboveText && mode == QwCaretMode.system) {
       return;
     }
@@ -116,6 +135,34 @@ class QwCaretPainter extends RenderEditablePainter {
     } else {
       canvas.drawRRect(RRect.fromRectAndRadius(rect, radius), paint);
     }
+  }
+
+  /// 用自定义 emoji 图案替代竖条光标
+  ///
+  /// 图案水平居中对齐插入点、底边贴住行底，整体落在行内，
+  /// 避免单行输入框高度不足时图案被裁掉；呼吸模式下按当前不透明度整体淡入淡出。
+  void _paintEmoji(Canvas canvas, RenderEditable renderEditable) {
+    final TextSelection? selection = renderEditable.selection;
+    if (selection == null || !selection.isValid || !selection.isCollapsed) {
+      return;
+    }
+    if (!renderEditable.hasFocus) {
+      return;
+    }
+    final double alpha = mode == QwCaretMode.breathing ? opacity : 1.0;
+    if (alpha <= 0.01) {
+      return;
+    }
+    final Rect rect = renderEditable.getLocalRectForCaret(selection.extent)
+        .shift(renderEditable.cursorOffset);
+    EmojiCursor.paint(
+      canvas,
+      caretOffset: rect.topLeft,
+      lineHeight: rect.height,
+      text: caretEmoji,
+      opacity: alpha,
+      dropRatio: 0.0,
+    );
   }
 }
 

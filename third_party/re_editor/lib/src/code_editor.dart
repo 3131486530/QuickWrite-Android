@@ -339,7 +339,6 @@ class CodeEditor extends StatefulWidget {
     this.showCursorWhenReadOnly,
     this.staticCursor = false,
     this.breathingCursor = false,
-    this.swordCursor = false,
     this.emojiCursorText,
     this.wordWrap,
     this.autocompleteSymbols,
@@ -468,10 +467,6 @@ class CodeEditor extends StatefulWidget {
   ///
   /// 优先级高于 [staticCursor]，默认为 false。
   final bool breathingCursor;
-
-  /// 像素猫光标：为 true 时用像素风猫咪替代竖条光标，
-  /// 造型由 [PixelCatCursor] 绘制，自带像素配色，约独占一个字宽，不受光标色影响。
-  final bool swordCursor;
 
   /// emoji 光标内容：非空时用该文本（通常是单个 emoji）替代默认竖条光标，
   /// 图案落在插入点所在的两个字之间的下方；为空或 null 表示不启用。
@@ -749,7 +744,6 @@ class _CodeEditorState extends State<CodeEditor> {
       showCursorWhenReadOnly: widget.showCursorWhenReadOnly ?? true,
       staticCursor: widget.staticCursor,
       breathingCursor: widget.breathingCursor,
-      swordCursor: widget.swordCursor,
       emojiCursorText: widget.emojiCursorText,
       leadingDivider: widget.leadingDivider,
       border: widget.border,

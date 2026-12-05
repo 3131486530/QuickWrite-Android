@@ -34,9 +34,6 @@ class _CodeEditable extends StatefulWidget {
   /// 呼吸式顺滑光标：光标以透明度渐变做淡入淡出动画，不做硬切换式闪烁
   final bool breathingCursor;
 
-  /// 像素剑光标：为 true 时用像素风勇者之剑替代竖条光标
-  final bool swordCursor;
-
   /// emoji 光标内容：非空时用该文本替代竖条光标
   final String? emojiCursorText;
   final EdgeInsetsGeometry padding;
@@ -93,7 +90,6 @@ class _CodeEditable extends StatefulWidget {
     required this.showCursorWhenReadOnly,
     this.staticCursor = false,
     this.breathingCursor = false,
-    this.swordCursor = false,
     this.emojiCursorText,
     required this.padding,
     required this.margin,
@@ -364,7 +360,6 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
       chunkIndicatorColor: widget.chunkIndicatorColor,
       lineSeparator: widget.lineSeparator,
       cursorWidth: widget.cursorWidth,
-      swordCursor: widget.swordCursor,
       emojiCursorText: widget.emojiCursorText,
       padding: widget.padding,
       readOnly: widget.readOnly,
@@ -519,20 +514,20 @@ class _CodeCursorBlinkController extends ValueNotifier<bool> {
   /// 光标当前不透明度，1.0 表示完全显示，仅供呼吸式光标使用
   final ValueNotifier<double> opacity = ValueNotifier<double>(1.0);
 
-  /// 呼吸式顺滑光标动画计时器
-  Timer? _breathTimer;
+  /// 呼吸式顺滑光标动画的逐帧驱动器，跟随屏幕刷新率推进
+  Ticker? _breathTicker;
 
   /// 呼吸动画的时间基准
   final Stopwatch _breathWatch = Stopwatch();
 
   /// 一次完整呼吸（亮 → 暗 → 亮）的时长
-  static const Duration _breathPeriod = Duration(milliseconds: 1500);
-
-  /// 呼吸动画刷新间隔，约 60fps
-  static const Duration _breathRefreshInterval = Duration(milliseconds: 16);
+  static const Duration _breathPeriod = Duration(milliseconds: 1600);
 
   /// 呼吸动画最暗时的不透明度，不归零，避免光标彻底消失带来的跳动感
-  static const double _breathMinOpacity = 0.15;
+  static const double _breathMinOpacity = 0.10;
+
+  /// 亮度曲线幂次：大于 1 时高亮段停留更久、变暗段更短，观感更接近自然呼吸
+  static const double _breathCurvePower = 1.45;
 
   /// 静态光标模式：为 true 时不启动闪烁定时器，光标保持常亮
   bool staticCursor = false;
@@ -550,11 +545,7 @@ class _CodeCursorBlinkController extends ValueNotifier<bool> {
     if (breathingCursor) {
       // 呼吸式光标：不改变可见性，只让不透明度平滑起伏
       _timer = null;
-      opacity.value = 1.0;
-      _breathWatch
-        ..reset()
-        ..start();
-      _breathTimer = Timer.periodic(_breathRefreshInterval, _onBreathTick);
+      _startBreath();
       if (kIsAndroid || kIsIOS) {
         // Wait selection position to update
         Future.delayed(const Duration(milliseconds: 100), () {
@@ -607,17 +598,44 @@ class _CodeCursorBlinkController extends ValueNotifier<bool> {
     value = !value;
   }
 
-  void _onBreathTick(Timer timer) {
-    final int periodMs = _breathPeriod.inMilliseconds;
-    final double progress = (_breathWatch.elapsedMilliseconds % periodMs) / periodMs;
-    // 余弦曲线：两端变化平缓、中间过渡连续，肉眼看不到生硬跳变
-    final double wave = 0.5 + 0.5 * cos(2 * pi * progress);
-    opacity.value = _breathMinOpacity + (1 - _breathMinOpacity) * wave;
+  /// 启动呼吸动画：按时间轴逐帧推进，跟随刷新率，避免定时器抖动带来的忽快忽慢
+  void _startBreath() {
+    _stopBreath();
+    opacity.value = 1.0;
+    _breathWatch
+      ..reset()
+      ..start();
+    final Ticker ticker = _breathTicker ??= Ticker(_onBreathFrame);
+    if (!ticker.isActive) {
+      ticker.start();
+    }
+  }
+
+  void _onBreathFrame(Duration _) {
+    final int periodUs = _breathPeriod.inMicroseconds;
+    if (periodUs <= 0) {
+      return;
+    }
+    final double progress =
+        (_breathWatch.elapsedMicroseconds % periodUs) / periodUs;
+    // 余弦曲线两端变化平缓，再用幂次拉长高亮段、压缩变暗段，
+    // 观感更接近自然的呼吸，而不是匀速的明暗切换
+    final double wave = pow(
+      0.5 + 0.5 * cos(2 * pi * progress),
+      _breathCurvePower,
+    ).toDouble();
+    final double next = _breathMinOpacity + (1 - _breathMinOpacity) * wave;
+    if ((next - opacity.value).abs() < 0.002) {
+      return;
+    }
+    opacity.value = next;
   }
 
   void _stopBreath() {
-    _breathTimer?.cancel();
-    _breathTimer = null;
+    final Ticker? ticker = _breathTicker;
+    if (ticker != null && ticker.isActive) {
+      ticker.stop();
+    }
     _breathWatch
       ..stop()
       ..reset();
@@ -630,6 +648,8 @@ class _CodeCursorBlinkController extends ValueNotifier<bool> {
   void dispose() {
     stopBlink();
     _stopBreath();
+    _breathTicker?.dispose();
+    _breathTicker = null;
     opacity.dispose();
     super.dispose();
   }

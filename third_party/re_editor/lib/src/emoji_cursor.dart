@@ -21,8 +21,8 @@ class EmojiCursor {
   /// 图案底边相对行顶的基准位置比例（以行底为基准）
   static const double _bottomRatio = 1.0;
 
-  /// 图案再整体下移的距离，单位是图案自身高度（1.0 即下移一个 emoji）
-  static const double _dropRatio = 1.0;
+  /// 图案默认下移距离，单位是图案自身高度（1.0 即下移一个 emoji）
+  static const double _defaultDropRatio = 1.0;
 
   /// 文本排版结果缓存：光标每帧重绘，避免重复 layout
   static final Map<String, TextPainter> _painterCache = <String, TextPainter>{};
@@ -52,13 +52,16 @@ class EmojiCursor {
   /// 在光标位置绘制 emoji 图案。
   ///
   /// [caretOffset] 中 `dx` 是插入点（两个字之间）的水平位置，`dy` 是该行顶部；
-  /// [lineHeight] 为当前行高；[text] 为要显示的图案（通常为单个 emoji）。
+  /// [lineHeight] 为当前行高；[text] 为要显示的图案（通常为单个 emoji）；
+  /// [dropRatio] 为图案相对行底的下移距离（以图案高度为单位），
+  /// 正文编辑器用 1.0 让图案悬在行下方，单行输入框用 0.0 避免被裁切。
   static void paint(
     Canvas canvas, {
     required Offset caretOffset,
     required double lineHeight,
     required String text,
     double opacity = 1.0,
+    double dropRatio = _defaultDropRatio,
   }) {
     if (lineHeight <= 6 || text.isEmpty) {
       return;
@@ -80,7 +83,7 @@ class EmojiCursor {
     final double left = caretOffset.dx - painter.width / 2;
     // 先以行底为基准，再整体下移一个图案高度，让图案悬在行的下方
     final double baseBottom = caretOffset.dy + lineHeight * _bottomRatio;
-    final double bottom = baseBottom + painter.height * _dropRatio;
+    final double bottom = baseBottom + painter.height * dropRatio;
     final double top = bottom - painter.height;
     final Rect bounds = Rect.fromLTWH(left, top, painter.width, painter.height);
 

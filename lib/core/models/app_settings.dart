@@ -297,16 +297,10 @@ class AppSettings {
   /// 与 [staticCursorEnabled] 互斥，同时只会有一种光标动画生效。
   final bool breathingCursorEnabled;
 
-  /// 是否启用像素剑光标
-  ///
-  /// 开启后正文编辑器用像素风勇者之剑替代默认竖条光标。
-  final bool whaleCursorEnabled;
-
   /// 是否启用 emoji 光标
   ///
-  /// 开启后正文编辑器用 [emojiCursorContent] 指定的图案（默认 🕸）
+  /// 开启后全站输入框都用 [emojiCursorContent] 指定的图案（默认 🕸）
   /// 替代默认竖条光标，图案落在插入点所在两个字之间的下方。
-  /// 与 [whaleCursorEnabled] 同为光标造型，二者互斥。
   final bool emojiCursorEnabled;
 
   /// emoji 光标显示的图案内容（默认 🕸）
@@ -608,10 +602,9 @@ class AppSettings {
     this.backupInterval = 10, // 备份间隔（单位：分钟）
     this.historyRetentionDays = 30, // 历史记录保存天数
     this.openChapterCursorMode = 'default', // 打开文件时光标定位模式
-    this.staticCursorEnabled = false, // 静态光标（光标不闪烁）
+    this.staticCursorEnabled = true, // 静态光标（光标不闪烁），默认开启
     this.breathingCursorEnabled = false, // 呼吸式顺滑光标（淡入淡出呼吸动画）
-    this.whaleCursorEnabled = false, // 像素剑光标（像素风勇者之剑替代竖条光标）
-    this.emojiCursorEnabled = false, // emoji 光标（自定义 emoji 图案替代竖条光标）
+    this.emojiCursorEnabled = true, // emoji 光标（自定义 emoji 图案替代竖条光标），默认开启
     this.emojiCursorContent = '🕸', // emoji 光标的图案内容
     this.cursorColorLight, // 光标颜色（亮色主题，null 跟随主题主色）
     this.cursorColorDark, // 光标颜色（暗色主题，null 跟随主题主色）
@@ -915,9 +908,6 @@ class AppSettings {
       breathingCursorEnabled:
           autoBackupJson['breathingCursor'] as bool? ??
           defaults.breathingCursorEnabled,
-      whaleCursorEnabled:
-          autoBackupJson['whaleCursor'] as bool? ??
-          defaults.whaleCursorEnabled,
       emojiCursorEnabled:
           autoBackupJson['emojiCursor'] as bool? ??
           defaults.emojiCursorEnabled,
@@ -1189,7 +1179,6 @@ class AppSettings {
           'openCursorMode': openChapterCursorMode,
           'staticCursor': staticCursorEnabled,
           'breathingCursor': breathingCursorEnabled,
-          'whaleCursor': whaleCursorEnabled,
           'emojiCursor': emojiCursorEnabled,
           'emojiCursorContent': emojiCursorContent,
           'cursorColorLight': cursorColorLight,
@@ -1350,7 +1339,6 @@ class AppSettings {
     String? openChapterCursorMode,
     bool? staticCursorEnabled,
     bool? breathingCursorEnabled,
-    bool? whaleCursorEnabled,
     bool? emojiCursorEnabled,
     String? emojiCursorContent,
     Object? cursorColorLight = _unset,
@@ -1543,7 +1531,6 @@ class AppSettings {
       staticCursorEnabled: staticCursorEnabled ?? this.staticCursorEnabled,
       breathingCursorEnabled:
           breathingCursorEnabled ?? this.breathingCursorEnabled,
-      whaleCursorEnabled: whaleCursorEnabled ?? this.whaleCursorEnabled,
       emojiCursorEnabled: emojiCursorEnabled ?? this.emojiCursorEnabled,
       emojiCursorContent: emojiCursorContent ?? this.emojiCursorContent,
       cursorColorLight: cursorColorLight == _unset
@@ -1768,7 +1755,6 @@ class AppSettings {
         other.openChapterCursorMode == openChapterCursorMode &&
         other.staticCursorEnabled == staticCursorEnabled &&
         other.breathingCursorEnabled == breathingCursorEnabled &&
-        other.whaleCursorEnabled == whaleCursorEnabled &&
         other.emojiCursorEnabled == emojiCursorEnabled &&
         other.emojiCursorContent == emojiCursorContent &&
         other.cursorColorLight == cursorColorLight &&
@@ -1934,7 +1920,6 @@ class AppSettings {
         Object.hash(
           staticCursorEnabled,
           breathingCursorEnabled,
-          whaleCursorEnabled,
           emojiCursorEnabled,
           emojiCursorContent,
         ),

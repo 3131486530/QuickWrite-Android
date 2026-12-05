@@ -2292,9 +2292,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
               // 呼吸式顺滑光标：光标透明度平滑起伏，仅移动端启用
               breathingCursor: PlatformCapabilities.isMobile &&
                   settings.breathingCursorEnabled,
-              // 像素剑光标：用像素风勇者之剑替代竖条光标（其他设置中可切换）
-              swordCursor: settings.whaleCursorEnabled,
-              // emoji 光标：用自定义 emoji 图案替代竖条光标，
+              // emoji 光标：全站统一用自定义 emoji 图案替代竖条光标，
               // 图案落在插入点（两个字之间）的下方（其他设置中可切换、可改内容）
               emojiCursorText: settings.emojiCursorEnabled
                   ? settings.emojiCursorContent
