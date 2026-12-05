@@ -446,7 +446,7 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar>
     final colorScheme = Theme.of(context).colorScheme;
     final visibleActions = _visibleActions();
     // 按键列表支持用户自定义，每次构建时读取当前生效的符号表；
-    // 成对符号只展示结束符号，起始符号由标点自动补全一并插入
+    // 成对符号只展示起始符号，结束符号由标点自动补全一并插入
     final symbols = PunctuationSymbols.displayKeys(
       SettingsService.instance.quickInputSymbols,
     );

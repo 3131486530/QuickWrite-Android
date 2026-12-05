@@ -30,7 +30,7 @@ class PunctuationSymbols {
   /// 默认的快捷输入栏按键顺序
   ///
   /// 成对符号同时保留起始与结束符号，供标点自动补全与回车跳出识别；
-  /// 快捷输入栏展示时会剔掉起始符号，只显示结束符号。
+  /// 快捷输入栏展示时会剔掉结束符号，只显示起始符号。
   static const List<PunctuationSymbol> quickInputKeys = [
     PunctuationSymbol('、'),
     PunctuationSymbol('……'),
@@ -77,26 +77,22 @@ class PunctuationSymbols {
 
   /// 快捷输入栏实际展示的按键
   ///
-  /// 开启标点自动补全时，成对符号一次插入左右两个符号，起始符号不必单独
-  /// 占据按键位，因此这里剔掉起始符号、只保留结束符号；若用户只写了成对
-  /// 符号而没有单独列出结束符号，则按结束符号补一个按键，保证仍可点按。
+  /// 开启标点自动补全时，成对符号一次插入左右两个符号，结束符号不必单独
+  /// 占据按键位，因此这里剔掉结束符号、只保留起始符号；若用户只写了结束
+  /// 符号而没有配对的起始符号，则原样保留，仍可点按插入单个符号。
   static List<PunctuationSymbol> displayKeys(
     Iterable<PunctuationSymbol> symbols,
   ) {
     final List<PunctuationSymbol> source = symbols.toList();
-    final Set<String> explicitSymbols = <String>{
+    final Set<String> pairClosings = <String>{
       for (final PunctuationSymbol symbol in source)
-        if (!symbol.isPairStart) symbol.symbol,
+        if (symbol.isPairStart) symbol.closing!,
     };
     final List<PunctuationSymbol> result = <PunctuationSymbol>[];
     for (final PunctuationSymbol symbol in source) {
-      final String? closing = symbol.closing;
-      if (closing == null) {
+      if (symbol.isPairStart || !pairClosings.contains(symbol.symbol)) {
         result.add(symbol);
-        continue;
       }
-      if (explicitSymbols.contains(closing)) continue;
-      result.add(PunctuationSymbol(closing));
     }
     return result;
   }

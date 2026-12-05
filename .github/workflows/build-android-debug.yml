@@ -228,3 +228,4 @@ jobs:
 # trigger-refresh: 段落整理默认断行标点调整 5.3.9900043+189
 # retrigger 1796523000 assembleRelease 卡住重跑 5.3.9900043+189
 # trigger-refresh: 快捷符号栏顺序与成对符号只显示右符号 5.3.9900044+190
+# trigger-refresh: 快捷符号栏成对符号改为显示左符号 5.3.9900045+191

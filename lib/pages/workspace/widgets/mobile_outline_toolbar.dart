@@ -759,7 +759,7 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
   /// 提供常用标点符号，成对符号按设置自动补全；符号表支持用户自定义。
   Widget _buildQuickInputPanel(BuildContext context, OutlineEditorState state) {
     // 读取当前生效的符号表，用户修改后展开面板即按新列表显示；
-    // 成对符号只展示结束符号，起始符号由标点自动补全一并插入
+    // 成对符号只展示起始符号，结束符号由标点自动补全一并插入
     final symbols = PunctuationSymbols.displayKeys(
       SettingsService.instance.quickInputSymbols,
     );
