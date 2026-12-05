@@ -347,10 +347,10 @@ class _OtherPanelState extends State<OtherPanel> {
         ),
         // 光标颜色：默认跟随主题主色，可自定义
         _buildCursorColorItem(context),
-        // 像素剑光标开关：用像素风勇者之剑替代竖条光标
+        // 像素猫光标开关：用像素风猫咪替代竖条光标
         SwitchSettingItem(
-          icon: Icons.gavel,
-          label: '像素剑光标',
+          icon: Icons.pets,
+          label: '像素猫光标',
           value: SettingsService.instance.whaleCursorEnabled,
           onChanged: (value) {
             SettingsService.instance.updateWhaleCursorEnabled(value);

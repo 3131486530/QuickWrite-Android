@@ -21,7 +21,7 @@ part '_code_autocomplete.dart';
 part '_code_editable.dart';
 part '_code_extensions.dart';
 part '_code_field.dart';
-part 'hero_sword_cursor.dart';
+part 'pixel_cat_cursor.dart';
 part '_code_find.dart';
 part '_code_formatter.dart';
 part '_code_highlight.dart';

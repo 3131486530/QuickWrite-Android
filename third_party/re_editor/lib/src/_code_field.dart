@@ -2478,9 +2478,9 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
   void _drawCaret(Canvas canvas, Offset offset, Size size) {
     if (_sword) {
       // 编辑器光标色在暗色主题下偏浅、亮色主题下偏深，据此推断主题明暗，
-      // 以选择像素剑的配色，避免为一层配色再向下传递 context。
+      // 以选择像素猫的配色，避免为一层配色再向下传递 context。
       final bool dark = _color.computeLuminance() > 0.55;
-      HeroSwordCursor.paint(
+      PixelCatCursor.paint(
         canvas,
         caretOffset: offset,
         lineHeight: _height > 1 ? _height : 16.0,

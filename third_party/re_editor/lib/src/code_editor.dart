@@ -468,8 +468,8 @@ class CodeEditor extends StatefulWidget {
   /// 优先级高于 [staticCursor]，默认为 false。
   final bool breathingCursor;
 
-  /// 像素剑光标：为 true 时用像素风勇者之剑替代竖条光标，
-  /// 造型由 [HeroSwordCursor] 绘制，自带像素配色的勇者之剑，不受光标色影响。
+  /// 像素猫光标：为 true 时用像素风猫咪替代竖条光标，
+  /// 造型由 [PixelCatCursor] 绘制，自带像素配色，约独占一个字宽，不受光标色影响。
   final bool swordCursor;
 
   /// Should wrap the word.
