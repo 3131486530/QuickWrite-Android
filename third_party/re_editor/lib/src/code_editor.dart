@@ -339,6 +339,7 @@ class CodeEditor extends StatefulWidget {
     this.showCursorWhenReadOnly,
     this.staticCursor = false,
     this.breathingCursor = false,
+    this.whaleCursor = false,
     this.wordWrap,
     this.autocompleteSymbols,
     this.autocompletePairs,
@@ -466,6 +467,10 @@ class CodeEditor extends StatefulWidget {
   ///
   /// 优先级高于 [staticCursor]，默认为 false。
   final bool breathingCursor;
+
+  /// 鲸鱼光标：为 true 时用像素小鲸鱼替代竖条光标，
+  /// 造型由 [WhaleCursor] 绘制，颜色沿用 [CodeEditorStyle.cursorColor]。
+  final bool whaleCursor;
 
   /// Should wrap the word.
   final bool? wordWrap;
@@ -739,6 +744,7 @@ class _CodeEditorState extends State<CodeEditor> {
       showCursorWhenReadOnly: widget.showCursorWhenReadOnly ?? true,
       staticCursor: widget.staticCursor,
       breathingCursor: widget.breathingCursor,
+      whaleCursor: widget.whaleCursor,
       leadingDivider: widget.leadingDivider,
       border: widget.border,
       borderRadius: widget.borderRadius,

@@ -297,6 +297,11 @@ class AppSettings {
   /// 与 [staticCursorEnabled] 互斥，同时只会有一种光标动画生效。
   final bool breathingCursorEnabled;
 
+  /// 是否启用蓝鲸光标
+  ///
+  /// 开启后正文与大纲编辑器用像素风小鲸鱼替代默认竖条光标。
+  final bool whaleCursorEnabled;
+
   /// 光标颜色（亮色主题，十六进制字符串）
   ///
   /// null 表示跟随主题主色
@@ -595,6 +600,7 @@ class AppSettings {
     this.openChapterCursorMode = 'default', // 打开文件时光标定位模式
     this.staticCursorEnabled = false, // 静态光标（光标不闪烁）
     this.breathingCursorEnabled = false, // 呼吸式顺滑光标（淡入淡出呼吸动画）
+    this.whaleCursorEnabled = false, // 蓝鲸光标（像素小鲸鱼替代竖条光标）
     this.cursorColorLight, // 光标颜色（亮色主题，null 跟随主题主色）
     this.cursorColorDark, // 光标颜色（暗色主题，null 跟随主题主色）
     this.bottomStatusBarEnabled = false, // 是否显示底部信息栏
@@ -897,6 +903,9 @@ class AppSettings {
       breathingCursorEnabled:
           autoBackupJson['breathingCursor'] as bool? ??
           defaults.breathingCursorEnabled,
+      whaleCursorEnabled:
+          autoBackupJson['whaleCursor'] as bool? ??
+          defaults.whaleCursorEnabled,
       cursorColorLight:
           autoBackupJson['cursorColorLight'] as String? ??
           defaults.cursorColorLight,
@@ -1162,6 +1171,7 @@ class AppSettings {
           'openCursorMode': openChapterCursorMode,
           'staticCursor': staticCursorEnabled,
           'breathingCursor': breathingCursorEnabled,
+          'whaleCursor': whaleCursorEnabled,
           'cursorColorLight': cursorColorLight,
           'cursorColorDark': cursorColorDark,
           'bottomStatusBar': bottomStatusBarEnabled,
@@ -1320,6 +1330,7 @@ class AppSettings {
     String? openChapterCursorMode,
     bool? staticCursorEnabled,
     bool? breathingCursorEnabled,
+    bool? whaleCursorEnabled,
     Object? cursorColorLight = _unset,
     Object? cursorColorDark = _unset,
     bool? bottomStatusBarEnabled,
@@ -1510,6 +1521,7 @@ class AppSettings {
       staticCursorEnabled: staticCursorEnabled ?? this.staticCursorEnabled,
       breathingCursorEnabled:
           breathingCursorEnabled ?? this.breathingCursorEnabled,
+      whaleCursorEnabled: whaleCursorEnabled ?? this.whaleCursorEnabled,
       cursorColorLight: cursorColorLight == _unset
           ? this.cursorColorLight
           : cursorColorLight as String?,
@@ -1732,6 +1744,7 @@ class AppSettings {
         other.openChapterCursorMode == openChapterCursorMode &&
         other.staticCursorEnabled == staticCursorEnabled &&
         other.breathingCursorEnabled == breathingCursorEnabled &&
+        other.whaleCursorEnabled == whaleCursorEnabled &&
         other.cursorColorLight == cursorColorLight &&
         other.cursorColorDark == cursorColorDark &&
         other.bottomStatusBarEnabled == bottomStatusBarEnabled &&
@@ -1894,6 +1907,7 @@ class AppSettings {
         openChapterCursorMode,
         staticCursorEnabled,
         breathingCursorEnabled,
+        whaleCursorEnabled,
         cursorColorLight,
         cursorColorDark,
         bottomStatusBarEnabled,

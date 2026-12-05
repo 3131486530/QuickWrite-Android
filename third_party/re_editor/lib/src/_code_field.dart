@@ -31,6 +31,9 @@ class _CodeField extends SingleChildRenderObjectWidget {
   final Color? chunkIndicatorColor;
   final CodeLineSeparatorStyle? lineSeparator;
   final double cursorWidth;
+
+  /// 鲸鱼光标：为 true 时用像素鲸鱼替代竖条光标
+  final bool whaleCursor;
   final double floatingCursorWidth;
   final EdgeInsetsGeometry padding;
   final bool readOnly;
@@ -72,6 +75,7 @@ class _CodeField extends SingleChildRenderObjectWidget {
     this.chunkIndicatorColor,
     this.lineSeparator,
     required this.cursorWidth,
+    this.whaleCursor = false,
     floatingCursorWidth,
     required this.padding,
     required this.readOnly,
@@ -115,6 +119,7 @@ class _CodeField extends SingleChildRenderObjectWidget {
     chunkIndicatorColor: chunkIndicatorColor,
     lineSeparator: lineSeparator,
     cursorWidth: cursorWidth,
+    whaleCursor: whaleCursor,
     floatingCursorWidth: floatingCursorWidth,
     padding: padding,
     readOnly: readOnly,
@@ -156,6 +161,7 @@ class _CodeField extends SingleChildRenderObjectWidget {
       ..chunkIndicatorColor = chunkIndicatorColor
       ..lineSeparator = lineSeparator
       ..cursorWidth = cursorWidth
+      ..whaleCursor = whaleCursor
       ..floatingCursorWidth = floatingCursorWidth
       ..padding = padding
       ..readOnly = readOnly
@@ -239,6 +245,9 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   late final _CodeFieldExtraRender _backgroundRender;
   late double _preferredLineHeight;
 
+  /// 鲸鱼光标：为 true 时用像素鲸鱼替代竖条光标
+  bool _whaleCursor = false;
+
   _CodeFieldRender({
     required ViewportOffset verticalViewport,
     required ViewportOffset? horizontalViewport,
@@ -267,6 +276,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     CodeLineSeparatorStyle? lineSeparator,
     required double cursorWidth,
     required double floatingCursorWidth,
+    bool whaleCursor = false,
     required EdgeInsetsGeometry padding,
     required bool readOnly,
     int? maxLengthSingleLineRendering,
@@ -307,6 +317,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     _cursor = SystemMouseCursors.text,
     _startHandleLayerLink = startHandleLayerLink,
     _endHandleLayerLink = endHandleLayerLink {
+    _whaleCursor = whaleCursor;
     _findMatchPainter = _CodeFieldHighlightPainter(
       findMatchColor ?? Colors.transparent,
       const [],
@@ -338,7 +349,8 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
           width: cursorWidth,
           height: 0.0,
           visible: _showCursorNotifier.value,
-          opacity: _cursorOpacityNotifier?.value ?? 1.0
+          opacity: _cursorOpacityNotifier?.value ?? 1.0,
+          whale: _whaleCursor,
         ),
         _CodeFieldFloatingCursorPainter(
           position: _floatingCursorNotifier.value,
@@ -673,6 +685,15 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
 
   set cursorWidth(double value) {
     _foregroundRender.find<_CodeFieldCursorPainter>().width = value;
+  }
+
+  /// 鲸鱼光标开关：切换后仅影响光标绘制造型
+  set whaleCursor(bool value) {
+    if (_whaleCursor == value) {
+      return;
+    }
+    _whaleCursor = value;
+    _foregroundRender.find<_CodeFieldCursorPainter>().whale = value;
   }
 
   set floatingCursorWidth(double value) {
@@ -2344,6 +2365,7 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
   bool _visible;
   bool _willDraw;
   double _opacity;
+  bool _whale;
 
   _CodeFieldCursorPainter({
     required CodeLinePosition position,
@@ -2352,6 +2374,7 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
     required double height,
     required bool visible,
     double opacity = 1.0,
+    bool whale = false,
   }) : _position = position,
     _color = color,
     _width = width,
@@ -2359,6 +2382,7 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
     _visible = visible,
     _willDraw = true,
     _opacity = opacity,
+    _whale = whale,
     _paint = Paint();
 
   set position(CodeLinePosition value) {
@@ -2422,6 +2446,15 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
 
   double get opacity => _opacity;
 
+  /// 是否绘制鲸鱼造型（替代竖条光标）
+  set whale(bool value) {
+    if (_whale == value) {
+      return;
+    }
+    _whale = value;
+    notifyListeners();
+  }
+
   @override
   void paint(Canvas canvas, Size size, _CodeFieldRender render) {
     if (!_visible || !_willDraw || _color == Colors.transparent || _color.alpha == 0 || _opacity <= 0.01) {
@@ -2443,6 +2476,16 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
   }
 
   void _drawCaret(Canvas canvas, Offset offset, Size size) {
+    if (_whale) {
+      WhaleCursor.paint(
+        canvas,
+        caretTopLeft: offset,
+        lineHeight: _height > 1 ? _height : 16.0,
+        color: _color,
+        opacity: _opacity,
+      );
+      return;
+    }
     _paint.color = _opacity >= 0.999
         ? _color
         : _color.withValues(alpha: (_color.a * _opacity).clamp(0.0, 1.0));

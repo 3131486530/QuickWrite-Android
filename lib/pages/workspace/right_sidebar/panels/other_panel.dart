@@ -16,7 +16,6 @@ import '../widgets/right_sidebar_widgets.dart';
 import '../widgets/auto_replace_dialog.dart';
 import '../widgets/quick_input_symbols_dialog.dart';
 import '../widgets/shortcut_dialog.dart';
-import '../../widgets/quick_phrase_manager_dialog.dart';
 
 /// 其他设置面板的区块范围
 ///
@@ -145,9 +144,8 @@ class _OtherPanelState extends State<OtherPanel> {
                     _buildInputHabitSection(context, pairedSymbolEnterJumpEnabled),
                   ],
 
-                  // 快捷输入设置区块（双端通用，「备份设置」入口下隐藏）
-                  // 桌面端对应编辑区底部的常驻快捷符号条，与移动端共用同一份配置
-                  if (widget.scope != OtherPanelScope.backup) ...[
+                  // 快捷输入设置区块（移动端专属，「备份设置」入口下隐藏）
+                  if (PlatformCapabilities.isMobile && widget.scope != OtherPanelScope.backup) ...[
                     const SizedBox(height: 20),
                     _buildQuickInputSection(
                       context,
@@ -349,6 +347,16 @@ class _OtherPanelState extends State<OtherPanel> {
         ),
         // 光标颜色：默认跟随主题主色，可自定义
         _buildCursorColorItem(context),
+        // 蓝鲸光标开关：用像素小鲸鱼替代竖条光标
+        SwitchSettingItem(
+          icon: Icons.pets_outlined,
+          label: '蓝鲸光标',
+          value: SettingsService.instance.whaleCursorEnabled,
+          onChanged: (value) {
+            SettingsService.instance.updateWhaleCursorEnabled(value);
+            setState(() {});
+          },
+        ),
         // 静态光标开关：开启后正文光标常亮、不做闪烁动画
         SwitchSettingItem(
           icon: Icons.border_color_outlined,
@@ -411,14 +419,6 @@ class _OtherPanelState extends State<OtherPanel> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
           trailing: Icon(Icons.chevron_right_rounded, size: 18, color: colorScheme.onSurfaceVariant),
           onTap: () => showAutoReplaceRulesDialog(context: context),
-        ),
-        // 快捷短语管理入口：移动端在快捷输入栏内进入，桌面端在此提供
-        InkWellSettingItem(
-          icon: Icons.quickreply_rounded,
-          label: '快捷短语',
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
-          trailing: Icon(Icons.chevron_right_rounded, size: 18, color: colorScheme.onSurfaceVariant),
-          onTap: () => showQuickPhraseManagerDialog(context: context),
         ),
       ],
     );
@@ -530,17 +530,15 @@ class _OtherPanelState extends State<OtherPanel> {
             ),
           ),
         ],
-        // 大纲符号栏默认展开只对移动端的大纲符号面板生效，桌面端大纲工具条常驻展示
-        if (PlatformCapabilities.isMobile)
-          SwitchSettingItem(
-            icon: Icons.keyboard_alt_outlined,
-            label: '大纲符号栏默认展开',
-            value: SettingsService.instance.outlineQuickInputPanelOpen,
-            onChanged: (value) {
-              SettingsService.instance.updateOutlineQuickInputPanelOpen(value);
-              setState(() {});
-            },
-          ),
+        SwitchSettingItem(
+          icon: Icons.keyboard_alt_outlined,
+          label: '大纲符号栏默认展开',
+          value: SettingsService.instance.outlineQuickInputPanelOpen,
+          onChanged: (value) {
+            SettingsService.instance.updateOutlineQuickInputPanelOpen(value);
+            setState(() {});
+          },
+        ),
         SwitchSettingItem(
           icon: Icons.auto_fix_high_outlined,
           label: '标点自动补全',
@@ -550,26 +548,23 @@ class _OtherPanelState extends State<OtherPanel> {
             setState(() {});
           },
         ),
-        // 成对符号回车跳出与自动替换在桌面端已归属「输入习惯」区块，此处不再重复展示
-        if (PlatformCapabilities.isMobile) ...[
-          SwitchSettingItem(
-            icon: Icons.keyboard_return,
-            label: '成对符号回车跳出',
-            value: pairedSymbolEnterJumpEnabled,
-            onChanged: (value) {
-              SettingsService.instance.updatePairedSymbolEnterJumpEnabled(value);
-              setState(() {});
-            },
-          ),
-          // 自动替换规则配置入口
-          InkWellSettingItem(
-            icon: Icons.repeat_rounded,
-            label: '自动替换',
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
-            trailing: Icon(Icons.chevron_right_rounded, size: 18, color: colorScheme.onSurfaceVariant),
-            onTap: () => showAutoReplaceRulesDialog(context: context),
-          ),
-        ],
+        SwitchSettingItem(
+          icon: Icons.keyboard_return,
+          label: '成对符号回车跳出',
+          value: pairedSymbolEnterJumpEnabled,
+          onChanged: (value) {
+            SettingsService.instance.updatePairedSymbolEnterJumpEnabled(value);
+            setState(() {});
+          },
+        ),
+        // 自动替换规则配置入口
+        InkWellSettingItem(
+          icon: Icons.repeat_rounded,
+          label: '自动替换',
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+          trailing: Icon(Icons.chevron_right_rounded, size: 18, color: colorScheme.onSurfaceVariant),
+          onTap: () => showAutoReplaceRulesDialog(context: context),
+        ),
       ],
     );
   }

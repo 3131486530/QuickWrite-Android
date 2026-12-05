@@ -31,6 +31,7 @@ import 'package:quick_write/pages/workspace/editor/utils/text_replacement_policy
 import 'package:quick_write/pages/workspace/editor/widgets/outline_keyword_hover_card.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/re_editor_ime_reporter.dart';
 import 'package:quick_write/shared/widgets/context_menu.dart';
+import 'package:quick_write/shared/widgets/whale_cursor_colors.dart';
 import 'package:re_editor/re_editor.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
 
@@ -2262,7 +2263,12 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
                 letterSpacing: settings.letterSpacing,
                 textColor: ColorUtils.getFontColorForTheme(context),
                 backgroundColor: Colors.transparent,
-                cursorColor: ColorUtils.getCursorColorForTheme(context, colorScheme.primary),
+                cursorColor: settings.whaleCursorEnabled
+                    ? WhaleCursorColors.of(context)
+                    : ColorUtils.getCursorColorForTheme(
+                        context,
+                        colorScheme.primary,
+                      ),
                 cursorWidth: _cursorWidth,
                 selectionColor: _focusNode.hasFocus
                     ? focusedSelectionColor
@@ -2289,6 +2295,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
               // 呼吸式顺滑光标：光标透明度平滑起伏，仅移动端启用
               breathingCursor: PlatformCapabilities.isMobile &&
                   settings.breathingCursorEnabled,
+              // 蓝鲸光标：用像素小鲸鱼替代竖条光标（其他设置中可切换）
+              whaleCursor: settings.whaleCursorEnabled,
               // 成对符号自动补全仅移动端启用，符号表取自标点符号表；
               // 表中未列出的 ASCII 引号与括号不会被写入正文
               autocompleteSymbols: PlatformCapabilities.isMobile &&
