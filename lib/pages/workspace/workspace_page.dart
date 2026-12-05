@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -151,10 +152,14 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
       final workspaceProvider = context.read<WorkspaceProvider>();
       _windowProvider = context.read<WindowProvider>();
 
-      workspaceProvider.initialize(
-        widget.bookId,
-        mainWindowId: widget.mainWindowId,
-        onBookSaved: widget.onBookSaved,
+      unawaited(
+        workspaceProvider
+            .initialize(
+              widget.bookId,
+              mainWindowId: widget.mainWindowId,
+              onBookSaved: widget.onBookSaved,
+            )
+            .then((_) => _openSmokeTestChapterIfNeeded(workspaceProvider)),
       );
 
       // 关闭前的确认与收尾：检查未保存内容，保存光标位置与标签页会话后清空标签页
@@ -219,6 +224,25 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+  /// CI 冒烟测试：进入工作台后打开第一章
+  ///
+  /// 冒烟环境是全新数据库，没有可恢复的标签页会话，工作台会停在空态，
+  /// 截图里看不到编辑区与常驻工具条。仅当 QUICKWRITE_SMOKE_TEST=1 时
+  /// 新建并打开一个章节，让截图覆盖编辑态布局；正常启动不受影响。
+  Future<void> _openSmokeTestChapterIfNeeded(WorkspaceProvider provider) async {
+    if (Platform.environment['QUICKWRITE_SMOKE_TEST'] != '1') return;
+    if (!mounted || provider.currentTab != null) return;
+    final chapter = await provider.addChapter(title: '第一章 冒烟');
+    if (chapter == null || !mounted) return;
+    provider.openTab(
+      EditorTab(
+        id: chapter.uuid,
+        title: chapter.title,
+        type: EditorTabType.chapter,
+      ),
+    );
+  }
+
     // 挂载或窗口尺寸变化时同步键盘显示状态
     _keyboardVisible = View.of(context).viewInsets.bottom > 0;
     // 监听窗口宽度变化，更新可用宽度并自动调整边栏
