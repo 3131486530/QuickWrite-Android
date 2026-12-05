@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/punctuation_symbols.dart';
+import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/constants/quick_input_action.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -13,6 +14,7 @@ import 'package:quick_write/pages/workspace/reader/reading_mode_entry.dart';
 import 'package:quick_write/pages/workspace/sensitive_word/sensitive_word_check_dialog.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/paragraph_format_card.dart';
 import 'package:quick_write/pages/workspace/widgets/quick_phrase_panel.dart';
+import 'package:quick_write/shared/dialogs/export_dialog.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 
 /// 桌面端常驻快捷符号条的标尺高度
@@ -144,6 +146,9 @@ class _DesktopQuickInputBarState extends State<DesktopQuickInputBar> {
       case QuickInputAction.copyChapter:
         await copyChapterContentToClipboard(context, provider);
         return;
+      case QuickInputAction.exportChapter:
+        _exportCurrentChapter(context, provider);
+        return;
       case QuickInputAction.sensitiveWordCheck:
         await showSensitiveWordCheckDialog(context: context, provider: provider);
         return;
@@ -172,9 +177,33 @@ class _DesktopQuickInputBarState extends State<DesktopQuickInputBar> {
 
   /// 动作在桌面端是否可执行
   static bool _supportsAction(QuickInputAction action) {
-    return action != QuickInputAction.exportChapter &&
-        action != QuickInputAction.keywordToggle &&
+    return action != QuickInputAction.keywordToggle &&
         action != QuickInputAction.none;
+  }
+
+  /// 导出当前标签页对应的章节
+  ///
+  /// 标签页不是章节（例如设定项）时给出提示，不弹导出对话框。
+  void _exportCurrentChapter(BuildContext context, WorkspaceProvider provider) {
+    final tab = provider.currentTab;
+    if (tab == null) return;
+    ChapterModel? chapter;
+    for (final item in provider.chapters) {
+      if (item.uuid == tab.id) {
+        chapter = item;
+        break;
+      }
+    }
+    if (chapter == null) {
+      SnackBarService.show(context, '当前标签页不是章节，无法导出');
+      return;
+    }
+    showExportDialog(
+      context: context,
+      mode: ExportMode.chapter,
+      chapters: [chapter],
+      bookTitle: provider.bookTitle,
+    );
   }
 
   /// 打开「其他设置」中的快捷输入配置

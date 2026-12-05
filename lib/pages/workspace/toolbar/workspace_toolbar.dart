@@ -72,6 +72,15 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
         // 紧凑模式下宽度由内容决定，避免在横向滚动容器中撑满无限宽度
         mainAxisSize: widget.compact ? MainAxisSize.min : MainAxisSize.max,
         children: [
+          // 撤销/重做：移动端由工作台顶栏承载，桌面端顶栏没有这两个入口，
+          // 因此在工具栏左侧补一组常驻按钮
+          if (!PlatformCapabilities.isMobile) ...[
+            _buildHistorySection(context),
+            const SizedBox(width: 12),
+            _buildVerticalDivider(context),
+            const SizedBox(width: 12),
+          ],
+
           // 字体格式区
           _buildFontFormatSection(context, isOutline: isOutlineTab),
 
@@ -113,6 +122,36 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
   Widget _buildVerticalDivider(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Container(width: 1, height: 56, color: colorScheme.outlineVariant.withValues(alpha: 0.5));
+  }
+
+  /// 构建撤销/重做区
+  ///
+  /// 是否可撤销、可重做由当前标签页的编辑器提供，按编辑器类型分派到
+  /// 大纲编辑器或小说编辑器的撤销栈；不可用时图标置灰且不响应点击。
+  Widget _buildHistorySection(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final provider = context.watch<WorkspaceProvider>();
+    final bool canUndo = provider.canUndo;
+    final bool canRedo = provider.canRedo;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SmallToolbarButton(
+          icon: Icons.undo_rounded,
+          tooltip: '撤销',
+          iconColor: canUndo ? null : colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
+          onPressed: canUndo ? provider.undo : null,
+        ),
+        const SizedBox(width: 4),
+        SmallToolbarButton(
+          icon: Icons.redo_rounded,
+          tooltip: '重做',
+          iconColor: canRedo ? null : colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
+          onPressed: canRedo ? provider.redo : null,
+        ),
+      ],
+    );
   }
 
   /// 构建字体格式区（两行布局）
