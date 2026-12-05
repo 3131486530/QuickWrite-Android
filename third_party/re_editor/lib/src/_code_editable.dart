@@ -34,8 +34,8 @@ class _CodeEditable extends StatefulWidget {
   /// 呼吸式顺滑光标：光标以透明度渐变做淡入淡出动画，不做硬切换式闪烁
   final bool breathingCursor;
 
-  /// 鲸鱼光标：为 true 时用像素鲸鱼替代竖条光标
-  final bool whaleCursor;
+  /// 像素剑光标：为 true 时用像素风勇者之剑替代竖条光标
+  final bool swordCursor;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry margin;
   final Widget? leadingDivider;
@@ -90,7 +90,7 @@ class _CodeEditable extends StatefulWidget {
     required this.showCursorWhenReadOnly,
     this.staticCursor = false,
     this.breathingCursor = false,
-    this.whaleCursor = false,
+    this.swordCursor = false,
     required this.padding,
     required this.margin,
     required this.leadingDivider,
@@ -360,7 +360,7 @@ class _CodeEditableState extends State<_CodeEditable> with AutomaticKeepAliveCli
       chunkIndicatorColor: widget.chunkIndicatorColor,
       lineSeparator: widget.lineSeparator,
       cursorWidth: widget.cursorWidth,
-      whaleCursor: widget.whaleCursor,
+      swordCursor: widget.swordCursor,
       padding: widget.padding,
       readOnly: widget.readOnly,
       // Enable long text rendering when the find is on.

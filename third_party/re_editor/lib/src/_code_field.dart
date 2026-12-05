@@ -32,8 +32,8 @@ class _CodeField extends SingleChildRenderObjectWidget {
   final CodeLineSeparatorStyle? lineSeparator;
   final double cursorWidth;
 
-  /// 鲸鱼光标：为 true 时用像素鲸鱼替代竖条光标
-  final bool whaleCursor;
+  /// 像素剑光标：为 true 时用像素风勇者之剑替代竖条光标
+  final bool swordCursor;
   final double floatingCursorWidth;
   final EdgeInsetsGeometry padding;
   final bool readOnly;
@@ -75,7 +75,7 @@ class _CodeField extends SingleChildRenderObjectWidget {
     this.chunkIndicatorColor,
     this.lineSeparator,
     required this.cursorWidth,
-    this.whaleCursor = false,
+    this.swordCursor = false,
     floatingCursorWidth,
     required this.padding,
     required this.readOnly,
@@ -119,7 +119,7 @@ class _CodeField extends SingleChildRenderObjectWidget {
     chunkIndicatorColor: chunkIndicatorColor,
     lineSeparator: lineSeparator,
     cursorWidth: cursorWidth,
-    whaleCursor: whaleCursor,
+    swordCursor: swordCursor,
     floatingCursorWidth: floatingCursorWidth,
     padding: padding,
     readOnly: readOnly,
@@ -161,7 +161,7 @@ class _CodeField extends SingleChildRenderObjectWidget {
       ..chunkIndicatorColor = chunkIndicatorColor
       ..lineSeparator = lineSeparator
       ..cursorWidth = cursorWidth
-      ..whaleCursor = whaleCursor
+      ..swordCursor = swordCursor
       ..floatingCursorWidth = floatingCursorWidth
       ..padding = padding
       ..readOnly = readOnly
@@ -245,8 +245,8 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
   late final _CodeFieldExtraRender _backgroundRender;
   late double _preferredLineHeight;
 
-  /// 鲸鱼光标：为 true 时用像素鲸鱼替代竖条光标
-  bool _whaleCursor = false;
+  /// 像素剑光标：为 true 时用像素风勇者之剑替代竖条光标
+  bool _swordCursor = false;
 
   _CodeFieldRender({
     required ViewportOffset verticalViewport,
@@ -276,7 +276,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     CodeLineSeparatorStyle? lineSeparator,
     required double cursorWidth,
     required double floatingCursorWidth,
-    bool whaleCursor = false,
+    bool swordCursor = false,
     required EdgeInsetsGeometry padding,
     required bool readOnly,
     int? maxLengthSingleLineRendering,
@@ -317,7 +317,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     _cursor = SystemMouseCursors.text,
     _startHandleLayerLink = startHandleLayerLink,
     _endHandleLayerLink = endHandleLayerLink {
-    _whaleCursor = whaleCursor;
+    _swordCursor = swordCursor;
     _findMatchPainter = _CodeFieldHighlightPainter(
       findMatchColor ?? Colors.transparent,
       const [],
@@ -350,7 +350,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
           height: 0.0,
           visible: _showCursorNotifier.value,
           opacity: _cursorOpacityNotifier?.value ?? 1.0,
-          whale: _whaleCursor,
+          sword: _swordCursor,
         ),
         _CodeFieldFloatingCursorPainter(
           position: _floatingCursorNotifier.value,
@@ -687,13 +687,13 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     _foregroundRender.find<_CodeFieldCursorPainter>().width = value;
   }
 
-  /// 鲸鱼光标开关：切换后仅影响光标绘制造型
-  set whaleCursor(bool value) {
-    if (_whaleCursor == value) {
+  /// 像素剑光标开关：切换后仅影响光标绘制造型
+  set swordCursor(bool value) {
+    if (_swordCursor == value) {
       return;
     }
-    _whaleCursor = value;
-    _foregroundRender.find<_CodeFieldCursorPainter>().whale = value;
+    _swordCursor = value;
+    _foregroundRender.find<_CodeFieldCursorPainter>().sword = value;
   }
 
   set floatingCursorWidth(double value) {
@@ -2365,7 +2365,7 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
   bool _visible;
   bool _willDraw;
   double _opacity;
-  bool _whale;
+  bool _sword;
 
   _CodeFieldCursorPainter({
     required CodeLinePosition position,
@@ -2374,7 +2374,7 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
     required double height,
     required bool visible,
     double opacity = 1.0,
-    bool whale = false,
+    bool sword = false,
   }) : _position = position,
     _color = color,
     _width = width,
@@ -2382,7 +2382,7 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
     _visible = visible,
     _willDraw = true,
     _opacity = opacity,
-    _whale = whale,
+    _sword = sword,
     _paint = Paint();
 
   set position(CodeLinePosition value) {
@@ -2446,12 +2446,12 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
 
   double get opacity => _opacity;
 
-  /// 是否绘制鲸鱼造型（替代竖条光标）
-  set whale(bool value) {
-    if (_whale == value) {
+  /// 是否绘制像素勇者之剑造型（替代竖条光标）
+  set sword(bool value) {
+    if (_sword == value) {
       return;
     }
-    _whale = value;
+    _sword = value;
     notifyListeners();
   }
 
@@ -2476,12 +2476,15 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
   }
 
   void _drawCaret(Canvas canvas, Offset offset, Size size) {
-    if (_whale) {
-      WhaleCursor.paint(
+    if (_sword) {
+      // 编辑器光标色在暗色主题下偏浅、亮色主题下偏深，据此推断主题明暗，
+      // 以选择像素剑的配色，避免为一层配色再向下传递 context。
+      final bool dark = _color.computeLuminance() > 0.55;
+      HeroSwordCursor.paint(
         canvas,
-        caretTopLeft: offset,
+        caretOffset: offset,
         lineHeight: _height > 1 ? _height : 16.0,
-        color: _color,
+        dark: dark,
         opacity: _opacity,
       );
       return;

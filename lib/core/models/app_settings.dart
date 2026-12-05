@@ -297,9 +297,9 @@ class AppSettings {
   /// 与 [staticCursorEnabled] 互斥，同时只会有一种光标动画生效。
   final bool breathingCursorEnabled;
 
-  /// 是否启用蓝鲸光标
+  /// 是否启用像素剑光标
   ///
-  /// 开启后正文与大纲编辑器用像素风小鲸鱼替代默认竖条光标。
+  /// 开启后正文编辑器用像素风勇者之剑替代默认竖条光标。
   final bool whaleCursorEnabled;
 
   /// 光标颜色（亮色主题，十六进制字符串）
@@ -600,7 +600,7 @@ class AppSettings {
     this.openChapterCursorMode = 'default', // 打开文件时光标定位模式
     this.staticCursorEnabled = false, // 静态光标（光标不闪烁）
     this.breathingCursorEnabled = false, // 呼吸式顺滑光标（淡入淡出呼吸动画）
-    this.whaleCursorEnabled = false, // 蓝鲸光标（像素小鲸鱼替代竖条光标）
+    this.whaleCursorEnabled = false, // 像素剑光标（像素风勇者之剑替代竖条光标）
     this.cursorColorLight, // 光标颜色（亮色主题，null 跟随主题主色）
     this.cursorColorDark, // 光标颜色（暗色主题，null 跟随主题主色）
     this.bottomStatusBarEnabled = false, // 是否显示底部信息栏

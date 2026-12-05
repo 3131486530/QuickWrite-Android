@@ -931,7 +931,7 @@ class SettingsService extends ChangeNotifier {
   /// 获取呼吸式顺滑光标是否启用（true 表示光标做淡入淡出的呼吸动画）
   bool get breathingCursorEnabled => _settings.breathingCursorEnabled;
 
-  /// 获取蓝鲸光标是否启用（true 表示用像素小鲸鱼替代竖条光标）
+  /// 获取像素剑光标是否启用（true 表示用像素风勇者之剑替代竖条光标）
   bool get whaleCursorEnabled => _settings.whaleCursorEnabled;
 
   /// 获取字数浮窗是否显示本章字数
@@ -1429,9 +1429,9 @@ class SettingsService extends ChangeNotifier {
     return updateSettings(newSettings);
   }
 
-  /// 更新蓝鲸光标开关
+  /// 更新像素剑光标开关
   ///
-  /// 鲸鱼造型与光标动画（静态 / 呼吸）相互独立，可同时生效
+  /// 剑形光标绘制与光标动画（静态 / 呼吸）相互独立，可同时生效
   Future<bool> updateWhaleCursorEnabled(bool value) async {
     final newSettings = _settings.copyWith(whaleCursorEnabled: value);
     return updateSettings(newSettings);
