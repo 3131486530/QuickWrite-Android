@@ -1,0 +1,128 @@
+Running Gradle task 'assembleRelease'...                        
+Checking the license for package NDK (Side by side) 28.2.13676358 in /usr/local/lib/android/sdk/licenses
+License for package NDK (Side by side) 28.2.13676358 accepted.
+Preparing "Install NDK (Side by side) 28.2.13676358 v.28.2.13676358".
+"Install NDK (Side by side) 28.2.13676358 v.28.2.13676358" ready.
+Installing NDK (Side by side) 28.2.13676358 in /usr/local/lib/android/sdk/ndk/28.2.13676358
+"Install NDK (Side by side) 28.2.13676358 v.28.2.13676358" complete.
+"Install NDK (Side by side) 28.2.13676358 v.28.2.13676358" finished.
+Checking the license for package Android SDK Platform 30 in /usr/local/lib/android/sdk/licenses
+License for package Android SDK Platform 30 accepted.
+Preparing "Install Android SDK Platform 30 (revision 3)".
+"Install Android SDK Platform 30 (revision 3)" ready.
+Installing Android SDK Platform 30 in /usr/local/lib/android/sdk/platforms/android-30
+"Install Android SDK Platform 30 (revision 3)" complete.
+"Install Android SDK Platform 30 (revision 3)" finished.
+[=========                              ] 25%                                   
+[=========                              ] 25% Fetch remote repository...        
+[=======================================] 100% Fetch remote repository...       
+lib/shared/widgets/qw_dialogs.dart:121:5: Error: No named parameter with the name 'transitionDuration'.
+    transitionDuration: Duration.zero,
+    ^^^^^^^^^^^^^^^^^^
+/opt/hostedtoolcache/flutter/stable-3.41.2-x64/flutter/packages/flutter/lib/src/material/dialog.dart:1484:12: Context: Found this candidate, but the arguments don't match.
+Future<T?> showDialog<T>({
+           ^^^^^^^^^^
+lib/shared/widgets/qw_dialogs.dart:1659:5: Error: No named parameter with the name 'transitionDuration'.
+    transitionDuration: Duration.zero,
+    ^^^^^^^^^^^^^^^^^^
+/opt/hostedtoolcache/flutter/stable-3.41.2-x64/flutter/packages/flutter/lib/src/material/dialog.dart:1484:12: Context: Found this candidate, but the arguments don't match.
+Future<T?> showDialog<T>({
+           ^^^^^^^^^^
+lib/pages/workspace/graph/graph_list_page.dart:69:7: Error: No named parameter with the name 'transitionDuration'.
+      transitionDuration: Duration.zero,
+      ^^^^^^^^^^^^^^^^^^
+/opt/hostedtoolcache/flutter/stable-3.41.2-x64/flutter/packages/flutter/lib/src/material/dialog.dart:1484:12: Context: Found this candidate, but the arguments don't match.
+Future<T?> showDialog<T>({
+           ^^^^^^^^^^
+Target kernel_snapshot_program failed: Exception
+
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileFlutterBuildRelease'.
+> Process 'command '/opt/hostedtoolcache/flutter/stable-3.41.2-x64/flutter/bin/flutter'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 1m 14s
+Running Gradle task 'assembleRelease'...                           74.6s
+Gradle task assembleRelease failed with exit code 1
+Running Gradle task 'assembleRelease'...                        
+lib/shared/widgets/qw_dialogs.dart:121:5: Error: No named parameter with the name 'transitionDuration'.
+    transitionDuration: Duration.zero,
+    ^^^^^^^^^^^^^^^^^^
+/opt/hostedtoolcache/flutter/stable-3.41.2-x64/flutter/packages/flutter/lib/src/material/dialog.dart:1484:12: Context: Found this candidate, but the arguments don't match.
+Future<T?> showDialog<T>({
+           ^^^^^^^^^^
+lib/shared/widgets/qw_dialogs.dart:1659:5: Error: No named parameter with the name 'transitionDuration'.
+    transitionDuration: Duration.zero,
+    ^^^^^^^^^^^^^^^^^^
+/opt/hostedtoolcache/flutter/stable-3.41.2-x64/flutter/packages/flutter/lib/src/material/dialog.dart:1484:12: Context: Found this candidate, but the arguments don't match.
+Future<T?> showDialog<T>({
+           ^^^^^^^^^^
+lib/pages/workspace/graph/graph_list_page.dart:69:7: Error: No named parameter with the name 'transitionDuration'.
+      transitionDuration: Duration.zero,
+      ^^^^^^^^^^^^^^^^^^
+/opt/hostedtoolcache/flutter/stable-3.41.2-x64/flutter/packages/flutter/lib/src/material/dialog.dart:1484:12: Context: Found this candidate, but the arguments don't match.
+Future<T?> showDialog<T>({
+           ^^^^^^^^^^
+Target kernel_snapshot_program failed: Exception
+
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileFlutterBuildRelease'.
+> Process 'command '/opt/hostedtoolcache/flutter/stable-3.41.2-x64/flutter/bin/flutter'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 14s
+Running Gradle task 'assembleRelease'...                           15.0s
+Gradle task assembleRelease failed with exit code 1
+Running Gradle task 'assembleRelease'...                        
+lib/shared/widgets/qw_dialogs.dart:121:5: Error: No named parameter with the name 'transitionDuration'.
+    transitionDuration: Duration.zero,
+    ^^^^^^^^^^^^^^^^^^
+/opt/hostedtoolcache/flutter/stable-3.41.2-x64/flutter/packages/flutter/lib/src/material/dialog.dart:1484:12: Context: Found this candidate, but the arguments don't match.
+Future<T?> showDialog<T>({
+           ^^^^^^^^^^
+lib/shared/widgets/qw_dialogs.dart:1659:5: Error: No named parameter with the name 'transitionDuration'.
+    transitionDuration: Duration.zero,
+    ^^^^^^^^^^^^^^^^^^
+/opt/hostedtoolcache/flutter/stable-3.41.2-x64/flutter/packages/flutter/lib/src/material/dialog.dart:1484:12: Context: Found this candidate, but the arguments don't match.
+Future<T?> showDialog<T>({
+           ^^^^^^^^^^
+lib/pages/workspace/graph/graph_list_page.dart:69:7: Error: No named parameter with the name 'transitionDuration'.
+      transitionDuration: Duration.zero,
+      ^^^^^^^^^^^^^^^^^^
+/opt/hostedtoolcache/flutter/stable-3.41.2-x64/flutter/packages/flutter/lib/src/material/dialog.dart:1484:12: Context: Found this candidate, but the arguments don't match.
+Future<T?> showDialog<T>({
+           ^^^^^^^^^^
+Target kernel_snapshot_program failed: Exception
+
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileFlutterBuildRelease'.
+> Process 'command '/opt/hostedtoolcache/flutter/stable-3.41.2-x64/flutter/bin/flutter'' finished with non-zero exit value 1
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 14s
+Running Gradle task 'assembleRelease'...                           14.9s
+Gradle task assembleRelease failed with exit code 1
