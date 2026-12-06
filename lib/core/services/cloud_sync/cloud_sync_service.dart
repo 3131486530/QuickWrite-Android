@@ -899,9 +899,11 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 打开书籍前是否会执行一次同步
   ///
-  /// 实时同步下线后改为按间隔节流：距上次同步已超过设定间隔时才先拉取一次，
-  /// 间隔内的数据足够新，重复拉取只会白白消耗坚果云按窗口计费的请求配额；
-  /// 距上次同步过久则先拉一次，避免读到其他设备已更新的旧内容；
+  /// 使用独立于自动同步间隔的短阈值（[SyncConfigStore.bookOpenSyncMinAgeMinutes]）：
+  /// 自动间隔由用户按书库规模和流量习惯设定，可能被调到 60 分钟；若开书前
+  /// 同步复用该间隔，跨设备写作时会长时间拉不到远端新内容，读到旧版本再编辑，
+  /// 冲突副本会明显变多。只在「刚同步过」的极短时间内跳过，避免重复拉取
+  /// 白白消耗坚果云按窗口计费的请求配额；
   /// 界面也据此决定是否展示等待提示
   bool get willSyncBeforeOpeningBook {
     if (!_canAutoSync || _pendingRisk != null || _suppressRiskPrompt) {
@@ -910,8 +912,10 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     final lastSync = _config.lastSyncTime;
     // 从未同步过时先拉一次，否则首次打开只能看到本地空内容
     if (lastSync == null) return true;
-    final interval = Duration(minutes: _config.syncIntervalMinutes);
-    return DateTime.now().difference(lastSync) >= interval;
+    final minAge = Duration(
+      minutes: SyncConfigStore.bookOpenSyncMinAgeMinutes,
+    );
+    return DateTime.now().difference(lastSync) >= minAge;
   }
 
   /// 打开书籍前同步一次

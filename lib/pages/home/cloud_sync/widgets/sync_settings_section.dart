@@ -15,10 +15,25 @@ class SyncSettingsSection extends StatelessWidget {
 
   /// 自动同步间隔选项（分钟）
   static const List<DropdownItem> _intervalItems = [
-    DropdownItem(displayText: '每 10 分钟', value: '10'),
+    DropdownItem(displayText: '每 15 分钟', value: '15'),
     DropdownItem(displayText: '每 30 分钟', value: '30'),
     DropdownItem(displayText: '每 60 分钟', value: '60'),
   ];
+
+  /// 按当前配置生成档位列表
+  ///
+  /// 兼容历史配置：旧版本档位含 10 分钟，已选 10 的用户若不补这一项，
+  /// 下拉框会退化成裸数字「10」且菜单里没有对应项、无法回选。
+  List<DropdownItem> _intervalItemsFor(int current) {
+    final value = current.toString();
+    if (_intervalItems.any((item) => item.value == value)) {
+      return _intervalItems;
+    }
+    return <DropdownItem>[
+      ..._intervalItems,
+      DropdownItem(displayText: '每 $current 分钟', value: value),
+    ]..sort((a, b) => int.parse(a.value).compareTo(int.parse(b.value)));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +82,7 @@ class SyncSettingsSection extends StatelessWidget {
           child: CustomDropdown(
             width: isMobile ? double.infinity : 140,
             value: provider.syncIntervalMinutes.toString(),
-            items: _intervalItems,
+            items: _intervalItemsFor(provider.syncIntervalMinutes),
             onChanged: (value) =>
                 provider.setSyncIntervalMinutes(int.parse(value)),
           ),

@@ -33,7 +33,29 @@ class SyncConfigStore {
   static const String defaultRemoteDir = 'QuickWrite';
 
   /// 默认自动同步间隔（分钟）
-  static const int defaultSyncIntervalMinutes = 30;
+  ///
+  /// 取 15 分钟：单次写作会话通常连续停留编辑器 10~40 分钟，30 分钟档
+  /// 往往整场一次都不触发，用户体感是「自动同步没开」；单次同步是增量
+  /// 比对，开销与文件变化量相关而非与时间相关，15 分钟不会显著加压，
+  /// 且撞限流后还有冷却阶梯兜底。
+  static const int defaultSyncIntervalMinutes = 15;
+
+  /// 旧版本的默认同步间隔（分钟），仅用于一次性迁移判定
+  static const int _legacyDefaultSyncIntervalMinutes = 30;
+
+  /// 打开书籍前预同步的最小时间差（分钟）
+  ///
+  /// 与自动同步间隔解耦：自动间隔由用户按书库规模和流量习惯设定，可能被
+  /// 调到 60 分钟；若开书前同步也复用该间隔，跨设备写作时会长时间拉不到
+  /// 远端新内容，读到旧版本再编辑，冲突副本会明显变多。因此单独用一个短
+  /// 阈值，只在「刚同步过」时才跳过。
+  ///
+  /// 取 5 分钟而非更短的 2 分钟：坚果云对每 30 分钟的 WebDAV 请求次数有
+  /// 硬上限（免费账号约 600 次），而一次同步会递归列出云端目录、请求数随
+  /// 书库规模增长。书架与编辑器之间来回切换时，2 分钟阈值可能触发十余次
+  /// 同步，容易把窗口配额吃掉；5 分钟能把开书带来的额外同步压到个位数，
+  /// 一致性损失也可忽略。
+  static const int bookOpenSyncMinAgeMinutes = 5;
 
   // ================= 状态属性 =================
 
@@ -159,9 +181,19 @@ class SyncConfigStore {
                 )
               : null;
           autoSyncEnabled = _readConfigBool(jsonMap, 'autoSyncEnabled') ?? false;
-          final int rawInterval =
-              _readConfigInt(jsonMap, 'syncIntervalMinutes') ??
-                  defaultSyncIntervalMinutes;
+          final rawIntervalValue =
+              _readConfigInt(jsonMap, 'syncIntervalMinutes');
+          // 旧版本默认值是 30 分钟，且每次保存都会把默认值一并落盘，
+          // 所以老用户配置里躺着的 30 分不清是"默认值"还是"手选值"。
+          // 这里用一次性迁移标记区分：没有标记且仍等于旧默认值的，
+          // 视为沿用旧默认，迁到新默认 15 分钟；已手选 10/60 等值的配置不动。
+          final bool intervalMigrated =
+              _readConfigBool(jsonMap, 'syncIntervalMigrated') ?? false;
+          int rawInterval = rawIntervalValue ?? defaultSyncIntervalMinutes;
+          if (!intervalMigrated &&
+              rawInterval == _legacyDefaultSyncIntervalMinutes) {
+            rawInterval = defaultSyncIntervalMinutes;
+          }
           // 实时同步下线后 0 不再有意义（旧配置里 0 表示实时同步），
           // 连同负数一起归一化为默认间隔，避免脏数据让同步退化为高频请求
           syncIntervalMinutes =
@@ -215,6 +247,8 @@ class SyncConfigStore {
         'lastSyncReport': lastSyncReport?.toJson(),
         'autoSyncEnabled': autoSyncEnabled,
         'syncIntervalMinutes': syncIntervalMinutes,
+        // 落盘即表示默认间隔已完成迁移，后续不再改写用户的选择
+        'syncIntervalMigrated': true,
         'syncOnStartup': syncOnStartup,
         'syncOnExit': syncOnExit,
       };
