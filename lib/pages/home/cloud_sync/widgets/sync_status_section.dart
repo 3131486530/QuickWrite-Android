@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
@@ -13,13 +15,66 @@ import 'sync_report_dialog.dart';
 /// 云同步 - 数据同步分组
 ///
 /// 展示当前连接状态与上次同步时间，提供手动同步入口
-class SyncStatusSection extends StatelessWidget {
+class SyncStatusSection extends StatefulWidget {
   const SyncStatusSection({super.key});
+
+  @override
+  State<SyncStatusSection> createState() => _SyncStatusSectionState();
+}
+
+/// 数据同步分组的状态
+///
+/// 只承载展示用的计时数据：同步与限流状态仍由服务层维护，
+/// 这里不复制任何同步状态，避免两份口径不一致
+class _SyncStatusSectionState extends State<SyncStatusSection> {
+  /// 秒级刷新定时器
+  ///
+  /// 已用时与限流倒计时都是随时间在变的数字，只在状态变化时重建的话，
+  /// 数字会长时间停在同一格，看起来像卡死；因此仅在需要走秒时开启
+  Timer? _ticker;
+
+  /// 本轮同步的起始时刻，仅用于展示已用时
+  DateTime? _syncStartedAt;
+
+  /// 上次看到的已完成数量及其时刻，用于判断传输是否长时间没有推进
+  int? _lastDone;
+  DateTime _lastProgressAt = DateTime.now();
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  /// 按当前状态启停秒级刷新
+  void _syncTicker({required bool syncing, required bool coolingDown}) {
+    if (!syncing && !coolingDown) {
+      _ticker?.cancel();
+      _ticker = null;
+      return;
+    }
+    _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {});
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<CloudSyncProvider>();
-    final progressTile = _buildProgressTile(provider);
+    final syncing = provider.isSyncing;
+    // 起点在进入同步时记一次，结束后清空，下一轮从头计时
+    if (syncing) {
+      _syncStartedAt ??= DateTime.now();
+    } else {
+      _syncStartedAt = null;
+      _lastDone = null;
+    }
+    _syncTicker(
+      syncing: syncing,
+      coolingDown: provider.syncCooldownRemaining != null,
+    );
+    final progressTile = _buildProgressTile(context, provider);
     final cooldownTile = _buildCooldownTile(context, provider);
     final pendingRiskTile = _buildPendingRiskTile(context, provider);
     final conflictTile = _buildConflictTile(context, provider);
@@ -189,6 +244,8 @@ class SyncStatusSection extends StatelessWidget {
   }
 
   /// 限流冷却：云端判定请求过于频繁时展示，避免用户反复点按继续被拒
+  ///
+  /// 剩余时间由上一层的秒级刷新驱动，倒计时会自己往下走
   Widget? _buildCooldownTile(
     BuildContext context,
     CloudSyncProvider provider,
@@ -204,15 +261,61 @@ class SyncStatusSection extends StatelessWidget {
     );
   }
 
-  /// 同步进度：仅在同步过程中展示，位于状态与操作之间
-  Widget? _buildProgressTile(CloudSyncProvider provider) {
+  /// 传输停滞多少秒后补充说明
+  ///
+  /// 单个大文件分片上传期间已完成数量不会增加，超过这个时长就明确说明
+  /// 还在传，避免被当成同步已经断了
+  static const int _stalledHintSeconds = 15;
+
+  /// 同步进度：同步一开始就展示，位于状态与操作之间
+  ///
+  /// 同步的前半段（合并元数据、列举远端文件）没有文件进出，进度数字一直是 0，
+  /// 旧实现只在拿到首个进度后才整行出现，用户点完按钮只看到按钮变灰，
+  /// 分不清程序是在扫描还是已经卡住，因此这里把阶段与已用时一并说明
+  Widget? _buildProgressTile(
+    BuildContext context,
+    CloudSyncProvider provider,
+  ) {
     final progress = provider.syncProgress;
-    if (progress == null) return null;
+    // 拿到计划之前进度对象还是空的，但同步仍在进行，不能直接不显示
+    if (!provider.isSyncing && progress == null) return null;
+
+    // 已完成数量变化时才重置停滞计时，两次数值变化之间即单个文件的耗时
+    final done = progress?.done ?? 0;
+    if (done != _lastDone) {
+      _lastDone = done;
+      _lastProgressAt = DateTime.now();
+    }
+
+    final elapsed = _formatDuration(
+      DateTime.now().difference(_syncStartedAt ?? DateTime.now()),
+    );
+
+    final String stage;
+    if (progress == null) {
+      stage = '正在比对本地与云端的文件差异 · 已用时 $elapsed';
+    } else if (progress.total == 0) {
+      stage = '两端内容一致，正在收尾 · 已用时 $elapsed';
+    } else if (progress.done == 0) {
+      stage = '准备传输 ${progress.total} 个文件 · 已用时 $elapsed';
+    } else {
+      final remain = progress.total - progress.done;
+      stage =
+          '已处理 ${progress.done} / ${progress.total} 个文件 · 剩余 $remain 个 · 已用时 $elapsed';
+    }
+
+    // 传输长时间停在同一格：补一句说明，让用户知道不是没有响应
+    final stalled = DateTime.now().difference(_lastProgressAt);
+    final transferring =
+        progress != null && progress.done > 0 && progress.done < progress.total;
+    final stalledHint = transferring && stalled.inSeconds >= _stalledHintSeconds
+        ? ' · 当前文件 ${stalled.inSeconds} 秒未完成'
+        : '';
 
     return SettingTile(
       icon: Icons.sync_outlined,
       title: '正在同步',
-      subtitle: '已处理 ${progress.done} / ${progress.total} 个文件',
+      subtitle: '$stage$stalledHint',
       trailing: const SizedBox(
         width: 18,
         height: 18,
