@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -16,6 +17,7 @@ import 'package:quick_write/core/utils/batch_selection_controller.dart';
 import 'package:quick_write/core/utils/file_explorer.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/widgets/mobile_contents_card_scope.dart';
+import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import '../widgets/contents_list_widgets.dart';
 import '../widgets/contents_top_bar.dart';
 import '../widgets/contents_row_metrics.dart';
@@ -1375,6 +1377,12 @@ class _SettingPanelState extends State<SettingPanel>
   /// 打开设定项
   /// 单击以预览模式打开，双击以固定模式打开
   void _openSetting(BuildContext context, SettingItemModel item) {
+    // 移动端：点击设定的第一时间收输入法，再关闭目录浮层，
+    // 避免目录项取焦与编辑器取焦把键盘拉起又收起
+    if (PlatformCapabilities.isMobile) {
+      unawaited(dismissSoftKeyboardBeforeContentsSwitch());
+    }
+
     final now = DateTime.now().millisecondsSinceEpoch;
     final isDoubleTap = _lastTappedItemId == item.uuid && now - _lastTapTime < GlobalConstants.doubleTapThreshold;
 

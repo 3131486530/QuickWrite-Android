@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -20,6 +21,7 @@ import 'package:quick_write/pages/workspace/reader/reading_mode_entry.dart';
 import 'package:quick_write/core/utils/batch_selection_controller.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:quick_write/shared/widgets/sortable/sliver_sortable_list.dart';
+import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import '../widgets/contents_list_widgets.dart';
 import '../widgets/contents_row_metrics.dart';
 import '../widgets/contents_top_bar.dart';
@@ -1210,6 +1212,12 @@ class _ChapterPanelState extends State<ChapterPanel>
   /// 打开章节
   /// 单击以预览模式打开，双击以固定模式打开
   void _openChapter(BuildContext context, ChapterModel chapter) {
+    // 移动端：点击章节的第一时间收输入法，再关闭目录浮层，
+    // 避免目录项取焦与编辑器取焦把键盘拉起又收起
+    if (PlatformCapabilities.isMobile) {
+      unawaited(dismissSoftKeyboardBeforeContentsSwitch());
+    }
+
     final now = DateTime.now().millisecondsSinceEpoch;
     final isDoubleTap = _lastTappedChapterId == chapter.uuid && now - _lastTapTime < GlobalConstants.doubleTapThreshold;
 

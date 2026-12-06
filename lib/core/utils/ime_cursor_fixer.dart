@@ -317,6 +317,16 @@ Future<void> dismissSoftKeyboardAndPop(BuildContext context) async {
   unawaited(_suppressSoftKeyboardWindow());
 }
 
+/// 收起软键盘并在一小段时间内持续压制键盘反弹（不关闭任何路由）
+///
+/// 移动端目录里切换章节 / 设定时，点击瞬间先把键盘收起，再关闭目录浮层；
+/// 否则目录项获取焦点会把键盘拉起，浮层收起后又随焦点变化消失，表现为闪一下。
+/// 下层编辑器读取内容完成后也可能主动聚焦，因此这里在收键盘后继续压制一小段时间。
+Future<void> dismissSoftKeyboardBeforeContentsSwitch() async {
+  await dismissSoftKeyboard();
+  unawaited(_suppressSoftKeyboardWindow());
+}
+
 /// 在弹窗出栈后的一小段时间内持续隐藏软键盘
 ///
 /// 单次隐藏只能压住出栈当帧的键盘反弹，而下层编辑器的主动聚焦往往延迟到
