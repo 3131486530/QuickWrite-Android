@@ -6,17 +6,8 @@ name: Build macOS
 #       macOS 架构由 Xcode 工程决定，Release 默认构建 universal，故无需分架构构建。
 #       macos-13 / macos-14 已退役，当前 Apple Silicon runner 用 macos-26 / macos-15。
 on:
-  # 桌面端改动推送到 main 自动触发构建校验并出包，与 Windows / Linux 保持一致；
-  # 令牌缺 actions:write 权限时无法手动 dispatch，只能靠 push 事件驱动。
-  push:
-    branches: [main]
-    paths:
-      - 'lib/**'
-      - 'assets/**'
-      - 'pubspec.yaml'
-      - 'pubspec.lock'
-      - 'macos/**'
-      - '.github/workflows/build-macos.yml'
+  # 日常推送不构建桌面端：只在手动 dispatch 或 release.yml 打 tag 时出包，
+  # 避免每次改 lib/ 都把三端桌面构建一起拉起来，浪费 runner 时间。
   workflow_dispatch:
   workflow_call:
 
