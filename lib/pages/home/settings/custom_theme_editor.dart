@@ -149,9 +149,12 @@ class _CustomThemeEditorContentState extends State<_CustomThemeEditorContent> {
   /// 当前基底对应的内置调色板
   ThemePalette get _basePalette => _brightness == Brightness.dark ? ThemePalette.dark : ThemePalette.light;
 
+  /// 统计某套关键色中已被用户调整（覆盖）的数量
+  int _countOf(KeyColors colors) =>
+      _keyColorFields.where((field) => field.read(colors) != null).length;
+
   /// 当前基底下已被用户调整（覆盖）的关键色数量
-  int get _overriddenCount =>
-      _keyColorFields.where((field) => field.read(_keyColors) != null).length;
+  int get _overriddenCount => _countOf(_keyColors);
 
   /// 计算某个关键色在当前基底下实际生效的颜色
   ///
@@ -183,9 +186,16 @@ class _CustomThemeEditorContentState extends State<_CustomThemeEditorContent> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // 基底切换：亮/暗两套关键色分别编辑
+          // 基底切换：亮/暗两套关键色分别编辑，标签附带各自的已调整数量
           SegmentedControl(
-            labels: const ['浅色基底', '深色基底'],
+            labels: [
+              _countOf(_theme.light) > 0
+                  ? '浅色 · ${_countOf(_theme.light)}'
+                  : '浅色基底',
+              _countOf(_theme.dark) > 0
+                  ? '深色 · ${_countOf(_theme.dark)}'
+                  : '深色基底',
+            ],
             selectedIndex: _brightness == Brightness.dark ? 1 : 0,
             onChanged: (index) {
               setState(() {
@@ -196,6 +206,7 @@ class _CustomThemeEditorContentState extends State<_CustomThemeEditorContent> {
           const SizedBox(height: 12),
           // 实时预览：使用当前基底下实际生效的关键色渲染一块示意区域
           _ThemePreviewBar(
+            baseLabel: _brightness == Brightness.dark ? '深色基底预览' : '浅色基底预览',
             background: _effectiveColor((colors) => colors.background, (palette) => palette.scaffoldBackground),
             surface: _effectiveColor((colors) => colors.surface, (palette) => palette.surface),
             primary: _effectiveColor((colors) => colors.primary, (palette) => palette.primary),
@@ -353,6 +364,9 @@ class _KeyColorRow extends StatelessWidget {
 /// 以当前基底下实际生效的背景、表面、主色与文字色渲染一块示意区域，
 /// 调整任意关键色后即时反映，便于判断配色是否协调。
 class _ThemePreviewBar extends StatelessWidget {
+  /// 预览所对应的基底标签（浅色基底预览 / 深色基底预览）
+  final String baseLabel;
+
   /// 页面背景色
   final Color background;
 
@@ -366,6 +380,7 @@ class _ThemePreviewBar extends StatelessWidget {
   final Color text;
 
   const _ThemePreviewBar({
+    required this.baseLabel,
     required this.background,
     required this.surface,
     required this.primary,
@@ -380,7 +395,6 @@ class _ThemePreviewBar extends StatelessWidget {
         primary.computeLuminance() > 0.5 ? Colors.black87 : Colors.white;
 
     return Container(
-      height: 76,
       width: double.infinity,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -390,57 +404,76 @@ class _ThemePreviewBar extends StatelessWidget {
           color: colorScheme.outlineVariant.withValues(alpha: 0.6),
         ),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: surface,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 示意的主要文字
-                  Container(
-                    height: 6,
-                    width: 72,
-                    decoration: BoxDecoration(
-                      color: text,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  // 示意的次要文字
-                  Container(
-                    height: 5,
-                    width: 104,
-                    decoration: BoxDecoration(
-                      color: text.withValues(alpha: 0.45),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                ],
-              ),
+          // 标明当前预览对应的基底，避免与另一套基底混淆
+          Text(
+            baseLabel,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w500,
+              color: text.withValues(alpha: 0.6),
             ),
           ),
-          const SizedBox(width: 10),
-          // 示意的主色按钮
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: primary,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              '预览',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: onPrimary,
-              ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 52,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: surface,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 示意的主要文字
+                        Container(
+                          height: 6,
+                          width: 72,
+                          decoration: BoxDecoration(
+                            color: text,
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        // 示意的次要文字
+                        Container(
+                          height: 5,
+                          width: 104,
+                          decoration: BoxDecoration(
+                            color: text.withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                // 示意的主色按钮
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: primary,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '预览',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: onPrimary,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

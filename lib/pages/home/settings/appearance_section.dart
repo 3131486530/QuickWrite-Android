@@ -216,9 +216,9 @@ class AppearanceSection extends StatelessWidget {
   void _showThemeDialog(BuildContext context, ThemeProvider themeProvider) {
     showDialogBase(
       context: context,
-      title: '选择主题',
+      title: '主题模式与配色',
       width: 400,
-      height: 540,
+      height: 600,
       adaptiveHeight: true,
       borderRadius: 18,
       titleFontSize: 15,
@@ -612,6 +612,13 @@ class _ThemePickerContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final themeProvider = context.watch<ThemeProvider>();
+    final String modeLabel = currentMode == ThemeMode.dark
+        ? '深色模式'
+        : currentMode == ThemeMode.light
+            ? '浅色模式'
+            : '跟随系统';
+    final String paletteLabel = themeProvider.activeCustomTheme?.name ?? '默认配色';
 
     return SingleChildScrollView(
       child: Padding(
@@ -619,6 +626,34 @@ class _ThemePickerContent extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // 当前生效状态摘要：把「明暗模式」与「配色方案」两个维度同时呈现
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.palette_outlined, size: 16, color: colorScheme.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '当前生效：$modeLabel · $paletteLabel',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.bodySmall?.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
@@ -652,6 +687,25 @@ class _ThemePickerContent extends StatelessWidget {
                 ),
               ],
             ),
+            // 跟随系统时的行为说明
+            if (currentMode == ThemeMode.system) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Icon(Icons.info_outline, size: 14, color: colorScheme.onSurfaceVariant),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '跟随系统：深浅色由系统设置自动切换，无需手动选择。',
+                      style: context.bodySmall?.copyWith(
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             // 自定义主题区域
             const SizedBox(height: 12),
             Text(

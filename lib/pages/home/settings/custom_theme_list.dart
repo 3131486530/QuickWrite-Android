@@ -21,11 +21,8 @@ class CustomThemeSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final themeProvider = context.watch<ThemeProvider>();
-    final brightness = Theme.of(context).brightness;
-    // 内置调色板：默认配色的预览不受当前激活的自定义主题影响
-    final basePalette = brightness == Brightness.dark
-        ? ThemePalette.dark
-        : ThemePalette.light;
+    final customThemes = themeProvider.customThemes;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -37,7 +34,9 @@ class CustomThemeSection extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '配色方案',
+                  customThemes.isEmpty
+                      ? '配色方案'
+                      : '配色方案 · 自定义 ${customThemes.length}',
                   style: context.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -52,9 +51,10 @@ class CustomThemeSection extends StatelessWidget {
           ),
         ),
         // 默认配色项，用于取消激活其它配色方案
+        // 预览点左半示意浅色主色、右半示意深色主色
         _ThemeEntry(
           name: '默认配色',
-          previewColor: basePalette.primary,
+          previewColors: [ThemePalette.light.primary, ThemePalette.dark.primary],
           selected: themeProvider.activeCustomThemeId == null,
           onTap: () => themeProvider.setActiveCustomTheme(null),
         ),
@@ -62,36 +62,51 @@ class CustomThemeSection extends StatelessWidget {
         for (final theme in BuiltinThemes.all)
           _ThemeEntry(
             name: theme.name,
-            previewColor: _previewPrimary(theme, basePalette, brightness),
+            previewColors: _previewColors(theme),
             selected: themeProvider.activeCustomThemeId == theme.id,
             onTap: () => themeProvider.setActiveCustomTheme(theme.id),
             trailing: _buildThemeMenu(themeProvider, theme, isCustom: false),
           ),
         // 已保存的自定义主题
-        for (final theme in themeProvider.customThemes)
+        for (final theme in customThemes)
           _ThemeEntry(
             name: theme.name,
-            previewColor: _previewPrimary(theme, basePalette, brightness),
+            previewColors: _previewColors(theme),
             selected: themeProvider.activeCustomThemeId == theme.id,
             onTap: () => themeProvider.setActiveCustomTheme(theme.id),
             isCustom: true,
             trailing: _buildThemeMenu(themeProvider, theme, isCustom: true),
           ),
+        // 空态引导：说明两种创建自定义配色的途径
+        if (customThemes.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+            child: Text(
+              '还没有自定义配色。可点上方「新建」，或用内置方案右侧菜单「复制为自定义主题」派生一份可编辑副本。',
+              style: context.bodySmall?.copyWith(
+                fontSize: 11,
+                height: 1.4,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
       ],
     );
   }
 
-  /// 计算主题在当前亮度下的主色预览色
+  /// 计算主题浅色/深色两套主色预览
   ///
-  /// 未覆盖主色时使用该亮度基底的内置主色
-  Color _previewPrimary(
-    CustomTheme theme,
-    ThemePalette basePalette,
-    Brightness brightness,
-  ) {
-    final keyColors = brightness == Brightness.dark ? theme.dark : theme.light;
-    final hex = keyColors.primary;
-    return hex != null ? ColorUtils.parseHex(hex) : basePalette.primary;
+  /// 某套未覆盖主色时回退到对应亮度基底的内置主色
+  List<Color> _previewColors(CustomTheme theme) {
+    Color resolve(KeyColors colors, ThemePalette palette) {
+      final hex = colors.primary;
+      return hex != null ? ColorUtils.parseHex(hex) : palette.primary;
+    }
+
+    return [
+      resolve(theme.light, ThemePalette.light),
+      resolve(theme.dark, ThemePalette.dark),
+    ];
   }
 
   /// 构建主题条目的操作菜单按钮
@@ -173,7 +188,7 @@ class CustomThemeSection extends StatelessWidget {
       if (!buttonContext.mounted) return;
       switch (value) {
         case 'duplicate':
-          _duplicateTheme(themeProvider, theme);
+          _duplicateTheme(buttonContext, themeProvider, theme);
           break;
         case 'edit':
           _editTheme(buttonContext, themeProvider, theme);
@@ -207,6 +222,7 @@ class CustomThemeSection extends StatelessWidget {
   ///
   /// 内置预设与自定义主题都支持复制，复制出的主题可独立编辑、重命名与删除
   Future<void> _duplicateTheme(
+    BuildContext context,
     ThemeProvider themeProvider,
     CustomTheme theme,
   ) async {
@@ -218,6 +234,15 @@ class CustomThemeSection extends StatelessWidget {
     );
     await themeProvider.addCustomTheme(copy);
     await themeProvider.setActiveCustomTheme(copy.id);
+    if (!context.mounted) return;
+    // 复制后给出明确反馈，说明副本已生成并生效
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text('已复制为「${copy.name}」并切换生效'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   /// 生成不与现有自定义主题重名的副本名称
@@ -290,8 +315,8 @@ class _ThemeEntry extends StatelessWidget {
   /// 主题名称
   final String name;
 
-  /// 主色预览色
-  final Color previewColor;
+  /// 主色预览色，第 1 项为浅色主色、第 2 项为深色主色
+  final List<Color> previewColors;
 
   /// 是否为当前激活项
   final bool selected;
@@ -307,7 +332,7 @@ class _ThemeEntry extends StatelessWidget {
 
   const _ThemeEntry({
     required this.name,
-    required this.previewColor,
+    required this.previewColors,
     required this.selected,
     required this.onTap,
     this.trailing,
@@ -344,15 +369,35 @@ class _ThemeEntry extends StatelessWidget {
             height: 32,
             child: Row(
               children: [
-                // 主色预览圆点
+                // 主色预览圆点：左半示意浅色主色、右半示意深色主色
                 Container(
                   width: 20,
                   height: 20,
                   decoration: BoxDecoration(
-                    color: previewColor,
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  child: ClipOval(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: ColoredBox(
+                            color: previewColors.isNotEmpty
+                                ? previewColors.first
+                                : colorScheme.primary,
+                          ),
+                        ),
+                        Expanded(
+                          child: ColoredBox(
+                            color: previewColors.length > 1
+                                ? previewColors.last
+                                : colorScheme.primary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
