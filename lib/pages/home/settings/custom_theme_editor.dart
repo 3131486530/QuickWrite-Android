@@ -149,6 +149,21 @@ class _CustomThemeEditorContentState extends State<_CustomThemeEditorContent> {
   /// 当前基底对应的内置调色板
   ThemePalette get _basePalette => _brightness == Brightness.dark ? ThemePalette.dark : ThemePalette.light;
 
+  /// 当前基底下已被用户调整（覆盖）的关键色数量
+  int get _overriddenCount =>
+      _keyColorFields.where((field) => field.read(_keyColors) != null).length;
+
+  /// 计算某个关键色在当前基底下实际生效的颜色
+  ///
+  /// 已覆盖时用覆盖值，未覆盖时回退到基底调色板的锚点颜色
+  Color _effectiveColor(
+    String? Function(KeyColors colors) read,
+    Color Function(ThemePalette palette) base,
+  ) {
+    final String? hex = read(_keyColors);
+    return hex == null ? base(_basePalette) : ColorUtils.parseHex(hex);
+  }
+
   /// 更新当前基底的关键色集合，并通知外部
   void _updateKeyColors(KeyColors colors) {
     setState(() {
@@ -179,6 +194,14 @@ class _CustomThemeEditorContentState extends State<_CustomThemeEditorContent> {
             },
           ),
           const SizedBox(height: 12),
+          // 实时预览：使用当前基底下实际生效的关键色渲染一块示意区域
+          _ThemePreviewBar(
+            background: _effectiveColor((colors) => colors.background, (palette) => palette.scaffoldBackground),
+            surface: _effectiveColor((colors) => colors.surface, (palette) => palette.surface),
+            primary: _effectiveColor((colors) => colors.primary, (palette) => palette.primary),
+            text: _effectiveColor((colors) => colors.text, (palette) => palette.text),
+          ),
+          const SizedBox(height: 12),
           // 说明文字
           Align(
             alignment: Alignment.centerLeft,
@@ -189,6 +212,26 @@ class _CustomThemeEditorContentState extends State<_CustomThemeEditorContent> {
                 color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
               ),
             ),
+          ),
+          // 已调整项统计与一键重置
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '已调整 $_overriddenCount / ${_keyColorFields.length} 项',
+                  style: context.bodySmall?.copyWith(
+                    fontSize: 12,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _overriddenCount == 0
+                    ? null
+                    : () => _updateKeyColors(KeyColors.empty),
+                child: const Text('全部重置'),
+              ),
+            ],
           ),
           const SizedBox(height: 4),
           // 关键色列表
@@ -301,6 +344,106 @@ class _KeyColorRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+/// 配色实时预览条
+///
+/// 以当前基底下实际生效的背景、表面、主色与文字色渲染一块示意区域，
+/// 调整任意关键色后即时反映，便于判断配色是否协调。
+class _ThemePreviewBar extends StatelessWidget {
+  /// 页面背景色
+  final Color background;
+
+  /// 表面色
+  final Color surface;
+
+  /// 主色调
+  final Color primary;
+
+  /// 主要文字颜色
+  final Color text;
+
+  const _ThemePreviewBar({
+    required this.background,
+    required this.surface,
+    required this.primary,
+    required this.text,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    // 主色上的文字颜色按亮度自动取黑或白，保证对比度
+    final Color onPrimary =
+        primary.computeLuminance() > 0.5 ? Colors.black87 : Colors.white;
+
+    return Container(
+      height: 76,
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 示意的主要文字
+                  Container(
+                    height: 6,
+                    width: 72,
+                    decoration: BoxDecoration(
+                      color: text,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  // 示意的次要文字
+                  Container(
+                    height: 5,
+                    width: 104,
+                    decoration: BoxDecoration(
+                      color: text.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          // 示意的主色按钮
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: primary,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              '预览',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: onPrimary,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

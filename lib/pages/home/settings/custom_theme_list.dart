@@ -58,13 +58,14 @@ class CustomThemeSection extends StatelessWidget {
           selected: themeProvider.activeCustomThemeId == null,
           onTap: () => themeProvider.setActiveCustomTheme(null),
         ),
-        // 内置主题预设，不可编辑、不可删除
+        // 内置主题预设，不可编辑、不可删除，可复制为自定义主题后调整
         for (final theme in BuiltinThemes.all)
           _ThemeEntry(
             name: theme.name,
             previewColor: _previewPrimary(theme, basePalette, brightness),
             selected: themeProvider.activeCustomThemeId == theme.id,
             onTap: () => themeProvider.setActiveCustomTheme(theme.id),
+            trailing: _buildThemeMenu(themeProvider, theme, isCustom: false),
           ),
         // 已保存的自定义主题
         for (final theme in themeProvider.customThemes)
@@ -73,7 +74,8 @@ class CustomThemeSection extends StatelessWidget {
             previewColor: _previewPrimary(theme, basePalette, brightness),
             selected: themeProvider.activeCustomThemeId == theme.id,
             onTap: () => themeProvider.setActiveCustomTheme(theme.id),
-            trailing: _buildThemeMenu(themeProvider, theme),
+            isCustom: true,
+            trailing: _buildThemeMenu(themeProvider, theme, isCustom: true),
           ),
       ],
     );
@@ -93,7 +95,13 @@ class CustomThemeSection extends StatelessWidget {
   }
 
   /// 构建主题条目的操作菜单按钮
-  Widget _buildThemeMenu(ThemeProvider themeProvider, CustomTheme theme) {
+  ///
+  /// [isCustom] 为 false 时表示内置预设，仅提供「复制为自定义主题」
+  Widget _buildThemeMenu(
+    ThemeProvider themeProvider,
+    CustomTheme theme, {
+    required bool isCustom,
+  }) {
     // 借助 Builder 取得按钮自身的上下文，用于定位弹出菜单
     return Builder(
       builder: (buttonContext) => IconButton(
@@ -101,7 +109,12 @@ class CustomThemeSection extends StatelessWidget {
         tooltip: '更多操作',
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-        onPressed: () => _showThemeMenu(buttonContext, themeProvider, theme),
+        onPressed: () => _showThemeMenu(
+          buttonContext,
+          themeProvider,
+          theme,
+          isCustom: isCustom,
+        ),
       ),
     );
   }
@@ -110,8 +123,9 @@ class CustomThemeSection extends StatelessWidget {
   void _showThemeMenu(
     BuildContext buttonContext,
     ThemeProvider themeProvider,
-    CustomTheme theme,
-  ) {
+    CustomTheme theme, {
+    required bool isCustom,
+  }) {
     final renderBox = buttonContext.findRenderObject() as RenderBox;
     final offset = renderBox.localToGlobal(Offset.zero);
     final size = renderBox.size;
@@ -124,32 +138,43 @@ class CustomThemeSection extends StatelessWidget {
         offset.dx + size.width,
         offset.dy + size.height,
       ),
-      constraints: const BoxConstraints(minWidth: 120, maxWidth: 180),
+      constraints: const BoxConstraints(minWidth: 120, maxWidth: 200),
       popUpAnimationStyle: AnimationStyle.noAnimation,
       menuPadding: const EdgeInsets.symmetric(vertical: 6),
-      items: const [
+      items: [
         PopupMenuItem<String>(
-          value: 'edit',
+          value: 'duplicate',
           height: 32,
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: Text('编辑配色'),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(isCustom ? '复制' : '复制为自定义主题'),
         ),
-        PopupMenuItem<String>(
-          value: 'rename',
-          height: 32,
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: Text('重命名'),
-        ),
-        PopupMenuItem<String>(
-          value: 'delete',
-          height: 32,
-          padding: EdgeInsets.symmetric(horizontal: 16),
-          child: Text('删除'),
-        ),
+        if (isCustom) ...const [
+          PopupMenuItem<String>(
+            value: 'edit',
+            height: 32,
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Text('编辑配色'),
+          ),
+          PopupMenuItem<String>(
+            value: 'rename',
+            height: 32,
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Text('重命名'),
+          ),
+          PopupMenuItem<String>(
+            value: 'delete',
+            height: 32,
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Text('删除'),
+          ),
+        ],
       ],
     ).then((value) {
       if (!buttonContext.mounted) return;
       switch (value) {
+        case 'duplicate':
+          _duplicateTheme(themeProvider, theme);
+          break;
         case 'edit':
           _editTheme(buttonContext, themeProvider, theme);
           break;
@@ -176,6 +201,35 @@ class CustomThemeSection extends StatelessWidget {
     await themeProvider.setActiveCustomTheme(theme.id);
     if (!context.mounted) return;
     await _editTheme(context, themeProvider, theme);
+  }
+
+  /// 复制主题：以该主题的明暗两套关键色派生一个新的自定义主题并立即激活
+  ///
+  /// 内置预设与自定义主题都支持复制，复制出的主题可独立编辑、重命名与删除
+  Future<void> _duplicateTheme(
+    ThemeProvider themeProvider,
+    CustomTheme theme,
+  ) async {
+    final copy = CustomTheme(
+      id: const Uuid().v4(),
+      name: _uniqueCopyName(theme.name, themeProvider.customThemes),
+      light: theme.light,
+      dark: theme.dark,
+    );
+    await themeProvider.addCustomTheme(copy);
+    await themeProvider.setActiveCustomTheme(copy.id);
+  }
+
+  /// 生成不与现有自定义主题重名的副本名称
+  String _uniqueCopyName(String baseName, List<CustomTheme> existing) {
+    final names = existing.map((theme) => theme.name).toSet();
+    String candidate = '$baseName 副本';
+    int index = 2;
+    while (names.contains(candidate)) {
+      candidate = '$baseName 副本 $index';
+      index++;
+    }
+    return candidate;
   }
 
   /// 编辑主题的关键色
@@ -248,12 +302,16 @@ class _ThemeEntry extends StatelessWidget {
   /// 右侧附加控件（操作菜单）
   final Widget? trailing;
 
+  /// 是否为用户自定义主题（条目上显示「自定义」标记）
+  final bool isCustom;
+
   const _ThemeEntry({
     required this.name,
     required this.previewColor,
     required this.selected,
     required this.onTap,
     this.trailing,
+    this.isCustom = false,
   });
 
   @override
@@ -313,6 +371,25 @@ class _ThemeEntry extends StatelessWidget {
                     ),
                   ),
                 ),
+                // 自定义主题标记，用于与内置预设区分
+                if (isCustom) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: colorScheme.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '自定义',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                ],
                 // 激活标记
                 if (selected)
                   Padding(

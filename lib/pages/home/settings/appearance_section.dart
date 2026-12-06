@@ -57,10 +57,14 @@ class AppearanceSection extends StatelessWidget {
         break;
     }
 
+    // 激活了非默认配色时，在模式名后补充配色方案名，避免只看到明暗模式
+    final String? paletteName = themeProvider.activeCustomTheme?.name;
+    final String subtitle = paletteName == null ? themeName : '$themeName · $paletteName';
+
     return SettingTile(
       icon: themeIcon,
       title: '主题模式',
-      subtitle: themeName,
+      subtitle: subtitle,
       trailing: const Icon(Icons.chevron_right, size: 20),
       onTap: () => _showThemeDialog(context, themeProvider),
     );
@@ -607,6 +611,8 @@ class _ThemePickerContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return SingleChildScrollView(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -647,6 +653,14 @@ class _ThemePickerContent extends StatelessWidget {
               ],
             ),
             // 自定义主题区域
+            const SizedBox(height: 12),
+            Text(
+              '明暗模式与配色方案可自由组合，选择下方配色会叠加到当前模式之上。',
+              style: context.bodySmall?.copyWith(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
+              ),
+            ),
             const CustomThemeSection(),
           ],
         ),

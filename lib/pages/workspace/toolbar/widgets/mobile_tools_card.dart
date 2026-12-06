@@ -127,8 +127,8 @@ class MobileToolsCard extends StatelessWidget {
     ]),
     // 各类设置面板入口
     _ToolSection('设置', [
-      _ToolEntry(MobileToolAction.backup, Icons.backup_outlined, '备份'),
       _ToolEntry(MobileToolAction.other, Icons.tune_rounded, '其它'),
+      _ToolEntry(MobileToolAction.backup, Icons.backup_outlined, '备份'),
       _ToolEntry(MobileToolAction.help, Icons.help_outline_rounded, '帮助'),
     ]),
   ];
