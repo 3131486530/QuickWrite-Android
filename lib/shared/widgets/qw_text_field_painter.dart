@@ -107,9 +107,10 @@ class QwCaretPainter extends RenderEditablePainter {
         ? baseColor
         : baseColor.withValues(alpha: (baseColor.a * opacity).clamp(0.0, 1.0));
 
-    final Rect rect = renderEditable
+    final Rect caretRect = renderEditable
         .getLocalRectForCaret(selection.extent)
         .shift(renderEditable.cursorOffset);
+    final Rect rect = _fitToTextHeight(caretRect, renderEditable);
     final Paint paint = Paint()..color = color;
     final Radius? radius = renderEditable.cursorRadius;
     if (radius == null) {
@@ -117,6 +118,28 @@ class QwCaretPainter extends RenderEditablePainter {
     } else {
       canvas.drawRRect(RRect.fromRectAndRadius(rect, radius), paint);
     }
+  }
+
+  /// 光标高度改为文字高度：按字号取值，并在行框内垂直居中
+  ///
+  /// 原生 caret 高度等于行高（含行距），文字比行高低时显得偏长；
+  /// 这里取字号作为文字高度，行框内上下留白均等。
+  Rect _fitToTextHeight(Rect caretRect, RenderEditable renderEditable) {
+    final double? fontSize = renderEditable.text?.style?.fontSize;
+    if (fontSize == null || fontSize <= 0 || caretRect.height <= 0) {
+      return caretRect;
+    }
+    final double caretHeight =
+        fontSize < caretRect.height ? fontSize : caretRect.height;
+    if (caretHeight >= caretRect.height - 0.01) {
+      return caretRect;
+    }
+    return Rect.fromLTWH(
+      caretRect.left,
+      caretRect.top + (caretRect.height - caretHeight) / 2,
+      caretRect.width,
+      caretHeight,
+    );
   }
 }
 

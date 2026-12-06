@@ -1867,8 +1867,33 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
       style: _textStyle,
     );
     _preferredLineHeight = painter.preferredLineHeight;
-    _foregroundRender.find<_CodeFieldCursorPainter>().height = painter.preferredLineHeight;
-    _foregroundRender.find<_CodeFieldFloatingCursorPainter>().height = painter.preferredLineHeight;
+    // 光标竖条高度改为文字高度（字面高度），不再与行高挂钩
+    final double textHeight = _resolveTextHeight();
+    final _CodeFieldCursorPainter cursorPainter =
+        _foregroundRender.find<_CodeFieldCursorPainter>();
+    cursorPainter.height = painter.preferredLineHeight;
+    cursorPainter.textHeight = textHeight;
+    final _CodeFieldFloatingCursorPainter floatingPainter =
+        _foregroundRender.find<_CodeFieldFloatingCursorPainter>();
+    floatingPainter.height = painter.preferredLineHeight;
+    floatingPainter.textHeight = textHeight;
+  }
+
+  /// 文字字面高度：用 height: 1.0 重新排版，剥掉行距只留文字自身高度
+  double _resolveTextHeight() {
+    final TextPainter painter = TextPainter(
+      textDirection: TextDirection.ltr,
+      text: TextSpan(
+        text: '国',
+        style: _textStyle.copyWith(height: 1.0),
+      ),
+      maxLines: 1,
+    )..layout();
+    final double height = painter.height;
+    if (height > 0) {
+      return height;
+    }
+    return _textStyle.fontSize ?? _preferredLineHeight;
   }
 
   void _onCursorVisibleChanged() {
@@ -2362,6 +2387,8 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
   Color _color;
   double _width;
   double _height;
+  /// 文字字面高度（通常取字号），光标竖条按该高度绘制并在行内垂直居中
+  double _textHeight;
   bool _visible;
   bool _willDraw;
   double _opacity;
@@ -2379,6 +2406,7 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
     _color = color,
     _width = width,
     _height = height,
+    _textHeight = height,
     _visible = visible,
     _willDraw = true,
     _opacity = opacity,
@@ -2416,6 +2444,15 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
       return;
     }
     _height = value;
+    notifyListeners();
+  }
+
+  /// 文字字面高度：光标竖条高度取该值，为 0 时回退为行高
+  set textHeight(double value) {
+    if (_textHeight == value) {
+      return;
+    }
+    _textHeight = value;
     notifyListeners();
   }
 
@@ -2484,21 +2521,34 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
 
   void _drawCaret(Canvas canvas, Offset offset, Size size) {
     final String emojiText = _emojiText?.trim() ?? '';
+    // 行高与文字高度分开：emoji 图案按行高缩放，竖条光标按文字高度绘制
+    final double lineHeight = _height > 1 ? _height : 16.0;
     if (emojiText.isNotEmpty) {
       // emoji 光标：图案跨在插入点两侧、落在行的下半部，像挂在两个字之间的下方
       EmojiCursor.paint(
         canvas,
         caretOffset: offset,
-        lineHeight: _height > 1 ? _height : 16.0,
+        lineHeight: lineHeight,
         text: emojiText,
         opacity: _opacity,
       );
       return;
     }
+    final double barHeight =
+        _textHeight > 1 && _textHeight < lineHeight ? _textHeight : lineHeight;
+    // 行内垂直居中：文字比行高低时，上下留白均等
+    final double top = offset.dy + (lineHeight - barHeight) / 2;
     _paint.color = _opacity >= 0.999
         ? _color
         : _color.withValues(alpha: (_color.a * _opacity).clamp(0.0, 1.0));
-    canvas.drawRRect(RRect.fromRectXY(Rect.fromLTWH(offset.dx - _width / 2, offset.dy, _width, _height), _width / 2, _width / 2), _paint);
+    canvas.drawRRect(
+      RRect.fromRectXY(
+        Rect.fromLTWH(offset.dx - _width / 2, top, _width, barHeight),
+        _width / 2,
+        _width / 2,
+      ),
+      _paint,
+    );
   }
 }
 
@@ -2509,6 +2559,8 @@ class _CodeFieldFloatingCursorPainter extends _CodeFieldExtraPainter {
   Color _color;
   double _width;
   double _height;
+  /// 文字字面高度（通常取字号），浮动光标按该高度绘制并在行内垂直居中
+  double _textHeight;
 
   _CodeFieldFloatingCursorPainter({
     required _FloatingCursorState position,
@@ -2519,6 +2571,7 @@ class _CodeFieldFloatingCursorPainter extends _CodeFieldExtraPainter {
     _color = color,
     _width = width,
     _height = height,
+    _textHeight = height,
     _paint = Paint();
 
   set position(_FloatingCursorState value) {
@@ -2557,6 +2610,15 @@ class _CodeFieldFloatingCursorPainter extends _CodeFieldExtraPainter {
     notifyListeners();
   }
 
+  /// 文字字面高度：浮动光标高度取该值，为 0 时回退为行高
+  set textHeight(double value) {
+    if (_textHeight == value) {
+      return;
+    }
+    _textHeight = value;
+    notifyListeners();
+  }
+
   @override
   void paint(Canvas canvas, Size size, _CodeFieldRender render) {
     if (!_position.isActive() || _color == Colors.transparent || _color.alpha == 0) {
@@ -2568,12 +2630,18 @@ class _CodeFieldFloatingCursorPainter extends _CodeFieldExtraPainter {
     }
   }
 
+  /// 按文字高度计算光标矩形：行高大于文字高度时上下留白均等
+  Rect _caretRect(Offset offset) {
+    final double lineHeight = _height > 1 ? _height : 16.0;
+    final double barHeight =
+        _textHeight > 1 && _textHeight < lineHeight ? _textHeight : lineHeight;
+    final double top = offset.dy + (lineHeight - barHeight) / 2;
+    return Rect.fromLTWH(offset.dx - _width / 2, top, _width, barHeight);
+  }
+
   void _drawFloatingCaret(Canvas canvas, Offset offset, Size size) {
-    final caretRect = RRect.fromRectXY(
-      Rect.fromLTWH(offset.dx - _width / 2, offset.dy, _width, _height),
-      _width / 2,
-      _width / 2,
-    );
+    final Rect caret = _caretRect(offset);
+    final caretRect = RRect.fromRectXY(caret, _width / 2, _width / 2);
     final path = Path()..addRRect(caretRect);
 
     canvas.drawShadow(
@@ -2584,12 +2652,15 @@ class _CodeFieldFloatingCursorPainter extends _CodeFieldExtraPainter {
     );
 
     _paint.color = _color;
-    canvas.drawRRect(RRect.fromRectXY(Rect.fromLTWH(offset.dx - _width / 2, offset.dy, _width, _height), _width / 2, _width / 2), _paint);
+    canvas.drawRRect(caretRect, _paint);
   }
 
   void _drawPreviewCursor(Canvas canvas, Offset offset, Size size) {
     _paint.color = _color.withAlpha(150);
-    canvas.drawRRect(RRect.fromRectXY(Rect.fromLTWH(offset.dx - _width / 2, offset.dy, _width, _height), _width / 2, _width / 2), _paint);
+    canvas.drawRRect(
+      RRect.fromRectXY(_caretRect(offset), _width / 2, _width / 2),
+      _paint,
+    );
   }
 }
 
