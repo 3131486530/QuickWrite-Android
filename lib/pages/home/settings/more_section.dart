@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/core/providers/update_provider.dart';
+import 'package:quick_write/core/services/app_info_service.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
 
 /// 更多入口分组（移动端）
@@ -14,6 +15,7 @@ class MoreSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final homeState = context.read<HomeStateProvider>();
+    final updateProvider = context.watch<UpdateProvider>();
 
     return SettingSectionCard(
       title: '更多',
@@ -21,13 +23,28 @@ class MoreSection extends StatelessWidget {
         _buildEntry(
           context,
           HomePageEnum.about,
-          subtitle: '版本信息、开源许可与问题反馈',
+          subtitle: _aboutSubtitle(updateProvider),
           onTap: () => homeState.setPage(HomePageEnum.about),
           // 启动检查发现有新版本时显示红点，提醒用户前往关于页查看
-          showUpdateDot: context.watch<UpdateProvider>().hasUpdate,
+          showUpdateDot: updateProvider.hasUpdate,
         ),
       ],
     );
+  }
+
+  /// 关于项的副标题
+  ///
+  /// 版本号直接展示在入口上，用户无需进入关于页即可确认当前版本；
+  /// 检测到新版本时把副标题切换为更新提示，并保留版本号信息。
+  String _aboutSubtitle(UpdateProvider updateProvider) {
+    final String version = AppInfoService.instance.displayVersion;
+    if (updateProvider.hasUpdate) {
+      final String? latest = updateProvider.latestVersion;
+      return latest == null || latest.isEmpty
+          ? '发现新版本 · 当前 v$version'
+          : '发现新版本 v$latest · 当前 v$version';
+    }
+    return 'v$version · 版本信息、开源许可与问题反馈';
   }
 
   /// 构建单个入口项

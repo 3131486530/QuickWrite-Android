@@ -33,9 +33,55 @@ class AppearanceSection extends StatelessWidget {
         _buildAppFontSizeTile(themeProvider),
         const _UiFontColorTile(),
         _buildDimCoverTile(context, settingsService),
+        _buildResetAppearanceTile(context),
       ],
     );
   }
+
+  /// 恢复默认外观：一次性把外观相关设置还原为出厂值
+  ///
+  /// 只重置外观分组内的设置项，不触碰编辑器字体、备份与其他分组配置。
+  Widget _buildResetAppearanceTile(BuildContext context) {
+    return SettingTile(
+      icon: Icons.settings_backup_restore,
+      title: '恢复默认外观',
+      subtitle: '重置主题模式、配色方案、界面字体与字号、文字颜色及封面变暗',
+      accentColor: Theme.of(context).colorScheme.error,
+      trailing: const Icon(Icons.chevron_right, size: 20),
+      onTap: () => _confirmResetAppearance(context),
+    );
+  }
+
+  /// 显示恢复默认外观的确认对话框
+  void _confirmResetAppearance(BuildContext context) {
+    // 弹窗关闭后原上下文可能已失效，提前取出 Provider 供确认回调使用
+    final themeProvider = context.read<ThemeProvider>();
+    showConfirmDialog(
+      context: context,
+      title: '恢复默认外观',
+      description: '将把主题模式还原为跟随系统，清除当前使用的配色方案，'
+          '并把界面字体、字号、文字颜色、封面变暗恢复为默认值。此操作不可撤销。',
+      type: ConfirmType.delete,
+      confirmText: '恢复',
+      cancelText: '取消',
+      onConfirm: () async {
+        final settingsService = SettingsService.instance;
+        // 顺序要求：先退回系统主题模式，再清除配色方案，避免界面短暂停留在自定义配色上
+        await themeProvider.setThemeMode(ThemeMode.system);
+        await themeProvider.setActiveCustomTheme(null);
+        await themeProvider.setAppFontFamily(null);
+        await themeProvider.setAppFontScale(AppearanceSection.defaultAppFontScale);
+        await settingsService.updateUiFontColorLight(null);
+        await settingsService.updateUiFontColorDark(null);
+        await settingsService.updateDimCoverInDarkMode(false);
+        if (!context.mounted) return;
+        SnackBarService.showSuccess(context, '外观已恢复默认');
+      },
+    );
+  }
+
+  /// 界面字号的默认缩放倍数（与应用配置默认值保持一致）
+  static const double defaultAppFontScale = 1.2;
 
   /// 构建主题切换选项
   Widget _buildThemeTile(BuildContext context, ThemeProvider themeProvider) {
@@ -65,8 +111,47 @@ class AppearanceSection extends StatelessWidget {
       icon: themeIcon,
       title: '主题模式',
       subtitle: subtitle,
-      trailing: const Icon(Icons.chevron_right, size: 20),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildPaletteDots(context),
+          const SizedBox(width: 6),
+          const Icon(Icons.chevron_right, size: 20),
+        ],
+      ),
       onTap: () => _showThemeDialog(context, themeProvider),
+    );
+  }
+
+  /// 主题项右侧的配色色板
+  ///
+  /// 直接取自当前生效的 ColorScheme，用「背景 / 主色 / 强调 / 文字」四个色点
+  /// 直观展示配色，避免只靠名称判断当前观感。
+  Widget _buildPaletteDots(BuildContext context) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final List<Color> dots = [
+      scheme.surface,
+      scheme.primary,
+      scheme.secondary,
+      scheme.onSurface,
+    ];
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (int i = 0; i < dots.length; i++)
+          Container(
+            width: 12,
+            height: 12,
+            margin: EdgeInsets.only(left: i == 0 ? 0 : 3),
+            decoration: BoxDecoration(
+              color: dots[i],
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: 0.8),
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -157,13 +242,15 @@ class AppearanceSection extends StatelessWidget {
   /// 以数字（百分比）形式提供字号选项，数字越大界面文字越大
   Widget _buildAppFontSizeTile(ThemeProvider themeProvider) {
     final items = _fontScalePercents
-        .map((percent) => DropdownItem(displayText: '$percent', value: '$percent'))
+        .map((percent) => DropdownItem(displayText: '$percent%', value: '$percent'))
         .toList();
+    // 当前生效的缩放倍数，可能不在预设档位内（如手工写入的配置），回显取最近档位
+    final int currentPercent = (themeProvider.appFontScale * 100).round();
 
     return SettingTile(
       icon: Icons.format_size,
       title: '界面字号',
-      subtitle: '调整界面文字大小，编辑器字体不受影响',
+      subtitle: '当前 $currentPercent%，编辑器字体不受影响',
       trailing: CustomDropdown(
         width: 90,
         value: _fontScaleToOption(themeProvider.appFontScale),
