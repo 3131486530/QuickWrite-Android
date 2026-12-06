@@ -118,7 +118,7 @@ Future<T?> showDialogBase<T>({
   final T? result = await showDialog<T>(
     context: context,
     // 全局无动画：弹窗直出直收，不播放入场缩放与淡入
-    transitionDuration: Duration.zero,
+    animationStyle: AnimationStyle.noAnimation,
     barrierDismissible: barrierDismissible,
     barrierColor: Colors.black.withValues(alpha: 0.5),
     // 安全区留白由弹窗内部统一处理，路由层不再额外包裹安全区，
@@ -1656,7 +1656,7 @@ void Function() showLoadingDialog({
   showDialog<void>(
     context: context,
     // 全局无动画：加载弹窗直出直收
-    transitionDuration: Duration.zero,
+    animationStyle: AnimationStyle.noAnimation,
     barrierDismissible: false,
     builder: (dialogContext) {
       loadingRoute = ModalRoute.of(dialogContext);

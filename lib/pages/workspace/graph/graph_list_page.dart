@@ -66,7 +66,7 @@ class _GraphListPageState extends State<GraphListPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       // 全局无动画：删除确认弹窗直接出现
-      transitionDuration: Duration.zero,
+      animationStyle: AnimationStyle.noAnimation,
       builder: (dialogContext) => AlertDialog(
         title: const Text('删除白板'),
         content: Text('确定删除「${doc.title}」？删除后该白板的节点与连线将一并移除。'),
