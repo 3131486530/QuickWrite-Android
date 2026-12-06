@@ -292,7 +292,7 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                         ),
                         const SizedBox(height: 10),
                         _buildSwitchRow(
-                          icon: Icons.format_text_wrap,
+                          icon: Icons.wrap_text,
                           label: '自动空行',
                           value: SettingsService.instance.autoLineBreak,
                           onChanged: (value) =>

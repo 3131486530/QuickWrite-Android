@@ -532,8 +532,8 @@ class _QwTextFieldState extends State<QwTextField>
           cursorHeight: widget.cursorHeight,
           cursorRadius: widget.cursorRadius,
           cursorOpacityAnimates: widget.cursorOpacityAnimates,
-          cursorColor:
-              _caretMode == QwCaretMode.system && _resolveCaretEmoji() == null
+          // 系统光标模式下使用自定义光标色，其余模式由自绘光标接管
+          cursorColor: _caretMode == QwCaretMode.system
               ? (widget.cursorColor ?? _customCursorColor(context))
               : Colors.transparent,
           cursorErrorColor: widget.cursorErrorColor,
