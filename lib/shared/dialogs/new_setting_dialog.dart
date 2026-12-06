@@ -143,7 +143,8 @@ class _NewSettingDialogContentState extends State<_NewSettingDialogContent>
         MiscCacheService.instance.saveLastSelectedSettingGroup(bookUuid, _selectedGroupUuid);
       }
       widget.onCreated?.call(settingItem);
-      Navigator.of(context).pop();
+      await dismissSoftKeyboardAndPop(context);
+      if (!mounted) return;
       SnackBarService.show(context, '设定创建成功');
     } else {
       // 创建失败（同名设定已存在）
@@ -192,7 +193,8 @@ class _NewSettingDialogContentState extends State<_NewSettingDialogContent>
       if (bookUuid != null) {
         MiscCacheService.instance.saveLastSelectedSettingGroup(bookUuid, newGroup.uuid);
       }
-      Navigator.of(context).pop();
+      await dismissSoftKeyboardAndPop(context);
+      if (!mounted) return;
       SnackBarService.show(context, '分组创建成功');
     } else {
       setState(() {
@@ -213,10 +215,8 @@ class _NewSettingDialogContentState extends State<_NewSettingDialogContent>
 
   /// 取消并关闭弹窗
   Future<void> _handleCancel() async {
-    // 关闭前先收起输入法，避免弹窗关闭时键盘先弹出再收起
-    await dismissSoftKeyboard();
-    if (!mounted) return;
-    Navigator.of(context).pop();
+    // 关闭前先收起输入法，并在出栈后兜底再收一次，避免键盘先弹出再收起
+    await dismissSoftKeyboardAndPop(context);
   }
 
   @override

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -286,9 +288,33 @@ class _ImeCursorFixerWrapperState extends State<ImeCursorFixerWrapper> with Widg
 Future<void> dismissSoftKeyboard() async {
   // 先释放焦点，避免 pop 之后框架把焦点交还给下层输入框而再次拉起键盘
   FocusManager.instance.primaryFocus?.unfocus(disposition: UnfocusDisposition.scope);
+  await hideSoftKeyboardOnly();
+}
+
+/// 仅隐藏软键盘，不改变焦点归属
+Future<void> hideSoftKeyboardOnly() async {
   try {
     await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
   } catch (_) {
     // 部分平台或测试环境未实现 TextInput 通道，忽略即可
   }
+}
+
+/// 收起软键盘并关闭当前弹窗路由
+///
+/// 弹窗路由出栈时，框架会把焦点交还给下层路由记住的输入框
+/// （如已打开的设定 / 章节编辑器），键盘会被重新拉起，随后又因页面变化收起，
+/// 表现为「先弹出再收起」的闪动。因此除了出栈前释放焦点，
+/// 出栈当帧与紧随其后的一小段时间内各再隐藏一次键盘，压住这次反弹。
+Future<void> dismissSoftKeyboardAndPop(BuildContext context) async {
+  await dismissSoftKeyboard();
+  if (!context.mounted) return;
+
+  Navigator.of(context).pop();
+
+  // 出栈当帧与稍后一小段时间各补一次，覆盖焦点回落的时机差
+  WidgetsBinding.instance.addPostFrameCallback((_) => hideSoftKeyboardOnly());
+  unawaited(
+    Future<void>.delayed(const Duration(milliseconds: 120), hideSoftKeyboardOnly),
+  );
 }
