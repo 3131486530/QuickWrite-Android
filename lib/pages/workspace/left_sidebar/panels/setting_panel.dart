@@ -1027,6 +1027,8 @@ class _SettingPanelState extends State<SettingPanel>
           type: EditorTabType.settings,
           autoFocusFirstNode: true,
         ));
+        // 移动端收起目录卡片，避免遮挡刚打开的设定项
+        closeMobileContentsPanelAfterDialog(context);
       },
     );
   }

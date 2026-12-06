@@ -36,3 +36,15 @@ void closeMobileContentsPanel(BuildContext context) {
   }
   Scaffold.maybeOf(context)?.closeDrawer();
 }
+
+/// 新建类对话框结束后收起移动端目录
+///
+/// 新建章节 / 设定的对话框在成功回调之后才自行关闭，若在回调里
+/// 立即关闭目录卡片，会先把对话框路由弹掉，随后对话框再 pop 一次
+/// 就会误关下层页面。因此延后一帧、等对话框真正出栈后再收起目录。
+void closeMobileContentsPanelAfterDialog(BuildContext context) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!context.mounted) return;
+    closeMobileContentsPanel(context);
+  });
+}

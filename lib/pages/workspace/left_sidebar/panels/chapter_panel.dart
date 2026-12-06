@@ -304,6 +304,8 @@ class _ChapterPanelState extends State<ChapterPanel>
           onCreated: (chapter) {
             // 创建成功后打开章节
             provider.openTab(EditorTab(id: chapter.uuid, title: chapter.title, type: EditorTabType.chapter));
+            // 移动端收起目录卡片，避免遮挡刚打开的正文
+            closeMobileContentsPanelAfterDialog(context);
           },
         );
       },
@@ -1198,6 +1200,8 @@ class _ChapterPanelState extends State<ChapterPanel>
         }
         // 打开新建的章节
         workspaceProvider.openTab(EditorTab(id: chapter.uuid, title: chapter.title, type: EditorTabType.chapter));
+        // 对话框关闭后收起目录卡片
+        closeMobileContentsPanelAfterDialog(context);
         return null;
       },
     );
