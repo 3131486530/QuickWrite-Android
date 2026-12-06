@@ -1737,36 +1737,6 @@ class SettingsService extends ChangeNotifier {
 
   // ================= 重置布局和排版设置 =================
 
-  /// 重置布局设置为默认值
-  /// 从当前平台的默认设置获取默认值，保留其他设置不变
-  Future<bool> resetLayoutSettings() async {
-    final newSettings = _settings.copyWith(
-      showChapterTitle: AppSettings.defaults.showChapterTitle,
-      chapterTitleTopMargin: AppSettings.defaults.chapterTitleTopMargin,
-      topMargin: AppSettings.defaults.topMargin,
-      horizontalMargin: AppSettings.defaults.horizontalMargin,
-      bottomMargin: AppSettings.defaults.bottomMargin,
-      isPageViewEnabled: AppSettings.defaults.isPageViewEnabled,
-      scrollbarAlwaysVisible: AppSettings.defaults.scrollbarAlwaysVisible,
-      // 编辑器背景设置
-      editorBackgroundMode: AppSettings.defaults.editorBackgroundMode,
-      editorBackgroundColorLight:
-          AppSettings.defaults.editorBackgroundColorLight,
-      editorBackgroundColorDark: AppSettings.defaults.editorBackgroundColorDark,
-      dimPaperBackground: AppSettings.defaults.dimPaperBackground,
-      outlineTopMargin: _platformDefaults.outlineTopMargin,
-      outlineHorizontalMargin: _platformDefaults.outlineHorizontalMargin,
-      outlineBottomMargin: _platformDefaults.outlineBottomMargin,
-      outlineNodeSpacing: _platformDefaults.outlineNodeSpacing,
-      outlinePageViewMode: _platformDefaults.outlinePageViewMode,
-      outlineBottomHintEnabled: _platformDefaults.outlineBottomHintEnabled,
-      outlineShowTitle: _platformDefaults.outlineShowTitle,
-      outlineSentenceLeadEnabled:
-          AppSettings.defaults.outlineSentenceLeadEnabled,
-    );
-    return updateSettings(newSettings);
-  }
-
   /// 重置章节标题格式设置为默认值
   Future<bool> resetChapterTitleFormatSettings() async {
     final newSettings = _settings.copyWith(
@@ -1803,6 +1773,26 @@ class SettingsService extends ChangeNotifier {
       highlightBoldEnabled: AppSettings.defaults.highlightBoldEnabled,
       sentenceLeadEmphasisEnabled:
           AppSettings.defaults.sentenceLeadEmphasisEnabled,
+      // 页面布局设置（原布局设置面板已并入排版设置）
+      showChapterTitle: AppSettings.defaults.showChapterTitle,
+      chapterTitleTopMargin: AppSettings.defaults.chapterTitleTopMargin,
+      topMargin: AppSettings.defaults.topMargin,
+      horizontalMargin: AppSettings.defaults.horizontalMargin,
+      bottomMargin: AppSettings.defaults.bottomMargin,
+      isPageViewEnabled: AppSettings.defaults.isPageViewEnabled,
+      scrollbarAlwaysVisible: AppSettings.defaults.scrollbarAlwaysVisible,
+      // 大纲编辑器格式设置（原布局设置面板中的大纲项已并入大纲格式卡片）
+      outlineLetterSpacing: AppSettings.defaults.outlineLetterSpacing,
+      outlineLineHeight: AppSettings.defaults.outlineLineHeight,
+      outlineTopMargin: AppSettings.defaults.outlineTopMargin,
+      outlineHorizontalMargin: AppSettings.defaults.outlineHorizontalMargin,
+      outlineBottomMargin: AppSettings.defaults.outlineBottomMargin,
+      outlineNodeSpacing: AppSettings.defaults.outlineNodeSpacing,
+      outlinePageViewMode: AppSettings.defaults.outlinePageViewMode,
+      outlineShowTitle: AppSettings.defaults.outlineShowTitle,
+      outlineSentenceLeadEnabled: AppSettings.defaults.outlineSentenceLeadEnabled,
+      outlineBottomHintEnabled: AppSettings.defaults.outlineBottomHintEnabled,
+      outlineQuickInputPanelOpen: AppSettings.defaults.outlineQuickInputPanelOpen,
     );
     return updateSettings(newSettings);
   }
@@ -1837,6 +1827,11 @@ class SettingsService extends ChangeNotifier {
       wordCountFloatingSpeedEnabled:
           AppSettings.defaults.wordCountFloatingSpeedEnabled,
       wordCountFloatingMode: AppSettings.defaults.wordCountFloatingMode,
+      // 编辑器背景（原布局设置面板的背景项已并入其它设置）
+      editorBackgroundMode: AppSettings.defaults.editorBackgroundMode,
+      editorBackgroundColorLight: AppSettings.defaults.editorBackgroundColorLight,
+      editorBackgroundColorDark: AppSettings.defaults.editorBackgroundColorDark,
+      dimPaperBackground: AppSettings.defaults.dimPaperBackground,
     );
     return updateSettings(newSettings);
   }

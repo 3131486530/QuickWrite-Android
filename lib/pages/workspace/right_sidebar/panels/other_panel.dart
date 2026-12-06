@@ -13,6 +13,7 @@ import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_dropdown.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+import 'package:quick_write/shared/widgets/segmented_control.dart';
 import '../widgets/right_sidebar_widgets.dart';
 import '../widgets/auto_replace_dialog.dart';
 import '../widgets/quick_input_symbols_dialog.dart';
@@ -132,6 +133,12 @@ class _OtherPanelState extends State<OtherPanel> {
                   // 编辑器行为设置区块（「备份设置」入口下隐藏）
                   if (widget.scope != OtherPanelScope.backup)
                     _buildEditorBehaviorSection(context, openChapterCursorMode, previewModeEnabled),
+
+                  // 编辑器背景设置区块（原「布局设置」面板的背景项，归入其它设置）
+                  if (widget.scope != OtherPanelScope.backup) ...[
+                    const SizedBox(height: 20),
+                    _buildEditorBackgroundSection(context),
+                  ],
 
                   // 界面显示设置区块（「备份设置」入口下隐藏）
                   if (widget.scope != OtherPanelScope.backup) ...[
@@ -318,6 +325,94 @@ class _OtherPanelState extends State<OtherPanel> {
           ),
         ],
       ),
+    );
+  }
+
+  /// 构建编辑器背景设置区块
+  ///
+  /// 原「布局设置」面板中的背景相关设置，随布局面板撤并入其它设置。
+  Widget _buildEditorBackgroundSection(BuildContext context) {
+    final settings = SettingsService.instance;
+    final colorScheme = Theme.of(context).colorScheme;
+    // 背景色模式与分段索引的映射
+    const modeList = ['default', 'custom'];
+    final int rawIndex = modeList.indexOf(settings.editorBackgroundMode);
+    final int selectedIndex = rawIndex < 0 ? 0 : rawIndex;
+
+    return SettingsSection(
+      title: '编辑器背景',
+      icon: Icons.format_color_fill_rounded,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const SizedBox(width: 2),
+                  Icon(Icons.color_lens_outlined, size: 16, color: colorScheme.onSurfaceVariant),
+                  const SizedBox(width: 10),
+                  Text(
+                    '背景色',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: colorScheme.onSurface,
+                        ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SegmentedControl(
+                labels: const ['跟随主题', '自定义'],
+                selectedIndex: selectedIndex,
+                onChanged: (index) {
+                  settings.updateEditorBackgroundMode(modeList[index]);
+                  setState(() {});
+                },
+              ),
+              const SizedBox(height: 6),
+            ],
+          ),
+        ),
+        // 自定义模式下显示颜色选择项
+        if (settings.editorBackgroundMode == 'custom') ...[
+          const SettingDivider(),
+          SettingItem(
+            icon: Icons.palette_outlined,
+            label: '背景颜色',
+            trailing: ColorIndicator(
+              color: ColorUtils.getEditorBackgroundColorForTheme(context),
+            ),
+            onTap: () => _showEditorBackgroundColorPicker(context),
+          ),
+        ],
+        // 纸张模式背景淡化开关（移动端不提供纸张模式，隐藏此项）
+        if (!PlatformCapabilities.isMobile) ...[
+          const SettingDivider(),
+          SwitchSettingItem(
+            icon: MaterialIcons.ink_eraser,
+            label: '纸张模式背景淡化',
+            value: settings.dimPaperBackground,
+            onChanged: (value) {
+              settings.updateDimPaperBackground(value);
+              setState(() {});
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// 显示编辑器背景颜色选择器对话框
+  void _showEditorBackgroundColorPicker(BuildContext context) {
+    ColorPickerDialog.show(
+      context: context,
+      title: '选择编辑器背景颜色',
+      initialColorHex: ColorUtils.getEditorBackgroundColorHexForTheme(context),
+      onColorSelected: (colorHex) {
+        ColorUtils.updateEditorBackgroundColorForTheme(context, colorHex);
+        setState(() {});
+      },
     );
   }
 
@@ -521,15 +616,6 @@ class _OtherPanelState extends State<OtherPanel> {
             ),
           ),
         ],
-        SwitchSettingItem(
-          icon: Icons.keyboard_alt_outlined,
-          label: '大纲符号栏默认展开',
-          value: SettingsService.instance.outlineQuickInputPanelOpen,
-          onChanged: (value) {
-            SettingsService.instance.updateOutlineQuickInputPanelOpen(value);
-            setState(() {});
-          },
-        ),
         SwitchSettingItem(
           icon: Icons.auto_fix_high_outlined,
           label: '标点自动补全',

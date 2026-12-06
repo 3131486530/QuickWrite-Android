@@ -85,14 +85,14 @@ class WorkspaceProvider extends WorkspaceStateBase
   double _rightSidebarWidth =
       WindowCacheService.instance.workspaceRightSidebarWidth;
 
-  /// 右侧边栏当前显示的面板类型（从缓存索引恢复，越界时回退为 layout）
+  /// 右侧边栏当前显示的面板类型（从缓存索引恢复，越界时回退为排版设置）
   RightSidebarType _rightSidebarType =
       WindowCacheService.instance.workspaceRightSidebarTypeIndex >= 0 &&
               WindowCacheService.instance.workspaceRightSidebarTypeIndex <
                   RightSidebarType.values.length
           ? RightSidebarType
               .values[WindowCacheService.instance.workspaceRightSidebarTypeIndex]
-          : RightSidebarType.layout;
+          : RightSidebarType.typeset;
 
   // ================= 窗口宽度状态 =================
 
@@ -752,8 +752,7 @@ class EditorTab {
 ///
 /// 标识右侧边栏当前展示的面板类型，用于面板切换与缓存恢复。
 enum RightSidebarType {
-  layout,    // 布局设置
-  typeset,   // 排版设置
+  typeset,   // 排版设置（含页面布局）
   other,     // 其他设置
   search,    // 全文搜索
   history,   // 历史版本

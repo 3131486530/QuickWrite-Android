@@ -396,7 +396,6 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar>
     QuickInputAction.writingStats: MobileToolAction.writingStats,
     QuickInputAction.copyChapter: MobileToolAction.copyChapter,
     QuickInputAction.sensitiveWordCheck: MobileToolAction.sensitiveWordCheck,
-    QuickInputAction.layout: MobileToolAction.layout,
     QuickInputAction.typeset: MobileToolAction.typeset,
     QuickInputAction.backup: MobileToolAction.backup,
   };

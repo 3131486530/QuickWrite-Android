@@ -88,7 +88,12 @@ class _TypesetPanelState extends State<TypesetPanel> {
                   ),
                   
                   const SizedBox(height: 20),
-                  
+
+                  // 页面布局设置区块（原「布局设置」面板并入章节格式设置）
+                  _buildLayoutSection(context),
+
+                  const SizedBox(height: 20),
+
                   // 显示设置区块
                   _buildDisplayEffectSection(context, showLineSeparator, lineSeparatorStyle, lineSeparatorOpacity),
                   
@@ -187,6 +192,106 @@ class _TypesetPanelState extends State<TypesetPanel> {
           value: autoLineBreak,
           onChanged: (value) {
             SettingsService.instance.updateAutoLineBreak(value);
+            setState(() {});
+          },
+        ),
+      ],
+    );
+  }
+
+  /// 构建页面布局设置区块
+  ///
+  /// 页面显示、页边距与页面视图原属独立的「布局设置」面板，
+  /// 现统一并入章节编辑器的格式设置，避免设置入口分散。
+  Widget _buildLayoutSection(BuildContext context) {
+    final settings = SettingsService.instance;
+    return SettingsSection(
+      title: '布局',
+      icon: Icons.straighten_rounded,
+      children: [
+        SwitchSettingItem(
+          icon: Icons.title_outlined,
+          label: '显示章节标题',
+          value: settings.showChapterTitle,
+          onChanged: (value) {
+            settings.updateShowChapterTitle(value);
+            setState(() {});
+          },
+        ),
+        if (settings.showChapterTitle) ...[
+          SliderSettingItem(
+            icon: Icons.vertical_align_top_outlined,
+            label: '章节标题顶边距',
+            value: settings.chapterTitleTopMargin,
+            min: 0,
+            max: 50,
+            divisions: 100,
+            unit: 'px',
+            onChanged: (value) {
+              settings.updateChapterTitleTopMargin(value, debounce: true);
+              setState(() {});
+            },
+          ),
+        ],
+        const SettingDivider(),
+        SwitchSettingItem(
+          icon: Icons.unfold_more,
+          label: '滚动条常驻',
+          value: settings.scrollbarAlwaysVisible,
+          onChanged: (value) {
+            settings.updateScrollbarAlwaysVisible(value);
+            setState(() {});
+          },
+        ),
+        const SettingDivider(),
+        SliderSettingItem(
+          icon: Icons.vertical_align_top_outlined,
+          label: '顶边距',
+          value: settings.topMargin,
+          min: 0,
+          max: 50,
+          divisions: 100,
+          unit: '%',
+          onChanged: (value) {
+            settings.updateTopMargin(value, debounce: true);
+            setState(() {});
+          },
+        ),
+        const SettingDivider(),
+        SliderSettingItem(
+          icon: Icons.swap_horiz,
+          label: '左右边距',
+          value: settings.horizontalMargin,
+          min: 0,
+          max: 40,
+          divisions: 80,
+          unit: '%',
+          onChanged: (value) {
+            settings.updateHorizontalMargin(value, debounce: true);
+            setState(() {});
+          },
+        ),
+        const SettingDivider(),
+        SliderSettingItem(
+          icon: Icons.vertical_align_bottom_outlined,
+          label: '底边距',
+          value: settings.bottomMargin,
+          min: 0,
+          max: 100,
+          divisions: 100,
+          unit: '%',
+          onChanged: (value) {
+            settings.updateBottomMargin(value, debounce: true);
+            setState(() {});
+          },
+        ),
+        const SettingDivider(),
+        SwitchSettingItem(
+          icon: Icons.description_outlined,
+          label: '纸张模式',
+          value: settings.isPageViewEnabled,
+          onChanged: (value) {
+            settings.updateIsPageViewEnabled(value);
             setState(() {});
           },
         ),

@@ -231,6 +231,15 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                           onChanged: (value) => SettingsService.instance
                               .updateOutlineSentenceLeadEnabled(value),
                         ),
+                        const SizedBox(height: 10),
+                        // 底部符号栏（快捷输入面板）默认展开状态
+                        _buildSwitchRow(
+                          icon: Icons.keyboard_alt_outlined,
+                          label: '符号栏默认展开',
+                          value: SettingsService.instance.outlineQuickInputPanelOpen,
+                          onChanged: (value) => SettingsService.instance
+                              .updateOutlineQuickInputPanelOpen(value),
+                        ),
                       ] else ...[
                         _buildDivider(colorScheme),
                         _buildGroupLabel('标题', colorScheme),
@@ -297,6 +306,83 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                           value: SettingsService.instance.autoLineBreak,
                           onChanged: (value) =>
                               SettingsService.instance.updateAutoLineBreak(value),
+                        ),
+                        // 页面布局：原右侧栏「布局设置」并入章节格式设置
+                        _buildDivider(colorScheme),
+                        _buildGroupLabel('布局', colorScheme),
+                        const SizedBox(height: 12),
+                        _buildSwitchRow(
+                          icon: Icons.title_outlined,
+                          label: '显示章节标题',
+                          value: SettingsService.instance.showChapterTitle,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateShowChapterTitle(value),
+                        ),
+                        if (SettingsService.instance.showChapterTitle) ...[
+                          const SizedBox(height: 10),
+                          _buildSliderRow(
+                            icon: Icons.vertical_align_top_outlined,
+                            label: '章节标题顶边距',
+                            value: SettingsService.instance.chapterTitleTopMargin,
+                            unit: 'px',
+                            min: 0,
+                            max: 50,
+                            divisions: 100,
+                            onChanged: (value) => SettingsService.instance
+                                .updateChapterTitleTopMargin(value, debounce: true),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        _buildSwitchRow(
+                          icon: Icons.unfold_more,
+                          label: '滚动条常驻',
+                          value: SettingsService.instance.scrollbarAlwaysVisible,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateScrollbarAlwaysVisible(value),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildSliderRow(
+                          icon: Icons.vertical_align_top_outlined,
+                          label: '顶边距',
+                          value: SettingsService.instance.topMargin,
+                          unit: '%',
+                          min: 0,
+                          max: 50,
+                          divisions: 100,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateTopMargin(value, debounce: true),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildSliderRow(
+                          icon: Icons.swap_horiz,
+                          label: '左右边距',
+                          value: SettingsService.instance.horizontalMargin,
+                          unit: '%',
+                          min: 0,
+                          max: 40,
+                          divisions: 80,
+                          onChanged: (value) => SettingsService.instance
+                              .updateHorizontalMargin(value, debounce: true),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildSliderRow(
+                          icon: Icons.vertical_align_bottom_outlined,
+                          label: '底边距',
+                          value: SettingsService.instance.bottomMargin,
+                          unit: '%',
+                          min: 0,
+                          max: 100,
+                          divisions: 100,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateBottomMargin(value, debounce: true),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildSwitchRow(
+                          icon: Icons.description_outlined,
+                          label: '纸张模式',
+                          value: SettingsService.instance.isPageViewEnabled,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateIsPageViewEnabled(value),
                         ),
                         // 显示：行间线条与高亮效果
                         _buildDivider(colorScheme),

@@ -8,7 +8,6 @@ import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'widgets/tools_display_settings.dart';
-import 'panels/layout_panel.dart';
 import 'panels/typeset_panel.dart';
 import 'panels/other_panel.dart';
 import 'panels/search_panel.dart';
@@ -425,8 +424,6 @@ class _RightSidebarState extends State<RightSidebar>
   /// 根据右侧边栏类型获取标题
   String _getSidebarTitle(RightSidebarType type) {
     switch (type) {
-      case RightSidebarType.layout:
-        return '布局设置';
       case RightSidebarType.typeset:
         return '排版设置';
       case RightSidebarType.other:
@@ -449,11 +446,8 @@ class _RightSidebarState extends State<RightSidebar>
   Widget _buildContent(BuildContext context, WorkspaceProvider provider) {
     // 根据右侧边栏类型显示不同的设置面板
     switch (provider.rightSidebarType) {
-      case RightSidebarType.layout:
-        // 布局设置面板：显示章节标题、页边距、页面视图等设置
-        return const LayoutPanel();
       case RightSidebarType.typeset:
-        // 排版设置面板：字间距、行间距、首行缩进等设置
+        // 排版设置面板：字间距、行间距、首行缩进、页面布局等设置
         return const TypesetPanel();
       case RightSidebarType.other:
         // 其他设置面板：桌面端展示全部区块；移动端由「其他」入口进入，仅展示编辑器设置区块
@@ -489,12 +483,8 @@ class _RightSidebarState extends State<RightSidebar>
   /// 通过 SettingsService 重置并持久化到配置文件
   void _resetCurrentPanelSettings(WorkspaceProvider provider) {
     switch (provider.rightSidebarType) {
-      case RightSidebarType.layout:
-        // 调用 SettingsService 重置布局设置
-        SettingsService.instance.resetLayoutSettings();
-        break;
       case RightSidebarType.typeset:
-        // 调用 SettingsService 重置排版设置
+        // 调用 SettingsService 重置排版设置（含页面布局）
         SettingsService.instance.resetTypesetSettings();
         break;
       case RightSidebarType.other:

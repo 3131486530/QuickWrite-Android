@@ -54,10 +54,7 @@ enum QuickInputAction {
   /// 敏感词检测
   sensitiveWordCheck('sensitiveWordCheck', Icons.shield_outlined, '敏感词检测'),
 
-  /// 布局设置
-  layout('layout', Icons.dashboard_customize_outlined, '布局设置'),
-
-  /// 排版设置
+  /// 排版设置（含页面布局）
   typeset('typeset', Icons.format_line_spacing_rounded, '排版设置'),
 
   /// 备份与历史

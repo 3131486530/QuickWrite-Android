@@ -949,14 +949,12 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
         return MobileToolAction.copyChapter;
       case QuickInputAction.sensitiveWordCheck:
         return MobileToolAction.sensitiveWordCheck;
-      case QuickInputAction.layout:
-        return MobileToolAction.layout;
       case QuickInputAction.typeset:
         return MobileToolAction.typeset;
       case QuickInputAction.backup:
         return MobileToolAction.backup;
       default:
-        return MobileToolAction.layout;
+        return MobileToolAction.typeset;
     }
   }
 

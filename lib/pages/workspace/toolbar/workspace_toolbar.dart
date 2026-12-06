@@ -10,8 +10,6 @@ import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/pages/workspace/editor/utils/shortcut_catalog.dart';
 import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/chapter_title_format_panel.dart';
-import 'package:quick_write/pages/workspace/toolbar/widgets/desktop_typography_panel.dart';
-import 'package:quick_write/pages/workspace/widgets/quick_symbol_panel.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
@@ -72,15 +70,6 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
         // 紧凑模式下宽度由内容决定，避免在横向滚动容器中撑满无限宽度
         mainAxisSize: widget.compact ? MainAxisSize.min : MainAxisSize.max,
         children: [
-          // 撤销/重做：移动端由工作台顶栏承载，桌面端顶栏没有这两个入口，
-          // 因此在工具栏左侧补一组常驻按钮
-          if (!PlatformCapabilities.isMobile) ...[
-            _buildHistorySection(context),
-            const SizedBox(width: 12),
-            _buildVerticalDivider(context),
-            const SizedBox(width: 12),
-          ],
-
           // 字体格式区
           _buildFontFormatSection(context, isOutline: isOutlineTab),
 
@@ -122,36 +111,6 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
   Widget _buildVerticalDivider(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Container(width: 1, height: 56, color: colorScheme.outlineVariant.withValues(alpha: 0.5));
-  }
-
-  /// 构建撤销/重做区
-  ///
-  /// 是否可撤销、可重做由当前标签页的编辑器提供，按编辑器类型分派到
-  /// 大纲编辑器或小说编辑器的撤销栈；不可用时图标置灰且不响应点击。
-  Widget _buildHistorySection(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final provider = context.watch<WorkspaceProvider>();
-    final bool canUndo = provider.canUndo;
-    final bool canRedo = provider.canRedo;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SmallToolbarButton(
-          icon: Icons.undo_rounded,
-          tooltip: '撤销',
-          iconColor: canUndo ? null : colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
-          onPressed: canUndo ? provider.undo : null,
-        ),
-        const SizedBox(width: 4),
-        SmallToolbarButton(
-          icon: Icons.redo_rounded,
-          tooltip: '重做',
-          iconColor: canRedo ? null : colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
-          onPressed: canRedo ? provider.redo : null,
-        ),
-      ],
-    );
   }
 
   /// 构建字体格式区（两行布局）
@@ -247,36 +206,6 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
                     ChapterTitleFormatPanel(
                       onCloseMenu: () => _formatMenuController.close(),
                     ),
-                    // 符号插入入口：与「更多格式」的其他项同属格式操作，
-                    // 菜单关闭后再弹面板，避免两层弹层叠加导致点击穿透。
-                    // 移动端已有常驻的快捷输入栏，这里只为桌面端补入口
-                    if (!PlatformCapabilities.isMobile) ...[
-                      const Divider(height: 1),
-                      MenuItemButton(
-                        onPressed: () {
-                          _formatMenuController.close();
-                          Future<void>.delayed(const Duration(milliseconds: 120), () {
-                            if (!mounted) return;
-                            showQuickSymbolPanel(context);
-                          });
-                        },
-                        leadingIcon: const Icon(Icons.tag_rounded, size: 18),
-                        child: const Text('插入符号'),
-                      ),
-                      // 字体与颜色：桌面端补齐章节标题字体与大纲编辑器的
-                      // 字体、字号、对齐、颜色入口，移动端由格式卡承担
-                      MenuItemButton(
-                        onPressed: () {
-                          _formatMenuController.close();
-                          Future<void>.delayed(const Duration(milliseconds: 120), () {
-                            if (!mounted) return;
-                            showDesktopTypographyPanel(context);
-                          });
-                        },
-                        leadingIcon: const Icon(Icons.text_fields_rounded, size: 18),
-                        child: const Text('字体与颜色'),
-                      ),
-                    ],
                   ],
                   builder: (context, controller, child) {
                     return SmallToolbarButton(
@@ -464,17 +393,6 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ToggleLargeToolbarButton(
-          icon: Icons.space_dashboard_outlined,
-          label: '布局',
-          tooltip: '布局设置',
-          // 当前侧边栏打开且类型为布局时显示选中状态
-          isSelected: isRightSidebarExpanded && rightSidebarType == RightSidebarType.layout,
-          onPressed: () {
-            context.read<WorkspaceProvider>().toggleRightSidebar(RightSidebarType.layout);
-          },
-        ),
-        const SizedBox(width: 8),
         ToggleLargeToolbarButton(
           icon: Icons.format_line_spacing,
           label: '排版',
