@@ -132,6 +132,13 @@ class CloudSyncProvider extends ChangeNotifier {
   /// 清空云端同步数据
   Future<CloudSyncResult> clearRemoteData() => _service.clearRemoteData();
 
+  /// 记录已处理掉的冲突副本
+  ///
+  /// 冲突副本属于同步之后留给用户的收尾工作，处理完要从上次同步的报告里
+  /// 去掉，设置页的待处理份数才会跟着减少
+  Future<void> markConflictCopiesHandled(Iterable<String> copyPaths) =>
+      _service.markConflictCopiesHandled(copyPaths);
+
   // ================= 同步设置更新 =================
 
   /// 更新自动同步开关

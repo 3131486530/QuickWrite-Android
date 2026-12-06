@@ -770,6 +770,22 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// 记录用户已经处理掉的冲突副本
+  ///
+  /// 冲突副本列表在同步结束后就是一份待办，用户确认完一份要能立刻从
+  /// 设置页消失；这里只改动报告里的冲突部分，同步成败判定保持原样
+  Future<void> markConflictCopiesHandled(Iterable<String> copyPaths) async {
+    final report = _config.lastSyncReport;
+    if (report == null) return;
+
+    final remaining = report.withoutConflicts(copyPaths);
+    // 没有实际变化就不落盘，避免每次关闭对话框都写一遍配置
+    if (identical(remaining, report)) return;
+
+    await _persistSyncReport(remaining);
+    notifyListeners();
+  }
+
   /// 记录本次同步的结果报告
   ///
   /// 报告与配置一起落盘，写盘失败只影响界面上能看到的明细，

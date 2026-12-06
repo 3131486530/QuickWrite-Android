@@ -129,8 +129,15 @@ void main(List<String> args) async {
   CloudSyncService.instance.setNoticeHandler(_showSyncNotice);
 
   // 注入全局冲突副本提示，使同步为本机版本另存出的冲突副本能立即弹窗告知用户
+  // 当场处理掉的副本同样要从报告里去掉，否则设置页会一直留着
+  // 这批已经确认过的文件
   CloudSyncService.instance.setConflictNoticeHandler(
-    (conflicts) => showSyncConflictDialog(appNavigatorKey, conflicts),
+    (conflicts) => showSyncConflictDialog(
+      appNavigatorKey,
+      conflicts,
+      onHandled: (conflict) => CloudSyncService.instance
+          .markConflictCopiesHandled([conflict.copyPath]),
+    ),
   );
 
   // 初始化多窗口通信通道（主窗口负责监听子窗口的消息）

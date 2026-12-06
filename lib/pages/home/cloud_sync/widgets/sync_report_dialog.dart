@@ -9,11 +9,15 @@ import 'sync_conflict_dialog.dart';
 /// 也能展示应用重启之前留下的那次结果
 Future<void> showSyncReportDialog(
   BuildContext context,
-  SyncReport report,
-) {
+  SyncReport report, {
+  Future<void> Function(SyncConflictCopy conflict)? onConflictHandled,
+}) {
   return showDialog<void>(
     context: context,
-    builder: (context) => SyncReportDialog(report: report),
+    builder: (context) => SyncReportDialog(
+      report: report,
+      onConflictHandled: onConflictHandled,
+    ),
   );
 }
 
@@ -22,7 +26,14 @@ class SyncReportDialog extends StatelessWidget {
   /// 待展示的同步报告
   final SyncReport report;
 
-  const SyncReportDialog({super.key, required this.report});
+  /// 从明细里处理掉某个冲突副本之后的回调
+  final Future<void> Function(SyncConflictCopy conflict)? onConflictHandled;
+
+  const SyncReportDialog({
+    super.key,
+    required this.report,
+    this.onConflictHandled,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -107,6 +118,7 @@ class SyncReportDialog extends StatelessWidget {
                       onPressed: () => showSyncConflictDialog(
                         appNavigatorKey,
                         report.conflictCopies,
+                        onHandled: onConflictHandled,
                       ),
                       child: Text('处理这些副本（${report.conflictCopies.length}）'),
                     ),

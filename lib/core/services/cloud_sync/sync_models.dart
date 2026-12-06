@@ -746,6 +746,57 @@ class SyncReport {
     );
   }
 
+  /// 去掉用户已经处理掉的冲突副本
+  ///
+  /// 报告记的是「上次同步发生了什么」，但冲突副本是留给用户收尾的待办：
+  /// 处理掉一份，剩余的份数与位置就要跟着减少，否则设置页会一直提示
+  /// 同一批已经确认过的文件，用户也就不会再认真看这一行
+  ///
+  /// [handledCopyPaths] 已处理掉的副本路径；没有命中任何一项时原样返回，
+  /// 避免无谓地重写配置文件
+  SyncReport withoutConflicts(Iterable<String> handledCopyPaths) {
+    final handled = handledCopyPaths.toSet();
+    if (handled.isEmpty) return this;
+
+    final remainingCopies = [
+      for (final copy in conflictCopies)
+        if (!handled.contains(copy.copyPath)) copy,
+    ];
+    final remainingPaths = [
+      for (final path in conflictCopyPaths)
+        if (!handled.contains(path)) path,
+    ];
+    if (remainingCopies.length == conflictCopies.length &&
+        remainingPaths.length == conflictCopyPaths.length) {
+      return this;
+    }
+
+    return SyncReport(
+      finishedAt: finishedAt,
+      success: success,
+      message: message,
+      cancelled: cancelled,
+      rateLimited: rateLimited,
+      uploadCount: uploadCount,
+      downloadCount: downloadCount,
+      deleteRemoteCount: deleteRemoteCount,
+      // 份数按还剩多少份算：旧报告可能只有路径没有成对明细，
+      // 两种来源取实际剩下的那个
+      conflictCount: remainingCopies.isNotEmpty
+          ? remainingCopies.length
+          : remainingPaths.length,
+      failedCount: failedCount,
+      abortedCount: abortedCount,
+      integrityIssueCount: integrityIssueCount,
+      integrityMissingKeys: integrityMissingKeys,
+      conflictCopyPaths: remainingPaths,
+      conflictCopies: remainingCopies.isEmpty
+          ? const <SyncConflictCopy>[]
+          : remainingCopies,
+      failures: failures,
+    );
+  }
+
   /// 是否还有值得展开给用户看的明细
   bool get hasDetails =>
       failures.isNotEmpty ||

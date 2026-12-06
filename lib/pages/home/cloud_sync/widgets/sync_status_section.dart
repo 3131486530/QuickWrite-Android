@@ -108,7 +108,11 @@ class SyncStatusSection extends StatelessWidget {
           : const Icon(Icons.chevron_right, size: 20),
       onTap: report == null
           ? null
-          : () => showSyncReportDialog(context, report),
+          : () => showSyncReportDialog(
+              context,
+              report,
+              onConflictHandled: (conflict) => _handleConflict(context, conflict),
+            ),
     );
   }
 
@@ -237,9 +241,30 @@ class SyncStatusSection extends StatelessWidget {
       accentColor: Theme.of(context).colorScheme.tertiary,
       trailing: const Icon(Icons.chevron_right, size: 20),
       onTap: copies.isEmpty
-          ? () => showSyncReportDialog(context, report)
-          : () => showSyncConflictDialog(appNavigatorKey, copies),
+          ? () => showSyncReportDialog(
+              context,
+              report,
+              onConflictHandled: (conflict) => _handleConflict(context, conflict),
+            )
+          : () => showSyncConflictDialog(
+              appNavigatorKey,
+              copies,
+              onHandled: (conflict) => _handleConflict(context, conflict),
+            ),
     );
+  }
+
+  /// 冲突副本被处理掉之后回写报告
+  ///
+  /// 只报告「这份已经不在待办里」，份数由服务层按实际情况重算，
+  /// 界面拿到通知后自然少一行或消失
+  Future<void> _handleConflict(
+    BuildContext context,
+    SyncConflictCopy conflict,
+  ) {
+    return context
+        .read<CloudSyncProvider>()
+        .markConflictCopiesHandled([conflict.copyPath]);
   }
 
   /// 底部操作按钮行：手动触发一次同步

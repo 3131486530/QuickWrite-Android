@@ -42,10 +42,13 @@ const Set<String> _textExtensions = {
 /// 用户可以查看当前文件与冲突副本的内容，并决定是否用副本替换当前文件。
 /// [navigatorKey] 应用根导航器的键；界面尚未就绪时无法弹窗，直接跳过提示
 /// [conflicts] 本次另存出的冲突副本
+/// [onHandled] 某个副本被替换掉之后的回调，用于把这份待办从上次同步的
+/// 报告里去掉；不注入时只关闭界面，不改动任何记录
 Future<void> showSyncConflictDialog(
   GlobalKey<NavigatorState> navigatorKey,
-  List<SyncConflictCopy> conflicts,
-) async {
+  List<SyncConflictCopy> conflicts, {
+  Future<void> Function(SyncConflictCopy conflict)? onHandled,
+}) async {
   final context = navigatorKey.currentContext;
   if (context == null || conflicts.isEmpty) return;
 
@@ -55,7 +58,10 @@ Future<void> showSyncConflictDialog(
     width: 460,
     height: 540,
     barrierDismissible: false,
-    content: _SyncConflictDialogContent(conflicts: conflicts),
+    content: _SyncConflictDialogContent(
+      conflicts: conflicts,
+      onHandled: onHandled,
+    ),
   );
 }
 
@@ -64,7 +70,10 @@ class _SyncConflictDialogContent extends StatefulWidget {
   /// 本次待处理的冲突副本
   final List<SyncConflictCopy> conflicts;
 
-  const _SyncConflictDialogContent({required this.conflicts});
+  /// 某个副本被替换掉之后的回调
+  final Future<void> Function(SyncConflictCopy conflict)? onHandled;
+
+  const _SyncConflictDialogContent({required this.conflicts, this.onHandled});
 
   @override
   State<_SyncConflictDialogContent> createState() =>
@@ -88,6 +97,14 @@ class _SyncConflictDialogContentState
     if (!mounted || replaced != true) return;
 
     setState(() => _conflicts.remove(conflict));
+
+    // 替换已经完成，回写失败不影响用户看到的结果，
+    // 但设置页会因此继续显示这份已处理过的副本，所以单独兜住异常
+    try {
+      await widget.onHandled?.call(conflict);
+    } catch (e) {
+      debugPrint('冲突副本处理状态回写失败: $e');
+    }
   }
 
   @override
