@@ -348,6 +348,19 @@ class SyncPlan {
   /// 是否存在待处理的项目
   bool get hasChanges => items.isNotEmpty;
 
+  /// 取出指定动作的全部计划项
+  ///
+  /// 供同步预演按动作分组展示，让用户在真正传输前看清会动到哪些文件
+  List<SyncPlanItem> itemsOf(SyncAction action) =>
+      items.where((item) => item.action == action).toList(growable: false);
+
+  /// 取出指定动作的计划项，最多 [limit] 条
+  ///
+  /// 预演面板只需展示少量样本，剩下的用数量概括即可，
+  /// 避免一次列出上百条把界面撑爆
+  List<SyncPlanItem> previewOf(SyncAction action, {int limit = 6}) =>
+      itemsOf(action).take(limit).toList(growable: false);
+
   /// 统计指定动作的项目数量
   int _countOf(SyncAction action) =>
       items.where((item) => item.action == action).length;
@@ -626,6 +639,12 @@ class SyncReport {
   /// 完整性校验未通过的文件键（仅保留前若干项）
   final List<String> integrityMissingKeys;
 
+  /// 本次另存出的冲突副本路径（仅保留前若干项）
+  ///
+  /// 只记副本落地的完整路径：用户真正关心的是「多出来的那份在哪」，
+  /// 记下它才能自己去核对或清理
+  final List<String> conflictCopyPaths;
+
   /// 失败明细（仅保留前若干项，便于在界面上直接定位是哪些文件）
   final List<SyncReportFailure> failures;
 
@@ -649,6 +668,7 @@ class SyncReport {
     this.abortedCount = 0,
     this.integrityIssueCount = 0,
     this.integrityMissingKeys = const [],
+    this.conflictCopyPaths = const [],
     this.failures = const [],
   });
 
@@ -681,6 +701,12 @@ class SyncReport {
       integrityMissingKeys: summary.integrityMissingKeys
           .take(maxDetailCount)
           .toList(growable: false),
+      // 冲突副本只留路径：数量已经在 conflictCount 里体现，
+      // 这里补充的是「多出来的文件具体在哪」，方便用户自行核对
+      conflictCopyPaths: summary.conflictCopies
+          .take(maxDetailCount)
+          .map((copy) => copy.copyPath)
+          .toList(growable: false),
       failures: [
         for (final outcome in summary.failures.take(maxDetailCount))
           SyncReportFailure(
@@ -711,7 +737,9 @@ class SyncReport {
 
   /// 是否还有值得展开给用户看的明细
   bool get hasDetails =>
-      failures.isNotEmpty || integrityMissingKeys.isNotEmpty;
+      failures.isNotEmpty ||
+      integrityMissingKeys.isNotEmpty ||
+      conflictCopyPaths.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
     'finishedAt': finishedAt.toIso8601String(),
@@ -726,6 +754,7 @@ class SyncReport {
     'abortedCount': abortedCount,
     'integrityIssueCount': integrityIssueCount,
     'integrityMissingKeys': integrityMissingKeys,
+    'conflictCopyPaths': conflictCopyPaths,
     'failures': failures.map((failure) => failure.toJson()).toList(),
     'message': message,
   };
@@ -740,6 +769,7 @@ class SyncReport {
         : null;
 
     final rawMissingKeys = json['integrityMissingKeys'];
+    final rawConflictCopies = json['conflictCopyPaths'];
     final rawFailures = json['failures'];
 
     return SyncReport(
@@ -756,6 +786,10 @@ class SyncReport {
       integrityIssueCount: _readReportInt(json['integrityIssueCount']),
       integrityMissingKeys: rawMissingKeys is List
           ? rawMissingKeys.whereType<String>().toList(growable: false)
+          : const [],
+      // 旧版本配置没有这个字段，缺失时按空列表处理即可
+      conflictCopyPaths: rawConflictCopies is List
+          ? rawConflictCopies.whereType<String>().toList(growable: false)
           : const [],
       failures: rawFailures is List
           ? [
@@ -810,6 +844,62 @@ class SyncReportFailure {
       rateLimited: json['rateLimited'] == true,
     );
   }
+}
+
+/// 同步预演结果
+///
+/// 预演只做比对并列清单，不传输也不删除任何文件；
+/// 界面据此在真正同步前把「将动到哪些文件」摊开给用户确认
+class SyncPreviewResult {
+  /// 是否成功完成比对
+  final bool success;
+
+  /// 比对得出的计划，失败时为 null
+  final SyncPlan? plan;
+
+  /// 展示给用户的一句话结论
+  final String message;
+
+  const SyncPreviewResult._({
+    required this.success,
+    required this.message,
+    this.plan,
+  });
+
+  /// 比对成功
+  factory SyncPreviewResult.done({
+    required SyncPlan plan,
+    required String message,
+  }) {
+    return SyncPreviewResult._(success: true, plan: plan, message: message);
+  }
+
+  /// 比对失败（未连接、引擎未就绪或比对过程出错）
+  factory SyncPreviewResult.failed(String message) {
+    return SyncPreviewResult._(success: false, message: message);
+  }
+
+  /// 是否存在待处理内容
+  bool get hasChanges => plan?.hasChanges ?? false;
+
+  /// 计划项总数
+  int get totalCount => plan?.totalCount ?? 0;
+
+  /// 预计上传数量
+  int get uploadCount => plan?.uploadCount ?? 0;
+
+  /// 预计下载数量
+  int get downloadCount => plan?.downloadCount ?? 0;
+
+  /// 预计清理的伴生文件数量
+  int get deleteRemoteCount => plan?.deleteCount ?? 0;
+
+  /// 预计保留双份的数量
+  int get conflictCount => plan?.conflictCount ?? 0;
+
+  /// 按动作取计划项样本，最多 [limit] 条
+  List<SyncPlanItem> samplesOf(SyncAction action, {int limit = 6}) =>
+      plan?.previewOf(action, limit: limit) ?? const [];
 }
 
 /// 读取报告中的整数字段（缺失或类型不符时按 0 处理）

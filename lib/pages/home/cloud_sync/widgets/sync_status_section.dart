@@ -5,6 +5,7 @@ import 'package:quick_write/core/providers/cloud_sync_provider.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
+import 'sync_preview_dialog.dart';
 import 'sync_report_dialog.dart';
 
 /// 云同步 - 数据同步分组
@@ -81,12 +82,22 @@ class SyncStatusSection extends StatelessWidget {
     // 避免用户看到「上次同步」就默认云端已经是最新内容
     final pendingHint = provider.hasUnsyncedChanges ? '（本地有未同步的改动）' : '';
 
+    // 三种情况分开写：已成功同步过、从未成功且无报告、从未成功但留有报告
+    // （后者说明有过一次尝试没走完，需要把摘要带出来）
+    final String subtitle;
+    if (lastSyncTime != null) {
+      subtitle =
+          '${_formatTime(lastSyncTime)}${_describeReport(report)}$pendingHint';
+    } else if (report == null) {
+      subtitle = '尚未同步过';
+    } else {
+      subtitle = '尚未同步成功${_describeReport(report)}$pendingHint';
+    }
+
     return SettingTile(
       icon: Icons.schedule_outlined,
       title: '上次同步',
-      subtitle: lastSyncTime != null
-          ? '${_formatTime(lastSyncTime)}${_describeReport(report)}$pendingHint'
-          : '尚未同步过',
+      subtitle: subtitle,
       trailing: report == null
           ? null
           : const Icon(Icons.chevron_right, size: 20),
@@ -258,12 +269,12 @@ class SyncStatusSection extends StatelessWidget {
     return '${(duration.inSeconds / 60).ceil()} 分钟';
   }
 
-  /// 同步预演：比对差异但不传输文件，结果以提示条呈现
+  /// 同步预演：比对差异但不传输文件，明细以对话框呈现
   Future<void> _previewSync(BuildContext context) async {
-    final result = await context.read<CloudSyncProvider>().previewSync();
+    final result = await context.read<CloudSyncProvider>().previewPlan();
     if (!context.mounted) return;
 
-    SnackBarService.show(context, result.message);
+    await showSyncPreviewDialog(context, result);
   }
 
   /// 立即同步：手动执行一次完整的同步流程

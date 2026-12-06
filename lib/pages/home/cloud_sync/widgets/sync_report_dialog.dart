@@ -76,6 +76,26 @@ class SyncReportDialog extends StatelessWidget {
                 for (final failure in report.failures)
                   _buildFailureRow(theme, failure),
               ],
+              if (report.conflictCopyPaths.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                _buildSectionTitle(theme, '另存的双份文件'),
+                Text(
+                  '两端都改过同一文件时，本机版本被另存到下列位置',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                for (final path in report.conflictCopyPaths)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      path,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+              ],
               if (report.integrityMissingKeys.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 _buildSectionTitle(theme, '未能在云端确认的文件'),

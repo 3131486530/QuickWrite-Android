@@ -115,6 +115,11 @@ class CloudSyncProvider extends ChangeNotifier {
   /// 执行一次同步预演（仅统计差异，不传输文件）
   Future<CloudSyncResult> previewSync() => _service.previewSync();
 
+  /// 执行一次同步预演并取回待处理明细
+  ///
+  /// 设置页的预演对话框据此分组列出将要上传、下载、清理的文件
+  Future<SyncPreviewResult> previewPlan() => _service.previewPlan();
+
   /// 执行一次完整同步
   Future<CloudSyncResult> syncNow() => _service.syncNow();
 

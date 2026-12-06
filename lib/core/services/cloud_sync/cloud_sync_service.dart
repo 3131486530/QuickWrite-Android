@@ -315,8 +315,16 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     // 没推上去的内容，界面不该因为重启就又变回「已连接」的一派正常。
     // 风险预检未确认属于等待用户操作，不计入失败
     final lastReport = _config.lastSyncReport;
-    if (lastReport != null && !lastReport.success && !lastReport.cancelled) {
-      _lastSyncFailed = true;
+    if (lastReport != null && !lastReport.success) {
+      // 未完成（出错或被取消）说明计划没落地，本地仍可能有没推上去的内容；
+      // 只有此前成功同步过才需要在这里补标记，首次同步本就按未同步处理
+      if (_config.lastSyncTime != null) {
+        _setHasUnsyncedChanges(true);
+      }
+      // 风险预检未确认属于等待用户操作，不计入失败
+      if (!lastReport.cancelled) {
+        _lastSyncFailed = true;
+      }
     }
 
     // 本机连接配置已不完整时，重置连接状态
@@ -472,17 +480,29 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// 比对本地与远端的差异并统计待处理数量，不会传输或删除任何文件
   Future<CloudSyncResult> previewSync() async {
+    final result = await previewPlan();
+    return result.success
+        ? CloudSyncResult.success(result.message)
+        : CloudSyncResult.failure(result.message);
+  }
+
+  /// 生成同步预演明细
+  ///
+  /// 与 [previewSync] 共用同一套比对逻辑，额外把计划项带出来，
+  /// 供界面在真正同步前分组展示将要上传、下载、清理的文件；
+  /// 只是比对，不会改动本地或云端任何内容
+  Future<SyncPreviewResult> previewPlan() async {
     final engine = _engine;
     if (engine == null) {
-      return const CloudSyncResult.failure('请先连接云服务');
+      return SyncPreviewResult.failed('请先连接云服务');
     }
 
     _setBusy(true);
     try {
       final plan = await engine.buildPlan();
-      return CloudSyncResult.success(_describePlan(plan));
+      return SyncPreviewResult.done(plan: plan, message: _describePlan(plan));
     } catch (e) {
-      return CloudSyncResult.failure('同步预演失败：${describeRemoteError(e)}');
+      return SyncPreviewResult.failed('同步预演失败：${describeRemoteError(e)}');
     } finally {
       _setBusy(false);
     }
