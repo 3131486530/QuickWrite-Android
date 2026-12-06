@@ -112,6 +112,8 @@ class SyncStatusSection extends StatelessWidget {
               context,
               report,
               onConflictHandled: (conflict) => _handleConflict(context, conflict),
+              onEntriesDismissed: (failureKeys, integrityKeys) =>
+                  _dismissEntries(context, failureKeys, integrityKeys),
             ),
     );
   }
@@ -245,6 +247,8 @@ class SyncStatusSection extends StatelessWidget {
               context,
               report,
               onConflictHandled: (conflict) => _handleConflict(context, conflict),
+              onEntriesDismissed: (failureKeys, integrityKeys) =>
+                  _dismissEntries(context, failureKeys, integrityKeys),
             )
           : () => showSyncConflictDialog(
               appNavigatorKey,
@@ -265,6 +269,21 @@ class SyncStatusSection extends StatelessWidget {
     return context
         .read<CloudSyncProvider>()
         .markConflictCopiesHandled([conflict.copyPath]);
+  }
+
+  /// 标记同步明细已处理
+  ///
+  /// 失败明细与未确认条目都是事后复查的待办，核对完一条就该从设置页的
+  /// 提示里消失；这里只交出具体条目，统计口径由报告自己重算
+  Future<void> _dismissEntries(
+    BuildContext context,
+    List<String> failureKeys,
+    List<String> integrityKeys,
+  ) {
+    return context.read<CloudSyncProvider>().dismissReportEntries(
+      failureKeys: failureKeys,
+      integrityKeys: integrityKeys,
+    );
   }
 
   /// 底部操作按钮行：手动触发一次同步

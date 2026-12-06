@@ -786,6 +786,28 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// 记录用户已经确认过的报告条目
+  ///
+  /// 失败明细与「未能在云端确认」都是留给用户事后复查的记录，核对完一条
+  /// 就不该再占着位置；两类合并成一次写入，避免连点两次就写两遍配置。
+  /// 只动明细与计数，[SyncReport.success] 保持原值
+  Future<void> dismissReportEntries({
+    List<String> failureKeys = const [],
+    List<String> integrityKeys = const [],
+  }) async {
+    final before = _config.lastSyncReport;
+    if (before == null) return;
+
+    var report = before;
+    report = report.withoutFailures(failureKeys);
+    report = report.withoutIntegrityIssues(integrityKeys);
+    // 两个消减方法在没命中时都原样返回，据此判断是否真的变了
+    if (identical(report, before)) return;
+
+    await _persistSyncReport(report);
+    notifyListeners();
+  }
+
   /// 记录本次同步的结果报告
   ///
   /// 报告与配置一起落盘，写盘失败只影响界面上能看到的明细，

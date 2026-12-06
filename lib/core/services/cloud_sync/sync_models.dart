@@ -797,6 +797,76 @@ class SyncReport {
     );
   }
 
+  /// 去掉用户已经确认过的失败条目
+  ///
+  /// 失败明细同样是留给用户收尾的记录：原因已经自己排查掉、或者
+  /// 准备等下次同步再看的条目，不该每次都占着位置。这里只改动明细与
+  /// 计数，[success] 保持原值——那次同步确实没有完整成功，不能因为
+  /// 用户点了「已处理」就把历史结论改成成功
+  SyncReport withoutFailures(Iterable<String> failureKeys) {
+    final keys = failureKeys.toSet();
+    if (keys.isEmpty || failures.isEmpty) return this;
+
+    final remaining = [
+      for (final failure in failures)
+        if (!keys.contains(failure.key)) failure,
+    ];
+    if (remaining.length == failures.length) return this;
+
+    return _copyWith(failures: remaining, failedCount: remaining.length);
+  }
+
+  /// 去掉用户已经确认过的「未能在云端确认」条目
+  ///
+  /// 与 [withoutFailures] 同理：条目由用户自己核对后勾销，
+  /// 计数跟着剩下的条目走
+  SyncReport withoutIntegrityIssues(Iterable<String> keys) {
+    final target = keys.toSet();
+    if (target.isEmpty || integrityMissingKeys.isEmpty) return this;
+
+    final remaining = [
+      for (final key in integrityMissingKeys)
+        if (!target.contains(key)) key,
+    ];
+    if (remaining.length == integrityMissingKeys.length) return this;
+
+    return _copyWith(
+      integrityMissingKeys: remaining,
+      integrityIssueCount: remaining.length,
+    );
+  }
+
+  /// 复制一份报告并替换指定字段
+  ///
+  /// 明细消减只影响自己那一段，其余统计与结论原样带走；
+  /// 集中在一处改，避免每加一种可消减明细就复制一遍全部字段
+  SyncReport _copyWith({
+    int? failedCount,
+    int? integrityIssueCount,
+    List<String>? integrityMissingKeys,
+    List<SyncReportFailure>? failures,
+  }) {
+    return SyncReport(
+      finishedAt: finishedAt,
+      success: success,
+      message: message,
+      cancelled: cancelled,
+      rateLimited: rateLimited,
+      uploadCount: uploadCount,
+      downloadCount: downloadCount,
+      deleteRemoteCount: deleteRemoteCount,
+      conflictCount: conflictCount,
+      failedCount: failedCount ?? this.failedCount,
+      abortedCount: abortedCount,
+      integrityIssueCount: integrityIssueCount ?? this.integrityIssueCount,
+      integrityMissingKeys:
+          integrityMissingKeys ?? this.integrityMissingKeys,
+      conflictCopyPaths: conflictCopyPaths,
+      conflictCopies: conflictCopies,
+      failures: failures ?? this.failures,
+    );
+  }
+
   /// 是否还有值得展开给用户看的明细
   bool get hasDetails =>
       failures.isNotEmpty ||

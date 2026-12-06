@@ -3,49 +3,84 @@ import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'sync_conflict_dialog.dart';
 
+/// 明细处理回调：分别交出失败明细与未确认文件的键
+///
+/// 两个列表一次交给上层，是为了让「连点两条」只写一次配置
+typedef SyncReportEntriesDismissed = Future<void> Function(
+  List<String> failureKeys,
+  List<String> integrityKeys,
+);
+
 /// 展示上次同步的结果明细
 ///
 /// 报告本身已随配置落盘，因此这里既能展示刚结束的一次同步，
 /// 也能展示应用重启之前留下的那次结果
+///
+/// [onConflictHandled] 冲突副本被替换掉之后的回调
+/// [onEntriesDismissed] 失败明细或未确认条目被标记为已处理之后的回调，
+/// 两个列表分别对应失败条目与未能在云端确认的文件键
 Future<void> showSyncReportDialog(
   BuildContext context,
   SyncReport report, {
   Future<void> Function(SyncConflictCopy conflict)? onConflictHandled,
+  SyncReportEntriesDismissed? onEntriesDismissed,
 }) {
   return showDialog<void>(
     context: context,
     builder: (context) => SyncReportDialog(
       report: report,
       onConflictHandled: onConflictHandled,
+      onEntriesDismissed: onEntriesDismissed,
     ),
   );
 }
 
 /// 上次同步结果明细对话框
-class SyncReportDialog extends StatelessWidget {
+class SyncReportDialog extends StatefulWidget {
   /// 待展示的同步报告
   final SyncReport report;
 
   /// 从明细里处理掉某个冲突副本之后的回调
   final Future<void> Function(SyncConflictCopy conflict)? onConflictHandled;
 
+  /// 明细被标记为已处理之后的回调
+  final SyncReportEntriesDismissed? onEntriesDismissed;
+
   const SyncReportDialog({
     super.key,
     required this.report,
     this.onConflictHandled,
+    this.onEntriesDismissed,
   });
+
+  @override
+  State<SyncReportDialog> createState() => _SyncReportDialogState();
+}
+
+class _SyncReportDialogState extends State<SyncReportDialog> {
+  /// 当前展示的报告
+  ///
+  /// 用户逐条标记已处理后只改本地这一份，界面立刻少一行；
+  /// 真正落盘由回调交给服务层完成
+  late SyncReport _report = widget.report;
+
+  /// 本次打开弹窗后标记掉的条目数量
+  ///
+  /// 用于在明细全部清空后说明「不是没问题，是都处理过了」，
+  /// 否则一屏只剩结论会让人以为明细丢了
+  int _dismissedCount = 0;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final accent = report.success ? colorScheme.primary : colorScheme.error;
+    final accent = _report.success ? colorScheme.primary : colorScheme.error;
 
     return AlertDialog(
       title: Row(
         children: [
           Icon(
-            report.success
+            _report.success
                 ? Icons.cloud_done_outlined
                 : Icons.cloud_off_outlined,
             size: 20,
@@ -68,14 +103,14 @@ class SyncReportDialog extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                '时间：${_formatTime(report.finishedAt)}',
+                '时间：${_formatTime(_report.finishedAt)}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 12),
               ..._buildCountRows(theme),
-              if (report.rateLimited) ...[
+              if (_report.rateLimited) ...[
                 const SizedBox(height: 12),
                 _buildNote(
                   theme,
@@ -83,14 +118,20 @@ class SyncReportDialog extends StatelessWidget {
                   colorScheme.tertiary,
                 ),
               ],
-              if (report.failures.isNotEmpty) ...[
+              if (_report.failures.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 _buildSectionTitle(theme, '失败明细'),
-                for (final failure in report.failures)
+                Text(
+                  '核对过原因后可标记为已处理，不再重复提示',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                for (final failure in _report.failures)
                   _buildFailureRow(theme, failure),
               ],
-              if (report.conflictCopyPaths.isNotEmpty ||
-                  report.conflictCopies.isNotEmpty) ...[
+              if (_report.conflictCopyPaths.isNotEmpty ||
+                  _report.conflictCopies.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 _buildSectionTitle(theme, '另存的双份文件'),
                 Text(
@@ -99,7 +140,7 @@ class SyncReportDialog extends StatelessWidget {
                     color: colorScheme.onSurfaceVariant,
                   ),
                 ),
-                for (final path in report.conflictCopyPaths)
+                for (final path in _report.conflictCopyPaths)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
@@ -111,37 +152,46 @@ class SyncReportDialog extends StatelessWidget {
                   ),
                 // 报告是事后复查的地方：看完「多出了哪几份」通常会接着处理，
                 // 这里直接给一个能逐个对比、用副本替换的入口
-                if (report.conflictCopies.isNotEmpty)
+                if (_report.conflictCopies.isNotEmpty)
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton(
                       onPressed: () => showSyncConflictDialog(
                         appNavigatorKey,
-                        report.conflictCopies,
-                        onHandled: onConflictHandled,
+                        _report.conflictCopies,
+                        onHandled: _handleConflictHandled,
                       ),
-                      child: Text('处理这些副本（${report.conflictCopies.length}）'),
+                      child: Text(
+                        '处理这些副本（${_report.conflictCopies.length}）',
+                      ),
                     ),
                   ),
               ],
-              if (report.integrityMissingKeys.isNotEmpty) ...[
+              if (_report.integrityMissingKeys.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 _buildSectionTitle(theme, '未能在云端确认的文件'),
-                for (final key in report.integrityMissingKeys)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      key,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
+                Text(
+                  '上传后云端查不到这些文件，自查过云端内容后可标记为已处理',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
                   ),
+                ),
+                for (final key in _report.integrityMissingKeys)
+                  _buildIntegrityRow(theme, key),
               ],
-              if (report.message.trim().isNotEmpty) ...[
+              if (_report.message.trim().isNotEmpty) ...[
                 const SizedBox(height: 16),
                 _buildSectionTitle(theme, '结果说明'),
-                Text(report.message, style: theme.textTheme.bodySmall),
+                Text(_report.message, style: theme.textTheme.bodySmall),
+              ],
+              // 明细被清空后补一句去向，避免用户以为明细读取失败
+              if (_dismissedCount > 0) ...[
+                const SizedBox(height: 16),
+                _buildNote(
+                  theme,
+                  '已标记处理的条目不再重复提示；下次同步成功后会整份结果更新',
+                  colorScheme.onSurfaceVariant,
+                ),
               ],
             ],
           ),
@@ -158,8 +208,8 @@ class SyncReportDialog extends StatelessWidget {
 
   /// 报告结论：区分未执行、未完成与成功三种情况
   String get _headline {
-    if (report.cancelled) return '本次同步未执行';
-    return report.success ? '同步成功' : '同步未完成';
+    if (_report.cancelled) return '本次同步未执行';
+    return _report.success ? '同步成功' : '同步未完成';
   }
 
   /// 各项数量统计，数量为 0 的项不展示，避免一屏都是 0
@@ -170,18 +220,18 @@ class SyncReportDialog extends StatelessWidget {
       rows.add(_buildCountRow(theme, label, '$count 个'));
     }
 
-    add('上传', report.uploadCount);
-    add('下载', report.downloadCount);
-    add('清理云端伴生文件', report.deleteRemoteCount);
-    add('保留双份', report.conflictCount);
-    add('失败', report.failedCount);
-    add('因限流未处理', report.abortedCount);
-    add('未能在云端确认', report.integrityIssueCount);
+    add('上传', _report.uploadCount);
+    add('下载', _report.downloadCount);
+    add('清理云端伴生文件', _report.deleteRemoteCount);
+    add('保留双份', _report.conflictCount);
+    add('失败', _report.failedCount);
+    add('因限流未处理', _report.abortedCount);
+    add('未能在云端确认', _report.integrityIssueCount);
 
     if (rows.isEmpty) {
       rows.add(
         Text(
-          report.success ? '本轮没有需要传输的内容' : '本轮没有可统计的传输记录',
+          _report.success ? '本轮没有需要传输的内容' : '本轮没有可统计的传输记录',
           style: theme.textTheme.bodySmall,
         ),
       );
@@ -207,30 +257,117 @@ class SyncReportDialog extends StatelessWidget {
     );
   }
 
-  /// 单条失败明细：文件键一行，失败原因紧随其后
+  /// 单条失败明细：文件键一行，失败原因紧随其后，右侧可标记已处理
   Widget _buildFailureRow(ThemeData theme, SyncReportFailure failure) {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            failure.key,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w600,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  failure.key,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  failure.rateLimited
+                      ? '${failure.message}（服务端限流）'
+                      : failure.message,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ),
-          Text(
-            failure.rateLimited ? '${failure.message}（服务端限流）' : failure.message,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
+          _buildDismissButton(() => _dismissFailure(failure)),
         ],
       ),
     );
+  }
+
+  /// 单条未确认文件：键名一行，右侧可标记已处理
+  Widget _buildIntegrityRow(ThemeData theme, String key) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            key,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+        _buildDismissButton(() => _dismissIntegrity(key)),
+      ],
+    );
+  }
+
+  /// 标记为已处理的按钮
+  Widget _buildDismissButton(VoidCallback onPressed) {
+    return IconButton(
+      onPressed: onPressed,
+      icon: const Icon(Icons.check, size: 18),
+      tooltip: '标记为已处理',
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+    );
+  }
+
+  /// 冲突副本被替换掉之后同步刷新本弹窗
+  ///
+  /// 弹窗展示的是打开那一刻的快照，处理完不减去这一份，
+  /// 用户会以为刚才的确认没生效
+  Future<void> _handleConflictHandled(SyncConflictCopy conflict) async {
+    setState(() {
+      _report = _report.withoutConflicts([conflict.copyPath]);
+    });
+    try {
+      await widget.onConflictHandled?.call(conflict);
+    } catch (e) {
+      debugPrint('冲突副本处理状态回写失败: $e');
+    }
+  }
+
+  /// 标记一条失败明细为已处理
+  Future<void> _dismissFailure(SyncReportFailure failure) async {
+    setState(() {
+      _report = _report.withoutFailures([failure.key]);
+      _dismissedCount++;
+    });
+    await _persist([failure.key], const []);
+  }
+
+  /// 标记一条未确认文件为已处理
+  Future<void> _dismissIntegrity(String key) async {
+    setState(() {
+      _report = _report.withoutIntegrityIssues([key]);
+      _dismissedCount++;
+    });
+    await _persist(const [], [key]);
+  }
+
+  /// 把标记结果交给上层落盘
+  ///
+  /// 界面已经先更新了，写盘失败不该把用户的点击弹回去，
+  /// 所以这里只留调试日志：下次同步会整份结果覆盖
+  Future<void> _persist(
+    List<String> failureKeys,
+    List<String> integrityKeys,
+  ) async {
+    try {
+      await widget.onEntriesDismissed?.call(failureKeys, integrityKeys);
+    } catch (e) {
+      debugPrint('同步明细处理状态回写失败: $e');
+    }
   }
 
   /// 分组小标题
