@@ -1020,12 +1020,14 @@ class _SettingPanelState extends State<SettingPanel>
       groups: provider.settingGroups,
       initialGroupUuid: initialGroupUuid,
       onCreated: (settingItem) {
-        // 创建成功后打开设定项，并在内容加载完成后聚焦第一个节点
+        // 创建成功后打开设定项
+        // 这里不再自动聚焦第一个节点：内容读取完成后主动聚焦会拉起输入法，
+        // 而此时目录卡片正在收起，焦点随即丢失又收起键盘，表现为输入法闪动；
+        // 章节创建同样是只打开、不自动聚焦
         provider.openTab(EditorTab(
           id: settingItem.uuid,
           title: settingItem.title,
           type: EditorTabType.settings,
-          autoFocusFirstNode: true,
         ));
         // 移动端收起目录卡片，避免遮挡刚打开的设定项
         closeMobileContentsPanelAfterDialog(context);

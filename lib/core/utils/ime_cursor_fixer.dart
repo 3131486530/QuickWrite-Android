@@ -312,9 +312,18 @@ Future<void> dismissSoftKeyboardAndPop(BuildContext context) async {
 
   Navigator.of(context).pop();
 
-  // 出栈当帧与稍后一小段时间各补一次，覆盖焦点回落的时机差
-  WidgetsBinding.instance.addPostFrameCallback((_) => hideSoftKeyboardOnly());
-  unawaited(
-    Future<void>.delayed(const Duration(milliseconds: 120), hideSoftKeyboardOnly),
-  );
+  // 出栈后的一小段时间内持续隐藏键盘：路由出栈会把焦点交还下层路由记住的输入框，
+  // 下层编辑器也可能在内容读取完成后主动聚焦，两者都会重新拉起键盘
+  unawaited(_suppressSoftKeyboardWindow());
+}
+
+/// 在弹窗出栈后的一小段时间内持续隐藏软键盘
+///
+/// 单次隐藏只能压住出栈当帧的键盘反弹，而下层编辑器的主动聚焦往往延迟到
+/// 内容加载完成之后，因此按帧间隔连续隐藏一小段时间，覆盖这段时机差
+Future<void> _suppressSoftKeyboardWindow() async {
+  for (var i = 0; i < 10; i++) {
+    await hideSoftKeyboardOnly();
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+  }
 }
