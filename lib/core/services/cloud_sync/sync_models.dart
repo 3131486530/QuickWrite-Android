@@ -503,6 +503,12 @@ class SyncSummary {
   /// 这些项目在下次同步时会被重新纳入，不会丢失
   final int abortedCount;
 
+  /// 因服务端限流而提前中止时未处理的项目键
+  ///
+  /// 与 [abortedCount] 一起记录：数量用于结论与提示文案，
+  /// 具体是哪些文件则留给用户事后核对，不必等下一次同步再猜
+  final List<String> abortedKeys;
+
   /// 元数据写回本地的实体数量
   final int metadataUpsertCount;
 
@@ -534,6 +540,7 @@ class SyncSummary {
   const SyncSummary({
     required this.outcomes,
     this.abortedCount = 0,
+    this.abortedKeys = const [],
     this.metadataUpsertCount = 0,
     this.metadataRemovalCount = 0,
     this.metadataRemoteFileCount = 0,
@@ -633,6 +640,12 @@ class SyncReport {
   /// 因限流未处理、留待下次同步的项目数量
   final int abortedCount;
 
+  /// 因限流未处理的项目键（仅保留前若干项）
+  ///
+  /// 只记键不记原因：未处理不是失败，用户需要的是「轮到哪几个了」，
+  /// 这些文件下次同步会自动重新纳入
+  final List<String> abortedKeys;
+
   /// 完整性校验未通过的上传文件数量
   final int integrityIssueCount;
 
@@ -672,6 +685,7 @@ class SyncReport {
     this.conflictCount = 0,
     this.failedCount = 0,
     this.abortedCount = 0,
+    this.abortedKeys = const [],
     this.integrityIssueCount = 0,
     this.integrityMissingKeys = const [],
     this.conflictCopyPaths = const [],
@@ -704,6 +718,9 @@ class SyncReport {
       conflictCount: summary.conflictCount,
       failedCount: summary.failedCount,
       abortedCount: summary.abortedCount,
+      abortedKeys: summary.abortedKeys
+          .take(maxDetailCount)
+          .toList(growable: false),
       integrityIssueCount: summary.integrityIssueCount,
       integrityMissingKeys: summary.integrityMissingKeys
           .take(maxDetailCount)
@@ -836,12 +853,36 @@ class SyncReport {
     );
   }
 
+  /// 去掉用户已经确认过的限流待办
+  ///
+  /// 因限流没轮到的文件不是失败，只是排到了下次；用户看过这一批之后
+  /// 就没有必要每次都列出来。明细只留了前若干项，数量却是整批的，
+  /// 因此按实际勾掉的条数递减，避免把剩余数算成 0
+  SyncReport withoutAborted(Iterable<String> keys) {
+    final target = keys.toSet();
+    if (target.isEmpty || abortedKeys.isEmpty) return this;
+
+    final remaining = [
+      for (final key in abortedKeys)
+        if (!target.contains(key)) key,
+    ];
+    final removed = abortedKeys.length - remaining.length;
+    if (removed == 0) return this;
+
+    return _copyWith(
+      abortedKeys: remaining,
+      abortedCount: abortedCount > removed ? abortedCount - removed : 0,
+    );
+  }
+
   /// 复制一份报告并替换指定字段
   ///
   /// 明细消减只影响自己那一段，其余统计与结论原样带走；
   /// 集中在一处改，避免每加一种可消减明细就复制一遍全部字段
   SyncReport _copyWith({
     int? failedCount,
+    int? abortedCount,
+    List<String>? abortedKeys,
     int? integrityIssueCount,
     List<String>? integrityMissingKeys,
     List<SyncReportFailure>? failures,
@@ -857,7 +898,8 @@ class SyncReport {
       deleteRemoteCount: deleteRemoteCount,
       conflictCount: conflictCount,
       failedCount: failedCount ?? this.failedCount,
-      abortedCount: abortedCount,
+      abortedCount: abortedCount ?? this.abortedCount,
+      abortedKeys: abortedKeys ?? this.abortedKeys,
       integrityIssueCount: integrityIssueCount ?? this.integrityIssueCount,
       integrityMissingKeys:
           integrityMissingKeys ?? this.integrityMissingKeys,
@@ -871,6 +913,7 @@ class SyncReport {
   bool get hasDetails =>
       failures.isNotEmpty ||
       integrityMissingKeys.isNotEmpty ||
+      abortedKeys.isNotEmpty ||
       conflictCopyPaths.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
@@ -884,6 +927,7 @@ class SyncReport {
     'conflictCount': conflictCount,
     'failedCount': failedCount,
     'abortedCount': abortedCount,
+    'abortedKeys': abortedKeys,
     'integrityIssueCount': integrityIssueCount,
     'integrityMissingKeys': integrityMissingKeys,
     'conflictCopyPaths': conflictCopyPaths,
@@ -904,6 +948,7 @@ class SyncReport {
         ? DateTime.tryParse(rawFinishedAt)
         : null;
 
+    final rawAbortedKeys = json['abortedKeys'];
     final rawMissingKeys = json['integrityMissingKeys'];
     final rawConflictCopies = json['conflictCopyPaths'];
     final rawConflictPairs = json['conflictCopies'];
@@ -920,6 +965,10 @@ class SyncReport {
       conflictCount: _readReportInt(json['conflictCount']),
       failedCount: _readReportInt(json['failedCount']),
       abortedCount: _readReportInt(json['abortedCount']),
+      // 旧版本配置没有这个字段，缺失时按空列表处理
+      abortedKeys: rawAbortedKeys is List
+          ? rawAbortedKeys.whereType<String>().toList(growable: false)
+          : const [],
       integrityIssueCount: _readReportInt(json['integrityIssueCount']),
       integrityMissingKeys: rawMissingKeys is List
           ? rawMissingKeys.whereType<String>().toList(growable: false)

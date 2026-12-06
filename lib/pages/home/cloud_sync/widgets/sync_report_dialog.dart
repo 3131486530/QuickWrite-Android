@@ -3,12 +3,13 @@ import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'sync_conflict_dialog.dart';
 
-/// 明细处理回调：分别交出失败明细与未确认文件的键
+/// 明细处理回调：分别交出失败明细、未确认文件与限流待办的键
 ///
-/// 两个列表一次交给上层，是为了让「连点两条」只写一次配置
+/// 三个列表一次交给上层，是为了让「连点两条」只写一次配置
 typedef SyncReportEntriesDismissed = Future<void> Function(
   List<String> failureKeys,
   List<String> integrityKeys,
+  List<String> abortedKeys,
 );
 
 /// 展示上次同步的结果明细
@@ -17,8 +18,8 @@ typedef SyncReportEntriesDismissed = Future<void> Function(
 /// 也能展示应用重启之前留下的那次结果
 ///
 /// [onConflictHandled] 冲突副本被替换掉之后的回调
-/// [onEntriesDismissed] 失败明细或未确认条目被标记为已处理之后的回调，
-/// 两个列表分别对应失败条目与未能在云端确认的文件键
+/// [onEntriesDismissed] 失败明细、未确认文件或限流待办被标记已处理后的回调，
+/// 三个列表分别对应失败条目、未能在云端确认的文件键与因限流没轮到的文件键
 Future<void> showSyncReportDialog(
   BuildContext context,
   SyncReport report, {
@@ -110,7 +111,8 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
               ),
               const SizedBox(height: 12),
               ..._buildCountRows(theme),
-              if (_report.rateLimited) ...[
+              // 有明细时这段提示是多余的，明细段自己会说清是哪些文件
+              if (_report.rateLimited && _report.abortedKeys.isEmpty) ...[
                 const SizedBox(height: 12),
                 _buildNote(
                   theme,
@@ -167,6 +169,19 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
                     ),
                   ),
               ],
+              if (_report.abortedKeys.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                _buildSectionTitle(theme, '因限流没轮到的文件'),
+                Text(
+                  '服务端限流后暂停派发，这些文件会在下次同步自动重新纳入；'
+                  '确认后会从提示中移除',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                for (final key in _report.abortedKeys)
+                  _buildKeyRow(theme, key, () => _dismissAborted(key)),
+              ],
               if (_report.integrityMissingKeys.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 _buildSectionTitle(theme, '未能在云端确认的文件'),
@@ -177,7 +192,7 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
                   ),
                 ),
                 for (final key in _report.integrityMissingKeys)
-                  _buildIntegrityRow(theme, key),
+                  _buildKeyRow(theme, key, () => _dismissIntegrity(key)),
               ],
               if (_report.message.trim().isNotEmpty) ...[
                 const SizedBox(height: 16),
@@ -293,8 +308,11 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
     );
   }
 
-  /// 单条未确认文件：键名一行，右侧可标记已处理
-  Widget _buildIntegrityRow(ThemeData theme, String key) {
+  /// 单条文件键：键名一行，右侧可标记已处理
+  ///
+  /// 「未能在云端确认」与「因限流没轮到」都只是列一串键，
+  /// 展示形式一致，差别只在勾销后落到哪个字段
+  Widget _buildKeyRow(ThemeData theme, String key, VoidCallback onDismiss) {
     return Row(
       children: [
         Expanded(
@@ -305,7 +323,7 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
             style: theme.textTheme.bodySmall,
           ),
         ),
-        _buildDismissButton(() => _dismissIntegrity(key)),
+        _buildDismissButton(onDismiss),
       ],
     );
   }
@@ -343,7 +361,7 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
       _report = _report.withoutFailures([failure.key]);
       _dismissedCount++;
     });
-    await _persist([failure.key], const []);
+    await _persist([failure.key], const [], const []);
   }
 
   /// 标记一条未确认文件为已处理
@@ -352,7 +370,19 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
       _report = _report.withoutIntegrityIssues([key]);
       _dismissedCount++;
     });
-    await _persist(const [], [key]);
+    await _persist(const [], [key], const []);
+  }
+
+  /// 标记一条限流待办为已处理
+  ///
+  /// 勾掉的是「已看过、知道留到下次」这件事，不是让文件跳过同步：
+  /// 下次同步仍会照常重新纳入
+  Future<void> _dismissAborted(String key) async {
+    setState(() {
+      _report = _report.withoutAborted([key]);
+      _dismissedCount++;
+    });
+    await _persist(const [], const [], [key]);
   }
 
   /// 把标记结果交给上层落盘
@@ -362,9 +392,14 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
   Future<void> _persist(
     List<String> failureKeys,
     List<String> integrityKeys,
+    List<String> abortedKeys,
   ) async {
     try {
-      await widget.onEntriesDismissed?.call(failureKeys, integrityKeys);
+      await widget.onEntriesDismissed?.call(
+        failureKeys,
+        integrityKeys,
+        abortedKeys,
+      );
     } catch (e) {
       debugPrint('同步明细处理状态回写失败: $e');
     }

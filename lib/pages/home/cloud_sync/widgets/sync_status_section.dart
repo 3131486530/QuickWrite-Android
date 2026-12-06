@@ -112,8 +112,8 @@ class SyncStatusSection extends StatelessWidget {
               context,
               report,
               onConflictHandled: (conflict) => _handleConflict(context, conflict),
-              onEntriesDismissed: (failureKeys, integrityKeys) =>
-                  _dismissEntries(context, failureKeys, integrityKeys),
+              onEntriesDismissed: (failureKeys, integrityKeys, abortedKeys) =>
+                  _dismissEntries(context, failureKeys, integrityKeys, abortedKeys),
             ),
     );
   }
@@ -247,8 +247,8 @@ class SyncStatusSection extends StatelessWidget {
               context,
               report,
               onConflictHandled: (conflict) => _handleConflict(context, conflict),
-              onEntriesDismissed: (failureKeys, integrityKeys) =>
-                  _dismissEntries(context, failureKeys, integrityKeys),
+              onEntriesDismissed: (failureKeys, integrityKeys, abortedKeys) =>
+                  _dismissEntries(context, failureKeys, integrityKeys, abortedKeys),
             )
           : () => showSyncConflictDialog(
               appNavigatorKey,
@@ -279,10 +279,12 @@ class SyncStatusSection extends StatelessWidget {
     BuildContext context,
     List<String> failureKeys,
     List<String> integrityKeys,
+    List<String> abortedKeys,
   ) {
     return context.read<CloudSyncProvider>().dismissReportEntries(
       failureKeys: failureKeys,
       integrityKeys: integrityKeys,
+      abortedKeys: abortedKeys,
     );
   }
 

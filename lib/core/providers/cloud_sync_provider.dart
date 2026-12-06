@@ -139,15 +139,17 @@ class CloudSyncProvider extends ChangeNotifier {
   Future<void> markConflictCopiesHandled(Iterable<String> copyPaths) =>
       _service.markConflictCopiesHandled(copyPaths);
 
-  /// 标记报告里的失败明细或未确认条目为已处理
+  /// 标记报告里的失败明细、未确认条目或限流待办为已处理
   ///
   /// 这些条目属于事后复查的待办，用户确认过后不再重复提示
   Future<void> dismissReportEntries({
     List<String> failureKeys = const [],
     List<String> integrityKeys = const [],
+    List<String> abortedKeys = const [],
   }) => _service.dismissReportEntries(
     failureKeys: failureKeys,
     integrityKeys: integrityKeys,
+    abortedKeys: abortedKeys,
   );
 
   // ================= 同步设置更新 =================

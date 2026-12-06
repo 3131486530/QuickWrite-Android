@@ -166,6 +166,13 @@ class SyncEngine {
       () => rateLimited,
       onProgress: onProgress,
     );
+    // 限流后不再派发新任务，计划里没轮到的那批要记下键：
+    // 只报「还剩 N 个」时用户无法判断是不是某个重要文件被跳过了
+    final doneKeys = {for (final outcome in outcomes) outcome.key};
+    final abortedKeys = [
+      for (final item in plan.items)
+        if (!doneKeys.contains(item.key)) item.key,
+    ];
     final integrityMissingKeys = await _applyUploadBaselines(plan, outcomes);
     // 扫描阶段可能更新了章节正文的哈希缓存，统一落盘以便下次同步直接复用
     await _stateStore.save();
@@ -173,6 +180,7 @@ class SyncEngine {
     return SyncSummary(
       outcomes: outcomes,
       abortedCount: plan.items.length - outcomes.length,
+      abortedKeys: abortedKeys,
       metadataUpsertCount: metadataResult.upsertCount,
       metadataRemovalCount: metadataResult.removalCount,
       metadataRemoteFileCount: metadataResult.remoteFileCount,
