@@ -194,6 +194,10 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
       return;
     }
 
+    // 校验通过后先收起输入法：弹窗关闭时键盘才不会「弹出又收起」
+    await dismissSoftKeyboard();
+    if (!mounted) return;
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -250,6 +254,10 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
       setState(() => _errorMessage = '请输入书名');
       return;
     }
+
+    // 校验通过后先收起输入法：弹窗关闭时键盘才不会「弹出又收起」
+    await dismissSoftKeyboard();
+    if (!mounted) return;
 
     setState(() {
       _isLoading = true;
@@ -331,12 +339,20 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
   }
 
   /// 处理提交（根据模式调用不同方法）
-  void _handleSubmit() {
+  Future<void> _handleSubmit() async {
     if (_isEditMode) {
-      _handleUpdate();
+      await _handleUpdate();
     } else {
-      _handleCreate();
+      await _handleCreate();
     }
+  }
+
+  /// 取消并关闭弹窗
+  Future<void> _handleCancel() async {
+    // 关闭前先收起输入法，避免弹窗关闭时键盘先弹出再收起
+    await dismissSoftKeyboard();
+    if (!mounted) return;
+    Navigator.of(context).pop();
   }
 
   @override
@@ -600,7 +616,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
           width: 80,
           height: 36,
           child: TextButton(
-            onPressed: _isLoading ? null : () => Navigator.of(context).pop(),
+            onPressed: _isLoading ? null : _handleCancel,
             child: const Text('取消'),
           ),
         ),

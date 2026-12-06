@@ -277,3 +277,18 @@ class _ImeCursorFixerWrapperState extends State<ImeCursorFixerWrapper> with Widg
     return widget.child;
   }
 }
+
+/// 主动收起软键盘并释放当前输入焦点
+///
+/// 弹窗内的输入框在弹窗关闭时仍持有焦点，键盘会随焦点回落「先弹出再收起」，
+/// 表现为明显的闪动。因此在触发创建 / 确认 / 取消的第一时间就收起键盘，
+/// 再执行弹窗关闭或数据提交。
+Future<void> dismissSoftKeyboard() async {
+  // 先释放焦点，避免 pop 之后框架把焦点交还给下层输入框而再次拉起键盘
+  FocusManager.instance.primaryFocus?.unfocus(disposition: UnfocusDisposition.scope);
+  try {
+    await SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+  } catch (_) {
+    // 部分平台或测试环境未实现 TextInput 通道，忽略即可
+  }
+}

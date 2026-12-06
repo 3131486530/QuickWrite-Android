@@ -135,6 +135,10 @@ class _NewChapterDialogContentState extends State<_NewChapterDialogContent>
       return;
     }
 
+    // 校验通过后先收起输入法：弹窗关闭时键盘才不会「弹出又收起」
+    await dismissSoftKeyboard();
+    if (!mounted) return;
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -184,6 +188,10 @@ class _NewChapterDialogContentState extends State<_NewChapterDialogContent>
       return;
     }
 
+    // 校验通过后先收起输入法：弹窗关闭时键盘才不会「弹出又收起」
+    await dismissSoftKeyboard();
+    if (!mounted) return;
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -213,12 +221,20 @@ class _NewChapterDialogContentState extends State<_NewChapterDialogContent>
   }
 
   /// 执行创建操作
-  void _handleCreate() {
+  Future<void> _handleCreate() async {
     if (_pageIndex == 0) {
-      _handleCreateChapter();
+      await _handleCreateChapter();
     } else {
-      _handleCreateVolume();
+      await _handleCreateVolume();
     }
+  }
+
+  /// 取消并关闭弹窗
+  Future<void> _handleCancel() async {
+    // 关闭前先收起输入法，避免弹窗关闭时键盘先弹出再收起
+    await dismissSoftKeyboard();
+    if (!mounted) return;
+    Navigator.of(context).pop();
   }
 
   @override
@@ -289,7 +305,7 @@ class _NewChapterDialogContentState extends State<_NewChapterDialogContent>
           ),
         ),
         // 复用统一弹窗的关闭按钮
-        DialogCloseButton(onPressed: () => Navigator.of(context).pop()),
+        DialogCloseButton(onPressed: _handleCancel),
       ],
     );
   }
@@ -410,7 +426,7 @@ class _NewChapterDialogContentState extends State<_NewChapterDialogContent>
           width: 80,
           height: 36,
           child: TextButton(
-            onPressed: _isLoading ? null : () => Navigator.of(context).pop(),
+            onPressed: _isLoading ? null : _handleCancel,
             child: const Text('取消'),
           ),
         ),

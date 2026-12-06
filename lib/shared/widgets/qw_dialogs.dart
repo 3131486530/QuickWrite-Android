@@ -317,7 +317,11 @@ class _MobileDialogSheet extends StatelessWidget {
     final bool hasTitleArea =
         title.isNotEmpty || titleIcon != null || subtitle != null;
     final VoidCallback? closeAction = showCloseButton && interactive
-        ? () => Navigator.of(context).maybePop()
+        ? () async {
+            // 关闭前先收起输入法，避免弹窗消失时键盘先弹出再收起
+            await dismissSoftKeyboard();
+            if (context.mounted) Navigator.of(context).maybePop();
+          }
         : null;
 
     if (!hasTitleArea) {
@@ -619,6 +623,16 @@ class _DraggableDialogState extends State<_DraggableDialog> {
     return notifier == null || notifier.value;
   }
 
+  /// 关闭弹窗：先收起输入法再 pop
+  ///
+  /// 输入框仍持有焦点时直接关闭弹窗，键盘会随焦点回落先弹出再收起，
+  /// 出现明显闪动；因此先释放焦点并收起键盘，再执行关闭
+  Future<void> _handleClose() async {
+    await dismissSoftKeyboard();
+    if (!mounted) return;
+    Navigator.of(context).pop();
+  }
+
   /// 标题栏是否带副标题
   ///
   /// 带副标题时标题区域纵向较高，关闭按钮需要上移与标题首行对齐
@@ -766,9 +780,7 @@ class _DraggableDialogState extends State<_DraggableDialog> {
                       offset: Offset(0, _hasSubtitle ? -_subtitleCloseRise : 0),
                       child: DialogCloseButton(
                         large: _hasLargeCloseButton,
-                        onPressed: interactive
-                            ? () => Navigator.of(context).pop()
-                            : null,
+                        onPressed: interactive ? _handleClose : null,
                       ),
                     ),
                 ],
@@ -782,7 +794,7 @@ class _DraggableDialogState extends State<_DraggableDialog> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(0, 10, 10, 0),
                 child: DialogCloseButton(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: _handleClose,
                 ),
               ),
             ),
@@ -983,6 +995,10 @@ class _InputDialogContentState extends State<_InputDialogContent> {
       return;
     }
 
+    // 校验通过后先收起输入法：否则提交完成关闭弹窗时键盘会「弹出又收起」
+    await dismissSoftKeyboard();
+    if (!mounted) return;
+
     setState(() => _isLoading = true);
 
     final error = await widget.onConfirm(value);
@@ -993,10 +1009,21 @@ class _InputDialogContentState extends State<_InputDialogContent> {
           _errorMessage = error;
           _isLoading = false;
         });
+        // 提交失败需要继续修改，交还焦点便于直接编辑
+        _focusNode.requestFocus();
       } else {
         Navigator.of(context).pop();
       }
     }
+  }
+
+  /// 取消并关闭弹窗
+  ///
+  /// 关闭前先收起输入法，避免键盘随焦点回落先弹出再收起
+  Future<void> _handleCancel() async {
+    await dismissSoftKeyboard();
+    if (!mounted) return;
+    Navigator.of(context).pop();
   }
 
   @override
@@ -1064,9 +1091,7 @@ class _InputDialogContentState extends State<_InputDialogContent> {
               ),
               const SizedBox(width: 12),
               TextButton(
-                onPressed: _isLoading
-                    ? null
-                    : () => Navigator.of(context).pop(),
+                onPressed: _isLoading ? null : _handleCancel,
                 child: Text(widget.cancelText),
               ),
             ],
