@@ -521,11 +521,25 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       return SyncPreviewResult.failed('正在同步中，请等待本次同步结束后再预演');
     }
 
+    // 冷却期内直接拒绝：预演同样要拉取远端清单，消耗按请求次数计费的配额，
+    // 放行只会让服务端继续判定限流，把冷却阶梯推得更高
+    final cooldown = _scheduler.cooldownRemaining;
+    if (cooldown != null) {
+      return SyncPreviewResult.failed(
+        '云端限流中，请在 ${_describeCooldown(cooldown)} 后重试',
+      );
+    }
+
     _setBusy(true);
     try {
       final plan = await engine.buildPlan();
       return SyncPreviewResult.done(plan: plan, message: _describePlan(plan));
     } catch (e) {
+      // 预演同样可能因限流或配额耗尽失败：与同步共用同一条冷却阶梯，
+      // 否则用户可以在冷却之外反复预演，继续撞限流
+      if (isRemoteRateLimitError(e) || isRemoteQuotaExceeded(e)) {
+        _scheduler.recordThrottled();
+      }
       return SyncPreviewResult.failed('同步预演失败：${describeRemoteError(e)}');
     } finally {
       _setBusy(false);

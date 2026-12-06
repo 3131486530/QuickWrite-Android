@@ -165,7 +165,7 @@ class SyncStatusSection extends StatelessWidget {
     return SettingTile(
       icon: Icons.hourglass_empty_outlined,
       title: '云端限流中',
-      subtitle: '${_formatDuration(remaining)} 后可再次同步',
+      subtitle: '${_formatDuration(remaining)} 后自动恢复，期间同步与预演暂停',
       accentColor: Theme.of(context).colorScheme.tertiary,
     );
   }
@@ -228,7 +228,10 @@ class SyncStatusSection extends StatelessWidget {
     final syncing = provider.isSyncing;
     final canSync =
         provider.isConnected && !provider.isBusy && !coolingDown && !syncing;
-    final canPreview = provider.isConnected && !provider.isBusy && !syncing;
+    // 预演同样要拉取远端清单并消耗配额，冷却期内一并禁用，
+    // 否则用户仍能通过预演继续撞限流
+    final canPreview =
+        provider.isConnected && !provider.isBusy && !syncing && !coolingDown;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
@@ -268,8 +271,14 @@ class SyncStatusSection extends StatelessWidget {
   /// 不足一分钟按秒展示，更长的按分钟向上取整，
   /// 避免出现「剩余 0 分钟」这种让人以为可以立刻重试的文案
   String _formatDuration(Duration duration) {
-    if (duration.inSeconds < 60) return '${duration.inSeconds} 秒';
-    return '${(duration.inSeconds / 60).ceil()} 分钟';
+    final total = duration.inSeconds;
+    if (total < 60) return '$total 秒';
+    final minutes = total ~/ 60;
+    final seconds = total % 60;
+    // 带上秒数：只显示整分钟时，冷却期内数字会长时间不动，
+    // 用户容易以为倒计时卡住了
+    if (seconds == 0) return '$minutes 分钟';
+    return '$minutes 分 $seconds 秒';
   }
 
   /// 同步预演：比对差异但不传输文件，明细以对话框呈现

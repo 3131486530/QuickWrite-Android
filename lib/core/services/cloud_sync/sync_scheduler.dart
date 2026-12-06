@@ -45,6 +45,8 @@ class SyncScheduler {
 
   /// 限流冷却结束的定时器
   Timer? _cooldownTimer;
+  /// 冷却期内每秒通知界面刷新，使剩余时间实时递减
+  Timer? _cooldownTickTimer;
 
   /// 是否处于实时同步模式
   bool _realtime = false;
@@ -158,6 +160,28 @@ class SyncScheduler {
     _cooldownTimer?.cancel();
     _cooldownTimer = Timer(wait, _endCooldown);
     onCooldownChanged?.call();
+    // 只在冷却开始/结束时通知，界面上的「剩余 X」会一直停在初始值，
+    // 用户看不出冷却是否真的在走，这里按剩余时长分级推送刷新
+    _cooldownTickTimer?.cancel();
+    _cooldownTickTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final until = _cooldownUntil;
+      if (until == null) {
+        timer.cancel();
+        return;
+      }
+      final left = until.difference(DateTime.now()).inSeconds;
+      // 后台冻结可能让冷却结束的定时器没能按时触发，这里兜底收尾，
+      // 否则界面会一直停在「余 0 秒」却仍判为冷却中
+      if (left <= 0) {
+        timer.cancel();
+        if (_cooldownTickTimer == timer) _cooldownTickTimer = null;
+        _endCooldown();
+        return;
+      }
+      // 最后三分钟按秒刷新，让倒计时读起来是连续的；
+      // 其余阶段每 10 秒刷新一次即可，避免长时间每秒重建界面
+      if (left <= 180 || left % 10 == 0) onCooldownChanged?.call();
+    });
 
     debugPrint('云端限流，自动同步冷却 ${_formatDuration(wait)}（连续第 $_throttleCount 次）');
   }
@@ -180,13 +204,16 @@ class SyncScheduler {
     final hadTimer =
         _debounceTimer != null ||
         _intervalTimer != null ||
-        _cooldownTimer != null;
+        _cooldownTimer != null ||
+        _cooldownTickTimer != null;
     _debounceTimer?.cancel();
     _debounceTimer = null;
     _intervalTimer?.cancel();
     _intervalTimer = null;
     _cooldownTimer?.cancel();
     _cooldownTimer = null;
+    _cooldownTickTimer?.cancel();
+    _cooldownTickTimer = null;
     _cooldownUntil = null;
     _skippedDuringCooldown = false;
 
@@ -210,6 +237,8 @@ class SyncScheduler {
   void _endCooldown() {
     _cooldownTimer?.cancel();
     _cooldownTimer = null;
+    _cooldownTickTimer?.cancel();
+    _cooldownTickTimer = null;
     _cooldownUntil = null;
     _restartInterval();
     onCooldownChanged?.call();
