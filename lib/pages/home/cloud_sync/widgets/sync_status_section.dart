@@ -223,9 +223,12 @@ class SyncStatusSection extends StatelessWidget {
 
     // 冷却期内服务端必定继续拒绝，按钮直接禁用，避免用户白点一轮再看到失败提示
     final coolingDown = provider.syncCooldownRemaining != null;
+    // 同步进行中两个入口都要禁用：预演会再发一轮远端列举，与正在跑的任务并发
+    // 抢同一份请求配额；立即同步只会复用在跑的那一轮，点了也看不到新反馈
+    final syncing = provider.isSyncing;
     final canSync =
-        provider.isConnected && !provider.isBusy && !coolingDown;
-    final canPreview = provider.isConnected && !provider.isBusy;
+        provider.isConnected && !provider.isBusy && !coolingDown && !syncing;
+    final canPreview = provider.isConnected && !provider.isBusy && !syncing;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
@@ -243,7 +246,7 @@ class SyncStatusSection extends StatelessWidget {
           FilledButton.icon(
             onPressed: canSync ? () => _syncNow(context) : null,
             icon: const Icon(Icons.sync, size: 16),
-            label: const Text('立即同步'),
+            label: Text(syncing ? '同步中' : '立即同步'),
           ),
         ],
       ),

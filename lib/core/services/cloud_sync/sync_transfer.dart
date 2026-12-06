@@ -52,8 +52,7 @@ class SyncTransfer {
         if (isChapterChunkKey(item.key)) {
           return await _downloadArchive(item, index);
         }
-        await _downloadPlain(item, index);
-        return const [];
+        return await _downloadPlain(item, index);
       case SyncAction.keepBoth:
         if (isChapterChunkKey(item.key)) {
           return await _keepBothArchive(item, index);
@@ -100,7 +99,14 @@ class SyncTransfer {
   }
 
   /// 下载远端文件覆盖本地
-  Future<void> _downloadPlain(SyncPlanItem item, WorkspaceIndex index) async {
+  ///
+  /// 正常情况下本地版本被远端替换；只有一种例外需要保留双份：
+  /// 计划生成时本地还没有这个文件，下载期间却被新建出来（用户刚保存的新章节
+  /// 或新建的设定项），此时远端内容落地、本地新内容另存为冲突副本
+  Future<List<SyncConflictCopy>> _downloadPlain(
+    SyncPlanItem item,
+    WorkspaceIndex index,
+  ) async {
     final targetPath = _requireLocalPath(item.key, index);
     final remote = item.remote!;
     final local = item.local;
@@ -114,6 +120,23 @@ class SyncTransfer {
       throw StateError('本地内容在同步期间已更新，本次未覆盖: ${item.key}');
     }
 
+    // 计划里本地不存在，但此刻文件已出现：说明同步期间被新建，
+    // 直接覆盖会静默抹掉这段新内容，先把它另存出来再落地远端版本
+    if (local == null && await File(targetPath).exists()) {
+      final conflict = _conflictCopyOf(targetPath);
+      await File(targetPath).copy(conflict.copyPath);
+      final committed = await _commitDownload(targetPath, preparedHash);
+      _stateStore.recordSynced(
+        key: item.key,
+        localHash: committed.hash,
+        localSize: committed.size,
+        localModifiedAt: committed.modifiedAt,
+        remoteContentId: remote.contentId,
+      );
+      debugPrint('同步期间新建的本地文件已另存为: ${conflict.copyPath}');
+      return [conflict];
+    }
+
     final committed = await _commitDownload(targetPath, preparedHash);
     _stateStore.recordSynced(
       key: item.key,
@@ -122,6 +145,7 @@ class SyncTransfer {
       localModifiedAt: committed.modifiedAt,
       remoteContentId: remote.contentId,
     );
+    return const [];
   }
 
   /// 删除远端已失去本地对应内容的伴生文件

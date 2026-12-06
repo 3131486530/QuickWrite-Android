@@ -27,6 +27,12 @@ class CloudSyncProvider extends ChangeNotifier {
   /// 是否正在执行连接相关的耗时操作
   bool get isBusy => _service.isBusy;
 
+  /// 是否正在执行同步
+  ///
+  /// 与 [isBusy] 分开：连接类操作会置忙，同步不会。界面据此判断按钮可用性，
+  /// 避免同步进行中还能点「同步预演」再发一轮远端列举
+  bool get isSyncing => _service.isSyncing;
+
   /// 上次同步时间（null 表示尚未同步过）
   DateTime? get lastSyncTime => _service.lastSyncTime;
 

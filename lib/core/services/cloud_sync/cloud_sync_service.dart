@@ -461,6 +461,25 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// 释放连接资源并停止同步，本机保留配置以便下次快速连接
   Future<void> disconnect() async {
+    // 同步进行中直接释放客户端，会让这一轮同步以「连接已关闭」收场：
+    // 部分文件已落地、基线却没写完，用户还会看到一条莫名失败的记录。
+    // 先等这一轮跑完再断开；等待有上限，避免网络卡死时断不开连接
+    final running = _runningSync;
+    if (running != null) {
+      _setBusy(true);
+      try {
+        await running.timeout(
+          const Duration(seconds: 20),
+          onTimeout: () => const CloudSyncResult.failure('同步耗时过长，已放弃等待'),
+        );
+      } catch (e) {
+        // 这一轮的失败已经由同步流程自己记录，断开无需重复处理
+        debugPrint('等待同步结束时出错，继续断开: $e');
+      } finally {
+        _setBusy(false);
+      }
+    }
+
     _scheduler.stop();
     _storage?.dispose();
     _storage = null;
@@ -495,6 +514,11 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     final engine = _engine;
     if (engine == null) {
       return SyncPreviewResult.failed('请先连接云服务');
+    }
+    // 同步进行中不再并发列举：两份任务同时拉远端清单，会成倍消耗
+    // 按请求次数计费的配额（坚果云按 30 分钟窗口统计）
+    if (isSyncing) {
+      return SyncPreviewResult.failed('正在同步中，请等待本次同步结束后再预演');
     }
 
     _setBusy(true);
@@ -574,8 +598,10 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     _localChangePending = false;
-    // 先标记进入同步流程，确保同步开始时的首次通知即可让界面显示「正在同步」
+    // 先标记进入同步流程并立即通知：元数据合并阶段没有任何进度回调，
+    // 若等到首个进度再刷新，界面会在这段时间里一直显示成「没在同步」
     _isSyncing = true;
+    notifyListeners();
     final future = _executeSync();
     _runningSync = future;
     return future.whenComplete(() {
