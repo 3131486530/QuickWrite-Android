@@ -171,9 +171,9 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
               ],
               if (_report.abortedKeys.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                _buildSectionTitle(theme, '因限流没轮到的文件'),
+                _buildSectionTitle(theme, '待下次同步的文件'),
                 Text(
-                  '服务端限流后暂停派发，这些文件会在下次同步自动重新纳入；'
+                  '服务端限流后暂停派发，这些文件留到下次同步自动重新纳入；'
                   '确认后会从提示中移除',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
@@ -235,13 +235,14 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
       rows.add(_buildCountRow(theme, label, '$count 个'));
     }
 
+    // 需要处理的项排在前面，点开摘要就能直接看到，不用往下翻
+    add('失败', _report.failedCount);
+    add('待下次同步', _report.abortedCount);
+    add('未能在云端确认', _report.integrityIssueCount);
     add('上传', _report.uploadCount);
     add('下载', _report.downloadCount);
     add('清理云端伴生文件', _report.deleteRemoteCount);
     add('保留双份', _report.conflictCount);
-    add('失败', _report.failedCount);
-    add('因限流未处理', _report.abortedCount);
-    add('未能在云端确认', _report.integrityIssueCount);
 
     if (rows.isEmpty) {
       rows.add(
