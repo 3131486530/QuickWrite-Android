@@ -171,9 +171,6 @@ class _DesktopQuickInputBarState extends State<DesktopQuickInputBar> {
       case QuickInputAction.sensitiveWordCheck:
         await showSensitiveWordCheckDialog(context: context, provider: provider);
         return;
-      case QuickInputAction.typeset:
-        provider.openRightSidebar(RightSidebarType.typeset);
-        return;
       case QuickInputAction.backup:
         provider.openRightSidebar(RightSidebarType.backup);
         return;

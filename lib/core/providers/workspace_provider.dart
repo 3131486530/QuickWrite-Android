@@ -92,7 +92,7 @@ class WorkspaceProvider extends WorkspaceStateBase
                   RightSidebarType.values.length
           ? RightSidebarType
               .values[WindowCacheService.instance.workspaceRightSidebarTypeIndex]
-          : RightSidebarType.typeset;
+          : RightSidebarType.other;
 
   // ================= 窗口宽度状态 =================
 
@@ -752,7 +752,7 @@ class EditorTab {
 ///
 /// 标识右侧边栏当前展示的面板类型，用于面板切换与缓存恢复。
 enum RightSidebarType {
-  typeset,   // 排版设置（含页面布局）
+  // 排版设置面板已撤销：其全部功能并入章节编辑器的格式设置卡片
   other,     // 其他设置
   search,    // 全文搜索
   history,   // 历史版本

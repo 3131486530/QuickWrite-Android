@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
+import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/pages/workspace/right_sidebar/widgets/custom_highlight_dialog.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
@@ -32,7 +33,23 @@ class MobileFormatCard extends StatefulWidget {
   /// 避免横屏等纵向空间紧张的场景下设置项被截断
   final double maxHeight;
 
-  const MobileFormatCard({super.key, required this.isOutline, required this.maxHeight});
+  /// 卡片期望宽度（桌面端弹出时可放宽）
+  final double width;
+
+  /// 自定义高亮服务
+  ///
+  /// 卡片由 showGeneralDialog 在根 Navigator 上弹出，此时卡片 context 位于
+  /// 工作台页面之上，读不到 WorkspaceProvider；因此由弹出方显式传入，
+  /// 避免「自定义高亮」点击时抛 ProviderNotFoundException 而无任何反应
+  final CustomHighlightService? customHighlightService;
+
+  const MobileFormatCard({
+    super.key,
+    required this.isOutline,
+    required this.maxHeight,
+    this.width = maxWidth,
+    this.customHighlightService,
+  });
 
   @override
   State<MobileFormatCard> createState() => _MobileFormatCardState();
@@ -59,7 +76,7 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
     final colorScheme = Theme.of(context).colorScheme;
     // 卡片宽度取最大宽度与「屏幕宽度减去两侧留白」中的较小值，避免贴近屏幕边缘
     final cardWidth = math.min(
-      MobileFormatCard.maxWidth,
+      widget.width,
       MediaQuery.sizeOf(context).width - MobileFormatCard.screenMargin * 2,
     );
 
@@ -648,10 +665,12 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
   /// 构建自定义高亮管理入口
   Widget _buildCustomHighlightRow(ColorScheme colorScheme) {
     return InkWell(
-      onTap: () => showCustomHighlightDialog(
-        context: context,
-        service: context.read<WorkspaceProvider>().customHighlightService,
-      ),
+      onTap: () {
+        // 优先使用弹出方传入的服务：卡片挂在根 Navigator 上，直接读 Provider 会失败
+        final service = widget.customHighlightService ??
+            context.read<WorkspaceProvider>().customHighlightService;
+        showCustomHighlightDialog(context: context, service: service);
+      },
       borderRadius: BorderRadius.circular(8),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),

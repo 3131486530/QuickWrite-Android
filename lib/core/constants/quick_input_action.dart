@@ -54,9 +54,6 @@ enum QuickInputAction {
   /// 敏感词检测
   sensitiveWordCheck('sensitiveWordCheck', Icons.shield_outlined, '敏感词检测'),
 
-  /// 排版设置（含页面布局）
-  typeset('typeset', Icons.format_line_spacing_rounded, '排版设置'),
-
   /// 备份与历史
   backup('backup', Icons.backup_outlined, '备份管理');
 

@@ -238,11 +238,11 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
         type: EditorTabType.chapter,
       ),
     );
-    // 冒烟测试下展开右侧排版面板，便于截图核验桌面端排版设置项
+    // 冒烟测试下展开右侧设置面板，便于截图核验桌面端设置项
     if (PlatformCapabilities.isMobile) return;
     if (!provider.isRightSidebarExpanded ||
-        provider.rightSidebarType != RightSidebarType.typeset) {
-      provider.toggleRightSidebar(RightSidebarType.typeset);
+        provider.rightSidebarType != RightSidebarType.other) {
+      provider.toggleRightSidebar(RightSidebarType.other);
     }
   }
 

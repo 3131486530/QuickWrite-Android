@@ -10,6 +10,7 @@ import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/pages/workspace/editor/utils/shortcut_catalog.dart';
 import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/chapter_title_format_panel.dart';
+import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_format_card.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
@@ -384,6 +385,38 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
     );
   }
 
+  /// 弹出格式设置卡片
+  ///
+  /// 排版设置面板已撤销，桌面端改为与移动端共用同一张格式设置卡片，
+  /// 保证两端的排版、布局、显示与高亮设置入口一致
+  Future<void> _showFormatSettingCard(BuildContext context) async {
+    final provider = context.read<WorkspaceProvider>();
+    final isOutline = provider.currentTab?.usesOutlineEditor ?? false;
+    final customHighlightService = provider.customHighlightService;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final cardMaxHeight =
+        (screenHeight - 160).clamp(240.0, screenHeight).toDouble();
+
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierColor: Colors.black26,
+      barrierLabel: '关闭格式设置',
+      pageBuilder: (_, _, _) => Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 96),
+          child: MobileFormatCard(
+            isOutline: isOutline,
+            maxHeight: cardMaxHeight,
+            width: 320,
+            customHighlightService: customHighlightService,
+          ),
+        ),
+      ),
+    );
+  }
+
   /// 构建设置图标区（开关式大图标，点击切换右侧边栏）
   Widget _buildSettingsSection(BuildContext context) {
     final workspaceProvider = context.watch<WorkspaceProvider>();
@@ -396,12 +429,9 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
         ToggleLargeToolbarButton(
           icon: Icons.format_line_spacing,
           label: '排版',
-          tooltip: '排版设置',
-          // 当前侧边栏打开且类型为排版时显示选中状态
-          isSelected: isRightSidebarExpanded && rightSidebarType == RightSidebarType.typeset,
-          onPressed: () {
-            context.read<WorkspaceProvider>().toggleRightSidebar(RightSidebarType.typeset);
-          },
+          tooltip: '格式设置',
+          // 排版设置面板已撤销，改为弹出与移动端一致的格式设置卡片
+          onPressed: () => _showFormatSettingCard(context),
         ),
         const SizedBox(width: 8),
         ToggleLargeToolbarButton(

@@ -51,9 +51,6 @@ enum MobileToolAction {
   /// 白板
   graph,
 
-  /// 排版设置
-  typeset,
-
   /// 备份设置
   backup,
 
@@ -126,7 +123,6 @@ class MobileToolsCard extends StatelessWidget {
     ]),
     // 各类设置面板入口
     _ToolSection('设置', [
-      _ToolEntry(MobileToolAction.typeset, Icons.format_line_spacing, '排版'),
       _ToolEntry(MobileToolAction.backup, Icons.backup_outlined, '备份'),
       _ToolEntry(MobileToolAction.other, Icons.tune_rounded, '其它'),
     ]),
@@ -447,10 +443,6 @@ Future<void> handleMobileToolAction(
     case MobileToolAction.sensitiveWordCheck:
       // 打开敏感词检测弹窗
       showMobileSensitiveWordCheckDialog(context: context, provider: provider);
-      break;
-    case MobileToolAction.typeset:
-      // 打开排版设置面板
-      provider.openRightSidebar(RightSidebarType.typeset);
       break;
     case MobileToolAction.backup:
       // 打开备份设置面板（仅展示备份相关区块）

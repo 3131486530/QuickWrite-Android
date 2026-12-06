@@ -324,6 +324,7 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
 
     // 当前标签页是否使用大纲编辑器，决定卡片作用于正文还是大纲
     final bool isOutline = context.read<WorkspaceProvider>().currentTab?.usesOutlineEditor ?? false;
+    final customHighlightService = context.read<WorkspaceProvider>().customHighlightService;
 
     setState(() => _isFormatCardOpen = true);
     await showGeneralDialog<void>(
@@ -336,7 +337,11 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
           Positioned(
             left: layout.left,
             top: layout.top,
-            child: MobileFormatCard(isOutline: isOutline, maxHeight: layout.maxHeight),
+            child: MobileFormatCard(
+              isOutline: isOutline,
+              maxHeight: layout.maxHeight,
+              customHighlightService: customHighlightService,
+            ),
           ),
         ],
       ),
