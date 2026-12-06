@@ -645,6 +645,12 @@ class SyncReport {
   /// 记下它才能自己去核对或清理
   final List<String> conflictCopyPaths;
 
+  /// 本次另存出的冲突副本，成对保留副本位置与原文件位置（仅保留前若干项）
+  ///
+  /// 报告会随配置落盘，重启之后用户再想处理这些副本时，
+  /// 只有副本路径是不够的：用副本替换当前文件必须知道正式文件在哪
+  final List<SyncConflictCopy> conflictCopies;
+
   /// 失败明细（仅保留前若干项，便于在界面上直接定位是哪些文件）
   final List<SyncReportFailure> failures;
 
@@ -669,6 +675,7 @@ class SyncReport {
     this.integrityIssueCount = 0,
     this.integrityMissingKeys = const [],
     this.conflictCopyPaths = const [],
+    this.conflictCopies = const [],
     this.failures = const [],
   });
 
@@ -706,6 +713,10 @@ class SyncReport {
       conflictCopyPaths: summary.conflictCopies
           .take(maxDetailCount)
           .map((copy) => copy.copyPath)
+          .toList(growable: false),
+      // 成对保留：路径列表只负责展示，处理冲突时要靠这一对读写文件
+      conflictCopies: summary.conflictCopies
+          .take(maxDetailCount)
           .toList(growable: false),
       failures: [
         for (final outcome in summary.failures.take(maxDetailCount))
@@ -755,6 +766,10 @@ class SyncReport {
     'integrityIssueCount': integrityIssueCount,
     'integrityMissingKeys': integrityMissingKeys,
     'conflictCopyPaths': conflictCopyPaths,
+    'conflictCopies': [
+      for (final copy in conflictCopies)
+        {'copyPath': copy.copyPath, 'originalPath': copy.originalPath},
+    ],
     'failures': failures.map((failure) => failure.toJson()).toList(),
     'message': message,
   };
@@ -770,6 +785,7 @@ class SyncReport {
 
     final rawMissingKeys = json['integrityMissingKeys'];
     final rawConflictCopies = json['conflictCopyPaths'];
+    final rawConflictPairs = json['conflictCopies'];
     final rawFailures = json['failures'];
 
     return SyncReport(
@@ -791,6 +807,10 @@ class SyncReport {
       conflictCopyPaths: rawConflictCopies is List
           ? rawConflictCopies.whereType<String>().toList(growable: false)
           : const [],
+      conflictCopies: _readReportConflictCopies(
+        rawConflictPairs,
+        rawConflictCopies,
+      ),
       failures: rawFailures is List
           ? [
               for (final raw in rawFailures)
@@ -801,6 +821,60 @@ class SyncReport {
       message: json['message'] is String ? json['message'] as String : '',
     );
   }
+}
+
+/// 还原同步报告里的冲突副本
+///
+/// 优先读成对保存的字段；旧版本配置只有副本路径，按副本命名规则把原文件
+/// 位置反解出来，反解不出来的项直接丢弃：宁可少一条可操作入口，
+/// 也不能让「用副本替换当前文件」落到错误的路径上
+List<SyncConflictCopy> _readReportConflictCopies(
+  Object? rawPairs,
+  Object? rawPaths,
+) {
+  if (rawPairs is List) {
+    final parsed = <SyncConflictCopy>[];
+    for (final raw in rawPairs) {
+      if (raw is! Map) continue;
+      final copyPath = raw['copyPath'];
+      final originalPath = raw['originalPath'];
+      if (copyPath is String &&
+          copyPath.isNotEmpty &&
+          originalPath is String &&
+          originalPath.isNotEmpty) {
+        parsed.add(
+          SyncConflictCopy(copyPath: copyPath, originalPath: originalPath),
+        );
+      }
+    }
+    if (parsed.isNotEmpty) return List.unmodifiable(parsed);
+  }
+
+  if (rawPaths is List) {
+    final restored = <SyncConflictCopy>[];
+    for (final raw in rawPaths.whereType<String>()) {
+      final originalPath = _originalPathOfConflictCopy(raw);
+      if (originalPath == null) continue;
+      restored.add(
+        SyncConflictCopy(copyPath: raw, originalPath: originalPath),
+      );
+    }
+    return List.unmodifiable(restored);
+  }
+  return const [];
+}
+
+/// 由冲突副本路径还原正式文件路径
+///
+/// 副本命名为「原文件名(冲突-设备名-时间).扩展名」，与源文件同目录，
+/// 因此去掉中间这段括号即为正式文件；找不到标记时返回 null
+String? _originalPathOfConflictCopy(String copyPath) {
+  const marker = '(冲突-';
+  final start = copyPath.lastIndexOf(marker);
+  if (start <= 0) return null;
+  final end = copyPath.indexOf(')', start + marker.length);
+  if (end < 0) return null;
+  return copyPath.substring(0, start) + copyPath.substring(end + 1);
 }
 
 /// 同步报告中记录的单条失败明细

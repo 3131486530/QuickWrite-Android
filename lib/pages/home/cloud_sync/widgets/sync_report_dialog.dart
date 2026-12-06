@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
+import 'sync_conflict_dialog.dart';
 
 /// 展示上次同步的结果明细
 ///
@@ -76,7 +78,8 @@ class SyncReportDialog extends StatelessWidget {
                 for (final failure in report.failures)
                   _buildFailureRow(theme, failure),
               ],
-              if (report.conflictCopyPaths.isNotEmpty) ...[
+              if (report.conflictCopyPaths.isNotEmpty ||
+                  report.conflictCopies.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 _buildSectionTitle(theme, '另存的双份文件'),
                 Text(
@@ -93,6 +96,19 @@ class SyncReportDialog extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                // 报告是事后复查的地方：看完「多出了哪几份」通常会接着处理，
+                // 这里直接给一个能逐个对比、用副本替换的入口
+                if (report.conflictCopies.isNotEmpty)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () => showSyncConflictDialog(
+                        appNavigatorKey,
+                        report.conflictCopies,
+                      ),
+                      child: Text('处理这些副本（${report.conflictCopies.length}）'),
                     ),
                   ),
               ],

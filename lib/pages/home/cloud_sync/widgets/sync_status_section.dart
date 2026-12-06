@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/cloud_sync_provider.dart';
+import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
+import 'sync_conflict_dialog.dart';
 import 'sync_preview_dialog.dart';
 import 'sync_report_dialog.dart';
 
@@ -20,6 +22,7 @@ class SyncStatusSection extends StatelessWidget {
     final progressTile = _buildProgressTile(provider);
     final cooldownTile = _buildCooldownTile(context, provider);
     final pendingRiskTile = _buildPendingRiskTile(context, provider);
+    final conflictTile = _buildConflictTile(context, provider);
 
     return SettingSectionCard(
       title: '数据同步',
@@ -32,6 +35,8 @@ class SyncStatusSection extends StatelessWidget {
         if (progressTile != null) progressTile,
         // ignore: use_null_aware_elements
         if (pendingRiskTile != null) pendingRiskTile,
+        // ignore: use_null_aware_elements
+        if (conflictTile != null) conflictTile,
         _buildSyncActionRow(context, provider),
       ],
     );
@@ -209,6 +214,31 @@ class SyncStatusSection extends StatelessWidget {
         backgroundColor: colorScheme.error,
       ),
       onTap: provider.isBusy ? null : () => _syncNow(context),
+    );
+  }
+
+  /// 冲突副本：上次同步为本机版本另存了双份文件时展示
+  ///
+  /// 这类文件不会自己消失，用户需要判断留下哪一版；
+  /// 只在「上次同步」的摘要里提一句「保留双份 N」，用户看完也不会有动作，
+  /// 所以单独给一行入口，直接进到可以逐个确认的列表
+  Widget? _buildConflictTile(BuildContext context, CloudSyncProvider provider) {
+    final report = provider.lastSyncReport;
+    if (report == null || report.conflictCount <= 0) return null;
+
+    final copies = report.conflictCopies;
+    return SettingTile(
+      icon: Icons.copy_all_outlined,
+      title: '冲突副本',
+      // 只有路径没有原文件位置的旧报告无法安全替换，退回只读的报告明细
+      subtitle: copies.isEmpty
+          ? '上次同步保留了 ${report.conflictCount} 份双份文件，可在上次同步结果中查看位置'
+          : '上次同步保留了 ${report.conflictCount} 份双份文件，点按逐个确认是否替换当前文件',
+      accentColor: Theme.of(context).colorScheme.tertiary,
+      trailing: const Icon(Icons.chevron_right, size: 20),
+      onTap: copies.isEmpty
+          ? () => showSyncReportDialog(context, report)
+          : () => showSyncConflictDialog(appNavigatorKey, copies),
     );
   }
 
