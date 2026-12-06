@@ -1867,33 +1867,44 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
       style: _textStyle,
     );
     _preferredLineHeight = painter.preferredLineHeight;
-    // 光标竖条高度改为文字高度（字面高度），不再与行高挂钩
-    final double textHeight = _resolveTextHeight();
+    // 光标的高度与起笔位置都按文字墨迹框取值，保证与文字同顶同底
+    final _TextInk ink = _resolveTextInk();
     final _CodeFieldCursorPainter cursorPainter =
         _foregroundRender.find<_CodeFieldCursorPainter>();
     cursorPainter.height = painter.preferredLineHeight;
-    cursorPainter.textHeight = textHeight;
+    cursorPainter.textHeight = ink.height;
+    cursorPainter.inkTop = ink.top;
     final _CodeFieldFloatingCursorPainter floatingPainter =
         _foregroundRender.find<_CodeFieldFloatingCursorPainter>();
     floatingPainter.height = painter.preferredLineHeight;
-    floatingPainter.textHeight = textHeight;
+    floatingPainter.textHeight = ink.height;
+    floatingPainter.inkTop = ink.top;
   }
 
-  /// 文字字面高度：用 height: 1.0 重新排版，剥掉行距只留文字自身高度
-  double _resolveTextHeight() {
+  /// 量取整字「国」在当前行框内的墨迹框（相对行顶的偏移与高度）
+  ///
+  /// 行高大字高小时，上下留白并不均等，字通常略偏下；按行高居中会让光标
+  /// 底部悬空、比文字高出一截。这里直接取文字自身的墨迹上下边界，
+  /// 让光标底部与文字底部齐平。
+  _TextInk _resolveTextInk() {
     final TextPainter painter = TextPainter(
       textDirection: TextDirection.ltr,
       text: TextSpan(
         text: '国',
-        style: _textStyle.copyWith(height: 1.0),
+        style: _textStyle,
       ),
       maxLines: 1,
     )..layout();
-    final double height = painter.height;
-    if (height > 0) {
-      return height;
+    final List<TextBox> boxes = painter.getBoxesForSelection(
+      const TextSelection(baseOffset: 0, extentOffset: 1),
+      boxHeightStyle: ui.BoxHeightStyle.tight,
+    );
+    if (boxes.isEmpty) {
+      final double fontSize = _textStyle.fontSize ?? _preferredLineHeight;
+      return _TextInk((_preferredLineHeight - fontSize) / 2, fontSize);
     }
-    return _textStyle.fontSize ?? _preferredLineHeight;
+    final TextBox box = boxes.first;
+    return _TextInk(box.top, box.bottom - box.top);
   }
 
   void _onCursorVisibleChanged() {
@@ -2387,8 +2398,10 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
   Color _color;
   double _width;
   double _height;
-  /// 文字字面高度（通常取字号），光标竖条按该高度绘制并在行内垂直居中
+  /// 文字墨迹高度（整字的实际绘制高度），光标竖条按该高度绘制
   double _textHeight;
+  /// 文字墨迹顶部相对行顶的偏移，光标与文字底部对齐时按该值起笔
+  double _inkTop = 0;
   bool _visible;
   bool _willDraw;
   double _opacity;
@@ -2447,12 +2460,21 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
     notifyListeners();
   }
 
-  /// 文字字面高度：光标竖条高度取该值，为 0 时回退为行高
+  /// 文字墨迹高度：光标竖条高度取该值，为 0 时回退为行高
   set textHeight(double value) {
     if (_textHeight == value) {
       return;
     }
     _textHeight = value;
+    notifyListeners();
+  }
+
+  /// 文字墨迹顶部相对行顶的偏移，保证光标底部与文字底部齐平
+  set inkTop(double value) {
+    if (_inkTop == value) {
+      return;
+    }
+    _inkTop = value;
     notifyListeners();
   }
 
@@ -2536,8 +2558,11 @@ class _CodeFieldCursorPainter extends _CodeFieldExtraPainter {
     }
     final double barHeight =
         _textHeight > 1 && _textHeight < lineHeight ? _textHeight : lineHeight;
-    // 行内垂直居中：文字比行高低时，上下留白均等
-    final double top = offset.dy + (lineHeight - barHeight) / 2;
+    // 与文字底部对齐：直接以文字墨迹顶部起笔，不再按行高居中
+    final double centeredTop = offset.dy + (lineHeight - barHeight) / 2;
+    final double top = _textHeight > 1 && _textHeight < lineHeight
+        ? offset.dy + _inkTop
+        : centeredTop;
     _paint.color = _opacity >= 0.999
         ? _color
         : _color.withValues(alpha: (_color.a * _opacity).clamp(0.0, 1.0));
@@ -2559,8 +2584,10 @@ class _CodeFieldFloatingCursorPainter extends _CodeFieldExtraPainter {
   Color _color;
   double _width;
   double _height;
-  /// 文字字面高度（通常取字号），浮动光标按该高度绘制并在行内垂直居中
+  /// 文字墨迹高度（整字的实际绘制高度），浮动光标按该高度绘制
   double _textHeight;
+  /// 文字墨迹顶部相对行顶的偏移，保证光标底部与文字底部齐平
+  double _inkTop = 0;
 
   _CodeFieldFloatingCursorPainter({
     required _FloatingCursorState position,
@@ -2610,12 +2637,21 @@ class _CodeFieldFloatingCursorPainter extends _CodeFieldExtraPainter {
     notifyListeners();
   }
 
-  /// 文字字面高度：浮动光标高度取该值，为 0 时回退为行高
+  /// 文字墨迹高度：浮动光标高度取该值，为 0 时回退为行高
   set textHeight(double value) {
     if (_textHeight == value) {
       return;
     }
     _textHeight = value;
+    notifyListeners();
+  }
+
+  /// 文字墨迹顶部相对行顶的偏移，保证光标底部与文字底部齐平
+  set inkTop(double value) {
+    if (_inkTop == value) {
+      return;
+    }
+    _inkTop = value;
     notifyListeners();
   }
 
@@ -2630,12 +2666,14 @@ class _CodeFieldFloatingCursorPainter extends _CodeFieldExtraPainter {
     }
   }
 
-  /// 按文字高度计算光标矩形：行高大于文字高度时上下留白均等
+  /// 按文字墨迹框计算光标矩形：底部与文字底部齐平
   Rect _caretRect(Offset offset) {
     final double lineHeight = _height > 1 ? _height : 16.0;
     final double barHeight =
         _textHeight > 1 && _textHeight < lineHeight ? _textHeight : lineHeight;
-    final double top = offset.dy + (lineHeight - barHeight) / 2;
+    final double top = _textHeight > 1 && _textHeight < lineHeight
+        ? offset.dy + _inkTop
+        : offset.dy + (lineHeight - barHeight) / 2;
     return Rect.fromLTWH(offset.dx - _width / 2, top, _width, barHeight);
   }
 
@@ -2705,4 +2743,12 @@ class _LineOffsetLocator {
       _lineLength = -1;
     }
   }
+}
+
+/// 文字在行框内的墨迹框（顶部偏移相对行顶，高度为墨迹实际高度）
+class _TextInk {
+  const _TextInk(this.top, this.height);
+
+  final double top;
+  final double height;
 }

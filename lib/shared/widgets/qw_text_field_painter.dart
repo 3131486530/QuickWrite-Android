@@ -37,6 +37,12 @@ class QwCaretPainter extends RenderEditablePainter {
   /// 自定义光标颜色，为空时取内置光标颜色
   Color? caretColor;
 
+  /// 文字墨迹度量缓存：按样式量一次，避免每帧重新排版
+  TextStyle? _inkStyle;
+  double _inkTop = 0;
+  double _inkHeight = 0;
+  double _inkLineHeight = 0;
+
   void updateCaret({
     QwCaretMode? mode,
     double? opacity,
@@ -120,26 +126,55 @@ class QwCaretPainter extends RenderEditablePainter {
     }
   }
 
-  /// 光标高度改为文字高度：按字号取值，并在行框内垂直居中
+  /// 光标按文字墨迹框绘制：底部与文字底部齐平
   ///
-  /// 原生 caret 高度等于行高（含行距），文字比行高低时显得偏长；
-  /// 这里取字号作为文字高度，行框内上下留白均等。
+  /// 原生 caret 高度等于行高（含行距），且行内上下留白并不均等，
+  /// 按行高居中会让光标底部悬空；这里直接量取整字「国」的墨迹上下边界。
   Rect _fitToTextHeight(Rect caretRect, RenderEditable renderEditable) {
-    final double? fontSize = renderEditable.text?.style?.fontSize;
-    if (fontSize == null || fontSize <= 0 || caretRect.height <= 0) {
+    final TextStyle? style = renderEditable.text?.style;
+    if (style == null || caretRect.height <= 0) {
       return caretRect;
     }
-    final double caretHeight =
-        fontSize < caretRect.height ? fontSize : caretRect.height;
-    if (caretHeight >= caretRect.height - 0.01) {
+    if (style != _inkStyle) {
+      _resolveTextInk(style);
+      _inkStyle = style;
+    }
+    if (_inkHeight <= 0 || _inkLineHeight <= 0) {
+      return caretRect;
+    }
+    final double scale = caretRect.height / _inkLineHeight;
+    final double barHeight = _inkHeight * scale;
+    if (barHeight >= caretRect.height - 0.01) {
       return caretRect;
     }
     return Rect.fromLTWH(
       caretRect.left,
-      caretRect.top + (caretRect.height - caretHeight) / 2,
+      caretRect.top + _inkTop * scale,
       caretRect.width,
-      caretHeight,
+      barHeight,
     );
+  }
+
+  /// 量取整字「国」的墨迹框：高度与相对行顶的偏移
+  void _resolveTextInk(TextStyle style) {
+    final TextPainter painter = TextPainter(
+      text: TextSpan(text: '国', style: style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    _inkLineHeight = painter.height;
+    final List<TextBox> boxes = painter.getBoxesForSelection(
+      const TextSelection(baseOffset: 0, extentOffset: 1),
+      boxHeightStyle: ui.BoxHeightStyle.tight,
+    );
+    if (boxes.isEmpty) {
+      _inkTop = 0;
+      _inkHeight = 0;
+      return;
+    }
+    final TextBox box = boxes.first;
+    _inkTop = box.top;
+    _inkHeight = box.bottom - box.top;
   }
 }
 
