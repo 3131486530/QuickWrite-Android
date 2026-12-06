@@ -616,8 +616,8 @@ class SettingsService extends ChangeNotifier {
   double get outlineNodeSpacing => _settings.outlineNodeSpacing;
 
   /// 获取大纲编辑器字间距
-  /// 返回 null 表示跟随主题默认字间距
-  double? get outlineLetterSpacing => _settings.outlineLetterSpacing;
+  /// 默认值与正文一致
+  double get outlineLetterSpacing => _settings.outlineLetterSpacing ?? 0.7;
 
   /// 获取大纲编辑器行间距倍数
   double get outlineLineHeight => _settings.outlineLineHeight;
@@ -957,12 +957,6 @@ class SettingsService extends ChangeNotifier {
 
   /// 获取呼吸式顺滑光标是否启用（true 表示光标做淡入淡出的呼吸动画）
   bool get breathingCursorEnabled => _settings.breathingCursorEnabled;
-
-  /// 获取 emoji 光标是否启用（true 表示用自定义 emoji 图案替代竖条光标）
-  bool get emojiCursorEnabled => _settings.emojiCursorEnabled;
-
-  /// 获取 emoji 光标显示的图案内容（默认 🕸）
-  String get emojiCursorContent => _settings.emojiCursorContent;
 
   /// 获取字数浮窗是否显示本章字数
   bool get wordCountFloatingWordCountEnabled =>
@@ -1455,25 +1449,6 @@ class SettingsService extends ChangeNotifier {
     final newSettings = _settings.copyWith(
       staticCursorEnabled: value,
       breathingCursorEnabled: value ? false : _settings.breathingCursorEnabled,
-    );
-    return updateSettings(newSettings);
-  }
-
-  /// 更新 emoji 光标开关
-  ///
-  /// emoji 光标为全站统一的输入光标造型，开关对正文编辑器与所有输入框同时生效
-  Future<bool> updateEmojiCursorEnabled(bool value) async {
-    final newSettings = _settings.copyWith(emojiCursorEnabled: value);
-    return updateSettings(newSettings);
-  }
-
-  /// 更新 emoji 光标的图案内容
-  ///
-  /// 传入空内容时回落到默认图案 🕸
-  Future<bool> updateEmojiCursorContent(String content) async {
-    final String trimmed = content.trim();
-    final newSettings = _settings.copyWith(
-      emojiCursorContent: trimmed.isEmpty ? '🕸' : trimmed,
     );
     return updateSettings(newSettings);
   }

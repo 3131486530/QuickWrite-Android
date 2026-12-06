@@ -108,6 +108,34 @@ class OutlineEditorSettingsCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                _buildGroupLabel(context, '间距'),
+                const SizedBox(height: _labelSpacing),
+                _buildSliderRow(
+                  context,
+                  icon: Icons.text_fields_rounded,
+                  label: '字间距',
+                  value: settings.outlineLetterSpacing,
+                  unit: 'px',
+                  min: -2,
+                  max: 6,
+                  // 0.1 为最小步长：8 / 0.1 = 80
+                  divisions: 80,
+                  onChanged: (value) => settings.updateOutlineLetterSpacing(value, debounce: true),
+                ),
+                const SizedBox(height: _rowSpacing),
+                _buildSliderRow(
+                  context,
+                  icon: Icons.format_line_spacing_rounded,
+                  label: '行间距',
+                  value: settings.outlineLineHeight,
+                  unit: '×',
+                  min: 1.0,
+                  max: 3.0,
+                  // 0.1 为最小步长：2.0 / 0.1 = 20
+                  divisions: 20,
+                  onChanged: (value) => settings.updateOutlineLineHeight(value, debounce: true),
+                ),
+                _buildDivider(colorScheme),
                 _buildGroupLabel(context, '布局'),
                 const SizedBox(height: _labelSpacing),
                 _buildSliderRow(
@@ -146,9 +174,10 @@ class OutlineEditorSettingsCard extends StatelessWidget {
                   onChanged: (value) => settings.updateOutlineBottomMargin(value, debounce: true),
                 ),
                 const SizedBox(height: _rowSpacing),
+                // 节点之间的纵向间隔与页面边距同属布局
                 _buildSliderRow(
                   context,
-                  icon: Icons.format_line_spacing_rounded,
+                  icon: Icons.swap_vert_rounded,
                   label: '节点间距',
                   value: settings.outlineNodeSpacing,
                   unit: 'px',
@@ -156,30 +185,6 @@ class OutlineEditorSettingsCard extends StatelessWidget {
                   max: 20,
                   divisions: 20,
                   onChanged: (value) => settings.updateOutlineNodeSpacing(value, debounce: true),
-                ),
-                const SizedBox(height: _rowSpacing),
-                _buildSliderRow(
-                  context,
-                  icon: Icons.text_fields_rounded,
-                  label: '字间距',
-                  value: settings.outlineLetterSpacing ?? 0.0,
-                  unit: 'px',
-                  min: -2,
-                  max: 6,
-                  divisions: 32,
-                  onChanged: (value) => settings.updateOutlineLetterSpacing(value, debounce: true),
-                ),
-                const SizedBox(height: _rowSpacing),
-                _buildSliderRow(
-                  context,
-                  icon: Icons.format_line_spacing_rounded,
-                  label: '行间距',
-                  value: settings.outlineLineHeight,
-                  unit: '×',
-                  min: 1.0,
-                  max: 3.0,
-                  divisions: 40,
-                  onChanged: (value) => settings.updateOutlineLineHeight(value, debounce: true),
                 ),
                 // 页面视图仅桌面端可用，移动端固定为默认表现
                 if (!PlatformCapabilities.isMobile) ...[

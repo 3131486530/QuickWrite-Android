@@ -348,19 +348,6 @@ class _OtherPanelState extends State<OtherPanel> {
         ),
         // 光标颜色：默认跟随主题主色，可自定义
         _buildCursorColorItem(context),
-        // emoji 光标开关：全站输入框统一用自定义 emoji 图案替代竖条光标
-        SwitchSettingItem(
-          icon: Icons.emoji_emotions_outlined,
-          label: 'Emoji 光标',
-          value: SettingsService.instance.emojiCursorEnabled,
-          onChanged: (value) {
-            SettingsService.instance.updateEmojiCursorEnabled(value);
-            setState(() {});
-          },
-        ),
-        // emoji 光标的图案内容：点击可自定义（默认 🕸）
-        if (SettingsService.instance.emojiCursorEnabled)
-          _buildEmojiCursorContentItem(context),
         // 静态光标开关：开启后正文光标常亮、不做闪烁动画
         SwitchSettingItem(
           icon: Icons.border_color_outlined,
@@ -1056,54 +1043,6 @@ class _OtherPanelState extends State<OtherPanel> {
     );
   }
 
-  /// 构建 emoji 光标图案设置项
-  ///
-  /// 显示当前图案（默认为蜘蛛 🕸），点击弹出输入框自定义光标内容
-  Widget _buildEmojiCursorContentItem(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final String content = SettingsService.instance.emojiCursorContent;
-
-    return InkWellSettingItem(
-      icon: Icons.text_fields_outlined,
-      label: '光标图案',
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            content,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(width: 6),
-          Icon(
-            Icons.chevron_right_rounded,
-            size: 18,
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ],
-      ),
-      onTap: () => _showEmojiCursorContentDialog(context),
-    );
-  }
-
-  /// 弹出 emoji 光标图案的输入对话框
-  ///
-  /// 允许提交空内容，空内容会回落到默认图案 🕸
-  Future<void> _showEmojiCursorContentDialog(BuildContext context) async {
-    await showInputDialog(
-      context: context,
-      title: '光标图案',
-      hintText: '输入要用作光标的文字或 emoji',
-      subtitle: '建议填单个 emoji，例如 🕸 🌙 ⭐，图案会显示在两个字之间的下方',
-      initialValue: SettingsService.instance.emojiCursorContent,
-      allowEmpty: true,
-      onConfirm: (value) async {
-        await SettingsService.instance.updateEmojiCursorContent(value);
-        if (mounted) setState(() {});
-        return null;
-      },
-    );
-  }
 
   /// 构建快捷键设置区块
   Widget _buildShortcutSection(BuildContext context) {

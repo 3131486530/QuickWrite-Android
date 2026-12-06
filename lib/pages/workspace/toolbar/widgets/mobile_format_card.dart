@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
+import 'package:quick_write/pages/workspace/right_sidebar/widgets/custom_highlight_dialog.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
@@ -82,11 +85,16 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildGroupLabel(widget.isOutline ? '大纲' : '正文', colorScheme),
+                      _buildGroupLabel('文字', colorScheme),
                       const SizedBox(height: 12),
                       _buildSettingRow(Icons.text_fields_rounded, '字体', _buildFontDropdown()),
                       const SizedBox(height: 10),
                       _buildSettingRow(Icons.format_size_rounded, '字号', _buildFontSizeDropdown()),
+                      // 大纲正文颜色与大纲字体字号同组展示
+                      if (widget.isOutline) ...[
+                        const SizedBox(height: 10),
+                        _buildOutlineContentColorRow(colorScheme),
+                      ],
                       const SizedBox(height: 10),
                       _wrapDisabled(_buildStyleRow()),
                       // 句子首字强调只作用于小说正文与阅读模式，大纲编辑器不展示该开关
@@ -125,12 +133,34 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                         const SizedBox(height: 10),
                         _buildOutlineTitleColorRow(colorScheme),
                         const SizedBox(height: 10),
-                        _buildDivider(colorScheme),
-                        _buildGroupLabel('大纲正文', colorScheme),
-                        const SizedBox(height: 12),
-                        _buildOutlineContentColorRow(colorScheme),
-                        // 大纲编辑器的布局与显示设置：原顶栏齿轮卡片并入本卡片，
+                        // 间距与布局设置：原顶栏齿轮卡片并入本卡片，
                         // 移动端顶栏不再单独提供设置入口
+                        _buildDivider(colorScheme),
+                        _buildGroupLabel('间距', colorScheme),
+                        const SizedBox(height: 12),
+                        _buildSliderRow(
+                          icon: Icons.text_fields_rounded,
+                          label: '字间距',
+                          value: SettingsService.instance.outlineLetterSpacing,
+                          unit: 'px',
+                          min: -2,
+                          max: 6,
+                          divisions: 80,
+                          onChanged: (value) => SettingsService.instance
+                              .updateOutlineLetterSpacing(value, debounce: true),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildSliderRow(
+                          icon: Icons.format_line_spacing_rounded,
+                          label: '行间距',
+                          value: SettingsService.instance.outlineLineHeight,
+                          unit: '×',
+                          min: 1.0,
+                          max: 3.0,
+                          divisions: 20,
+                          onChanged: (value) => SettingsService.instance
+                              .updateOutlineLineHeight(value, debounce: true),
+                        ),
                         _buildDivider(colorScheme),
                         _buildGroupLabel('布局', colorScheme),
                         const SizedBox(height: 12),
@@ -170,8 +200,9 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                               .updateOutlineBottomMargin(value, debounce: true),
                         ),
                         const SizedBox(height: 10),
+                        // 节点之间的纵向间隔与页面边距同属布局
                         _buildSliderRow(
-                          icon: Icons.format_line_spacing_rounded,
+                          icon: Icons.swap_vert_rounded,
                           label: '节点间距',
                           value: SettingsService.instance.outlineNodeSpacing,
                           unit: 'px',
@@ -180,31 +211,6 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                           divisions: 20,
                           onChanged: (value) => SettingsService.instance
                               .updateOutlineNodeSpacing(value, debounce: true),
-                        ),
-                        const SizedBox(height: 10),
-                        // 字间距与行间距：与「大纲正文」字号同级，直接作用于大纲节点文字
-                        _buildSliderRow(
-                          icon: Icons.text_fields_rounded,
-                          label: '字间距',
-                          value: SettingsService.instance.outlineLetterSpacing ?? 0.0,
-                          unit: 'px',
-                          min: -2,
-                          max: 6,
-                          divisions: 32,
-                          onChanged: (value) => SettingsService.instance
-                              .updateOutlineLetterSpacing(value, debounce: true),
-                        ),
-                        const SizedBox(height: 10),
-                        _buildSliderRow(
-                          icon: Icons.format_line_spacing_rounded,
-                          label: '行间距',
-                          value: SettingsService.instance.outlineLineHeight,
-                          unit: '×',
-                          min: 1.0,
-                          max: 3.0,
-                          divisions: 40,
-                          onChanged: (value) => SettingsService.instance
-                              .updateOutlineLineHeight(value, debounce: true),
                         ),
                         _buildDivider(colorScheme),
                         _buildGroupLabel('显示', colorScheme),
@@ -236,6 +242,125 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                         _wrapDisabled(_buildSettingRow(Icons.format_align_left_rounded, '对齐', _buildTitleAlignmentControl())),
                         const SizedBox(height: 10),
                         _wrapDisabled(_buildTitleColorRow(colorScheme)),
+                        // 间距：与正文排版面板一致，0.1 为最小步长
+                        _buildDivider(colorScheme),
+                        _buildGroupLabel('间距', colorScheme),
+                        const SizedBox(height: 12),
+                        _buildSliderRow(
+                          icon: Icons.text_fields_rounded,
+                          label: '字间距',
+                          value: SettingsService.instance.letterSpacing,
+                          unit: 'px',
+                          min: -2,
+                          max: 10,
+                          divisions: 120,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateLetterSpacing(value, debounce: true),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildSliderRow(
+                          icon: Icons.format_line_spacing_rounded,
+                          label: '行间距',
+                          value: SettingsService.instance.lineHeight,
+                          unit: '×',
+                          min: 1.0,
+                          max: 3.0,
+                          divisions: 20,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateLineHeight(value, debounce: true),
+                        ),
+                        // 段落：首行缩进及其缩进方式、段间空行
+                        _buildDivider(colorScheme),
+                        _buildGroupLabel('段落', colorScheme),
+                        const SizedBox(height: 12),
+                        _buildSwitchRow(
+                          icon: Icons.format_indent_increase_rounded,
+                          label: '首行缩进',
+                          value: SettingsService.instance.isFirstLineIndentEnabled,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateIsFirstLineIndentEnabled(value),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildSwitchRow(
+                          icon: Icons.space_bar_rounded,
+                          label: '使用空格缩进',
+                          value: SettingsService.instance.isFullWidthSpaceIndentEnabled,
+                          // 首行缩进关闭时缩进方式无意义
+                          enabled: SettingsService.instance.isFirstLineIndentEnabled,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateIsFullWidthSpaceIndentEnabled(value),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildSwitchRow(
+                          icon: Icons.format_text_wrap,
+                          label: '自动空行',
+                          value: SettingsService.instance.autoLineBreak,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateAutoLineBreak(value),
+                        ),
+                        // 显示：行间线条与高亮效果
+                        _buildDivider(colorScheme),
+                        _buildGroupLabel('显示', colorScheme),
+                        const SizedBox(height: 12),
+                        _buildSwitchRow(
+                          icon: Icons.view_headline_rounded,
+                          label: '行间线条',
+                          value: SettingsService.instance.showLineSeparator,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateShowLineSeparator(value),
+                        ),
+                        if (SettingsService.instance.showLineSeparator) ...[
+                          const SizedBox(height: 10),
+                          _buildSettingRow(
+                            Icons.horizontal_rule,
+                            '线条样式',
+                            SizedBox(
+                              width: _dropdownWidth,
+                              child: SegmentedControl(
+                                labels: const ['虚线', '实线'],
+                                selectedIndex:
+                                    SettingsService.instance.lineSeparatorStyle == 'solid' ? 1 : 0,
+                                height: 32,
+                                onChanged: (index) => SettingsService.instance
+                                    .updateLineSeparatorStyle(index == 0 ? 'dashed' : 'solid'),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          _buildSliderRow(
+                            icon: Icons.opacity_outlined,
+                            label: '线条不透明度',
+                            value: SettingsService.instance.lineSeparatorOpacity,
+                            unit: '',
+                            min: 0.0,
+                            max: 1.0,
+                            divisions: 100,
+                            onChanged: (value) => SettingsService.instance
+                                .updateLineSeparatorOpacity(value, debounce: true),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        _buildSwitchRow(
+                          icon: Icons.format_quote_rounded,
+                          label: '对话高亮',
+                          value: SettingsService.instance.dialogueHighlightEnabled,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateDialogueHighlightEnabled(value),
+                        ),
+                        if (SettingsService.instance.dialogueHighlightEnabled) ...[
+                          const SizedBox(height: 8),
+                          _buildDialogueHighlightColorRow(colorScheme),
+                        ],
+                        const SizedBox(height: 10),
+                        _buildSwitchRow(
+                          icon: Icons.format_bold_rounded,
+                          label: '高亮加粗',
+                          value: SettingsService.instance.highlightBoldEnabled,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateHighlightBoldEnabled(value),
+                        ),
+                        const SizedBox(height: 6),
+                        _buildCustomHighlightRow(colorScheme),
                       ],
                     ],
                   ),
@@ -359,14 +484,17 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
   }
 
   /// 构建开关设置项（图标 + 名称 + 开关）
+  ///
+  /// [enabled] 为 false 时置灰并拦截点击，用于存在前置依赖的选项
   Widget _buildSwitchRow({
     required IconData icon,
     required String label,
     required bool value,
     required ValueChanged<bool> onChanged,
+    bool enabled = true,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Row(
+    final Widget row = Row(
       children: [
         Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
         const SizedBox(width: 6),
@@ -380,6 +508,87 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
         ),
         QwSwitch(value: value, onChanged: onChanged),
       ],
+    );
+    if (enabled) return row;
+    return IgnorePointer(
+      child: Opacity(opacity: 0.38, child: row),
+    );
+  }
+
+  /// 构建对话高亮颜色行（设置名称 + 颜色指示器）
+  Widget _buildDialogueHighlightColorRow(ColorScheme colorScheme) {
+    return InkWell(
+      onTap: () => ColorPickerDialog.show(
+        context: context,
+        title: '选择对话高亮颜色',
+        initialColorHex: ColorUtils.getDialogueHighlightColorHexForTheme(context),
+        onColorSelected: (colorHex) =>
+            ColorUtils.updateDialogueHighlightColorForTheme(context, colorHex),
+      ),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.color_lens_outlined, size: 18, color: colorScheme.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Text(
+                  '高亮颜色',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ],
+            ),
+            Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                color: ColorUtils.getDialogueHighlightColorForTheme(context),
+                shape: BoxShape.circle,
+                border: Border.all(color: colorScheme.outline.withValues(alpha: 0.3)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 构建自定义高亮管理入口
+  Widget _buildCustomHighlightRow(ColorScheme colorScheme) {
+    return InkWell(
+      onTap: () => showCustomHighlightDialog(
+        context: context,
+        service: context.read<WorkspaceProvider>().customHighlightService,
+      ),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.highlight_alt_rounded, size: 18, color: colorScheme.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Text(
+                  '自定义高亮',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ],
+            ),
+            Icon(Icons.chevron_right_rounded, size: 18, color: colorScheme.onSurfaceVariant),
+          ],
+        ),
+      ),
     );
   }
 

@@ -195,10 +195,10 @@ class AppSettings {
 
   /// 大纲编辑器字间距（单位：像素，负值表示紧凑）
   ///
-  /// 为 null 时跟随主题默认字间距，不覆写 TextStyle
+  /// 默认值与正文一致，仍保留可空类型以兼容旧配置
   final double? outlineLetterSpacing;
 
-  /// 大纲编辑器行间距倍数（1.0 = 单倍行距）
+  /// 大纲编辑器行间距倍数（1.0 = 单倍行距，默认与正文一致）
   final double outlineLineHeight;
 
   /// 大纲编辑器页面视图模式
@@ -304,15 +304,6 @@ class AppSettings {
   /// 开启后光标以平滑的透明度渐变做呼吸动画（渐亮渐暗，无硬切换）。
   /// 与 [staticCursorEnabled] 互斥，同时只会有一种光标动画生效。
   final bool breathingCursorEnabled;
-
-  /// 是否启用 emoji 光标
-  ///
-  /// 开启后全站输入框都用 [emojiCursorContent] 指定的图案（默认 🕸）
-  /// 替代默认竖条光标，图案落在插入点所在两个字之间的下方。
-  final bool emojiCursorEnabled;
-
-  /// emoji 光标显示的图案内容（默认 🕸）
-  final String emojiCursorContent;
 
   /// 光标颜色（亮色主题，十六进制字符串）
   ///
@@ -565,8 +556,8 @@ class AppSettings {
     this.outlineHorizontalMargin = 4.5, // 大纲编辑器左右边距（单位：百分比）
     this.outlineBottomMargin = 20.0, // 大纲编辑器底边距（单位：百分比）
     this.outlineNodeSpacing = 0.0, // 大纲编辑器节点间距（单位：像素）
-    this.outlineLetterSpacing, // 大纲编辑器字间距（null 跟随主题默认）
-    this.outlineLineHeight = 1.5, // 大纲编辑器行间距倍数（1.0 = 单倍行距）
+    this.outlineLetterSpacing = 0.7, // 大纲编辑器字间距（与正文默认一致）
+    this.outlineLineHeight = 1.8, // 大纲编辑器行间距倍数（与正文默认一致）
     this.outlinePageViewMode = 'default', // 大纲编辑器页面视图模式
     this.outlineBottomHintEnabled = true, // 是否显示大纲编辑器底部的快捷键提示
     this.outlineShowTitle = true, // 是否在大纲编辑器第一个节点上方显示大纲标题
@@ -614,8 +605,6 @@ class AppSettings {
     this.openChapterCursorMode = 'default', // 打开文件时光标定位模式
     this.staticCursorEnabled = true, // 静态光标（光标不闪烁），默认开启
     this.breathingCursorEnabled = false, // 呼吸式顺滑光标（淡入淡出呼吸动画）
-    this.emojiCursorEnabled = true, // emoji 光标（自定义 emoji 图案替代竖条光标），默认开启
-    this.emojiCursorContent = '🕸', // emoji 光标的图案内容
     this.cursorColorLight, // 光标颜色（亮色主题，null 跟随主题主色）
     this.cursorColorDark, // 光标颜色（暗色主题，null 跟随主题主色）
     this.bottomStatusBarEnabled = false, // 是否显示底部信息栏
@@ -800,9 +789,10 @@ class AppSettings {
       outlineNodeSpacing:
           (outlineLayoutJson['nodeSpacing'] as num?)?.toDouble() ??
           defaults.outlineNodeSpacing,
-      // 未写入过字间距时保持 null，跟随主题默认字间距
+      // 未写入过字间距时回落到与正文一致的默认值
       outlineLetterSpacing:
-          (outlineLayoutJson['letterSpacing'] as num?)?.toDouble(),
+          (outlineLayoutJson['letterSpacing'] as num?)?.toDouble() ??
+          defaults.outlineLetterSpacing,
       outlineLineHeight:
           (outlineLayoutJson['lineHeight'] as num?)?.toDouble() ??
           defaults.outlineLineHeight,
@@ -924,12 +914,6 @@ class AppSettings {
       breathingCursorEnabled:
           autoBackupJson['breathingCursor'] as bool? ??
           defaults.breathingCursorEnabled,
-      emojiCursorEnabled:
-          autoBackupJson['emojiCursor'] as bool? ??
-          defaults.emojiCursorEnabled,
-      emojiCursorContent:
-          autoBackupJson['emojiCursorContent'] as String? ??
-          defaults.emojiCursorContent,
       cursorColorLight:
           autoBackupJson['cursorColorLight'] as String? ??
           defaults.cursorColorLight,
@@ -1197,8 +1181,6 @@ class AppSettings {
           'openCursorMode': openChapterCursorMode,
           'staticCursor': staticCursorEnabled,
           'breathingCursor': breathingCursorEnabled,
-          'emojiCursor': emojiCursorEnabled,
-          'emojiCursorContent': emojiCursorContent,
           'cursorColorLight': cursorColorLight,
           'cursorColorDark': cursorColorDark,
           'bottomStatusBar': bottomStatusBarEnabled,
@@ -1359,8 +1341,6 @@ class AppSettings {
     String? openChapterCursorMode,
     bool? staticCursorEnabled,
     bool? breathingCursorEnabled,
-    bool? emojiCursorEnabled,
-    String? emojiCursorContent,
     Object? cursorColorLight = _unset,
     Object? cursorColorDark = _unset,
     bool? bottomStatusBarEnabled,
@@ -1555,8 +1535,6 @@ class AppSettings {
       staticCursorEnabled: staticCursorEnabled ?? this.staticCursorEnabled,
       breathingCursorEnabled:
           breathingCursorEnabled ?? this.breathingCursorEnabled,
-      emojiCursorEnabled: emojiCursorEnabled ?? this.emojiCursorEnabled,
-      emojiCursorContent: emojiCursorContent ?? this.emojiCursorContent,
       cursorColorLight: cursorColorLight == _unset
           ? this.cursorColorLight
           : cursorColorLight as String?,
@@ -1781,8 +1759,6 @@ class AppSettings {
         other.openChapterCursorMode == openChapterCursorMode &&
         other.staticCursorEnabled == staticCursorEnabled &&
         other.breathingCursorEnabled == breathingCursorEnabled &&
-        other.emojiCursorEnabled == emojiCursorEnabled &&
-        other.emojiCursorContent == emojiCursorContent &&
         other.cursorColorLight == cursorColorLight &&
         other.cursorColorDark == cursorColorDark &&
         other.bottomStatusBarEnabled == bottomStatusBarEnabled &&
@@ -1948,8 +1924,6 @@ class AppSettings {
         Object.hash(
           staticCursorEnabled,
           breathingCursorEnabled,
-          emojiCursorEnabled,
-          emojiCursorContent,
         ),
         cursorColorLight,
         cursorColorDark,

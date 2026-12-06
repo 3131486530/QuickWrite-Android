@@ -411,15 +411,6 @@ class _QwTextFieldState extends State<QwTextField>
       opacity: mode == QwCaretMode.breathing ? null : 1.0,
       caretColor: _caretColor(context),
     );
-    _caretPainter.updateEmoji(_resolveCaretEmoji());
-  }
-
-  /// 当前应绘制的 emoji 光标图案：未开启或显式隐藏光标时返回 null
-  String? _resolveCaretEmoji() {
-    if (widget.showCursor == false) return null;
-    final SettingsService settings = SettingsService.instance;
-    if (!settings.emojiCursorEnabled) return null;
-    return settings.emojiCursorContent;
   }
 
   /// 自定义光标颜色，与内置光标默认取色保持一致

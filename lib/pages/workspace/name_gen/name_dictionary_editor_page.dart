@@ -360,10 +360,6 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       staticCursor: SettingsService.instance.settings.staticCursorEnabled,
       breathingCursor: breathing,
-      // emoji 光标：与正文编辑器共用同一套设置，图案落在插入点下方
-      emojiCursorText: settings.emojiCursorEnabled
-          ? settings.emojiCursorContent
-          : null,
       style: CodeEditorStyle(
         fontSize: settings.fontSize,
         fontFamily: settings.fontFamily.isEmpty ? null : settings.fontFamily,

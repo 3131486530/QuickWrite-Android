@@ -2292,11 +2292,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
               // 呼吸式顺滑光标：光标透明度平滑起伏，仅移动端启用
               breathingCursor: PlatformCapabilities.isMobile &&
                   settings.breathingCursorEnabled,
-              // emoji 光标：全站统一用自定义 emoji 图案替代竖条光标，
-              // 图案落在插入点（两个字之间）的下方（其他设置中可切换、可改内容）
-              emojiCursorText: settings.emojiCursorEnabled
-                  ? settings.emojiCursorContent
-                  : null,
               // 成对符号自动补全仅移动端启用，符号表取自标点符号表；
               // 表中未列出的 ASCII 引号与括号不会被写入正文
               autocompleteSymbols: PlatformCapabilities.isMobile &&
