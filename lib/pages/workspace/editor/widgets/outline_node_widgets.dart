@@ -299,7 +299,9 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
   bool _isDotHovered = false;
 
   /// 文字行高倍数
-  static const double _lineHeightFactor = 1.5;
+  ///
+  /// 跟随大纲编辑器的行间距设置，默认 1.5 倍
+  double get _lineHeightFactor => SettingsService.instance.outlineLineHeight;
 
   /// 内容垂直内边距
   // static const double _contentPaddingVertical = 8.0;
@@ -949,6 +951,8 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
                   fontFamily: SettingsService.instance.outlineFontFamily,
                   fontSize: _fontSize,
                   height: _lineHeightFactor,
+                  // null 表示跟随主题默认字间距
+                  letterSpacing: SettingsService.instance.outlineLetterSpacing,
                   color: node.foregroundColor ??
                       ColorUtils.getOutlineContentColorForTheme(context, colorScheme.onSurface),
                 ),

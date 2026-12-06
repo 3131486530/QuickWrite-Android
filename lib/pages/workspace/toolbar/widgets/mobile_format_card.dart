@@ -181,6 +181,31 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                           onChanged: (value) => SettingsService.instance
                               .updateOutlineNodeSpacing(value, debounce: true),
                         ),
+                        const SizedBox(height: 10),
+                        // 字间距与行间距：与「大纲正文」字号同级，直接作用于大纲节点文字
+                        _buildSliderRow(
+                          icon: Icons.text_fields_rounded,
+                          label: '字间距',
+                          value: SettingsService.instance.outlineLetterSpacing ?? 0.0,
+                          unit: 'px',
+                          min: -2,
+                          max: 6,
+                          divisions: 32,
+                          onChanged: (value) => SettingsService.instance
+                              .updateOutlineLetterSpacing(value, debounce: true),
+                        ),
+                        const SizedBox(height: 10),
+                        _buildSliderRow(
+                          icon: Icons.format_line_spacing_rounded,
+                          label: '行间距',
+                          value: SettingsService.instance.outlineLineHeight,
+                          unit: '×',
+                          min: 1.0,
+                          max: 3.0,
+                          divisions: 40,
+                          onChanged: (value) => SettingsService.instance
+                              .updateOutlineLineHeight(value, debounce: true),
+                        ),
                         _buildDivider(colorScheme),
                         _buildGroupLabel('显示', colorScheme),
                         const SizedBox(height: 12),

@@ -193,6 +193,14 @@ class AppSettings {
   /// 大纲编辑器节点间距（单位：像素）
   final double outlineNodeSpacing;
 
+  /// 大纲编辑器字间距（单位：像素，负值表示紧凑）
+  ///
+  /// 为 null 时跟随主题默认字间距，不覆写 TextStyle
+  final double? outlineLetterSpacing;
+
+  /// 大纲编辑器行间距倍数（1.0 = 单倍行距）
+  final double outlineLineHeight;
+
   /// 大纲编辑器页面视图模式
   /// 'adaptive' - 自适应：取消宽度限制，不居中，节点区域自适应容器宽度
   /// 'default' - 默认：限制 A4 宽度并居中，不显示纸张样式
@@ -557,6 +565,8 @@ class AppSettings {
     this.outlineHorizontalMargin = 4.5, // 大纲编辑器左右边距（单位：百分比）
     this.outlineBottomMargin = 20.0, // 大纲编辑器底边距（单位：百分比）
     this.outlineNodeSpacing = 0.0, // 大纲编辑器节点间距（单位：像素）
+    this.outlineLetterSpacing, // 大纲编辑器字间距（null 跟随主题默认）
+    this.outlineLineHeight = 1.5, // 大纲编辑器行间距倍数（1.0 = 单倍行距）
     this.outlinePageViewMode = 'default', // 大纲编辑器页面视图模式
     this.outlineBottomHintEnabled = true, // 是否显示大纲编辑器底部的快捷键提示
     this.outlineShowTitle = true, // 是否在大纲编辑器第一个节点上方显示大纲标题
@@ -790,6 +800,12 @@ class AppSettings {
       outlineNodeSpacing:
           (outlineLayoutJson['nodeSpacing'] as num?)?.toDouble() ??
           defaults.outlineNodeSpacing,
+      // 未写入过字间距时保持 null，跟随主题默认字间距
+      outlineLetterSpacing:
+          (outlineLayoutJson['letterSpacing'] as num?)?.toDouble(),
+      outlineLineHeight:
+          (outlineLayoutJson['lineHeight'] as num?)?.toDouble() ??
+          defaults.outlineLineHeight,
       outlinePageViewMode:
           outlineLayoutJson['pageViewMode'] as String? ??
           defaults.outlinePageViewMode,
@@ -1145,6 +1161,8 @@ class AppSettings {
             'horizontalMargin': outlineHorizontalMargin,
             'bottomMargin': outlineBottomMargin,
             'nodeSpacing': outlineNodeSpacing,
+            'letterSpacing': outlineLetterSpacing,
+            'lineHeight': outlineLineHeight,
             'pageViewMode': outlinePageViewMode,
             'bottomHintEnabled': outlineBottomHintEnabled,
             'showTitle': outlineShowTitle,
@@ -1292,6 +1310,8 @@ class AppSettings {
     double? outlineHorizontalMargin,
     double? outlineBottomMargin,
     double? outlineNodeSpacing,
+    Object? outlineLetterSpacing = _unset,
+    double? outlineLineHeight,
     String? outlinePageViewMode,
     bool? outlineBottomHintEnabled,
     bool? outlineShowTitle,
@@ -1455,6 +1475,10 @@ class AppSettings {
           outlineHorizontalMargin ?? this.outlineHorizontalMargin,
       outlineBottomMargin: outlineBottomMargin ?? this.outlineBottomMargin,
       outlineNodeSpacing: outlineNodeSpacing ?? this.outlineNodeSpacing,
+      outlineLetterSpacing: outlineLetterSpacing == _unset
+          ? this.outlineLetterSpacing
+          : outlineLetterSpacing as double?,
+      outlineLineHeight: outlineLineHeight ?? this.outlineLineHeight,
       outlinePageViewMode: outlinePageViewMode ?? this.outlinePageViewMode,
       outlineBottomHintEnabled:
           outlineBottomHintEnabled ?? this.outlineBottomHintEnabled,
@@ -1708,6 +1732,8 @@ class AppSettings {
         other.outlineHorizontalMargin == outlineHorizontalMargin &&
         other.outlineBottomMargin == outlineBottomMargin &&
         other.outlineNodeSpacing == outlineNodeSpacing &&
+        other.outlineLetterSpacing == outlineLetterSpacing &&
+        other.outlineLineHeight == outlineLineHeight &&
         other.outlinePageViewMode == outlinePageViewMode &&
         other.outlineBottomHintEnabled == outlineBottomHintEnabled &&
         other.outlineShowTitle == outlineShowTitle &&
@@ -1863,6 +1889,8 @@ class AppSettings {
         outlineHorizontalMargin,
         outlineBottomMargin,
         outlineNodeSpacing,
+        outlineLetterSpacing,
+        outlineLineHeight,
         outlinePageViewMode,
         outlineBottomHintEnabled,
         outlineShowTitle,

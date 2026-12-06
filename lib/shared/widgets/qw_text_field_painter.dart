@@ -161,7 +161,8 @@ class QwCaretPainter extends RenderEditablePainter {
       lineHeight: rect.height,
       text: caretEmoji,
       opacity: alpha,
-      dropRatio: 0.0,
+      // 与正文编辑器保持一致：图案整体落在插入点下方，避免遮挡行内文字
+      dropRatio: 1.0,
     );
   }
 }

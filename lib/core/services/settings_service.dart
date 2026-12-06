@@ -615,6 +615,13 @@ class SettingsService extends ChangeNotifier {
   /// 获取大纲编辑器节点间距
   double get outlineNodeSpacing => _settings.outlineNodeSpacing;
 
+  /// 获取大纲编辑器字间距
+  /// 返回 null 表示跟随主题默认字间距
+  double? get outlineLetterSpacing => _settings.outlineLetterSpacing;
+
+  /// 获取大纲编辑器行间距倍数
+  double get outlineLineHeight => _settings.outlineLineHeight;
+
   /// 获取大纲编辑器页面视图模式
   /// 移动端不提供页面视图设置，始终返回默认模式
   String get outlinePageViewMode =>
@@ -781,6 +788,26 @@ class SettingsService extends ChangeNotifier {
     bool debounce = false,
   }) async {
     final newSettings = _settings.copyWith(outlineNodeSpacing: value);
+    return updateSettings(newSettings, debounce: debounce);
+  }
+
+  /// 更新大纲编辑器字间距
+  /// [debounce] 是否使用防抖方式保存
+  Future<bool> updateOutlineLetterSpacing(
+    double value, {
+    bool debounce = false,
+  }) async {
+    final newSettings = _settings.copyWith(outlineLetterSpacing: value);
+    return updateSettings(newSettings, debounce: debounce);
+  }
+
+  /// 更新大纲编辑器行间距倍数
+  /// [debounce] 是否使用防抖方式保存
+  Future<bool> updateOutlineLineHeight(
+    double value, {
+    bool debounce = false,
+  }) async {
+    final newSettings = _settings.copyWith(outlineLineHeight: value);
     return updateSettings(newSettings, debounce: debounce);
   }
 

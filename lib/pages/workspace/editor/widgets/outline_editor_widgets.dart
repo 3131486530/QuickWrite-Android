@@ -494,9 +494,6 @@ class OutlineTitleField extends StatelessWidget {
   /// 大纲一级标题为基础字号 +6，标题在此基础上再大 4，形成比一级标题略高的层级
   static const double _fontSizeOffset = 10.0;
 
-  /// 标题行高倍数
-  static const double _lineHeightFactor = 1.4;
-
   @override
   Widget build(BuildContext context) {
     // 监听设置变化，字体或字号调整时同步更新标题样式
@@ -522,7 +519,9 @@ class OutlineTitleField extends StatelessWidget {
           fontFamily: titleFontFamily,
           fontSize: titleFontSize,
           fontWeight: FontWeight.bold,
-          height: _lineHeightFactor,
+          height: settings.outlineLineHeight,
+          // null 表示跟随主题默认字间距
+          letterSpacing: settings.outlineLetterSpacing,
           color: titleColor,
         );
 
@@ -585,9 +584,6 @@ class OutlineTopicTitleLabel extends StatelessWidget {
   /// 与文件标题保持相同量级，使主题标题在视觉上明显高于节点内容
   static const double _fontSizeOffset = 10.0;
 
-  /// 标题行高倍数
-  static const double _lineHeightFactor = 1.4;
-
   @override
   Widget build(BuildContext context) {
     // 监听设置变化，字体或字号调整时同步更新标题样式
@@ -599,7 +595,9 @@ class OutlineTopicTitleLabel extends StatelessWidget {
           fontFamily: settings.outlineFontFamily,
           fontSize: settings.outlineFontSize + _fontSizeOffset,
           fontWeight: FontWeight.bold,
-          height: _lineHeightFactor,
+          height: settings.outlineLineHeight,
+          // null 表示跟随主题默认字间距
+          letterSpacing: settings.outlineLetterSpacing,
           color: colorScheme.onSurface,
         );
 
