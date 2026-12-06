@@ -15,6 +15,7 @@ class SyncStatusSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.watch<CloudSyncProvider>();
     final progressTile = _buildProgressTile(provider);
+    final cooldownTile = _buildCooldownTile(context, provider);
     final pendingRiskTile = _buildPendingRiskTile(context, provider);
 
     return SettingSectionCard(
@@ -22,6 +23,8 @@ class SyncStatusSection extends StatelessWidget {
       children: [
         _buildStatusTile(context, provider),
         _buildLastSyncTile(provider),
+        // ignore: use_null_aware_elements
+        if (cooldownTile != null) cooldownTile,
         // ignore: use_null_aware_elements
         if (progressTile != null) progressTile,
         // ignore: use_null_aware_elements
@@ -33,22 +36,64 @@ class SyncStatusSection extends StatelessWidget {
 
   /// 连接状态：展示当前云服务的连接情况
   Widget _buildStatusTile(BuildContext context, CloudSyncProvider provider) {
+    final colorScheme = Theme.of(context).colorScheme;
+    if (!provider.isConnected) {
+      return SettingTile(
+        icon: Icons.cloud_off_outlined,
+        title: '未连接',
+        subtitle: '请先在服务连接中完成配置并建立连接',
+        accentColor: colorScheme.onSurfaceVariant,
+      );
+    }
+
+    // 连接正常但上次同步出错时如实展示异常：只显示「已连接」会让用户
+    // 误以为云端内容已经是最新的，而实际上仍有改动没推上去
+    if (provider.syncFailed) {
+      return SettingTile(
+        icon: Icons.cloud_sync_outlined,
+        title: '已连接 · 上次同步未完成',
+        subtitle: '请检查网络或云盘设置后再次同步',
+        accentColor: colorScheme.error,
+        onTap: provider.isBusy ? null : () => _syncNow(context),
+      );
+    }
+
     return SettingTile(
-      icon: provider.isConnected ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
-      title: provider.isConnected ? '已连接' : '未连接',
-      subtitle: provider.isConnected ? '数据将按照同步设置自动执行同步' : '请先在服务连接中完成配置并建立连接',
-      accentColor: provider.isConnected ? null : Theme.of(context).colorScheme.onSurfaceVariant,
+      icon: Icons.cloud_done_outlined,
+      title: '已连接',
+      subtitle: '数据将按照同步设置自动执行同步',
     );
   }
 
   /// 上次同步时间：展示最近一次同步的完成时间
   Widget _buildLastSyncTile(CloudSyncProvider provider) {
     final lastSyncTime = provider.lastSyncTime;
+    // 本地仍有未推送的改动时在同一条里说明，
+    // 避免用户看到「上次同步」就默认云端已经是最新内容
+    final pendingHint = provider.hasUnsyncedChanges ? '（本地有未同步的改动）' : '';
 
     return SettingTile(
       icon: Icons.schedule_outlined,
       title: '上次同步',
-      subtitle: lastSyncTime != null ? _formatTime(lastSyncTime) : '尚未同步过',
+      subtitle: lastSyncTime != null
+          ? '${_formatTime(lastSyncTime)}$pendingHint'
+          : '尚未同步过',
+    );
+  }
+
+  /// 限流冷却：云端判定请求过于频繁时展示，避免用户反复点按继续被拒
+  Widget? _buildCooldownTile(
+    BuildContext context,
+    CloudSyncProvider provider,
+  ) {
+    final remaining = provider.syncCooldownRemaining;
+    if (remaining == null) return null;
+
+    return SettingTile(
+      icon: Icons.hourglass_empty_outlined,
+      title: '云端限流中',
+      subtitle: '${_formatDuration(remaining)} 后可再次同步',
+      accentColor: Theme.of(context).colorScheme.tertiary,
     );
   }
 
@@ -103,16 +148,27 @@ class SyncStatusSection extends StatelessWidget {
       child: CircularProgressIndicator(strokeWidth: 2),
     );
 
+    // 冷却期内服务端必定继续拒绝，按钮直接禁用，避免用户白点一轮再看到失败提示
+    final coolingDown = provider.syncCooldownRemaining != null;
+    final canSync =
+        provider.isConnected && !provider.isBusy && !coolingDown;
+    final canPreview = provider.isConnected && !provider.isBusy;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           if (provider.isBusy) ...[loadingIndicator, const SizedBox(width: 12)],
+          // 预演只比对差异、不传输文件，代价远低于直接同步：
+          // 改动较多时可以先看清规模，再决定是否立即同步
+          TextButton(
+            onPressed: canPreview ? () => _previewSync(context) : null,
+            child: const Text('同步预演'),
+          ),
+          const SizedBox(width: 8),
           FilledButton.icon(
-            onPressed: provider.isConnected && !provider.isBusy
-                ? () => _syncNow(context)
-                : null,
+            onPressed: canSync ? () => _syncNow(context) : null,
             icon: const Icon(Icons.sync, size: 16),
             label: const Text('立即同步'),
           ),
@@ -129,6 +185,23 @@ class SyncStatusSection extends StatelessWidget {
         '${time.hour.toString().padLeft(2, '0')}:'
         '${time.minute.toString().padLeft(2, '0')}:'
         '${time.second.toString().padLeft(2, '0')}';
+  }
+
+  /// 格式化冷却剩余时长的显示文本
+  ///
+  /// 不足一分钟按秒展示，更长的按分钟向上取整，
+  /// 避免出现「剩余 0 分钟」这种让人以为可以立刻重试的文案
+  String _formatDuration(Duration duration) {
+    if (duration.inSeconds < 60) return '${duration.inSeconds} 秒';
+    return '${(duration.inSeconds / 60).ceil()} 分钟';
+  }
+
+  /// 同步预演：比对差异但不传输文件，结果以提示条呈现
+  Future<void> _previewSync(BuildContext context) async {
+    final result = await context.read<CloudSyncProvider>().previewSync();
+    if (!context.mounted) return;
+
+    SnackBarService.show(context, result.message);
   }
 
   /// 立即同步：手动执行一次完整的同步流程

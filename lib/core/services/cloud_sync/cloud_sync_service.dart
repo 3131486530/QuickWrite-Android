@@ -520,10 +520,24 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       return Future.value(const CloudSyncResult.failure('请先连接云服务'));
     }
 
+    // 已有任务在执行时先复用：用户此时点按的意图是「推进同一轮同步」，
+    // 不该因为冷却判定而被挡回
     final running = _runningSync;
     if (running != null) {
       debugPrint('已有同步任务在执行，复用本次任务');
       return running;
+    }
+
+    // 冷却期内直接拒绝：服务端刚判定限流，此刻再发一轮请求只会继续被拒，
+    // 反复点按还会把冷却阶梯推高，让恢复时间越拖越长
+    final cooldown = _scheduler.cooldownRemaining;
+    if (cooldown != null) {
+      return Future.value(
+        CloudSyncResult.failure(
+          '云端限流中，请在 ${_describeCooldown(cooldown)} 后重试',
+          rateLimited: true,
+        ),
+      );
     }
 
     _localChangePending = false;
@@ -623,9 +637,19 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       // 失败的部分因未写入基线，会在下次同步自动重试
       _config.lastSyncTime = DateTime.now();
       await _config.saveConfig();
+
+      // 手动与自动同步共用这一条节奏记录：被限流时拉长冷却，否则立即恢复正常节奏。
+      // 之前只有自动同步会记录，用户在设置页反复点「立即同步」被限流后不会进入冷却，
+      // 可以持续撞限流，反而更容易被服务端加重限制
+      final rateLimited = _isThrottledSummary(summary);
+      if (rateLimited) {
+        _scheduler.recordThrottled();
+      } else {
+        _scheduler.recordSuccess();
+      }
       return CloudSyncResult.success(
         _describeSummary(summary),
-        rateLimited: _isThrottledSummary(summary),
+        rateLimited: rateLimited,
       );
     } catch (e) {
       // 异常发生前可能已经写入部分元数据，交由界面重新加载以保证显示一致
@@ -637,6 +661,10 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       // 限流或配额耗尽时调度器需要拉长间隔，其它异常按原节奏重试
       final throttled =
           isRemoteRateLimitError(e) || isRemoteQuotaExceeded(e);
+      if (throttled) {
+        // 与正常结果一致地记录冷却，避免手动同步异常后仍可不停重试撞限流
+        _scheduler.recordThrottled();
+      }
       return CloudSyncResult.failure(
         '同步失败：${describeRemoteError(e)}',
         rateLimited: throttled,
@@ -722,13 +750,9 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     final result = await syncNow();
-    // 被限流时拉长下一次自动同步的间隔，成功后立即恢复正常节奏
-    if (result.rateLimited) {
-      _scheduler.recordThrottled();
-      notifyListeners();
-    } else {
-      _scheduler.recordSuccess();
-    }
+    // 冷却节奏已由同步流程按结果统一记录，这里只把冷却状态变化推给界面，
+    // 避免同一结果被重复计入阶梯（连续两次限流就会多跳一级）
+    if (result.rateLimited) notifyListeners();
     if (result.success) {
       _lastNoticeMessage = null;
       return;
@@ -955,6 +979,15 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     _addCountPart(parts, '清理伴生文件', plan.deleteCount);
     _addCountPart(parts, '保留双份', plan.conflictCount);
     return '同步预演：${parts.join('，')}（尚未实际传输）';
+  }
+
+  /// 把限流冷却的剩余时长格式化为界面可读的文案
+  ///
+  /// 不足一分钟按秒展示（阶梯起始档就是 30 秒），更长的按分钟向上取整，
+  /// 避免出现「剩余 0 分钟」这种让人以为可以立刻重试的文案
+  String _describeCooldown(Duration remaining) {
+    if (remaining.inSeconds < 60) return '${remaining.inSeconds} 秒';
+    return '${(remaining.inSeconds / 60).ceil()} 分钟';
   }
 
   /// 汇总结果是否体现出服务端限流

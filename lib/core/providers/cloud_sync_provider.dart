@@ -36,6 +36,18 @@ class CloudSyncProvider extends ChangeNotifier {
   /// 待用户确认的高风险同步（null 表示没有）
   SyncRiskAssessment? get pendingRisk => _service.pendingRisk;
 
+  /// 上次同步是否失败
+  ///
+  /// 表示同步过程本身出错（网络中断、云端拒绝等），与「有冲突需确认」不同；
+  /// 界面据此把状态从「已连接」修正为需要用户处理的异常
+  bool get syncFailed => _service.syncFailed;
+
+  /// 本机是否还有尚未推送到云端的改动
+  bool get hasUnsyncedChanges => _service.hasUnsyncedChanges;
+
+  /// 云端限流冷却的剩余时长（null 表示未处于冷却期）
+  Duration? get syncCooldownRemaining => _service.syncCooldownRemaining;
+
   /// 存储平台类型
   RemoteStorageKind get storageKind => _service.storageKind;
 
