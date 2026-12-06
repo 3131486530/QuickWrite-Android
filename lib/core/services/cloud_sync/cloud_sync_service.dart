@@ -243,6 +243,11 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 上次同步完成时间（null 表示尚未同步过）
   DateTime? get lastSyncTime => _config.lastSyncTime;
 
+  /// 上次同步的结果报告（尚未同步过时为 null）
+  ///
+  /// 报告随配置落盘，应用重启后仍可查看上次同步的成败与明细
+  SyncReport? get lastSyncReport => _config.lastSyncReport;
+
   /// 待用户确认的高风险同步（null 表示没有）
   SyncRiskAssessment? get pendingRisk => _pendingRisk;
 
@@ -305,6 +310,14 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     await _config.initialize();
     await _stateStore.initialize();
     _isInitialized = true;
+
+    // 上次同步失败的状态要在重启后延续：报告里留有失败记录，说明本地可能仍有
+    // 没推上去的内容，界面不该因为重启就又变回「已连接」的一派正常。
+    // 风险预检未确认属于等待用户操作，不计入失败
+    final lastReport = _config.lastSyncReport;
+    if (lastReport != null && !lastReport.success && !lastReport.cancelled) {
+      _lastSyncFailed = true;
+    }
 
     // 本机连接配置已不完整时，重置连接状态
     if (_config.isConnected && !_hasCompleteCredentials) {
@@ -575,6 +588,8 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       _stateStore.clearSyncBaselines();
       await _stateStore.save();
       _config.lastSyncTime = null;
+      // 云端已被清空，上一次同步的结果不再能说明当前两端关系，一并清除
+      _config.lastSyncReport = null;
       await _config.saveConfig();
       // 远端已清空，本地内容需要重新推送
       _setHasUnsyncedChanges(true);
@@ -612,8 +627,18 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
         _setHasUnsyncedChanges(true);
         // 等待用户确认不属于同步失败
         _setSyncFailed(false);
+        // 被拦下的同步同样要留痕：否则用户下次进设置页只看到时间没变，
+        // 不知道这次同步其实因为风险确认被跳过了
+        final cancelledMessage = _describeSummary(summary);
+        await _persistSyncReport(
+          SyncReport.fromSummary(
+            summary,
+            message: cancelledMessage,
+            rateLimited: false,
+          ),
+        );
         notifyListeners();
-        return CloudSyncResult.failure(_describeSummary(summary));
+        return CloudSyncResult.failure(cancelledMessage);
       }
       _pendingRisk = null;
       dataChanged = summary.hasChanges;
@@ -633,24 +658,30 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
         _conflictNoticeHandler?.call(conflicts);
       }
 
-      // 记录本次同步的完成时间：个别文件处理失败时同样属于已执行过一次同步，
-      // 失败的部分因未写入基线，会在下次同步自动重试
-      _config.lastSyncTime = DateTime.now();
-      await _config.saveConfig();
-
       // 手动与自动同步共用这一条节奏记录：被限流时拉长冷却，否则立即恢复正常节奏。
       // 之前只有自动同步会记录，用户在设置页反复点「立即同步」被限流后不会进入冷却，
       // 可以持续撞限流，反而更容易被服务端加重限制
       final rateLimited = _isThrottledSummary(summary);
+      final message = _describeSummary(summary);
+
+      // 记录本次同步的完成时间：个别文件处理失败时同样属于已执行过一次同步，
+      // 失败的部分因未写入基线，会在下次同步自动重试
+      _config.lastSyncTime = DateTime.now();
+      // 结果报告与完成时间一起落盘，重启后仍能说明这次同步的成败与明细
+      await _persistSyncReport(
+        SyncReport.fromSummary(
+          summary,
+          message: message,
+          rateLimited: rateLimited,
+        ),
+      );
+
       if (rateLimited) {
         _scheduler.recordThrottled();
       } else {
         _scheduler.recordSuccess();
       }
-      return CloudSyncResult.success(
-        _describeSummary(summary),
-        rateLimited: rateLimited,
-      );
+      return CloudSyncResult.success(message, rateLimited: rateLimited);
     } catch (e) {
       // 异常发生前可能已经写入部分元数据，交由界面重新加载以保证显示一致
       dataChanged = true;
@@ -661,18 +692,36 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       // 限流或配额耗尽时调度器需要拉长间隔，其它异常按原节奏重试
       final throttled =
           isRemoteRateLimitError(e) || isRemoteQuotaExceeded(e);
+      // 异常路径拿不到汇总结果，也要把原因写进报告：
+      // 否则应用一重启，这次失败就从界面上彻底消失了
+      final message = '同步失败：${describeRemoteError(e)}';
+      await _persistSyncReport(
+        SyncReport.failure(message: message, rateLimited: throttled),
+      );
       if (throttled) {
         // 与正常结果一致地记录冷却，避免手动同步异常后仍可不停重试撞限流
         _scheduler.recordThrottled();
       }
-      return CloudSyncResult.failure(
-        '同步失败：${describeRemoteError(e)}',
-        rateLimited: throttled,
-      );
+      return CloudSyncResult.failure(message, rateLimited: throttled);
     } finally {
       _syncProgress = null;
       if (dataChanged) _syncRevision++;
       _setBusy(false);
+    }
+  }
+
+  /// 记录本次同步的结果报告
+  ///
+  /// 报告与配置一起落盘，写盘失败只影响界面上能看到的明细，
+  /// 不改变本次同步本身的成败判定
+  Future<void> _persistSyncReport(SyncReport report) async {
+    _config.lastSyncReport = report;
+    try {
+      await _config.saveConfig();
+    } catch (e) {
+      // 报告只是给用户看的明细，写盘失败不能反过来把同步结果的判定搞乱，
+      // 尤其不能覆盖掉异常路径里正在向上抛的那条真实原因
+      debugPrint('同步结果报告写入失败：$e');
     }
   }
 

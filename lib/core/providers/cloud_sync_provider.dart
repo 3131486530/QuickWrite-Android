@@ -30,6 +30,11 @@ class CloudSyncProvider extends ChangeNotifier {
   /// 上次同步时间（null 表示尚未同步过）
   DateTime? get lastSyncTime => _service.lastSyncTime;
 
+  /// 上次同步的结果报告（null 表示尚未同步过）
+  ///
+  /// 报告随配置持久化，界面据此展示上次同步的成败、传输数量与失败明细
+  SyncReport? get lastSyncReport => _service.lastSyncReport;
+
   /// 当前同步进度（没有待处理的文件时为 null）
   SyncProgress? get syncProgress => _service.syncProgress;
 

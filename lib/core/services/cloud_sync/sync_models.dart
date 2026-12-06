@@ -583,3 +583,238 @@ class SyncProgress {
 
   const SyncProgress({required this.done, required this.total});
 }
+
+/// 一次同步的结果报告
+///
+/// 与 [SyncSummary] 不同，这里只保留跨重启仍有意义的聚合信息：逐文件的执行结果
+/// 会随同步次数不断增加，不适合长期留在配置里。报告落盘之后，设置页即便在应用
+/// 重启之后也能说清上次同步到底发生了什么，而不是只剩一个时间点
+class SyncReport {
+  /// 同步结束时间
+  final DateTime finishedAt;
+
+  /// 是否完整成功（有失败、被限流中止、风险未确认都不算成功）
+  final bool success;
+
+  /// 是否因风险预检未获确认而中止
+  final bool cancelled;
+
+  /// 本轮是否被服务端限流
+  final bool rateLimited;
+
+  /// 上传成功的文件数量
+  final int uploadCount;
+
+  /// 下载成功的文件数量
+  final int downloadCount;
+
+  /// 清理掉的远端伴生文件数量
+  final int deleteRemoteCount;
+
+  /// 另存出的冲突副本数量
+  final int conflictCount;
+
+  /// 执行失败的文件数量
+  final int failedCount;
+
+  /// 因限流未处理、留待下次同步的项目数量
+  final int abortedCount;
+
+  /// 完整性校验未通过的上传文件数量
+  final int integrityIssueCount;
+
+  /// 完整性校验未通过的文件键（仅保留前若干项）
+  final List<String> integrityMissingKeys;
+
+  /// 失败明细（仅保留前若干项，便于在界面上直接定位是哪些文件）
+  final List<SyncReportFailure> failures;
+
+  /// 展示给用户的完整结果文案
+  final String message;
+
+  /// 单项明细最多保留的条数
+  static const int maxDetailCount = 8;
+
+  const SyncReport({
+    required this.finishedAt,
+    required this.success,
+    required this.message,
+    this.cancelled = false,
+    this.rateLimited = false,
+    this.uploadCount = 0,
+    this.downloadCount = 0,
+    this.deleteRemoteCount = 0,
+    this.conflictCount = 0,
+    this.failedCount = 0,
+    this.abortedCount = 0,
+    this.integrityIssueCount = 0,
+    this.integrityMissingKeys = const [],
+    this.failures = const [],
+  });
+
+  /// 由一次同步的汇总结果构建报告
+  factory SyncReport.fromSummary(
+    SyncSummary summary, {
+    required String message,
+    required bool rateLimited,
+    DateTime? finishedAt,
+  }) {
+    return SyncReport(
+      finishedAt: finishedAt ?? DateTime.now(),
+      // 上传说成功但云端查不到文件时，内容其实并没有落地，
+      // 这种完整性未确认同样不能算成功
+      success:
+          !summary.cancelled &&
+          summary.failedCount == 0 &&
+          summary.abortedCount == 0 &&
+          summary.integrityIssueCount == 0,
+      message: message,
+      cancelled: summary.cancelled,
+      rateLimited: rateLimited,
+      uploadCount: summary.countOf(SyncAction.upload),
+      downloadCount: summary.countOf(SyncAction.download),
+      deleteRemoteCount: summary.countOf(SyncAction.deleteRemote),
+      conflictCount: summary.conflictCount,
+      failedCount: summary.failedCount,
+      abortedCount: summary.abortedCount,
+      integrityIssueCount: summary.integrityIssueCount,
+      integrityMissingKeys: summary.integrityMissingKeys
+          .take(maxDetailCount)
+          .toList(growable: false),
+      failures: [
+        for (final outcome in summary.failures.take(maxDetailCount))
+          SyncReportFailure(
+            key: outcome.key,
+            action: outcome.action,
+            message: outcome.message ?? '未知原因',
+            rateLimited: outcome.rateLimited,
+          ),
+      ],
+    );
+  }
+
+  /// 由一次异常退出构建报告
+  ///
+  /// 同步在拿到汇总结果之前就中断时使用，只有原因与限流标记可记录
+  factory SyncReport.failure({
+    required String message,
+    bool rateLimited = false,
+    DateTime? finishedAt,
+  }) {
+    return SyncReport(
+      finishedAt: finishedAt ?? DateTime.now(),
+      success: false,
+      message: message,
+      rateLimited: rateLimited,
+    );
+  }
+
+  /// 是否还有值得展开给用户看的明细
+  bool get hasDetails =>
+      failures.isNotEmpty || integrityMissingKeys.isNotEmpty;
+
+  Map<String, dynamic> toJson() => {
+    'finishedAt': finishedAt.toIso8601String(),
+    'success': success,
+    'cancelled': cancelled,
+    'rateLimited': rateLimited,
+    'uploadCount': uploadCount,
+    'downloadCount': downloadCount,
+    'deleteRemoteCount': deleteRemoteCount,
+    'conflictCount': conflictCount,
+    'failedCount': failedCount,
+    'abortedCount': abortedCount,
+    'integrityIssueCount': integrityIssueCount,
+    'integrityMissingKeys': integrityMissingKeys,
+    'failures': failures.map((failure) => failure.toJson()).toList(),
+    'message': message,
+  };
+
+  /// 从配置中还原报告
+  ///
+  /// 缺字段或类型不符时按默认值处理：单个字段脏掉不该让整份配置读不出来
+  factory SyncReport.fromJson(Map<String, dynamic> json) {
+    final rawFinishedAt = json['finishedAt'];
+    final parsedFinishedAt = rawFinishedAt is String
+        ? DateTime.tryParse(rawFinishedAt)
+        : null;
+
+    final rawMissingKeys = json['integrityMissingKeys'];
+    final rawFailures = json['failures'];
+
+    return SyncReport(
+      finishedAt: parsedFinishedAt ?? DateTime.now(),
+      success: json['success'] == true,
+      cancelled: json['cancelled'] == true,
+      rateLimited: json['rateLimited'] == true,
+      uploadCount: _readReportInt(json['uploadCount']),
+      downloadCount: _readReportInt(json['downloadCount']),
+      deleteRemoteCount: _readReportInt(json['deleteRemoteCount']),
+      conflictCount: _readReportInt(json['conflictCount']),
+      failedCount: _readReportInt(json['failedCount']),
+      abortedCount: _readReportInt(json['abortedCount']),
+      integrityIssueCount: _readReportInt(json['integrityIssueCount']),
+      integrityMissingKeys: rawMissingKeys is List
+          ? rawMissingKeys.whereType<String>().toList(growable: false)
+          : const [],
+      failures: rawFailures is List
+          ? [
+              for (final raw in rawFailures)
+                if (raw is Map<String, dynamic>)
+                  SyncReportFailure.fromJson(raw),
+            ]
+          : const [],
+      message: json['message'] is String ? json['message'] as String : '',
+    );
+  }
+}
+
+/// 同步报告中记录的单条失败明细
+class SyncReportFailure {
+  /// 逻辑键
+  final String key;
+
+  /// 计划执行的动作
+  final SyncAction action;
+
+  /// 失败原因
+  final String message;
+
+  /// 该条失败是否由服务端限流导致
+  final bool rateLimited;
+
+  const SyncReportFailure({
+    required this.key,
+    required this.action,
+    required this.message,
+    this.rateLimited = false,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'action': action.name,
+    'message': message,
+    'rateLimited': rateLimited,
+  };
+
+  factory SyncReportFailure.fromJson(Map<String, dynamic> json) {
+    final rawAction = json['action'];
+    final action = SyncAction.values.firstWhere(
+      (value) => value.name == rawAction,
+      orElse: () => SyncAction.upload,
+    );
+    return SyncReportFailure(
+      key: json['key'] is String ? json['key'] as String : '',
+      action: action,
+      message: json['message'] is String ? json['message'] as String : '未知原因',
+      rateLimited: json['rateLimited'] == true,
+    );
+  }
+}
+
+/// 读取报告中的整数字段（缺失或类型不符时按 0 处理）
+int _readReportInt(Object? value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return 0;
+}

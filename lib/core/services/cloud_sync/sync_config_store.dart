@@ -61,6 +61,13 @@ class SyncConfigStore {
   /// 上次同步完成时间
   DateTime? lastSyncTime;
 
+  /// 上次同步的结果报告
+  ///
+  /// 只保留聚合数字与少量失败明细，随配置一起落盘：同步失败的状态与原因
+  /// 需要在应用重启后仍然可见，否则用户回来只看到一个时间点，
+  /// 无法判断上次到底是同步成功还是中断了
+  SyncReport? lastSyncReport;
+
   /// 是否启用自动同步
   bool autoSyncEnabled = false;
 
@@ -145,6 +152,12 @@ class SyncConfigStore {
           lastSyncTime = rawLastSyncTime == null
               ? null
               : DateTime.tryParse(rawLastSyncTime);
+          final rawLastSyncReport = jsonMap['lastSyncReport'];
+          lastSyncReport = rawLastSyncReport is Map
+              ? SyncReport.fromJson(
+                  Map<String, dynamic>.from(rawLastSyncReport),
+                )
+              : null;
           autoSyncEnabled = _readConfigBool(jsonMap, 'autoSyncEnabled') ?? false;
           final int rawInterval =
               _readConfigInt(jsonMap, 'syncIntervalMinutes') ??
@@ -199,6 +212,7 @@ class SyncConfigStore {
         'remoteDir': remoteDir,
         'isConnected': isConnected,
         'lastSyncTime': lastSyncTime?.toIso8601String(),
+        'lastSyncReport': lastSyncReport?.toJson(),
         'autoSyncEnabled': autoSyncEnabled,
         'syncIntervalMinutes': syncIntervalMinutes,
         'syncOnStartup': syncOnStartup,

@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/cloud_sync_provider.dart';
+import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
+import 'sync_report_dialog.dart';
 
 /// 云同步 - 数据同步分组
 ///
@@ -22,7 +24,7 @@ class SyncStatusSection extends StatelessWidget {
       title: '数据同步',
       children: [
         _buildStatusTile(context, provider),
-        _buildLastSyncTile(provider),
+        _buildLastSyncTile(context, provider),
         // ignore: use_null_aware_elements
         if (cooldownTile != null) cooldownTile,
         // ignore: use_null_aware_elements
@@ -49,10 +51,13 @@ class SyncStatusSection extends StatelessWidget {
     // 连接正常但上次同步出错时如实展示异常：只显示「已连接」会让用户
     // 误以为云端内容已经是最新的，而实际上仍有改动没推上去
     if (provider.syncFailed) {
+      // 有报告时把这次失败留下的证据直接摆出来，
+      // 比一句笼统的「请检查网络或云盘设置」更有利于用户判断要不要处理
+      final detail = _describeFailureDetail(provider.lastSyncReport);
       return SettingTile(
         icon: Icons.cloud_sync_outlined,
         title: '已连接 · 上次同步未完成',
-        subtitle: '请检查网络或云盘设置后再次同步',
+        subtitle: detail.isEmpty ? '请检查网络或云盘设置后再次同步' : '$detail，点击重试',
         accentColor: colorScheme.error,
         onTap: provider.isBusy ? null : () => _syncNow(context),
       );
@@ -65,9 +70,13 @@ class SyncStatusSection extends StatelessWidget {
     );
   }
 
-  /// 上次同步时间：展示最近一次同步的完成时间
-  Widget _buildLastSyncTile(CloudSyncProvider provider) {
+  /// 上次同步：展示完成时间与本次传输的数量摘要，点击可查看失败明细
+  Widget _buildLastSyncTile(
+    BuildContext context,
+    CloudSyncProvider provider,
+  ) {
     final lastSyncTime = provider.lastSyncTime;
+    final report = provider.lastSyncReport;
     // 本地仍有未推送的改动时在同一条里说明，
     // 避免用户看到「上次同步」就默认云端已经是最新内容
     final pendingHint = provider.hasUnsyncedChanges ? '（本地有未同步的改动）' : '';
@@ -76,9 +85,62 @@ class SyncStatusSection extends StatelessWidget {
       icon: Icons.schedule_outlined,
       title: '上次同步',
       subtitle: lastSyncTime != null
-          ? '${_formatTime(lastSyncTime)}$pendingHint'
+          ? '${_formatTime(lastSyncTime)}${_describeReport(report)}$pendingHint'
           : '尚未同步过',
+      trailing: report == null
+          ? null
+          : const Icon(Icons.chevron_right, size: 20),
+      onTap: report == null
+          ? null
+          : () => showSyncReportDialog(context, report),
     );
+  }
+
+  /// 失败摘要：说明这次到底卡住的是哪些内容
+  ///
+  /// 没有统计可用时退回报告里的原因文案，过长按固定长度截断，
+  /// 避免把状态行撑成一段难以扫读的长句
+  String _describeFailureDetail(SyncReport? report) {
+    if (report == null || report.cancelled) return '';
+
+    final parts = <String>[];
+    if (report.failedCount > 0) parts.add('失败 ${report.failedCount} 个文件');
+    if (report.integrityIssueCount > 0) {
+      parts.add('${report.integrityIssueCount} 个文件未在云端确认');
+    }
+    if (report.abortedCount > 0) {
+      parts.add('${report.abortedCount} 个待下次同步');
+    }
+    if (parts.isNotEmpty) return parts.join('，');
+
+    final message = report.message.trim();
+    if (message.isEmpty) return '';
+    return message.length <= 40 ? message : '${message.substring(0, 40)}…';
+  }
+
+  /// 上次同步的数量摘要
+  ///
+  /// 只列出确实发生了的项，避免一长串 0；失败与未处理放在最后，
+  /// 让异常信息落在最靠近用户视线的位置
+  String _describeReport(SyncReport? report) {
+    if (report == null) return '';
+    if (report.cancelled) return ' · 本次未执行';
+
+    final parts = <String>[];
+    if (report.uploadCount > 0) parts.add('上传 ${report.uploadCount}');
+    if (report.downloadCount > 0) parts.add('下载 ${report.downloadCount}');
+    if (report.conflictCount > 0) parts.add('保留双份 ${report.conflictCount}');
+    if (report.deleteRemoteCount > 0) {
+      parts.add('清理 ${report.deleteRemoteCount}');
+    }
+    if (report.failedCount > 0) parts.add('失败 ${report.failedCount}');
+    if (report.abortedCount > 0) parts.add('未处理 ${report.abortedCount}');
+    if (report.integrityIssueCount > 0) {
+      parts.add('未确认 ${report.integrityIssueCount}');
+    }
+
+    if (parts.isEmpty) return report.success ? '' : ' · 未完成';
+    return ' · ${parts.join(' · ')}';
   }
 
   /// 限流冷却：云端判定请求过于频繁时展示，避免用户反复点按继续被拒
