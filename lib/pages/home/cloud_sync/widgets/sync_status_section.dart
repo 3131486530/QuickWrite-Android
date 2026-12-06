@@ -189,14 +189,14 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
         compact
             ? '失败 ${report.failedCount}'
             : '失败 ${report.failedCount} 个文件',
-      if (report.integrityIssueCount > 0)
-        compact
-            ? '未确认 ${report.integrityIssueCount}'
-            : '${report.integrityIssueCount} 个文件未在云端确认',
       if (report.abortedCount > 0)
         compact
             ? '待下次 ${report.abortedCount}'
             : '${report.abortedCount} 个待下次同步',
+      if (report.integrityIssueCount > 0)
+        compact
+            ? '未确认 ${report.integrityIssueCount}'
+            : '${report.integrityIssueCount} 个文件未在云端确认',
     ];
   }
 

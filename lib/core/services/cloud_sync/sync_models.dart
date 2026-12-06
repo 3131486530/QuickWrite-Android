@@ -910,11 +910,18 @@ class SyncReport {
   }
 
   /// 是否还有值得展开给用户看的明细
+  ///
+  /// 计数还在、明细却被勾完或按 [maxDetailCount] 截断时也要能展开：
+  /// 否则摘要行显示「待下次同步 12 个」却点不进去，用户找不到这 12 项
   bool get hasDetails =>
       failures.isNotEmpty ||
       integrityMissingKeys.isNotEmpty ||
       abortedKeys.isNotEmpty ||
-      conflictCopyPaths.isNotEmpty;
+      conflictCopyPaths.isNotEmpty ||
+      failedCount > 0 ||
+      abortedCount > 0 ||
+      integrityIssueCount > 0 ||
+      conflictCount > 0;
 
   Map<String, dynamic> toJson() => {
     'finishedAt': finishedAt.toIso8601String(),

@@ -120,7 +120,7 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
                   colorScheme.tertiary,
                 ),
               ],
-              if (_report.failures.isNotEmpty) ...[
+              if (_report.failedCount > 0) ...[
                 const SizedBox(height: 16),
                 _buildSectionTitle(theme, '失败明细'),
                 Text(
@@ -131,9 +131,15 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
                 ),
                 for (final failure in _report.failures)
                   _buildFailureRow(theme, failure),
+                _buildOverflowNote(
+                  theme,
+                  _report.failedCount - _report.failures.length,
+                  '项失败未逐条列出，下次同步会重新尝试',
+                ),
               ],
               if (_report.conflictCopyPaths.isNotEmpty ||
-                  _report.conflictCopies.isNotEmpty) ...[
+                  _report.conflictCopies.isNotEmpty ||
+                  _report.conflictCount > 0) ...[
                 const SizedBox(height: 16),
                 _buildSectionTitle(theme, '另存的双份文件'),
                 Text(
@@ -168,8 +174,13 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
                       ),
                     ),
                   ),
+                _buildOverflowNote(
+                  theme,
+                  _report.conflictCount - _report.conflictCopyPaths.length,
+                  '份副本未逐条列出',
+                ),
               ],
-              if (_report.abortedKeys.isNotEmpty) ...[
+              if (_report.abortedCount > 0) ...[
                 const SizedBox(height: 16),
                 _buildSectionTitle(theme, '待下次同步的文件'),
                 Text(
@@ -181,8 +192,13 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
                 ),
                 for (final key in _report.abortedKeys)
                   _buildKeyRow(theme, key, () => _dismissAborted(key)),
+                _buildOverflowNote(
+                  theme,
+                  _report.abortedCount - _report.abortedKeys.length,
+                  '项未逐条列出，下次同步会自动重新纳入',
+                ),
               ],
-              if (_report.integrityMissingKeys.isNotEmpty) ...[
+              if (_report.integrityIssueCount > 0) ...[
                 const SizedBox(height: 16),
                 _buildSectionTitle(theme, '未能在云端确认的文件'),
                 Text(
@@ -193,6 +209,12 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
                 ),
                 for (final key in _report.integrityMissingKeys)
                   _buildKeyRow(theme, key, () => _dismissIntegrity(key)),
+                _buildOverflowNote(
+                  theme,
+                  _report.integrityIssueCount -
+                      _report.integrityMissingKeys.length,
+                  '项未逐条列出，可在下次同步后复查',
+                ),
               ],
               if (_report.message.trim().isNotEmpty) ...[
                 const SizedBox(height: 16),
@@ -413,6 +435,20 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
       child: Text(
         title,
         style: theme.textTheme.labelLarge?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
+  /// 明细只保留了前若干项时补一句，避免出现「有数量却没条目」的空段
+  Widget _buildOverflowNote(ThemeData theme, int rest, String tail) {
+    if (rest <= 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        '另有 $rest $tail',
+        style: theme.textTheme.bodySmall?.copyWith(
           color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
