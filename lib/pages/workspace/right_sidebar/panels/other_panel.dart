@@ -453,17 +453,17 @@ class _OtherPanelState extends State<OtherPanel> {
             setState(() {});
           },
         ),
-        // 呼吸式顺滑光标开关（移动端）：光标透明度平滑过渡，不做硬切换式闪烁
-        if (PlatformCapabilities.isMobile)
-          SwitchSettingItem(
-            icon: Icons.opacity_outlined,
-            label: '呼吸式顺滑光标',
-            value: SettingsService.instance.breathingCursorEnabled,
-            onChanged: (value) {
-              SettingsService.instance.updateBreathingCursorEnabled(value);
-              setState(() {});
-            },
-          ),
+        // 呼吸式顺滑光标开关：光标透明度平滑过渡，不做硬切换式闪烁
+        // 与静态光标互为开关，关闭其一即自动开启另一个，不会回落到系统闪烁光标
+        SwitchSettingItem(
+          icon: Icons.opacity_outlined,
+          label: '呼吸式顺滑光标',
+          value: SettingsService.instance.breathingCursorEnabled,
+          onChanged: (value) {
+            SettingsService.instance.updateBreathingCursorEnabled(value);
+            setState(() {});
+          },
+        ),
         // 预览模式开关（移动端不提供预览模式，隐藏此项）
         if (!PlatformCapabilities.isMobile)
           SwitchSettingItem(

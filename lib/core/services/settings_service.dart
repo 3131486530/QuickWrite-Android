@@ -1444,22 +1444,23 @@ class SettingsService extends ChangeNotifier {
 
   /// 更新静态光标开关
   ///
-  /// 静态光标与呼吸式光标互斥，开启静态光标会同时关闭呼吸式光标
+  /// 静态光标与呼吸式光标互为开关：开启静态即关闭呼吸，关闭静态即开启呼吸。
+  /// 两者始终一开一关，避免同时关闭后回落到系统自带的闪烁光标。
   Future<bool> updateStaticCursorEnabled(bool value) async {
     final newSettings = _settings.copyWith(
       staticCursorEnabled: value,
-      breathingCursorEnabled: value ? false : _settings.breathingCursorEnabled,
+      breathingCursorEnabled: !value,
     );
     return updateSettings(newSettings);
   }
 
   /// 更新呼吸式顺滑光标开关
   ///
-  /// 呼吸式光标与静态光标互斥，开启呼吸式光标会同时关闭静态光标
+  /// 呼吸式光标与静态光标互为开关：开启呼吸即关闭静态，关闭呼吸即开启静态。
   Future<bool> updateBreathingCursorEnabled(bool value) async {
     final newSettings = _settings.copyWith(
       breathingCursorEnabled: value,
-      staticCursorEnabled: value ? false : _settings.staticCursorEnabled,
+      staticCursorEnabled: !value,
     );
     return updateSettings(newSettings);
   }

@@ -4,7 +4,6 @@ const double _kDefaultTextSize = 13.0;
 const double _kDefaultFontHeight = 1.4;
 const double _kDefaultCaretWidth = 2;
 const EdgeInsetsGeometry _kDefaultPadding = EdgeInsets.all(5);
-const Duration _kCursorBlinkHalfPeriod = Duration(milliseconds: 500);
 
 class _CodeEditable extends StatefulWidget {
 
@@ -541,35 +540,14 @@ class _CodeCursorBlinkController extends ValueNotifier<bool> {
     if (_timer != null) {
       _timer!.cancel();
     }
+    _timer = null;
     _stopBreath();
+    // 系统自带的闪烁光标已禁用：聚焦后只做常亮或呼吸式渐变，不再明暗硬切换。
+    // 静态光标与呼吸式光标互为开关，两个开关都关闭时同样保持常亮。
     if (breathingCursor) {
       // 呼吸式光标：不改变可见性，只让不透明度平滑起伏
-      _timer = null;
       _startBreath();
-      if (kIsAndroid || kIsIOS) {
-        // Wait selection position to update
-        Future.delayed(const Duration(milliseconds: 100), () {
-          value = true;
-        });
-      } else {
-        value = true;
-      }
-      return;
     }
-    if (staticCursor) {
-      // 静态光标：不做明暗交替，直接常亮
-      _timer = null;
-      if (kIsAndroid || kIsIOS) {
-        // Wait selection position to update
-        Future.delayed(const Duration(milliseconds: 100), () {
-          value = true;
-        });
-      } else {
-        value = true;
-      }
-      return;
-    }
-    _timer = Timer.periodic(_kCursorBlinkHalfPeriod, _cursorTick);
     if (kIsAndroid || kIsIOS) {
       // Wait selection position to update
       Future.delayed(const Duration(milliseconds: 100), () {
@@ -582,20 +560,10 @@ class _CodeCursorBlinkController extends ValueNotifier<bool> {
 
   void stopBlink() {
     _stopBreath();
-    if (_timer == null) {
-      // 无定时器时（静态光标 / 呼吸式光标）仍需确保失焦后隐藏光标
-      if (staticCursor || breathingCursor) {
-        value = false;
-      }
-      return;
-    }
+    // 闪烁定时器已移除，任何光标模式（静态 / 呼吸 / 兜底常亮）失焦时都必须隐藏光标
     _timer?.cancel();
     _timer = null;
     value = false;
-  }
-
-  void _cursorTick(Timer timer) {
-    value = !value;
   }
 
   /// 启动呼吸动画：按时间轴逐帧推进，跟随刷新率，避免定时器抖动带来的忽快忽慢

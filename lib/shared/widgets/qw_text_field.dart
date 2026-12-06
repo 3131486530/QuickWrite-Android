@@ -361,9 +361,11 @@ class _QwTextFieldState extends State<QwTextField>
 
   /// 解析当前应使用的光标模式
   ///
-  /// 仅移动端支持静态与呼吸式光标；桌面端保持原生闪烁行为不变。
+  /// 系统自带的闪烁光标已不再使用：光标一律由自绘 painter 绘制。
+  /// 静态与呼吸式光标互为开关（关闭其一即自动开启另一个），
+  /// 即使两个开关都关闭也只回退到常亮，绝不回落到原生闪烁。
   QwCaretMode _resolveCaretMode() {
-    if (!PlatformCapabilities.isMobile) return QwCaretMode.system;
+    // 显式关闭光标的输入框（如只读预览）交给原生逻辑，由其保持不绘制
     if (widget.showCursor == false) return QwCaretMode.system;
     // 未聚焦的输入框本就不绘制光标，无需为其运行动画：
     // 大纲编辑器中每个可见节点都是一个输入框，若各自播放呼吸动画，
@@ -373,7 +375,8 @@ class _QwTextFieldState extends State<QwTextField>
     final SettingsService settings = SettingsService.instance;
     if (settings.breathingCursorEnabled) return QwCaretMode.breathing;
     if (settings.staticCursorEnabled) return QwCaretMode.steady;
-    return QwCaretMode.system;
+    // 兜底：两者都关时保持常亮，不回落到系统闪烁光标
+    return QwCaretMode.steady;
   }
 
   /// 监听焦点变化，聚焦状态切换时重新决定光标动画开关
