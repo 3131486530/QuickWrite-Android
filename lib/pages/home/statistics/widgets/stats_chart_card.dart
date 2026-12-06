@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'stats_line_chart.dart';
 
@@ -56,13 +57,40 @@ class StatsChartCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            StatsLineChart(
-              points: points,
-              lineColor: lineColor,
-              unit: '',
-              valueLabel: valueLabel,
-              valueFormatter: valueFormatter,
-              tooltipValueFormatter: tooltipValueFormatter,
+            if (_hasData)
+              StatsLineChart(
+                points: points,
+                lineColor: lineColor,
+                unit: '',
+                valueLabel: valueLabel,
+                valueFormatter: valueFormatter,
+                tooltipValueFormatter: tooltipValueFormatter,
+              )
+            else
+              _buildEmptyState(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 是否已有有效数据（无数据点或全为 0 时不绘制折线）
+  bool get _hasData => points.isNotEmpty && points.any((point) => point.value != 0);
+
+  /// 构建空状态：保持与折线图一致的占位高度，避免切换区间时卡片高度跳动
+  Widget _buildEmptyState(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: PlatformCapabilities.isMobile ? 180 : 220,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.show_chart_rounded, size: 28, color: colorScheme.outline.withValues(alpha: 0.6)),
+            const SizedBox(height: 8),
+            Text(
+              '暂无数据，开始码字后这里会显示趋势',
+              style: context.bodySmall?.copyWith(color: colorScheme.outline),
             ),
           ],
         ),

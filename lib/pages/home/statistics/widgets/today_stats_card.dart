@@ -15,9 +15,13 @@ class TodayStatsCard extends StatelessWidget {
   /// 连续码字天数
   final int consecutiveDays;
 
+  /// 统计是否包含粘贴字数（与统计设置保持一致，用于解释字数构成）
+  final bool includePasteWords;
+
   const TodayStatsCard({
     required this.stat,
     required this.consecutiveDays,
+    this.includePasteWords = true,
     super.key,
   });
 
@@ -28,6 +32,7 @@ class TodayStatsCard extends StatelessWidget {
     final hours = stat.durationSeconds / 3600.0;
     final speed = hours > 0 ? (stat.typedWords / hours).round() : 0;
     final bool isMobile = PlatformCapabilities.isMobile;
+    final bool isTodaySelected = _normalizeDate(stat.date) == _normalizeDate(DateTime.now());
 
     return Card(
       margin: EdgeInsets.zero,
@@ -41,39 +46,66 @@ class TodayStatsCard extends StatelessWidget {
             Row(
               children: [
                 Icon(Icons.insights_rounded, size: 22, color: colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(
-                  _formatDateLabel(stat.date),
-                  style: context.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    _formatDateLabel(stat.date),
+                    style: context.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
-            SizedBox(height: isMobile ? 16 : 20),
+            SizedBox(height: isMobile ? 12 : 16),
             // 码字字数（核心指标，放大显示）
             Padding(
-              padding: EdgeInsets.symmetric(vertical: isMobile ? 12 : 16),
+              padding: EdgeInsets.symmetric(vertical: isMobile ? 8 : 12),
               child: _buildPrimaryMetric(
                 context,
                 label: '码字字数',
                 value: WordCountUtils.formatWordCount(stat.wordsAdded, wanThreshold: 100000),
                 icon: Icons.text_fields,
                 color: colorScheme.primary,
+                note: _buildWordCountNote(isTodaySelected),
               ),
             ),
-            const Divider(height: 32),
-            const SizedBox(height: 8),
+            const Divider(height: 24),
             // 次要指标：移动端每项独占一行，桌面端两列并排
-            ...(isMobile ? _buildMobileMetrics(context, speed: speed) : _buildDesktopMetrics(context, speed: speed)),
+            ...(isMobile
+                ? _buildMobileMetrics(context, speed: speed, isTodaySelected: isTodaySelected)
+                : _buildDesktopMetrics(context, speed: speed, isTodaySelected: isTodaySelected)),
           ],
         ),
       ),
     );
   }
 
+  /// 字数构成说明：区分键盘输入与粘贴，并解释为空或已排除粘贴的情况
+  String? _buildWordCountNote(bool isTodaySelected) {
+    final pasteWords = stat.wordsAdded - stat.typedWords;
+    if (stat.wordsAdded == 0) {
+      return isTodaySelected ? '今天还没有码字记录' : '这一天没有码字记录';
+    }
+    if (!includePasteWords) {
+      return '已排除粘贴字数，仅统计键盘输入';
+    }
+    if (pasteWords > 0) {
+      return '键盘输入 ${WordCountUtils.formatWordCountShort(stat.typedWords, wanThreshold: 100000)} 字'
+          ' · 粘贴 $pasteWords 字';
+    }
+    return '全部为键盘输入';
+  }
+
   /// 构建桌面端次要指标：时长与速度两列并排，连续码字单独一行
-  List<Widget> _buildDesktopMetrics(BuildContext context, {required int speed}) {
+  List<Widget> _buildDesktopMetrics(
+    BuildContext context, {
+    required int speed,
+    required bool isTodaySelected,
+  }) {
     return [
       Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: _buildMetric(
@@ -95,11 +127,12 @@ class TodayStatsCard extends StatelessWidget {
       ),
       const SizedBox(height: 16),
       Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
             child: _buildMetric(
               context,
-              label: '连续码字',
+              label: isTodaySelected ? '连续码字' : '当前连续',
               value: '$consecutiveDays 天',
               icon: Icons.local_fire_department_outlined,
             ),
@@ -111,7 +144,11 @@ class TodayStatsCard extends StatelessWidget {
   }
 
   /// 构建移动端次要指标：每项独占一行，标签居左、数值居右，避免数值被横向挤压
-  List<Widget> _buildMobileMetrics(BuildContext context, {required int speed}) {
+  List<Widget> _buildMobileMetrics(
+    BuildContext context, {
+    required int speed,
+    required bool isTodaySelected,
+  }) {
     return [
       _buildMetricRow(
         context,
@@ -119,16 +156,25 @@ class TodayStatsCard extends StatelessWidget {
         value: _formatDuration(stat.durationSeconds),
         icon: Icons.timer_outlined,
       ),
-      const SizedBox(height: 12),
+      _buildMobileDivider(context),
       _buildMetricRow(context, label: '码字速度', value: '$speed 字/时', icon: Icons.speed_rounded),
-      const SizedBox(height: 12),
+      _buildMobileDivider(context),
       _buildMetricRow(
         context,
-        label: '连续码字',
+        label: isTodaySelected ? '连续码字' : '当前连续',
         value: '$consecutiveDays 天',
         icon: Icons.local_fire_department_outlined,
       ),
     ];
+  }
+
+  /// 移动端次要指标之间的细分隔线
+  Widget _buildMobileDivider(BuildContext context) {
+    return Divider(
+      height: 1,
+      thickness: 1,
+      color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.35),
+    );
   }
 
   /// 构建主要指标（大字号突出显示）
@@ -138,21 +184,33 @@ class TodayStatsCard extends StatelessWidget {
     required String value,
     required IconData icon,
     required Color color,
+    String? note,
   }) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(icon, size: 28, color: color),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: context.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-              const SizedBox(height: 6),
+              Text(label, style: context.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
+              const SizedBox(height: 4),
               Text(
                 value,
                 style: context.headlineLarge?.copyWith(fontWeight: FontWeight.bold, color: color),
               ),
+              if (note != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  note,
+                  style: context.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ],
           ),
         ),
@@ -169,14 +227,16 @@ class TodayStatsCard extends StatelessWidget {
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 20, color: colorScheme.onSurfaceVariant),
-        const SizedBox(width: 8),
+        Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
+        const SizedBox(width: 6),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label, style: context.labelMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
+              const SizedBox(height: 2),
               Text(value, style: context.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
             ],
           ),
@@ -193,30 +253,33 @@ class TodayStatsCard extends StatelessWidget {
     required IconData icon,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Icon(icon, size: 20, color: colorScheme.onSurfaceVariant),
-        const SizedBox(width: 8),
-        Text(label, style: context.labelMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
-        const Spacer(),
-        Flexible(
-          child: Text(
-            value,
-            style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-            textAlign: TextAlign.right,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
+          // 图标与标签间距收紧，避免图标与文字显得松散
+          const SizedBox(width: 6),
+          Text(label, style: context.labelMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
+          const Spacer(),
+          Flexible(
+            child: Text(
+              value,
+              style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
   /// 格式化日期标签
   String _formatDateLabel(DateTime date) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    if (date == today) return '今日数据';
+    final today = _normalizeDate(DateTime.now());
+    if (_normalizeDate(date) == today) return '今日数据';
     return '${date.month}月${date.day}日数据';
   }
 
@@ -230,4 +293,7 @@ class TodayStatsCard extends StatelessWidget {
     }
     return '$minutes 分';
   }
+
+  /// 将日期归一化为当天零点
+  DateTime _normalizeDate(DateTime date) => DateTime(date.year, date.month, date.day);
 }

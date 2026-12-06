@@ -136,6 +136,27 @@ class WritingStatsProvider extends ChangeNotifier {
     await _loadSelectedDateStat();
   }
 
+  /// 回到今天：选中日期与日历月份同时复位
+  ///
+  /// 日历翻到历史月份后，仅设置选中日期不会切回当前月，
+  /// 因此这里统一复位两个状态，并按需重新加载对应数据。
+  Future<void> backToToday() async {
+    final today = _normalizeDate(DateTime.now());
+    final bool monthChanged =
+        _calendarMonth.year != today.year || _calendarMonth.month != today.month;
+    final bool dateChanged = _selectedDate != today;
+    if (!monthChanged && !dateChanged) return;
+
+    _selectedDate = today;
+    _calendarMonth = DateTime(today.year, today.month);
+    notifyListeners();
+
+    await Future.wait([
+      if (dateChanged) _loadSelectedDateStat(),
+      if (monthChanged) _loadCalendarStats(),
+    ]);
+  }
+
   /// 切换日历月份（-1 上月，1 下月）
   Future<void> changeCalendarMonth(int delta) async {
     _calendarMonth = DateTime(

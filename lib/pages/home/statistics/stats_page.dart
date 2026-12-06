@@ -141,6 +141,7 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
                         child: TodayStatsCard(
                           stat: statsProvider.selectedDateStat,
                           consecutiveDays: statsProvider.consecutiveDays,
+                          includePasteWords: statsProvider.includePasteWords,
                         ),
                       ),
                       const SizedBox(width: 16),
@@ -154,6 +155,7 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
                           onDateSelected: (date) => statsProvider.setSelectedDate(date),
                           onPreviousMonth: () => statsProvider.changeCalendarMonth(-1),
                           onNextMonth: () => statsProvider.changeCalendarMonth(1),
+                          onBackToToday: () => statsProvider.backToToday(),
                         ),
                       ),
                     ],
@@ -205,10 +207,18 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
   ) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      children: [
-        // 顶部标题栏：标题居左，统计设置图标靠右
+    return RefreshIndicator(
+      onRefresh: () async {
+        await statsProvider.refresh();
+        // 章节字数由独立服务缓存，下拉刷新时同步重载
+        await ChapterWordCountService.instance.ensureLoaded(forceNotify: true);
+      },
+      child: ListView(
+        // 内容不足一屏时也允许下拉，保证刷新手势始终可用
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: [
+          // 顶部标题栏：标题居左，统计设置图标靠右
         Row(
           children: [
             Text('码字统计', style: context.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
@@ -244,6 +254,7 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
         TodayStatsCard(
           stat: statsProvider.selectedDateStat,
           consecutiveDays: statsProvider.consecutiveDays,
+          includePasteWords: statsProvider.includePasteWords,
         ),
         // 今日章节字数（仅开关开启时展示）
         if (statsProvider.chapterWordCountEnabled) ...[
@@ -260,6 +271,7 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
           onDateSelected: (date) => statsProvider.setSelectedDate(date),
           onPreviousMonth: () => statsProvider.changeCalendarMonth(-1),
           onNextMonth: () => statsProvider.changeCalendarMonth(1),
+          onBackToToday: () => statsProvider.backToToday(),
         ),
         const SizedBox(height: 20),
 
@@ -280,8 +292,9 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
         const SizedBox(height: 16),
 
         // 数据总览
-        OverviewCard(stats: statsProvider.overviewStats),
-      ],
+          OverviewCard(stats: statsProvider.overviewStats),
+        ],
+      ),
     );
   }
 
@@ -318,10 +331,25 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
 
   /// 构建刷新按钮
   Widget _buildRefreshButton(BuildContext context, WritingStatsProvider statsProvider) {
+    final colorScheme = Theme.of(context).colorScheme;
+    // 刷新中禁用按钮并切换为进度指示，避免连续点击触发重复查询
+    final bool isLoading = statsProvider.isLoading;
     return CursorTooltipTarget(
       showTooltip: true,
-      tooltipContent: Text('刷新', style: context.bodySmall),
-      child: IconButton(icon: const Icon(Icons.refresh_rounded), onPressed: () => statsProvider.refresh()),
+      tooltipContent: Text(isLoading ? '刷新中' : '刷新', style: context.bodySmall),
+      child: IconButton(
+        icon: isLoading
+            ? SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
+                ),
+              )
+            : const Icon(Icons.refresh_rounded),
+        onPressed: isLoading ? null : () => statsProvider.refresh(),
+      ),
     );
   }
 
