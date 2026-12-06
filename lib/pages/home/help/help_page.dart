@@ -36,7 +36,13 @@ class _HelpStep {
 /// 面向使用者的自助说明页：顶部搜索框可按关键词过滤条目，向下依次为
 /// 快速上手、功能指南、常见问题与问题反馈入口。
 class HelpPage extends StatefulWidget {
-  const HelpPage({super.key});
+  const HelpPage({super.key, this.embedded = true});
+
+  /// 是否作为首页的内嵌页面展示
+  ///
+  /// 为 true 时返回按钮回到首页根页面；为 false 表示由其他页面
+  /// （如编辑页工具卡）以路由方式打开，返回按钮直接关闭当前页面。
+  final bool embedded;
 
   @override
   State<HelpPage> createState() => _HelpPageState();
@@ -160,6 +166,16 @@ class _HelpPageState extends State<HelpPage> {
       title: '回收站',
       points: ['删除的作品与章节会先进入回收站，在工具页进入回收站即可恢复。', '在回收站中再次清除后无法找回，删稿前建议先做一次备份。'],
     ),
+    _HelpEntry(
+      icon: Icons.dashboard_customize_rounded,
+      title: '界面与常用入口',
+      points: [
+        '首页底部导航分为书架、统计、工具与我的，云同步、回收站等全局功能集中在工具页。',
+        '编辑页顶部「工具」打开工具卡：编辑区是查找替换、全文搜索与段落整理，工具区是历史版本、导出、白板等，设置区是备份、其它与帮助。',
+        '桌面端工具栏「排版」会弹出格式设置卡片；移动端在顶栏格式入口打开同一套排版与高亮选项。',
+        '纸张模式（A4 分页显示）仅在桌面端提供，移动端按屏幕宽度连续排版。',
+      ],
+    ),
   ];
 
   /// 常见问题条目
@@ -235,6 +251,22 @@ class _HelpPageState extends State<HelpPage> {
       points: [
         '在「关于」页点「反馈建议」可跳转到项目 Issue 页提交，也可以使用本页底部的反馈按钮。',
         '附上复现步骤、系统版本与截图，会更方便定位问题。',
+      ],
+    ),
+    _HelpEntry(
+      icon: Icons.description_outlined,
+      title: '手机上为什么找不到纸张模式？',
+      points: [
+        '纸张模式会把正文按 A4 分页显示，需要足够的横向空间，因此只在桌面端提供。',
+        '移动端按屏幕宽度连续排版，字号、边距等设置与桌面端通用；需要 A4 版式时可在电脑上查看或导出文档。',
+      ],
+    ),
+    _HelpEntry(
+      icon: Icons.help_center_outlined,
+      title: '不会用的功能去哪里查？',
+      points: [
+        '首页工具页「帮助」与编辑页工具卡「帮助」进入的是同一页面，可以按使用场景查阅。',
+        '顶部搜索框输入关键词（如「同步」「高亮」「导出」）会即时过滤条目并自动展开命中项。',
       ],
     ),
   ];
@@ -346,7 +378,13 @@ class _HelpPageState extends State<HelpPage> {
           maximumSize: const Size(36, 36),
           padding: EdgeInsets.zero,
         ),
-        onPressed: () => context.read<HomeStateProvider>().backToRootPage(),
+        onPressed: () {
+          if (!widget.embedded && Navigator.of(context).canPop()) {
+            Navigator.of(context).pop();
+            return;
+          }
+          context.read<HomeStateProvider>().backToRootPage();
+        },
       ),
     );
   }

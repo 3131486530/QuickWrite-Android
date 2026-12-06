@@ -8,6 +8,7 @@ import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/utils/clipboard_state_cache.dart';
 import 'package:quick_write/core/utils/code_line_selection_utils.dart';
 import 'package:quick_write/core/utils/no_transition_route.dart';
+import 'package:quick_write/pages/home/help/help_page.dart';
 import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
 import 'package:quick_write/pages/workspace/name_gen/name_generator_dialog_mobile.dart';
 import 'package:quick_write/pages/workspace/reader/reading_mode_page.dart';
@@ -56,6 +57,9 @@ enum MobileToolAction {
 
   /// 其他设置
   other,
+
+  /// 帮助说明
+  help,
 }
 
 /// 移动端工具卡片
@@ -125,6 +129,7 @@ class MobileToolsCard extends StatelessWidget {
     _ToolSection('设置', [
       _ToolEntry(MobileToolAction.backup, Icons.backup_outlined, '备份'),
       _ToolEntry(MobileToolAction.other, Icons.tune_rounded, '其它'),
+      _ToolEntry(MobileToolAction.help, Icons.help_outline_rounded, '帮助'),
     ]),
   ];
 
@@ -451,6 +456,16 @@ Future<void> handleMobileToolAction(
     case MobileToolAction.other:
       // 打开其他设置面板（仅展示编辑器相关区块）
       provider.openRightSidebar(RightSidebarType.other);
+      break;
+    case MobileToolAction.help:
+      // 打开帮助说明页
+      Navigator.of(context).push(
+        NoTransitionPageRoute<bool>(
+          builder: (_) => const Scaffold(
+            body: SafeArea(child: HelpPage(embedded: false)),
+          ),
+        ),
+      );
       break;
   }
 }
