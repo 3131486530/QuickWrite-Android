@@ -118,6 +118,33 @@ class SyncStatusSection extends StatelessWidget {
     );
   }
 
+  /// 摘要里正常传输项最多占的片段数
+  ///
+  /// 上传、下载、保留双份、清理同时命中时整行会被撑宽，
+  /// 超出部分折成合计，把宽度留给失败与未处理
+  static const int _maxDoneSegments = 2;
+
+  /// 待办摘要：失败 / 未确认 / 待下次
+  ///
+  /// 状态行和上次同步行都要展示这几项，共用同一套叫法，
+  /// 避免同一个数量在两处叫法不同；compact 时省掉量词
+  List<String> _pendingSegments(SyncReport report, {bool compact = false}) {
+    return <String>[
+      if (report.failedCount > 0)
+        compact
+            ? '失败 ${report.failedCount}'
+            : '失败 ${report.failedCount} 个文件',
+      if (report.integrityIssueCount > 0)
+        compact
+            ? '未确认 ${report.integrityIssueCount}'
+            : '${report.integrityIssueCount} 个文件未在云端确认',
+      if (report.abortedCount > 0)
+        compact
+            ? '待下次 ${report.abortedCount}'
+            : '${report.abortedCount} 个待下次同步',
+    ];
+  }
+
   /// 失败摘要：说明这次到底卡住的是哪些内容
   ///
   /// 没有统计可用时退回报告里的原因文案，过长按固定长度截断，
@@ -125,15 +152,8 @@ class SyncStatusSection extends StatelessWidget {
   String _describeFailureDetail(SyncReport? report) {
     if (report == null || report.cancelled) return '';
 
-    final parts = <String>[];
-    if (report.failedCount > 0) parts.add('失败 ${report.failedCount} 个文件');
-    if (report.integrityIssueCount > 0) {
-      parts.add('${report.integrityIssueCount} 个文件未在云端确认');
-    }
-    if (report.abortedCount > 0) {
-      parts.add('${report.abortedCount} 个待下次同步');
-    }
-    if (parts.isNotEmpty) return parts.join('，');
+    final pending = _pendingSegments(report);
+    if (pending.isNotEmpty) return pending.join('，');
 
     final message = report.message.trim();
     if (message.isEmpty) return '';
@@ -142,26 +162,29 @@ class SyncStatusSection extends StatelessWidget {
 
   /// 上次同步的数量摘要
   ///
-  /// 只列出确实发生了的项，避免一长串 0；失败与未处理放在最后，
-  /// 让异常信息落在最靠近用户视线的位置
+  /// 只列出确实发生了的项，避免一长串 0；正常传输项超出上限时折成合计，
+  /// 待办项一条都不省，让用户一眼看到还有什么要处理
   String _describeReport(SyncReport? report) {
     if (report == null) return '';
     if (report.cancelled) return ' · 本次未执行';
 
-    final parts = <String>[];
-    if (report.uploadCount > 0) parts.add('上传 ${report.uploadCount}');
-    if (report.downloadCount > 0) parts.add('下载 ${report.downloadCount}');
-    if (report.conflictCount > 0) parts.add('保留双份 ${report.conflictCount}');
-    if (report.deleteRemoteCount > 0) {
-      parts.add('清理 ${report.deleteRemoteCount}');
-    }
-    if (report.failedCount > 0) parts.add('失败 ${report.failedCount}');
-    if (report.abortedCount > 0) parts.add('未处理 ${report.abortedCount}');
-    if (report.integrityIssueCount > 0) {
-      parts.add('未确认 ${report.integrityIssueCount}');
-    }
+    final done = <String>[
+      if (report.uploadCount > 0) '上传 ${report.uploadCount}',
+      if (report.downloadCount > 0) '下载 ${report.downloadCount}',
+      if (report.conflictCount > 0) '保留双份 ${report.conflictCount}',
+      if (report.deleteRemoteCount > 0) '清理 ${report.deleteRemoteCount}',
+    ];
+    final doneParts = done.length <= _maxDoneSegments
+        ? done
+        : <String>[...done.take(_maxDoneSegments), '等 ${done.length} 项'];
+
+    final pending = _pendingSegments(report, compact: true);
+    final parts = <String>[...doneParts, ...pending];
 
     if (parts.isEmpty) return report.success ? '' : ' · 未完成';
+    // 待办都勾销完了也要说明这次没成功，
+    // 否则只剩「上传 5」会被读成已经同步完成
+    if (!report.success && pending.isEmpty) parts.add('未完成');
     return ' · ${parts.join(' · ')}';
   }
 
