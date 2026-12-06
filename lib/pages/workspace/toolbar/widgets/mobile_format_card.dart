@@ -7,6 +7,7 @@ import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
+import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/pages/workspace/right_sidebar/widgets/custom_highlight_dialog.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
@@ -393,14 +394,18 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                           onChanged: (value) =>
                               SettingsService.instance.updateBottomMargin(value, debounce: true),
                         ),
-                        const SizedBox(height: 10),
-                        _buildSwitchRow(
-                          icon: Icons.description_outlined,
-                          label: '纸张模式',
-                          value: SettingsService.instance.isPageViewEnabled,
-                          onChanged: (value) =>
-                              SettingsService.instance.updateIsPageViewEnabled(value),
-                        ),
+                        // 移动端不提供纸张模式：SettingsService 在移动端读取该设置恒为关闭，
+                        // 展示出来会是点击无效果的开关，因此仅在桌面端显示
+                        if (!PlatformCapabilities.isMobile) ...[
+                          const SizedBox(height: 10),
+                          _buildSwitchRow(
+                            icon: Icons.description_outlined,
+                            label: '纸张模式',
+                            value: SettingsService.instance.isPageViewEnabled,
+                            onChanged: (value) =>
+                                SettingsService.instance.updateIsPageViewEnabled(value),
+                          ),
+                        ],
                         // 显示：行间线条与高亮效果
                         _buildDivider(colorScheme),
                         _buildGroupLabel('显示', colorScheme),
