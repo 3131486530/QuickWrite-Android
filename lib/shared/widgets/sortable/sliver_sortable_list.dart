@@ -583,7 +583,7 @@ class _SortableItemState extends State<_SortableItem> {
         if (_offsetAnimation == null) {
           _offsetAnimation = AnimationController(
             vsync: _listState,
-            duration: const Duration(milliseconds: 250),
+            duration: Duration.zero,
           )
             ..addListener(rebuild)
             ..addStatusListener((status) {
@@ -749,7 +749,8 @@ class _DragInfo extends Drag {
   void startDrag() {
     _proxyAnimation = AnimationController(
       vsync: tickerProvider,
-      duration: const Duration(milliseconds: 250),
+      // 全局无动画：排序落位直接完成，不做位移动画
+      duration: Duration.zero,
     )
       ..addStatusListener((status) {
         if (status.isDismissed) {

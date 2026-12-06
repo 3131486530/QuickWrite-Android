@@ -36,7 +36,7 @@ class FloatingActionGroup extends StatefulWidget {
 
 class _FloatingActionGroupState extends State<FloatingActionGroup> {
   /// 展开与收起的动画时长
-  static const Duration _animationDuration = Duration(milliseconds: 200);
+  static const Duration _animationDuration = Duration.zero;
 
   /// 主悬浮按钮的圆角半径，与 Material 3 默认形状一致
   static const double _regularFabRadius = 16;
@@ -112,11 +112,11 @@ class _FloatingActionGroupState extends State<FloatingActionGroup> {
       ignoring: !_isExpanded,
       child: AnimatedSlide(
         offset: _isExpanded ? Offset.zero : const Offset(0, 0.4),
-        duration: _animationDuration,
+        duration: Duration.zero,
         curve: Curves.easeOut,
         child: AnimatedOpacity(
           opacity: _isExpanded ? 1 : 0,
-          duration: _animationDuration,
+          duration: Duration.zero,
           curve: Curves.easeOut,
           child: Padding(
             padding: const EdgeInsets.only(bottom: 12),
@@ -173,7 +173,7 @@ class _FloatingActionGroupState extends State<FloatingActionGroup> {
               child: AnimatedRotation(
                 // 0.125 圈即 45 度
                 turns: _isExpanded ? 0.125 : 0,
-                duration: _animationDuration,
+                duration: Duration.zero,
                 child: const Icon(Icons.add),
               ),
             ),

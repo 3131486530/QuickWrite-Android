@@ -137,7 +137,7 @@ class _CursorTooltipWidgetState extends State<_CursorTooltipWidget>
   void initState() {
     super.initState();
     _controller = AnimationController(
-      duration: const Duration(milliseconds: 150),
+      duration: Duration.zero,
       vsync: this,
     );
     _fadeAnimation = CurvedAnimation(
@@ -704,7 +704,7 @@ class _ArrowTooltipWidgetState extends State<_ArrowTooltipWidget>
   void initState() {
     super.initState();
     _controller = AnimationController(
-      duration: const Duration(milliseconds: 150),
+      duration: Duration.zero,
       vsync: this,
     );
     _fadeAnimation = CurvedAnimation(

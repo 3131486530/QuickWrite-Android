@@ -169,6 +169,8 @@ class MyWriterApp extends StatelessWidget {
             theme: themeProvider.lightTheme,
             darkTheme: themeProvider.darkTheme,
             themeMode: themeProvider.themeMode,
+            // 全局无动画：主题切换直接生效，不做颜色渐变过渡
+            themeAnimationDuration: Duration.zero,
             debugShowCheckedModeBanner: false,
             routerConfig: appRouter,
             // 应用界面字号缩放：包裹整个界面，使界面文字按设定倍数显示
@@ -303,6 +305,8 @@ class _WorkspaceAppState extends State<WorkspaceApp> {
             theme: themeProvider.lightTheme,
             darkTheme: themeProvider.darkTheme,
             themeMode: themeProvider.themeMode,
+            // 全局无动画：主题切换直接生效，不做颜色渐变过渡
+            themeAnimationDuration: Duration.zero,
             debugShowCheckedModeBanner: false,
             home: WorkspacePage(bookId: widget.bookId, mainWindowId: widget.mainWindowId),
             // 应用界面字号缩放：包裹整个界面，使界面文字按设定倍数显示

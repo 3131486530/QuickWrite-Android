@@ -222,7 +222,7 @@ class _NewSettingDialogContentState extends State<_NewSettingDialogContent>
   @override
   Widget build(BuildContext context) {
     return AnimatedSize(
-      duration: const Duration(milliseconds: 200),
+      duration: Duration.zero,
       curve: Curves.easeInOut,
       alignment: Alignment.topCenter,
       child: Padding(

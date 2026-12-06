@@ -272,7 +272,7 @@ class _ColorIndicatorState extends State<ColorIndicator> {
       onExit: (_) => setState(() => _isHovered = false),
       child: AnimatedScale(
         scale: _isHovered ? 0.95 : 1.0,
-        duration: const Duration(milliseconds: 150),
+        duration: Duration.zero,
         child: Container(
           width: 24,
           height: 24,

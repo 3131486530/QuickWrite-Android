@@ -106,7 +106,7 @@ class _GroupHeaderState extends State<GroupHeader> {
             onSecondaryTapDown: widget.onSecondaryTapDown,
             borderRadius: BorderRadius.circular(6),
             child: AnimatedContainer(
-            duration: const Duration(milliseconds: 280),
+            duration: Duration.zero,
             curve: Curves.easeInOut,
               height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -121,7 +121,7 @@ class _GroupHeaderState extends State<GroupHeader> {
                   // 展开/折叠图标
                   AnimatedRotation(
                     turns: widget.isExpanded ? 0.25 : 0,
-                    duration: const Duration(milliseconds: 200),
+                    duration: Duration.zero,
                     child: Icon(
                       Icons.chevron_right_rounded,
                       size: 18,
@@ -403,7 +403,7 @@ class ListItem extends StatelessWidget {
           onSecondaryTapDown: onSecondaryTapDown,
           borderRadius: BorderRadius.circular(6),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
+            duration: Duration.zero,
             curve: Curves.easeInOut,
             // 上下留白：标题换行成多行时仍有舒适的点击区域
             padding: EdgeInsets.only(left: leftIndent, right: 8, top: 6, bottom: 6),

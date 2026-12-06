@@ -146,7 +146,7 @@ class _CustomDropdownState extends State<CustomDropdown> {
                   width: widget.width,
                   height: widget.height,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  duration: const Duration(milliseconds: 100),
+                  duration: Duration.zero,
                   decoration: BoxDecoration(
                     color: (_isHovered || controller.isOpen) // 展开时也保持高亮背景色
                         ? colorScheme.surfaceContainerHighest
@@ -168,7 +168,7 @@ class _CustomDropdownState extends State<CustomDropdown> {
                       // 右侧箭头
                       AnimatedRotation(
                         turns: controller.isOpen ? 0.5 : 0,
-                        duration: const Duration(milliseconds: 50),
+                        duration: Duration.zero,
                         child: Icon(
                           Icons.arrow_drop_down,
                           size: 18,

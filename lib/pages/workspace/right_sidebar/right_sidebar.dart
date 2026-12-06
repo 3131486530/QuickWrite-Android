@@ -64,7 +64,7 @@ class _RightSidebarState extends State<RightSidebar>
     super.initState();
     _expandController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 200),
+      duration: Duration.zero,
     );
     _expandAnimation = CurvedAnimation(
       parent: _expandController,

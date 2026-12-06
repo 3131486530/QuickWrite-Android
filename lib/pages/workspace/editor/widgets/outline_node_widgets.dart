@@ -652,7 +652,7 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
               // 圆点外轮廓的悬停动效：折叠态从基础半径向外扩大，展开态从圆点内部向外扩大
               child: TweenAnimationBuilder<double>(
                 tween: Tween<double>(begin: 0.0, end: _isDotHovered ? 1.0 : 0.0),
-                duration: const Duration(milliseconds: 160),
+                duration: Duration.zero,
                 curve: Curves.easeOut,
                 builder: (context, hoverProgress, _) {
                   final bool collapsed = hasChildren && !node.isExpanded;
@@ -1053,7 +1053,7 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
                     padding: const EdgeInsets.all(OutlineNodeTile.foldArrowPadding),
                     child: AnimatedRotation(
                       turns: node.isExpanded ? 0.25 : 0,
-                      duration: const Duration(milliseconds: 150),
+                      duration: Duration.zero,
                       child: Icon(
                         Icons.chevron_right_rounded,
                         size: OutlineNodeTile.foldArrowIconSize,
@@ -1169,7 +1169,7 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
                   // 展开时三角向下（倒三角），折叠时顺时针旋转为向左的三角
                   child: AnimatedRotation(
                     turns: node.isExpanded ? 0 : 0.25,
-                    duration: const Duration(milliseconds: 150),
+                    duration: Duration.zero,
                     child: Icon(Icons.arrow_drop_down, size: _trailingBarIconSize, color: iconColor),
                   ),
                 ),

@@ -398,6 +398,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
         (screenHeight - 160).clamp(240.0, screenHeight).toDouble();
 
     await showGeneralDialog<void>(
+      transitionDuration: Duration.zero,
       context: context,
       barrierDismissible: true,
       barrierColor: Colors.black26,

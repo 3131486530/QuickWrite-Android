@@ -33,7 +33,7 @@ class PressScale extends StatefulWidget {
     this.onTap,
     this.pressedScale = 0.9,
     this.hoverScale = 1.15,
-    this.duration = const Duration(milliseconds: 120),
+    this.duration = Duration.zero,
   }) : assert(child != null || builder != null, 'child 与 builder 必须提供一个');
 
   @override
@@ -88,7 +88,7 @@ class _PressScaleState extends State<PressScale> {
           onTap: _enabled ? widget.onTap : null,
           child: AnimatedScale(
             scale: scale,
-            duration: widget.duration,
+            duration: Duration.zero,
             curve: Curves.easeOut,
             child: content,
           ),
@@ -150,7 +150,7 @@ class PressScaleIconButton extends StatelessWidget {
     this.size = 44,
     this.iconSize = 20,
     this.pressedScale = 0.82,
-    this.duration = const Duration(milliseconds: 100),
+    this.duration = Duration.zero,
   });
 
   @override
@@ -181,7 +181,8 @@ class PressScaleIconButton extends StatelessWidget {
           child: Center(
             child: TweenAnimationBuilder<Color?>(
               tween: ColorTween(end: pressed ? pressedColor : baseColor),
-              duration: duration,
+              // 全局无动画：按下态颜色直接切换，不做渐变
+              duration: Duration.zero,
               builder: (context, color, _) => Icon(icon, size: iconSize, color: color),
             ),
           ),

@@ -248,6 +248,7 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
 
     final colorScheme = Theme.of(context).colorScheme;
     final bool? confirmed = await showModalBottomSheet<bool>(
+      sheetAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
@@ -328,6 +329,7 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
 
     setState(() => _isFormatCardOpen = true);
     await showGeneralDialog<void>(
+      transitionDuration: Duration.zero,
       context: context,
       barrierDismissible: true,
       barrierColor: Colors.transparent,
@@ -372,6 +374,7 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
         context.read<WorkspaceProvider>().currentTab?.type == EditorTabType.chapter;
     setState(() => _isToolsCardOpen = true);
     final action = await showGeneralDialog<MobileToolAction>(
+      transitionDuration: Duration.zero,
       context: context,
       barrierDismissible: true,
       barrierColor: Colors.transparent,
@@ -397,7 +400,7 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
     if (action == null || !context.mounted) {
       _restoreEditorFocus();
       // 卡片关闭动画未结束时请求的焦点会被路由吞掉，稍后补一次
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await Future<void>.delayed(const Duration(milliseconds: 32));
       if (mounted) _restoreEditorFocus();
       return;
     }

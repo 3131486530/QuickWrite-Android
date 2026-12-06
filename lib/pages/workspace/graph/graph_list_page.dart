@@ -6,6 +6,7 @@ import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/pages/workspace/graph/graph_editor_page.dart';
 import 'package:quick_write/pages/workspace/graph/whiteboard_settings_sheet.dart';
+import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 
 /// 白板列表页
 ///
@@ -64,6 +65,8 @@ class _GraphListPageState extends State<GraphListPage> {
   Future<void> _delete(GraphDocument doc) async {
     final confirmed = await showDialog<bool>(
       context: context,
+      // 全局无动画：删除确认弹窗直接出现
+      transitionDuration: Duration.zero,
       builder: (dialogContext) => AlertDialog(
         title: const Text('删除白板'),
         content: Text('确定删除「${doc.title}」？删除后该白板的节点与连线将一并移除。'),
@@ -90,9 +93,8 @@ class _GraphListPageState extends State<GraphListPage> {
   }
 
   void _toast(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    // 统一走无动画提示条，不做滑入滑出
+    SnackBarService.show(context, message);
   }
 
   @override

@@ -29,6 +29,7 @@ Future<T?> showFocusSafeBottomSheet<T>({
   return runWithOverlayFocusGuard<T>(
     context: context,
     present: (BuildContext overlayContext) => showModalBottomSheet<T>(
+      sheetAnimationStyle: AnimationStyle.noAnimation,
       context: overlayContext,
       isScrollControlled: isScrollControlled,
       useSafeArea: useSafeArea,
@@ -67,8 +68,9 @@ Future<T?> runWithOverlayFocusGuard<T>({
     if (!overlayContext.mounted) return null;
     return await present(overlayContext);
   } finally {
-    // 面板退场动画未结束时路由仍持有焦点作用域，此时请求的焦点会被吞掉
-    await Future<void>.delayed(const Duration(milliseconds: 260));
+    // 面板退场动画已置零，路由出栈只需一帧即完成；
+    // 出栈未完成时路由仍持有焦点作用域，此时请求的焦点会被吞掉
+    await Future<void>.delayed(const Duration(milliseconds: 32));
     // 先恢复取焦能力再归还焦点，顺序反了请求会被丢弃
     EditorFocusKeep.resumeInputFocus();
     EditorFocusKeep.endOverlay();

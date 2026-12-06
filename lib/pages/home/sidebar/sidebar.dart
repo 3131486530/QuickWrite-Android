@@ -95,7 +95,7 @@ class SidebarWidget extends StatelessWidget {
     required List<Widget> children,
   }) {
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 130),
+      duration: Duration.zero,
       curve: Curves.easeInOut,
       width: width,
       color: Theme.of(context).colorScheme.surfaceContainerLow,

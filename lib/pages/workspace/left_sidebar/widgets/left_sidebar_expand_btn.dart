@@ -33,7 +33,7 @@ class LeftSidebarExpandButtonState extends State<LeftSidebarExpandButton> {
         child: AnimatedContainer(
           width: 18,
           height: 100,
-          duration: const Duration(milliseconds: 100),
+          duration: Duration.zero,
           // 半透明背景，默认较淡，悬停时加深
           decoration: BoxDecoration(
             color: _isHovered
@@ -51,7 +51,7 @@ class LeftSidebarExpandButtonState extends State<LeftSidebarExpandButton> {
           child: Center(
             child: AnimatedOpacity(
               opacity: _isHovered ? 0.8 : 0.6,
-              duration: const Duration(milliseconds: 100),
+              duration: Duration.zero,
               child: Icon(
                 Icons.chevron_right_rounded,
                 size: 20,

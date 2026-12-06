@@ -47,6 +47,7 @@ import 'package:quick_write/core/models/outline_note.dart';
 import 'package:quick_write/core/models/outline_table.dart';
 import 'package:quick_write/pages/workspace/graph/outline_board_page.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 import 'outline_editor_keyboard.dart';
 import 'utils/drag_cursor.dart';
 import 'utils/outline_shortcut_keys.dart';
@@ -3927,7 +3928,7 @@ class OutlineEditorState extends State<OutlineEditor>
       Scrollable.ensureVisible(
         context,
         alignment: 0.5,
-        duration: const Duration(milliseconds: 150),
+        duration: Duration.zero,
         curve: Curves.easeOut,
       ).then((_) {
         if (mounted) {
@@ -4518,7 +4519,7 @@ class OutlineEditorState extends State<OutlineEditor>
 
     final controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 220),
+      duration: Duration.zero,
       value: startCollapsed ? 0.0 : 1.0,
     );
     controller.addStatusListener((status) {
@@ -8832,7 +8833,8 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 这里负责把大纲滚动定位到对应行。
   Future<void> _openBoardView() async {
     if (_roots.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('大纲内容为空')));
+      // 统一走无动画提示条，不做滑入滑出
+      SnackBarService.show(context, '大纲内容为空');
       return;
     }
     // 先退出输入态，避免返回后输入框与滚动位置错位

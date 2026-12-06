@@ -9,6 +9,7 @@ import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
+import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 
 import 'right_sidebar_widgets.dart';
 
@@ -239,9 +240,8 @@ class _CustomHighlightGroupContentState
       debugPrint('保存高亮分组失败: $e');
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('保存分组失败，请重试')));
+      // 统一走无动画提示条，不做滑入滑出
+      SnackBarService.show(context, '保存分组失败，请重试');
     }
   }
 

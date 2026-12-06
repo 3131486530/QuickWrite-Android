@@ -95,7 +95,7 @@ class _SegmentedControlState extends State<SegmentedControl> {
               // 中层：滑动指示器（选中项的白色背景）
               // 使用 AnimatedPositioned 或 Positioned 根据是否需要动画
               AnimatedPositioned(
-                duration: _shouldAnimate ? const Duration(milliseconds: 300) : Duration.zero,
+                duration: Duration.zero,
                 curve: Curves.easeInOut,
                 left: targetLeft,
                 top: 2,

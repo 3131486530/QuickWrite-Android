@@ -409,7 +409,7 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
       barrierDismissible: true,
       barrierLabel: '关闭颜色选择',
       barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 120),
+      transitionDuration: Duration.zero,
       pageBuilder: (dialogContext, animation, secondaryAnimation) => CustomSingleChildLayout(
         delegate: _ColorPickerLayout(anchor: anchor),
         child: FadeTransition(

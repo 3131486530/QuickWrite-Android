@@ -671,7 +671,7 @@ class _OutlineEditorBottomHintState extends State<OutlineEditorBottomHint> {
               ignoring: !_isHovered,
               child: AnimatedOpacity(
                 opacity: _isHovered ? 0.8 : 0.0,
-                duration: const Duration(milliseconds: 120),
+                duration: Duration.zero,
                 child: _buildCloseButton(),
               ),
             ),

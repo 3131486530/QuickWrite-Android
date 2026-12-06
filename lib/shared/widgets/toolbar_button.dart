@@ -443,7 +443,7 @@ class ToggleLargeToolbarButton extends StatelessWidget {
           child: AnimatedContainer(
             width: size,
             height: size,
-            duration: const Duration(milliseconds: 150),
+            duration: Duration.zero,
             decoration: BoxDecoration(
               // 选中时显示背景色
               color: isSelected ? colorScheme.primary.withValues(alpha: 0.12) : Colors.transparent,

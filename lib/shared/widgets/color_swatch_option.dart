@@ -69,13 +69,13 @@ class ColorSwatchOption extends StatelessWidget {
     const double ringWidth = 2;
     const double ringExtra = 3;
     const double innerShrink = 6;
-    const Duration animationDuration = Duration(milliseconds: 120);
+    const Duration animationDuration = Duration.zero;
     final double outerSize = selected ? innerSize + ringExtra : size;
     final double effectiveInnerSize = selected ? innerSize - innerShrink : innerSize;
     final double effectiveCheckSize = selected ? checkSize - 4 : checkSize;
 
     final Widget inner = AnimatedContainer(
-      duration: animationDuration,
+      duration: Duration.zero,
       curve: Curves.easeOut,
       width: effectiveInnerSize,
       height: effectiveInnerSize,
@@ -110,7 +110,7 @@ class ColorSwatchOption extends StatelessWidget {
     );
 
     final Widget visual = AnimatedContainer(
-      duration: animationDuration,
+      duration: Duration.zero,
       curve: Curves.easeOut,
       width: outerSize,
       height: outerSize,

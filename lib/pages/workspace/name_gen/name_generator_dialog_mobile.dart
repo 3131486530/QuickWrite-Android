@@ -45,7 +45,7 @@ Future<String?> showMobileNameGeneratorDialog({required BuildContext context}) {
       barrierDismissible: true,
       barrierLabel: '关闭取名面板',
       barrierColor: Colors.black.withValues(alpha: 0.12),
-      transitionDuration: const Duration(milliseconds: 160),
+      transitionDuration: Duration.zero,
       pageBuilder: (
         BuildContext dialogContext,
         Animation<double> animation,
@@ -57,7 +57,7 @@ Future<String?> showMobileNameGeneratorDialog({required BuildContext context}) {
         return Align(
           alignment: Alignment.bottomCenter,
           child: AnimatedPadding(
-            duration: const Duration(milliseconds: 160),
+            duration: Duration.zero,
             curve: Curves.easeOut,
             padding: EdgeInsets.only(
               left: 12,

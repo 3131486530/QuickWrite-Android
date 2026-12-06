@@ -41,6 +41,10 @@ class ThemeBuilder {
       visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
 
+      // 点击不播放水波纹扩散动画：按钮、列表项、图标按钮的按下反馈
+      // 直接跳到最终态，移动端操作不出现扩散涟漪
+      splashFactory: NoSplash.splashFactory,
+
       // 页面切换统一不带过渡动画：进入阅读模式、词典编辑页等跳转直接完成替换，
       // 不播放系统默认的缩放淡入或横向滑动；显式使用 NoTransitionPageRoute 的页面同样受益
       pageTransitionsTheme: const PageTransitionsTheme(

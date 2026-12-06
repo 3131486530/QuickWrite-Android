@@ -121,7 +121,7 @@ class _QuickPhrasePopupState extends State<QuickPhrasePopup> {
             child: ExcludeFocus(
               child: TweenAnimationBuilder<double>(
                 tween: Tween<double>(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 140),
+                duration: Duration.zero,
                 curve: Curves.easeOut,
                 builder: (context, value, child) {
                   return Opacity(

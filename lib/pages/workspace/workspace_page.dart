@@ -507,6 +507,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
 
     setState(() => _isMobileContentsCardOpen = true);
     await showGeneralDialog<void>(
+      transitionDuration: Duration.zero,
       context: context,
       barrierDismissible: true,
       // 与格式设置卡片一致：遮罩全透明，层次由卡片底色与投影表达
@@ -579,6 +580,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     }
     setState(() => _isMobileRightPanelCardOpen = true);
     await showGeneralDialog<void>(
+      transitionDuration: Duration.zero,
       context: context,
       barrierDismissible: true,
       // 与目录卡片一致：遮罩全透明，层次由卡片底色与投影表达
@@ -673,7 +675,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
             child: _KeyboardStableMediaQuery(
               child: AnimatedPadding(
                 // 沉浸编辑时补上系统状态栏高度，与顶部操作栏的收起动画同步，全程无跳动
-                duration: const Duration(milliseconds: 180),
+                duration: Duration.zero,
                 curve: Curves.easeOut,
                 padding: EdgeInsets.only(top: immersiveEditing ? topInset : 0),
                 child: LayoutBuilder(
@@ -693,7 +695,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
                         SizedBox(
                           width: double.infinity,
                           child: AnimatedSize(
-                            duration: const Duration(milliseconds: 180),
+                            duration: Duration.zero,
                             curve: Curves.easeOut,
                             alignment: Alignment.topCenter,
                             child: immersiveEditing

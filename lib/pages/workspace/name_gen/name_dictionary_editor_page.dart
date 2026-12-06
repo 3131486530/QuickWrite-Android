@@ -237,7 +237,7 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
       barrierDismissible: true,
       barrierLabel: '关闭前后缀说明',
       barrierColor: Colors.black.withValues(alpha: 0.12),
-      transitionDuration: const Duration(milliseconds: 140),
+      transitionDuration: Duration.zero,
       pageBuilder: (
         BuildContext dialogContext,
         Animation<double> animation,

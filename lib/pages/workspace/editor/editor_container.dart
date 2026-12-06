@@ -483,7 +483,7 @@ class _EditorContainerState extends State<EditorContainer> {
         SizedBox(
           width: double.infinity,
           child: AnimatedSize(
-            duration: const Duration(milliseconds: 180),
+            duration: Duration.zero,
             curve: Curves.easeOut,
             alignment: Alignment.topCenter,
             child: widget.hideTabBar

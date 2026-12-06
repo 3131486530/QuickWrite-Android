@@ -2652,7 +2652,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
         child: Center(
           child: AnimatedOpacity(
             opacity: visible ? 1 : 0,
-            duration: const Duration(milliseconds: 120),
+            duration: Duration.zero,
             // 向左平移半个手柄宽度与半个边框线宽，使手柄居中压在表格左边框线上
             child: Transform.translate(
               offset: const Offset(-_rowHandleOverflowX, 0),
@@ -2682,7 +2682,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
         child: Center(
           child: AnimatedOpacity(
             opacity: visible ? 1 : 0,
-            duration: const Duration(milliseconds: 120),
+            duration: Duration.zero,
             // 向上平移半个手柄高度与半个边框线宽，使手柄居中压在表格上边框线上
             child: Transform.translate(
               offset: const Offset(0, -_columnHandleOverflowY),
@@ -2770,7 +2770,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
               top: 3,
               child: AnimatedOpacity(
                 opacity: visible ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 140),
+                duration: Duration.zero,
                 child: _buildAddButton(
                   icon: Icons.add_rounded,
                   tooltip: '添加列',
@@ -2783,7 +2783,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
               bottom: 3,
               child: AnimatedOpacity(
                 opacity: visible ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 140),
+                duration: Duration.zero,
                 child: _buildAddButton(
                   icon: Icons.add_rounded,
                   tooltip: '添加行',

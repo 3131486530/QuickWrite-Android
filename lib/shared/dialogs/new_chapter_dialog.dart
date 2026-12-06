@@ -240,7 +240,7 @@ class _NewChapterDialogContentState extends State<_NewChapterDialogContent>
   @override
   Widget build(BuildContext context) {
     return AnimatedSize(
-      duration: const Duration(milliseconds: 200),
+      duration: Duration.zero,
       curve: Curves.easeInOut,
       alignment: Alignment.topCenter,
       child: Padding(

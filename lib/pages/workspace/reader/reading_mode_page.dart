@@ -1191,7 +1191,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
         ignoring: !visible,
         child: AnimatedOpacity(
           opacity: visible ? 1 : 0,
-          duration: const Duration(milliseconds: 180),
+          duration: Duration.zero,
           child: Material(
             color: background,
             elevation: visible ? 3 : 0,
@@ -1288,7 +1288,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
         ignoring: !_chromeVisible,
         child: AnimatedOpacity(
           opacity: _chromeVisible ? 1 : 0,
-          duration: const Duration(milliseconds: 180),
+          duration: Duration.zero,
           child: Material(
             color: background,
             elevation: _chromeVisible ? 2 : 0,
@@ -1366,6 +1366,7 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
     final Color background = ColorUtils.getEditorBackgroundColorForTheme(context);
     final Color color = ColorUtils.getFontColorForTheme(context);
     showModalBottomSheet<void>(
+      sheetAnimationStyle: AnimationStyle.noAnimation,
       context: context,
       backgroundColor: background,
       isScrollControlled: true,

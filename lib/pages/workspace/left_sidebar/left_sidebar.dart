@@ -56,7 +56,7 @@ class _LeftSidebarState extends State<LeftSidebar> with TickerProviderStateMixin
     // 初始化展开/收起动画控制器
     _expandController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 200),
+      duration: Duration.zero,
     );
     
     // 创建动画曲线，使用 easeInOut 实现自然流畅的过渡效果
@@ -113,11 +113,8 @@ class _LeftSidebarState extends State<LeftSidebar> with TickerProviderStateMixin
   /// 从 Provider 同步页面索引到 PageView
   void _syncPageFromProvider(int index) {
     _currentPageIndex = index;
-    _pageController.animateToPage(
-      index,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-    );
+    // 全局无动画：直接跳到目标页，不做横向滑动过渡
+    if (_pageController.hasClients) _pageController.jumpToPage(index);
   }
 
   @override
@@ -241,17 +238,10 @@ class _LeftSidebarState extends State<LeftSidebar> with TickerProviderStateMixin
       _currentPageIndex = index;
     });
     
-    // 使用 animateToPage 实现平滑过渡
-    _pageController.animateToPage(
-      index,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-    ).then((_) {
-      if (mounted) {
-        setState(() {
-          _isProgrammaticPageChange = false;
-        });
-      }
+    // 全局无动画：直接跳到目标页，不做横向滑动过渡
+    if (_pageController.hasClients) _pageController.jumpToPage(index);
+    setState(() {
+      _isProgrammaticPageChange = false;
     });
   }
 

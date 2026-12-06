@@ -35,7 +35,7 @@ class _QwSwitchState extends State<QwSwitch>
   void initState() {
     super.initState();
     _controller = AnimationController(
-      duration: const Duration(milliseconds: 180),
+      duration: Duration.zero,
       vsync: this,
       value: widget.value ? 1.0 : 0.0,
     );

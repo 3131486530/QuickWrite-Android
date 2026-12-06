@@ -11,6 +11,7 @@ import 'package:quick_write/core/utils/sentence_lead_span.dart';
 import 'package:quick_write/pages/workspace/graph/widgets/graph_canvas_painter.dart';
 import 'package:quick_write/shared/dialogs/board_node_detail_card.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
+import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 
 /// 白板编辑页
 ///
@@ -204,9 +205,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   void _toast(String message) {
     // 异步流程（保存失败重试等）可能在页面销毁后回到这里
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    // 统一走无动画提示条，不做滑入滑出
+    SnackBarService.show(context, message);
   }
 
   // ===================== 节点操作 =====================

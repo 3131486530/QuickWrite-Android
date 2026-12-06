@@ -15,6 +15,8 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 Future<void> showDesktopTypographyPanel(BuildContext context) async {
   await showDialog<void>(
     context: context,
+    // 全局无动画：面板直接出现
+    transitionDuration: Duration.zero,
     builder: (dialogContext) => const DesktopTypographyPanel(),
   );
 }

@@ -117,6 +117,8 @@ Future<T?> showDialogBase<T>({
 
   final T? result = await showDialog<T>(
     context: context,
+    // 全局无动画：弹窗直出直收，不播放入场缩放与淡入
+    transitionDuration: Duration.zero,
     barrierDismissible: barrierDismissible,
     barrierColor: Colors.black.withValues(alpha: 0.5),
     // 安全区留白由弹窗内部统一处理，路由层不再额外包裹安全区，
@@ -158,7 +160,10 @@ const double _mobilePanelMaxWidth = 520;
 const double _mobilePanelMaxHeightRatio = 0.68;
 
 /// 移动端浮动面板的开合动画时长
-const Duration _mobilePanelTransition = Duration(milliseconds: 160);
+///
+/// 全局要求界面进出不带过渡动画，因此时长置零，
+/// 面板与随键盘上移的间距变化都直接到位
+const Duration _mobilePanelTransition = Duration.zero;
 
 /// 显示移动端浮动面板
 ///
@@ -190,7 +195,7 @@ Future<T?> _showMobileFloatingPanel<T>({
             return Align(
               alignment: Alignment.bottomCenter,
               child: AnimatedPadding(
-                duration: _mobilePanelTransition,
+                duration: Duration.zero,
                 curve: Curves.easeOut,
                 padding: EdgeInsets.only(
                   left: _mobilePanelMargin,
@@ -1650,6 +1655,8 @@ void Function() showLoadingDialog({
 
   showDialog<void>(
     context: context,
+    // 全局无动画：加载弹窗直出直收
+    transitionDuration: Duration.zero,
     barrierDismissible: false,
     builder: (dialogContext) {
       loadingRoute = ModalRoute.of(dialogContext);

@@ -29,7 +29,7 @@ class _HeroCoverItemState extends State<HeroCoverItem> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300), // 大封面动画稍微平缓一点
+          duration: Duration.zero, // 大封面动画稍微平缓一点
           curve: Curves.easeOutCubic,
           // 悬停时：放大 4% 并向上轻微浮动
           transform: _isHovered

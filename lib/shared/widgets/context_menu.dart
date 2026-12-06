@@ -828,7 +828,7 @@ class _MenuOverlayState extends State<_MenuOverlay>
 
     // 初始化动画控制器
     _animationController = AnimationController(
-      duration: const Duration(milliseconds: 150),
+      duration: Duration.zero,
       vsync: this,
     );
 
@@ -1547,7 +1547,7 @@ class _MenuItemHighlight extends StatelessWidget {
     return Positioned.fill(
       child: IgnorePointer(
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 60),
+          duration: Duration.zero,
           curve: Curves.easeOutCubic,
           margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
           decoration: BoxDecoration(

@@ -99,7 +99,7 @@ class _SnackBarOverlayState extends State<_SnackBarOverlay>
     
     // 初始化动画控制器
     _controller = AnimationController(
-      duration: const Duration(milliseconds: 200),
+      duration: Duration.zero,
       vsync: this,
     );
     

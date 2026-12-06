@@ -1658,7 +1658,7 @@ class _ChapterPanelState extends State<ChapterPanel>
                 // 展开/折叠图标
                 AnimatedRotation(
                   turns: isExpanded ? 0.25 : 0,
-                  duration: const Duration(milliseconds: 200),
+                  duration: Duration.zero,
                   child: Icon(
                     Icons.chevron_right_rounded,
                     size: 18,

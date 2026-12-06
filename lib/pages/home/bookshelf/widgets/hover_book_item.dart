@@ -186,7 +186,7 @@ class _HoverBookItemState extends State<HoverBookItem> {
         child: GestureDetector(
           onTap: widget.onTap,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
+            duration: Duration.zero,
             curve: Curves.easeOutCubic,
             // 批量模式下不显示悬停动画；普通模式下显示悬停效果
             transform: (!widget.isBatchMode && _isHovered)
@@ -245,13 +245,13 @@ class _HoverBookItemState extends State<HoverBookItem> {
                 if (widget.isBatchMode)
                   Positioned.fill(
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
+                      duration: Duration.zero,
                       color: widget.isSelected
                           ? colorScheme.primary.withValues(alpha: 0.15)
                           : Colors.transparent,
                       child: Center(
                         child: AnimatedScale(
-                          duration: const Duration(milliseconds: 200),
+                          duration: Duration.zero,
                           scale: widget.isSelected ? 1.0 : 0.0,
                           child: Container(
                             width: 32,
@@ -288,7 +288,7 @@ class _HoverBookItemState extends State<HoverBookItem> {
           child: GestureDetector(
             onTap: widget.onTap,
             child: AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 200),
+              duration: Duration.zero,
               style: context.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
                 // 批量模式下：选中显示主色，未选中显示普通色

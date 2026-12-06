@@ -124,7 +124,7 @@ class _HoverableTabButtonState extends State<HoverableTabButton> {
             children: [
               Icon(Icons.close, size: _closeIconSize, color: widget.normalColor),
               AnimatedContainer(
-                duration: const Duration(milliseconds: 100),
+                duration: Duration.zero,
                 width: _isButtonHovered ? _hoverCircleSize : 0,
                 height: _isButtonHovered ? _hoverCircleSize : 0,
                 decoration: BoxDecoration(shape: BoxShape.circle, color: widget.hoverColor.withAlpha(25)),
@@ -254,7 +254,7 @@ class _TabItemState extends State<TabItem> {
             }
           },
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+            duration: Duration.zero,
             curve: Curves.easeOut,
             width: tabWidth,
             decoration: BoxDecoration(

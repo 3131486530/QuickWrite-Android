@@ -102,7 +102,7 @@ class _BookRecycleCard extends StatelessWidget {
         onTap: onToggleSelection,
         borderRadius: BorderRadius.circular(12),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: Duration.zero,
           curve: Curves.easeInOut,
           // 左右内边距：移动端收窄，为书名与操作按钮留出更多空间
           padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 16, vertical: 14),

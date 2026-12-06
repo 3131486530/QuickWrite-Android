@@ -741,7 +741,7 @@ Future<void> showOutlineImagePreview(BuildContext context, String imagePath) {
     barrierDismissible: true,
     barrierLabel: '关闭图片预览',
     barrierColor: Colors.black.withValues(alpha: 0.9),
-    transitionDuration: const Duration(milliseconds: 180),
+    transitionDuration: Duration.zero,
     pageBuilder: (context, animation, secondaryAnimation) {
       return _ImagePreviewDialog(imagePath: imagePath);
     },

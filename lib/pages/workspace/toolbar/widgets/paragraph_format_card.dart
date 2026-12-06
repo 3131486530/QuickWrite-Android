@@ -123,7 +123,7 @@ Future<void> runInstantParagraphFormat(BuildContext context) async {
   }
 
   provider.restoreEditorFocus();
-  await Future<void>.delayed(const Duration(milliseconds: 300));
+  await Future<void>.delayed(const Duration(milliseconds: 32));
   if (!provider.currentEditorHasFocus) provider.restoreEditorFocus();
 }
 
@@ -141,7 +141,7 @@ Future<void> showParagraphFormatCard(
         barrierDismissible: true,
         barrierColor: Colors.black.withValues(alpha: 0.3),
         barrierLabel: '关闭段落整理',
-        transitionDuration: const Duration(milliseconds: 160),
+        transitionDuration: Duration.zero,
         pageBuilder: (_, _, _) =>
             ParagraphFormatCard(onApply: () => applyParagraphFormat(provider)),
       );

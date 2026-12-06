@@ -493,7 +493,7 @@ void _openGraph(BuildContext context, WorkspaceProvider provider) {
 /// 章节编辑器因此表现为「点了工具就丢光标」，故短延时后补一次。
 Future<void> _restoreEditorFocusAfterOverlay(WorkspaceProvider provider) async {
   provider.restoreEditorFocus();
-  await Future<void>.delayed(const Duration(milliseconds: 300));
+  await Future<void>.delayed(const Duration(milliseconds: 32));
   if (!provider.currentEditorHasFocus) provider.restoreEditorFocus();
 }
 

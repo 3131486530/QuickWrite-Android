@@ -62,6 +62,7 @@ Future<void> showWordCountCard({
   );
 
   return showGeneralDialog<void>(
+    transitionDuration: Duration.zero,
     context: context,
     barrierDismissible: true,
     // 遮罩全透明，层次由卡片底色与投影表达

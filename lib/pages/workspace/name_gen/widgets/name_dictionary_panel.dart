@@ -220,7 +220,7 @@ class _DictionaryTileState extends State<_DictionaryTile> {
                         excluding: !_hovered,
                         child: AnimatedOpacity(
                           opacity: _hovered ? 1 : 0,
-                          duration: const Duration(milliseconds: 120),
+                          duration: Duration.zero,
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.end,
                             children: [

@@ -60,6 +60,7 @@ class OutlineEditorSettingsCard extends StatelessWidget {
     final double maxHeight = screenSize.height - top - screenMargin;
 
     return showGeneralDialog<void>(
+      transitionDuration: Duration.zero,
       context: context,
       barrierDismissible: true,
       barrierColor: Colors.transparent,
