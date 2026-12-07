@@ -118,16 +118,22 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
       return SettingTile(
         icon: Icons.cloud_sync_outlined,
         title: '已连接 · 上次同步未完成',
-        subtitle: detail.isEmpty ? '请检查网络或云盘设置后再次同步' : '$detail，点击重试',
+        subtitle: detail.isEmpty
+            ? '请检查网络或云盘设置后再次同步'
+            : '$detail，点击重试',
         accentColor: colorScheme.error,
-        onTap: provider.isBusy ? null : () => _syncNow(context),
+        onTap: _retryTap(context, provider),
       );
     }
 
     return SettingTile(
       icon: Icons.cloud_done_outlined,
       title: '已连接',
-      subtitle: '数据将按照同步设置自动执行同步',
+      // 自动同步关着时还写「将按照同步设置自动执行同步」，等于给了一个
+      // 不会发生的承诺，用户会一直等它自己同步
+      subtitle: provider.autoSyncEnabled
+          ? '数据将按照同步设置自动执行同步'
+          : '自动同步已关闭，需要时点下方「立即同步」',
     );
   }
 
@@ -306,8 +312,11 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
 
     // 传输长时间停在同一格：补一句说明，让用户知道不是没有响应
     final stalled = DateTime.now().difference(_lastProgressAt);
+    // 只要已有计划且还没传完就算在传：首个文件常常就是最大的那个，
+    // 此时完成数一直是 0，若还要求 done > 0，界面会长时间停在
+    // 「准备传输 N 个文件」上，看起来像卡死
     final transferring =
-        progress != null && progress.done > 0 && progress.done < progress.total;
+        progress != null && progress.total > 0 && progress.done < progress.total;
     final stalledHint = transferring && stalled.inSeconds >= _stalledHintSeconds
         ? ' · 当前文件 ${stalled.inSeconds} 秒未完成'
         : '';
@@ -345,8 +354,24 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
         smallSize: 10,
         backgroundColor: colorScheme.error,
       ),
-      onTap: provider.isBusy ? null : () => _syncNow(context),
+      onTap: _retryTap(context, provider),
     );
+  }
+
+  /// 状态行与待确认行的点击行为
+  ///
+  /// 与底部按钮同一口径：冷却期内服务端必定继续拒绝，点下去只会多留一条
+  /// 失败记录，这里改为提示剩余多久，而不是又发起一轮同步
+  VoidCallback? _retryTap(BuildContext context, CloudSyncProvider provider) {
+    if (provider.isBusy) return null;
+    final remaining = provider.syncCooldownRemaining;
+    if (remaining != null) {
+      return () => SnackBarService.show(
+            context,
+            '云端限流中，${_formatDuration(remaining)} 后自动恢复',
+          );
+    }
+    return () => _syncNow(context);
   }
 
   /// 冲突副本：上次同步为本机版本另存了双份文件时展示
