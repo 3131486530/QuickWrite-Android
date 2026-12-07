@@ -444,8 +444,13 @@ mixin BookDataMixin on WorkspaceStateBase {
   }
 
   /// 更新章节标题
+  /// [refreshUi] 为 false 时跳过列表重载与通知，由调用方批量改名后统一收尾
   /// 返回是否更新成功
-  Future<bool> _updateChapterTitle(ChapterModel chapter, String newTitle) async {
+  Future<bool> _updateChapterTitle(
+    ChapterModel chapter,
+    String newTitle, {
+    bool refreshUi = true,
+  }) async {
     // 检查章节标题是否发生了变化
     if (chapter.title == newTitle) return true;
 
@@ -523,15 +528,17 @@ mixin BookDataMixin on WorkspaceStateBase {
       await _isar.chapterModels.put(chapter);
     });
 
-    // 刷新章节列表
-    await _loadChapters();
+    if (refreshUi) {
+      // 刷新章节列表
+      await _loadChapters();
 
-    // _loadChapters 只替换内部列表、不发出变更通知，而目录面板的标题来自
-    // provider.chapters，必须在这里主动通知，否则重命名后目录里仍是旧标题
-    notifyListeners();
+      // _loadChapters 只替换内部列表、不发出变更通知，而目录面板的标题来自
+      // provider.chapters，必须在这里主动通知，否则重命名后目录里仍是旧标题
+      notifyListeners();
 
-    // 章节改名已落盘，交由云同步服务安排一次同步
-    _notifyBookshelfRefresh();
+      // 章节改名已落盘，交由云同步服务安排一次同步
+      _notifyBookshelfRefresh();
+    }
 
     return true;
   }
@@ -655,6 +662,72 @@ mixin BookDataMixin on WorkspaceStateBase {
     return success;
   }
 
+  /// 取某个分卷内第一个带序号章节的序号
+  ///
+  /// 删除前调用，作为删除后重新编号的起点，避免把 21 起步的卷改成从 1 开始。
+  /// 整卷都没有可解析的序号时返回 null。
+  int? _firstNumberInVolume(String? volumeUuid) {
+    final siblings =
+        _chapters.where((c) => c.volumeUuid == volumeUuid).toList()
+          ..sort((a, b) => a.volumeOrderIndex.compareTo(b.volumeOrderIndex));
+    for (final chapter in siblings) {
+      final info = ChapterNumberUtils.parseChapterNumber(chapter.title);
+      if (info != null) return info.number;
+    }
+    return null;
+  }
+
+  /// 删除章节后把该分卷剩余章节的序号补成连续
+  ///
+  /// [startNumber] 为该卷删除前首个带序号章节的序号，重编号从这里起算，
+  /// 于是删掉「第1章」后原「第2章」会变成「第1章」。
+  /// 解析不出序号的标题（「序章」「番外」等）保持原样，也不占用序号。
+  Future<void> _renumberChaptersAfterDelete({
+    required String? volumeUuid,
+    required int startNumber,
+  }) async {
+    final siblings =
+        _chapters.where((c) => c.volumeUuid == volumeUuid).toList()
+          ..sort((a, b) => a.volumeOrderIndex.compareTo(b.volumeOrderIndex));
+    if (siblings.isEmpty) return;
+
+    var nextNumber = startNumber;
+    var changed = false;
+    for (final chapter in siblings) {
+      final newTitle = ChapterNumberUtils.renumberTitleTo(
+        chapter.title,
+        nextNumber,
+      );
+      // 无序号章节不参与编号，也不消耗序号位
+      if (newTitle == null) continue;
+      nextNumber += 1;
+      if (newTitle == chapter.title) continue;
+
+      // 批量改名不逐次刷新，避免删除一次触发多次列表重载与云同步
+      final renamed = await _updateChapterTitle(
+        chapter,
+        newTitle,
+        refreshUi: false,
+      );
+      if (!renamed) continue;
+      changed = true;
+
+      // 标题输入框与标签栏必须一起改，否则下次保存会把旧序号写回标题
+      final tab = _openedTabs.where((t) => t.id == chapter.uuid).firstOrNull;
+      if (tab != null) {
+        tab.title = newTitle;
+        if (tab.chapterTitleController != null) {
+          tab.chapterTitleController!.text = newTitle;
+        }
+      }
+    }
+
+    if (!changed) return;
+    await _loadChapters();
+    notifyListeners();
+    _notifyBookshelfRefresh();
+  }
+
   /// 删除章节
   /// [chapterUuid] 章节UUID
   /// 返回是否删除成功
@@ -665,6 +738,9 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     final chapter = _chapters.where((c) => c.uuid == chapterUuid).firstOrNull;
     if (chapter == null) return false;
+
+    // 删除前记下该卷的起始序号，删除后据此把卷内序号补连续
+    final renumberStart = _firstNumberInVolume(chapter.volumeUuid);
 
     // 关闭该章节的标签页（如果已打开）
     final tabIndex = _openedTabs.indexWhere((t) => t.id == chapterUuid);
@@ -725,6 +801,14 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 刷新章节列表（期间若已切换到其它书籍则跳过，避免覆盖其章节列表）
     if (identical(_currentBook, bookAtStart)) {
       await _loadChapters();
+
+      // 章节删掉后卷内序号会断开，按删除前的起始序号补齐
+      if (renumberStart != null) {
+        await _renumberChaptersAfterDelete(
+          volumeUuid: chapter.volumeUuid,
+          startNumber: renumberStart,
+        );
+      }
     }
 
     // 清理章节光标位置缓存
@@ -768,6 +852,13 @@ mixin BookDataMixin on WorkspaceStateBase {
       if (_openedTabs.any((t) => t.id == chapter.uuid)) {
         closeTab(chapter.uuid);
       }
+    }
+
+    // 删除前按分卷记下起始序号，删除后逐卷把序号补连续
+    final renumberStarts = <String?, int>{};
+    for (final volumeUuid in {for (final c in chaptersToDelete) c.volumeUuid}) {
+      final startNumber = _firstNumberInVolume(volumeUuid);
+      if (startNumber != null) renumberStarts[volumeUuid] = startNumber;
     }
 
     // 批量将章节移入回收站
@@ -829,6 +920,14 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 刷新章节列表（期间若已切换到其它书籍则跳过，避免覆盖其章节列表）
     if (identical(_currentBook, bookAtStart)) {
       await _loadChapters();
+
+      // 逐卷补齐删除后断开的序号
+      for (final entry in renumberStarts.entries) {
+        await _renumberChaptersAfterDelete(
+          volumeUuid: entry.key,
+          startNumber: entry.value,
+        );
+      }
     }
 
     // 集中清理章节光标位置缓存

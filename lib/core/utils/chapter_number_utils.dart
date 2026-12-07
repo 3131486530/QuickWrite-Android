@@ -176,6 +176,18 @@ class ChapterNumberUtils {
     return changed;
   }
 
+  /// 把标题中的章节序号改写为指定数值
+  ///
+  /// 与 [renumberByPosition] 不同，这里不做「按位置重排已有数值」，
+  /// 而是给删除后的卷内章节补成连续编号：调用方按顺序传 1、2、3…
+  /// 标题其余文字与序号格式（阿拉伯数字/中文数字）保持不变。
+  /// 无法解析出序号时返回 null，调用方应让标题保持原样。
+  static String? renumberTitleTo(String title, int number) {
+    final info = parseChapterNumber(title);
+    if (info == null) return null;
+    return _replaceChapterNumber(title, number, info.format);
+  }
+
   /// 把标题里的序号替换为指定数值，保留标题其余文字
   static String _replaceChapterNumber(
     String title,
