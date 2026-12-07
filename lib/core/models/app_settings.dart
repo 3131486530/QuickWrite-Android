@@ -577,7 +577,9 @@ class AppSettings {
     this.dialogueHighlightEnabled = true, // 是否开启对话高亮
     this.dialogueHighlightColorLight = '#CF1818', // 对话高亮颜色（亮色主题）
     this.dialogueHighlightColorDark = '#CF1818',
-    this.highlightBoldEnabled = true, // 对话高亮颜色（暗色主题）
+    // 默认关闭：加粗会让同一段文字更宽、更容易多折一行，
+    // 位置与行数都跟着变，默认开着的代价是版面被悄悄改动
+    this.highlightBoldEnabled = false, // 高亮文字是否额外加粗
     this.sentenceLeadEmphasisEnabled = true, // 句子首字加粗放大（默认开启）
     // 字体设置
     this.fontFamily = 'Microsoft YaHei', // 字体名称

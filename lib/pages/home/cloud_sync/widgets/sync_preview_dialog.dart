@@ -70,6 +70,7 @@ class SyncPreviewDialog extends StatelessWidget {
             children: [
               Text(result.message, style: theme.textTheme.bodyMedium),
               if (!failed) ...[
+                _buildScaleSummary(theme),
                 const SizedBox(height: 6),
                 Text(
                   '预演只比对差异，没有上传、下载或删除任何文件',
@@ -97,6 +98,55 @@ class SyncPreviewDialog extends StatelessWidget {
           ),
       ],
     );
+  }
+
+  /// 规模摘要：待处理项数与需要真正传输的数据量
+  ///
+  /// 只给条数时用户判断不了要不要现在同步，尤其在用移动数据的时候
+  Widget _buildScaleSummary(ThemeData theme) {
+    final plan = result.plan;
+    if (plan == null || !plan.hasChanges) return const SizedBox.shrink();
+    final int bytes = _transferBytesOf(plan);
+    final String sizeText =
+        bytes > 0 ? '，需要传输约 ${_formatBytes(bytes)}' : '';
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        '共 ${plan.totalCount} 项待处理$sizeText',
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
+  /// 需要真正传输的字节数
+  ///
+  /// 上传取本地文件大小，下载与保留双份都只需拉回远端那一份；
+  /// 清理云端只是删掉远端伴随文件，不产生正文传输，不计入
+  int _transferBytesOf(SyncPlan plan) {
+    var total = 0;
+    for (final item in plan.items) {
+      if (item.action == SyncAction.upload) {
+        total += item.local?.size ?? 0;
+      } else if (item.action == SyncAction.download ||
+          item.action == SyncAction.keepBoth) {
+        total += item.remote?.size ?? 0;
+      }
+    }
+    return total;
+  }
+
+  /// 字节数转成人能读的容量
+  static String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    if (bytes < 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
   }
 
   /// 按动作分组列出待处理项目
