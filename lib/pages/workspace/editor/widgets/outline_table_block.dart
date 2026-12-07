@@ -317,6 +317,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   @override
   void initState() {
     super.initState();
+    _ensureCellResources();
     _columnWidths = _resolveColumnWidths();
     // 移动端不使用鼠标光标，避免加载桌面的自定义 grab 光标
     if (!_isMobile) _loadDragCursor();
@@ -335,6 +336,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
     // 外部替换表格数据（如撤销恢复）时同步单元格文本与列宽
     if (!identical(oldWidget.table, widget.table)) {
+      _ensureCellResources();
       _pruneCellResources();
       _syncCellTexts();
       _selection = null;
@@ -510,8 +512,20 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 生成单元格的映射键
   String _cellKeyOf(int row, int col) => '$row:$col';
 
+  /// 当前表格的单元格资源签名
+  ///
+  /// 表格实例、行数、列数任一变化才需要在下一轮补齐控制器与焦点节点，
+  /// 三者都不变时单元格内容变化由 [_syncCellTexts] 处理，无需重建资源。
+  String _cellResourceSignature() =>
+      '${identityHashCode(widget.table)}:${widget.table.rowCount}x${widget.table.columnCount}';
+
+  String? _lastCellSignature;
+
   /// 为当前表格补齐单元格控制器与焦点节点
   void _ensureCellResources() {
+    final String signature = _cellResourceSignature();
+    if (_lastCellSignature == signature) return;
+    _lastCellSignature = signature;
     for (int row = 0; row < widget.table.rowCount; row++) {
       for (int col = 0; col < widget.table.columnCount; col++) {
         final String key = _cellKeyOf(row, col);
@@ -529,6 +543,8 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 释放已不存在的单元格资源
   void _pruneCellResources() {
+    // 资源集合已被裁剪，签名随之失效，下一次补齐会重新扫描
+    _lastCellSignature = null;
     final Set<String> alive = {
       for (int row = 0; row < widget.table.rowCount; row++)
         for (int col = 0; col < widget.table.columnCount; col++) _cellKeyOf(row, col),
@@ -2245,8 +2261,9 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   Widget _buildCell(int row, int col, double width) {
     final String key = _cellKeyOf(row, col);
     final OutlineTableCell cell = widget.table.rows[row][col];
-    final TextEditingController controller = _controllers[key]!;
-    final FocusNode focusNode = _focusNodes[key]!;
+    final TextEditingController? controller = _controllers[key];
+    final FocusNode? focusNode = _focusNodes[key];
+    if (controller == null || focusNode == null) return SizedBox(width: width);
     final bool selected = _selection?.contains(row, col) ?? false;
     final _CellPosition position = (row: row, col: col);
 

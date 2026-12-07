@@ -40,18 +40,40 @@ class EditorFocusKeep {
   /// 落点，让下一次焦点归还跟随撤销结果，而不是跟随旧记录。
   static bool _editorLandingRequested = false;
 
+  /// 登记正文输入节点时挂载的监听，注销时据此摘下
+  ///
+  /// 只把节点从集合里删掉并不够：监听闭包会捕获节点，节点销毁后仍留在
+  /// 集合与闭包里，反复增删大纲节点会让静态登记表单调增长。
+  static final Map<FocusNode, VoidCallback> _editorListeners =
+      <FocusNode, VoidCallback>{};
+
   /// 登记编辑器正文输入节点
   ///
   /// 节点每次获得焦点时更新「最近聚焦」记录：点击顶部快捷键或左右抽屉时
   /// 编辑器会先失去焦点，此时仍需知道光标原本落在哪个输入框上。
   static void track(FocusNode node) {
     if (!_tracked.add(node)) return;
-    node.addListener(() {
+    void listener() {
       if (node.hasFocus) {
         _lastEditorFocus = node;
         _editorSeq = ++_focusSeq;
       }
-    });
+    }
+
+    _editorListeners[node] = listener;
+    node.addListener(listener);
+  }
+
+  /// 注销编辑器正文输入节点
+  ///
+  /// 节点被销毁（大纲节点删除、编辑器卸载）时必须调用，否则静态登记表会
+  /// 持有已销毁的 FocusNode 及其监听闭包。
+  static void untrack(FocusNode node) {
+    _suspended.remove(node);
+    if (identical(_lastEditorFocus, node)) _lastEditorFocus = null;
+    final VoidCallback? listener = _editorListeners.remove(node);
+    _tracked.remove(node);
+    if (listener != null) node.removeListener(listener);
   }
 
   /// 登记标题类输入节点

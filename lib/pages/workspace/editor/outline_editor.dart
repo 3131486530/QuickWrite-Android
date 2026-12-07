@@ -599,6 +599,7 @@ class OutlineEditorState extends State<OutlineEditor>
       controller.dispose();
     }
     for (final focusNode in _focusNodes.values) {
+      EditorFocusKeep.untrack(focusNode);
       focusNode.dispose();
     }
     for (final controller in _foldAnimations.values) {
@@ -1551,7 +1552,7 @@ class OutlineEditorState extends State<OutlineEditor>
         controller.dispose();
         _controllers.remove(id);
       }
-      _focusNodes[id]?.dispose();
+      _disposeFocusNode(id);
       _focusNodes.remove(id);
       _nodeTileKeys.remove(id);
       _attachmentKeys.remove(id);
@@ -4137,7 +4138,8 @@ class OutlineEditorState extends State<OutlineEditor>
 
     final siblings = location.parent?.children ?? _roots;
     final currentNode = siblings[location.index];
-    final controller = _controllers[nodeId]!;
+    final controller = _controllers[nodeId];
+    if (controller == null) return;
     final selection = controller.selection;
     final text = controller.text;
     final hasChildren = currentNode.children.isNotEmpty;
@@ -4505,7 +4507,7 @@ class OutlineEditorState extends State<OutlineEditor>
       deletedController.dispose();
       _controllers.remove(nodeToDelete.id);
     }
-    _focusNodes[nodeToDelete.id]?.dispose();
+    _disposeFocusNode(nodeToDelete.id);
     _focusNodes.remove(nodeToDelete.id);
     _nodeTileKeys.remove(nodeToDelete.id);
     _selectedNodeIds.remove(nodeToDelete.id);
@@ -4593,7 +4595,7 @@ class OutlineEditorState extends State<OutlineEditor>
       deletedController.dispose();
       _controllers.remove(currentNode.id);
     }
-    _focusNodes[currentNode.id]?.dispose();
+    _disposeFocusNode(currentNode.id);
     _focusNodes.remove(currentNode.id);
     _nodeTileKeys.remove(currentNode.id);
     _selectedNodeIds.remove(currentNode.id);
@@ -6566,14 +6568,31 @@ class OutlineEditorState extends State<OutlineEditor>
     if (!focusNode.hasFocus) focusNode.requestFocus();
   }
 
+  /// 销毁指定节点的焦点节点
+  ///
+  /// 大纲节点的焦点节点会在获得焦点时登记到全局焦点保持，销毁前必须先注销，
+  /// 否则已销毁的 FocusNode 与其监听闭包会永久留在静态登记表里。
+  void _disposeFocusNode(String id) {
+    final focusNode = _focusNodes[id];
+    if (focusNode == null) return;
+    EditorFocusKeep.untrack(focusNode);
+    focusNode.dispose();
+  }
+
   /// 当前活动节点 ID
   ///
   /// 优先取正在输入的节点，无焦点时回退到最近一次获得焦点的节点。
+  /// 绝大多数调用发生在输入过程中，「最近聚焦节点」此刻正持有焦点，
+  /// 因此先做一次 O(1) 命中判断，仅当它已失焦时才退回全表扫描。
   String? get _activeNodeId {
+    final lastId = _lastFocusedNodeId;
+    if (lastId != null) {
+      final lastNode = _focusNodes[lastId];
+      if (lastNode != null && lastNode.hasFocus) return lastId;
+    }
     for (final entry in _focusNodes.entries) {
       if (entry.value.hasFocus) return entry.key;
     }
-    final lastId = _lastFocusedNodeId;
     return lastId != null && _findNode(lastId) != null ? lastId : null;
   }
 
@@ -7022,7 +7041,7 @@ class OutlineEditorState extends State<OutlineEditor>
         controller.dispose();
         _controllers.remove(id);
       }
-      _focusNodes[id]?.dispose();
+      _disposeFocusNode(id);
       _focusNodes.remove(id);
       _nodeTileKeys.remove(id);
     }
@@ -7129,7 +7148,7 @@ class OutlineEditorState extends State<OutlineEditor>
         controller.dispose();
         _controllers.remove(id);
       }
-      _focusNodes[id]?.dispose();
+      _disposeFocusNode(id);
       _focusNodes.remove(id);
       _nodeTileKeys.remove(id);
     }
@@ -8576,8 +8595,8 @@ class OutlineEditorState extends State<OutlineEditor>
     // 切换到新节点时，清除上一个节点的文字选区
     final previousNodeId = _lastFocusedNodeId;
     if (previousNodeId != null && previousNodeId != baseResolved.nodeId && _controllers.containsKey(previousNodeId)) {
-      final prevController = _controllers[previousNodeId]!;
-      if (!prevController.selection.isCollapsed) {
+      final prevController = _controllers[previousNodeId];
+      if (prevController != null && !prevController.selection.isCollapsed) {
         final offset = prevController.selection.baseOffset.clamp(0, prevController.text.length);
         prevController.selection = TextSelection.collapsed(offset: offset);
       }
@@ -9931,7 +9950,10 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 专注模式：非当前编辑节点淡化正文文字颜色。
     // 这里静默同步标记（不通知监听者），紧随其后的子组件重建会读到新值
-    final TextEditingController tileController = _controllers[flatNode.node.id]!;
+    final TextEditingController? tileController = _controllers[flatNode.node.id];
+    if (tileController == null) return const SizedBox.shrink();
+    final FocusNode? tileFocusNode = _focusNodes[flatNode.node.id];
+    if (tileFocusNode == null) return const SizedBox.shrink();
     if (tileController is RichTextEditingController) {
       tileController.dimmed = _isFocusDimmed(flatNode.node.id, activeNodeId);
     }
@@ -9941,7 +9963,7 @@ class OutlineEditorState extends State<OutlineEditor>
       node: flatNode.node,
       depth: flatNode.depth,
       controller: tileController,
-      focusNode: _focusNodes[flatNode.node.id]!,
+      focusNode: tileFocusNode,
       colorScheme: widget.colorScheme,
       editorBackgroundColor: ColorUtils.getEditorBackgroundColorForTheme(context),
       indentWidth: _indentWidth,

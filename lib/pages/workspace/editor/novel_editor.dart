@@ -503,6 +503,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     widget.controller.removeListener(_onControllerChanged);
     widget.chapterTitleController?.removeListener(_onChapterTitleChanged);
     _focusNode.removeListener(_onFocusChanged);
+    EditorFocusKeep.untrack(_focusNode);
     EditorFocusKeep.untrackTitleInput(_titleFocusNode);
     _titleFocusNode.dispose();
     SettingsService.instance.removeListener(_onSettingsChanged);
