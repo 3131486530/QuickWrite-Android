@@ -1377,12 +1377,16 @@ class OutlineEditorState extends State<OutlineEditor>
 
   /// 标题焦点变化
   void _onTitleFocusNodeChanged() {
-    if (_titleFocusNode.hasFocus) _claimInputFocus(_titleFocusNode);
+    if (_titleFocusNode.hasPrimaryFocus) _claimInputFocus(_titleFocusNode);
   }
 
   /// 大纲正文焦点变化
+  ///
+  /// 必须用 hasPrimaryFocus：编辑器级焦点节点是所有节点输入框的祖先，
+  /// hasFocus 在任意后代拿到焦点时也为 true，会把「节点输入框聚焦」误判为
+  /// 「编辑器自身聚焦」，进而在同一帧抢走刚拿到的节点焦点。
   void _onEditorFocusNodeChanged() {
-    if (_editorFocusNode.hasFocus) _claimInputFocus(_editorFocusNode);
+    if (_editorFocusNode.hasPrimaryFocus) _claimInputFocus(_editorFocusNode);
   }
 
   /// 焦点互斥：谁拿到焦点，其余输入框立即让位
@@ -1390,17 +1394,23 @@ class OutlineEditorState extends State<OutlineEditor>
   /// Flutter 的焦点在同一作用域内本应互斥，但标题输入框、大纲正文与各节点
   /// 输入框之间存在取焦点时序差（移动端正文在抬手后才请求焦点），失焦一侧
   /// 有时会保留光标绘制；显式释放可以让「当前只有一处光标」始终成立。
+  ///
+  /// 所有判断必须使用 [FocusNode.hasPrimaryFocus]：`hasFocus` 表示「本节点或
+  /// 其后代持有焦点」。编辑器级焦点节点是所有节点输入框的祖先，用 `hasFocus`
+  /// 时节点一聚焦就满足 `_editorFocusNode.hasFocus`，会把祖先当成抢焦方去
+  /// `unfocus()`，导致刚拿到的节点焦点在同一帧被取消——表现为点击节点后
+  /// 输入法弹出即收起、光标不出现、文本无法输入。
   void _claimInputFocus(FocusNode claimant) {
-    if (!claimant.hasFocus) return;
-    if (!identical(_titleFocusNode, claimant) && _titleFocusNode.hasFocus) {
+    if (!claimant.hasPrimaryFocus) return;
+    if (!identical(_titleFocusNode, claimant) && _titleFocusNode.hasPrimaryFocus) {
       _titleFocusNode.unfocus();
     }
-    if (!identical(_editorFocusNode, claimant) && _editorFocusNode.hasFocus) {
+    if (!identical(_editorFocusNode, claimant) && _editorFocusNode.hasPrimaryFocus) {
       _editorFocusNode.unfocus();
     }
     for (final FocusNode node in _focusNodes.values) {
       if (identical(node, claimant)) continue;
-      if (node.hasFocus) node.unfocus();
+      if (node.hasPrimaryFocus) node.unfocus();
     }
   }
 
