@@ -46,7 +46,11 @@ class CloudManageSection extends StatelessWidget {
     showConfirmDialog(
       context: context,
       title: '清空云端数据',
-      description: '将删除云端存储的全部同步数据，此操作不可恢复，且不影响本地文件。',
+      // 只说「不影响本地文件」会让用户以为云端被彻底清干净了，
+      // 实际下次同步会把本机内容原样重新上传，云端又会长回来
+      description:
+          '将删除云端存储的全部同步数据，此操作不可恢复，且不影响本地文件。'
+          '清空后本机内容会在下次同步时重新上传，其他设备也会随之更新云端副本。',
       type: ConfirmType.delete,
       confirmText: '清除',
       cancelText: '取消',
@@ -61,6 +65,12 @@ class CloudManageSection extends StatelessWidget {
   ) async {
     final result = await provider.clearRemoteData();
     if (!context.mounted) return;
-    SnackBarService.show(context, result.message);
+    // 清空成功要顺带说明后续动作，否则用户会以为云端从此保持为空
+    SnackBarService.show(
+      context,
+      result.success
+          ? '已清空云端同步数据，本地内容会在下次同步时重新上传'
+          : result.message,
+    );
   }
 }

@@ -315,12 +315,29 @@ class _ConnectionSectionState extends State<ConnectionSection> {
   }
 
   /// 断开连接：清除连接状态
+  ///
+  /// 断开只停自动同步，不会把本地改动推上去。本地还有未推送的改动或
+  /// 待确认的大改动时，必须先把这层后果说出来并改用警告样式，
+  /// 否则用户会以为断开只是停掉定时器、内容已经安全
   void _disconnect(BuildContext context) {
+    final provider = context.read<CloudSyncProvider>();
+    final unsynced = provider.hasUnsyncedChanges;
+    final hasPendingRisk = provider.pendingRisk != null;
+
+    final notes = <String>['断开后将停止自动同步，云端数据会被保留。'];
+    if (unsynced) {
+      notes.add('本机仍有未同步的改动，断开后这些改动不会再上传到云端，建议先点「立即同步」推送一次。');
+    }
+    if (hasPendingRisk) {
+      notes.add('还有一次改动较大的同步待确认，断开后需要重新连接才能继续。');
+    }
+    notes.add('确定要断开连接吗？');
+
     showConfirmDialog(
       context: context,
       title: '断开连接',
-      description: '断开后将停止自动同步，云端数据会被保留。确定要断开连接吗？',
-      type: ConfirmType.info,
+      description: notes.join(''),
+      type: unsynced || hasPendingRisk ? ConfirmType.warning : ConfirmType.info,
       confirmText: '断开',
       cancelText: '取消',
       onConfirm: () {
