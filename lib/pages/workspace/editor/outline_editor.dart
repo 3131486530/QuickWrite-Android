@@ -788,6 +788,8 @@ class OutlineEditorState extends State<OutlineEditor>
 
   /// 处理设置变化
   void _onSettingsChanged() {
+    // 专注模式开关变化后按新设置重算各节点淡化状态
+    _syncOutlineFocusDim();
     // 首字加粗放大开关变化时，已有节点控制器需同步并刷新行内切片
     final bool leadEnabled = SettingsService.instance.outlineSentenceLeadEnabled;
     for (final TextEditingController controller in _controllers.values) {
@@ -800,6 +802,32 @@ class OutlineEditorState extends State<OutlineEditor>
       setState(() {
         // 重新构建以应用新的布局设置
       });
+    }
+  }
+
+  /// 节点在专注模式下是否应淡化
+  ///
+  /// 专注模式关闭、或尚无当前编辑节点（光标不在任何节点）时不淡化任何节点，
+  /// 避免打开编辑器即整屏变淡。
+  bool _isFocusDimmed(String nodeId, String? activeNodeId) {
+    if (activeNodeId == null) return false;
+    if (nodeId == activeNodeId) return false;
+    return SettingsService.instance.outlineFocusModeEnabled;
+  }
+
+  /// 同步所有节点的专注模式淡化状态
+  ///
+  /// 只在光标换节点、设置开关变化等时机调用；仅对状态真正变化的控制器
+  /// 发出通知，避免每次光标移动都整树重绘。
+  void _syncOutlineFocusDim() {
+    final String? activeNodeId = _activeNodeId;
+    for (final MapEntry<String, TextEditingController> entry in _controllers.entries) {
+      final TextEditingController controller = entry.value;
+      if (controller is! RichTextEditingController) continue;
+      final bool dimmed = _isFocusDimmed(entry.key, activeNodeId);
+      if (controller.dimmed == dimmed) continue;
+      controller.dimmed = dimmed;
+      controller.notifyListeners();
     }
   }
 
@@ -1365,6 +1393,8 @@ class OutlineEditorState extends State<OutlineEditor>
           if (!_isShiftClicking && !_isContextMenuOpening && !_isUndoRedoing) {
             _selectionAnchorIndex = null;
           }
+          // 专注模式下光标所在节点变化，淡化范围随之变化
+          _syncOutlineFocusDim();
           // 当前编辑节点变为本节点，刷新节点列表以更新圆点与连接线高亮；
           // 失焦时高亮仍保留在最近编辑的节点上，无需重建
           if (mounted) setState(() {});
@@ -9899,11 +9929,18 @@ class OutlineEditorState extends State<OutlineEditor>
     // 当前编辑节点到下一个同级节点之间的连接线高亮列
     final int? highlightedLineColumn = _resolveHighlightedLineColumn(siblingLineRange, index);
 
+    // 专注模式：非当前编辑节点淡化正文文字颜色。
+    // 这里静默同步标记（不通知监听者），紧随其后的子组件重建会读到新值
+    final TextEditingController tileController = _controllers[flatNode.node.id]!;
+    if (tileController is RichTextEditingController) {
+      tileController.dimmed = _isFocusDimmed(flatNode.node.id, activeNodeId);
+    }
+
     return OutlineNodeTile(
       key: key,
       node: flatNode.node,
       depth: flatNode.depth,
-      controller: _controllers[flatNode.node.id]!,
+      controller: tileController,
       focusNode: _focusNodes[flatNode.node.id]!,
       colorScheme: widget.colorScheme,
       editorBackgroundColor: ColorUtils.getEditorBackgroundColorForTheme(context),

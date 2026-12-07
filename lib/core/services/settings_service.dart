@@ -636,6 +636,11 @@ class SettingsService extends ChangeNotifier {
   /// 获取大纲正文句子首字是否加粗放大（白板与只读白板共用）
   bool get outlineSentenceLeadEnabled => _settings.outlineSentenceLeadEnabled;
 
+  /// 获取大纲编辑器是否开启专注模式
+  ///
+  /// 开启后只保留光标所在节点保持原色，其余节点淡化。
+  bool get outlineFocusModeEnabled => _settings.outlineFocusModeEnabled;
+
   /// 更新是否显示章节标题
   Future<bool> updateShowChapterTitle(bool value) async {
     final newSettings = _settings.copyWith(showChapterTitle: value);
@@ -832,6 +837,12 @@ class SettingsService extends ChangeNotifier {
   /// 更新大纲正文句子首字是否加粗放大
   Future<bool> updateOutlineSentenceLeadEnabled(bool value) async {
     final newSettings = _settings.copyWith(outlineSentenceLeadEnabled: value);
+    return updateSettings(newSettings);
+  }
+
+  /// 更新大纲编辑器专注模式开关
+  Future<bool> updateOutlineFocusModeEnabled(bool value) async {
+    final newSettings = _settings.copyWith(outlineFocusModeEnabled: value);
     return updateSettings(newSettings);
   }
 
@@ -1801,6 +1812,7 @@ class SettingsService extends ChangeNotifier {
       outlineNodeSpacing: AppSettings.defaults.outlineNodeSpacing,
       outlinePageViewMode: AppSettings.defaults.outlinePageViewMode,
       outlineShowTitle: AppSettings.defaults.outlineShowTitle,
+      outlineFocusModeEnabled: AppSettings.defaults.outlineFocusModeEnabled,
       outlineSentenceLeadEnabled: AppSettings.defaults.outlineSentenceLeadEnabled,
       outlineBottomHintEnabled: AppSettings.defaults.outlineBottomHintEnabled,
       outlineQuickInputPanelOpen: AppSettings.defaults.outlineQuickInputPanelOpen,

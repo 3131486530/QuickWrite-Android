@@ -218,6 +218,15 @@ class OutlineEditorSettingsCard extends StatelessWidget {
                   value: settings.outlineSentenceLeadEnabled,
                   onChanged: (value) => settings.updateOutlineSentenceLeadEnabled(value),
                 ),
+                const SizedBox(height: _rowSpacing),
+                // 专注模式：只保留光标所在节点保持原色，其余节点淡化
+                _buildSwitchRow(
+                  context,
+                  icon: Icons.center_focus_strong_rounded,
+                  label: '专注模式',
+                  value: settings.outlineFocusModeEnabled,
+                  onChanged: (value) => settings.updateOutlineFocusModeEnabled(value),
+                ),
                 // 底部快捷键提示仅桌面端可用，移动端没有物理键盘
                 if (!PlatformCapabilities.isMobile) ...[
                   const SizedBox(height: _rowSpacing),

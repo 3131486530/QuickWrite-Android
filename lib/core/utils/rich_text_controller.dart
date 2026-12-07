@@ -55,6 +55,27 @@ class RichTextEditingController extends TextEditingController {
   /// 与正文编辑器、白板共用同一套句首切分规则。
   bool sentenceLeadEnabled = false;
 
+  /// 是否整体淡化文字颜色（专注模式下光标不在的节点）
+  ///
+  /// 由外部（大纲编辑器）在节点重建时赋值；只把文字颜色压到较低的不透明度，
+  /// 不改动字号、字重与行高，避免淡化切换时出现排版跳动。
+  bool dimmed = false;
+
+  /// 淡化后文字颜色保留的不透明度系数，与章节编辑器专注模式一致
+  static const double _dimmedOpacity = 0.22;
+
+  /// 按专注模式淡化样式中的文字颜色
+  ///
+  /// 未开启淡化、或样式未指定文字颜色时原样返回，交由编辑器默认色渲染。
+  TextStyle _dim(TextStyle style) {
+    if (!dimmed) return style;
+    final Color? color = style.color;
+    if (color == null) return style;
+    return style.copyWith(
+      color: color.withValues(alpha: color.a * _dimmedOpacity),
+    );
+  }
+
   /// 追加普通文本片段
   ///
   /// 开启句子首字强调时，把片段按句首区间再切分，首字使用放大加粗样式。
@@ -68,7 +89,7 @@ class RichTextEditingController extends TextEditingController {
   }) {
     if (from >= to) return;
     if (leads == null || leads.isEmpty) {
-      children.add(TextSpan(text: text.substring(from, to), style: baseStyle));
+      children.add(TextSpan(text: text.substring(from, to), style: _dim(baseStyle)));
       return;
     }
     int cursor = from;
@@ -77,17 +98,20 @@ class RichTextEditingController extends TextEditingController {
       if (lead.start >= to) break;
       final int start = lead.start < cursor ? cursor : lead.start;
       if (start > cursor) {
-        children.add(TextSpan(text: text.substring(cursor, start), style: baseStyle));
+        children.add(TextSpan(
+          text: text.substring(cursor, start),
+          style: _dim(baseStyle),
+        ));
       }
       final int end = lead.end > to ? to : lead.end;
       children.add(TextSpan(
         text: text.substring(start, end),
-        style: SentenceLeadStyle.emphasize(baseStyle),
+        style: _dim(SentenceLeadStyle.emphasize(baseStyle)),
       ));
       cursor = end;
     }
     if (cursor < to) {
-      children.add(TextSpan(text: text.substring(cursor, to), style: baseStyle));
+      children.add(TextSpan(text: text.substring(cursor, to), style: _dim(baseStyle)));
     }
   }
 
@@ -108,7 +132,7 @@ class RichTextEditingController extends TextEditingController {
     if (_styleRanges.isEmpty && !hasFindMatches && !leadOn) {
       return super.buildTextSpan(
         context: context,
-        style: baseStyle,
+        style: _dim(baseStyle),
         withComposing: withComposing,
       );
     }
@@ -146,7 +170,7 @@ class RichTextEditingController extends TextEditingController {
       children.add(TextSpan(
         text: text.substring(start, end),
         // 字底色改由 QwTextFieldPainter 在选区之前绘制
-        style: styleResolver(baseStyle, range.flags).copyWith(
+        style: _dim(styleResolver(baseStyle, range.flags)).copyWith(
           background: _transparentBackground,
         ),
       ));
