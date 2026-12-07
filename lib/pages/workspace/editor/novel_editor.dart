@@ -2257,40 +2257,53 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
       child: ImeCursorFixerWrapper(
         controller: titleController,
         focusNode: _titleFocusNode,
-        child: QwTextField(
-          controller: titleController,
-          focusNode: _titleFocusNode,
-          decoration: const InputDecoration(
-            filled: false,
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            hoverColor: Colors.transparent,
-            // 去掉主题输入框的默认内边距，使左对齐时标题与正文文字左边缘对齐
-            contentPadding: EdgeInsets.zero,
-          ),
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-            // 章节标题使用独立的标题字体设置，默认（null）为系统字体，
-            // 不随正文字体与界面字体变化
-            fontFamily: settings.chapterTitleFontFamily,
-            fontSize: settings.chapterTitleFontSize,
-            color: ColorUtils.getChapterTitleColorForTheme(context),
-          ),
-          // 标题不再限制单行：文字超出宽度时自动折行，标题区高度由
-          // _scheduleTitleAreaMeasure 在帧末按实际排版结果校正
-          maxLines: null,
-          minLines: 1,
-          // 允许自动折行但不接受手动换行，避免标题被拆成多段
-          inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\n\r]'))],
-          // 标题对齐方式由布局设置决定，默认居中
-          textAlign: settings.isChapterTitleLeftAligned ? TextAlign.left : TextAlign.center,
-          onChanged: (title) {
-            widget.onChapterTitleChanged?.call(title);
-            // 标题折行数变化会改变标题区高度，重新测量以修正正文顶部留白
-            _scheduleTitleAreaMeasure();
-            Future.delayed(const Duration(milliseconds: 80), () {
-              if (mounted) _scheduleTitleAreaMeasure();
-            });
+        // 焦点变化会切换标题的淡化状态，直接监听焦点节点重建标题区，
+        // 只重绘标题这一小块，不触达正文的重绘链路
+        child: ListenableBuilder(
+          listenable: _titleFocusNode,
+          builder: (BuildContext context, Widget? child) {
+            final Color baseTitleColor = ColorUtils.getChapterTitleColorForTheme(context);
+            // 专注模式只保留正文当前段落/行，标题不属于正文的任何一行，
+            // 因此标题一并纳入淡化范围；标题自身获得焦点时保持原色，避免输入时看不清
+            final bool dimTitle = settings.focusModeEnabled && !_titleFocusNode.hasFocus;
+            final Color titleColor =
+                dimTitle ? baseTitleColor.withValues(alpha: baseTitleColor.a * ReEditorSpanBuilder.focusDimOpacity) : baseTitleColor;
+            return QwTextField(
+              controller: titleController,
+              focusNode: _titleFocusNode,
+              decoration: const InputDecoration(
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                hoverColor: Colors.transparent,
+                // 去掉主题输入框的默认内边距，使左对齐时标题与正文文字左边缘对齐
+                contentPadding: EdgeInsets.zero,
+              ),
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                // 章节标题使用独立的标题字体设置，默认（null）为系统字体，
+                // 不随正文字体与界面字体变化
+                fontFamily: settings.chapterTitleFontFamily,
+                fontSize: settings.chapterTitleFontSize,
+                color: titleColor,
+              ),
+              // 标题不再限制单行：文字超出宽度时自动折行，标题区高度由
+              // _scheduleTitleAreaMeasure 在帧末按实际排版结果校正
+              maxLines: null,
+              minLines: 1,
+              // 允许自动折行但不接受手动换行，避免标题被拆成多段
+              inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\n\r]'))],
+              // 标题对齐方式由布局设置决定，默认居中
+              textAlign: settings.isChapterTitleLeftAligned ? TextAlign.left : TextAlign.center,
+              onChanged: (title) {
+                widget.onChapterTitleChanged?.call(title);
+                // 标题折行数变化会改变标题区高度，重新测量以修正正文顶部留白
+                _scheduleTitleAreaMeasure();
+                Future.delayed(const Duration(milliseconds: 80), () {
+                  if (mounted) _scheduleTitleAreaMeasure();
+                });
+              },
+            );
           },
         ),
       ),

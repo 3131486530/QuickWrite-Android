@@ -62,7 +62,9 @@ class RichTextEditingController extends TextEditingController {
   bool dimmed = false;
 
   /// 淡化后文字颜色保留的不透明度系数，与章节编辑器专注模式一致
-  static const double _dimmedOpacity = 0.22;
+  ///
+  /// 公开供大纲标题等非节点文本复用，保证同一专注模式下整屏淡化程度一致。
+  static const double dimmedOpacity = 0.22;
 
   /// 按专注模式淡化样式中的文字颜色
   ///
@@ -72,7 +74,7 @@ class RichTextEditingController extends TextEditingController {
     final Color? color = style.color;
     if (color == null) return style;
     return style.copyWith(
-      color: color.withValues(alpha: color.a * _dimmedOpacity),
+      color: color.withValues(alpha: color.a * dimmedOpacity),
     );
   }
 

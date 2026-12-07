@@ -6,6 +6,7 @@ import 'package:quick_write/core/constants/material_icons.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
+import 'package:quick_write/core/utils/rich_text_controller.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/models/outline_models.dart';
@@ -496,9 +497,10 @@ class OutlineTitleField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 监听设置变化，字体或字号调整时同步更新标题样式
+    // 监听设置变化，字体或字号调整时同步更新标题样式；
+    // 同时监听焦点节点，标题获得/失去焦点时切换专注模式的淡化状态
     return ListenableBuilder(
-      listenable: SettingsService.instance,
+      listenable: Listenable.merge(<Listenable>[SettingsService.instance, focusNode]),
       builder: (context, _) {
         final settings = SettingsService.instance;
         // 标题样式：字体 / 字号 / 对齐 / 颜色均可独立自定义，未设置时回退到默认表现
@@ -508,7 +510,13 @@ class OutlineTitleField extends StatelessWidget {
             : settings.outlineFontSize + _fontSizeOffset;
         final bool titleLeftAligned = settings.isOutlineTitleLeftAligned;
         final TextAlign titleAlign = titleLeftAligned ? TextAlign.left : TextAlign.center;
-        final Color titleColor = ColorUtils.getOutlineTitleColorForTheme(context, colorScheme.onSurface);
+        final Color baseTitleColor = ColorUtils.getOutlineTitleColorForTheme(context, colorScheme.onSurface);
+        // 专注模式以节点为粒度淡化，标题不属于任何节点，需单独纳入淡化范围：
+        // 标题未获得焦点时与其余节点同样淡化，获得焦点时保持原色便于输入
+        final bool dimTitle = settings.outlineFocusModeEnabled && !focusNode.hasFocus;
+        final Color titleColor = dimTitle
+            ? baseTitleColor.withValues(alpha: baseTitleColor.a * RichTextEditingController.dimmedOpacity)
+            : baseTitleColor;
         final double titleBottomInset = PlatformCapabilities.isMobile ? 12 : 20;
         final EdgeInsets titlePadding = EdgeInsets.only(
           left: titleLeftAligned ? leftPadding : 12,

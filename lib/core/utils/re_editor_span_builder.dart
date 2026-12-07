@@ -62,7 +62,9 @@ class ReEditorSpanBuilder {
   Set<int> focusHighlightLines = const <int>{};
 
   /// 专注模式淡化后保留的不透明度（越小越淡）
-  static const double _focusDimOpacity = 0.22;
+  ///
+  /// 公开供章节标题等非正文文本复用，保证同一专注模式下整屏淡化程度一致。
+  static const double focusDimOpacity = 0.22;
 
   /// 大纲关键词悬停进入回调（参数为关键词文本与命中的全局矩形）
   void Function(String keyword, List<Rect> rects)? onKeywordHover;
@@ -342,7 +344,7 @@ class ReEditorSpanBuilder {
   }
 
   /// 专注模式：按固定系数降低颜色不透明度
-  Color _dimColor(Color color) => color.withValues(alpha: color.a * _focusDimOpacity);
+  Color _dimColor(Color color) => color.withValues(alpha: color.a * focusDimOpacity);
 
   /// 解析高亮范围的字重
   ///
