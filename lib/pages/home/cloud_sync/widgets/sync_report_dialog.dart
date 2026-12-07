@@ -238,6 +238,11 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
         ),
       ),
       actions: [
+        if (_pendingDismissibleCount > 0)
+          TextButton(
+            onPressed: _dismissAllPending,
+            child: Text('全部标记已处理（$_pendingDismissibleCount）'),
+          ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('关闭'),
@@ -245,6 +250,14 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
       ],
     );
   }
+
+  /// 可一键勾销的待办条数：失败明细、未在云端确认、待下次同步三类
+  ///
+  /// 冲突副本要逐条保留位置信息，不纳入批量处理
+  int get _pendingDismissibleCount =>
+      _report.failures.length +
+      _report.integrityMissingKeys.length +
+      _report.abortedKeys.length;
 
   /// 报告结论：区分未执行、未完成与成功三种情况
   String get _headline {
@@ -409,6 +422,27 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
       _dismissedCount++;
     });
     await _persist(const [], const [], [key]);
+  }
+
+  /// 一次性把三类待办全部标记为已处理
+  ///
+  /// 一次同步往往会攒下七八条明细，逐条点既费时又容易漏；
+  /// 勾掉只表示「已看过」，下次同步仍会照常重新纳入
+  Future<void> _dismissAllPending() async {
+    final failureKeys = [for (final f in _report.failures) f.key];
+    final integrityKeys = [for (final k in _report.integrityMissingKeys) k];
+    final abortedKeys = [for (final k in _report.abortedKeys) k];
+    final total =
+        failureKeys.length + integrityKeys.length + abortedKeys.length;
+    if (total == 0) return;
+    setState(() {
+      _report = _report
+          .withoutFailures(failureKeys)
+          .withoutIntegrityIssues(integrityKeys)
+          .withoutAborted(abortedKeys);
+      _dismissedCount += total;
+    });
+    await _persist(failureKeys, integrityKeys, abortedKeys);
   }
 
   /// 把标记结果交给上层落盘
