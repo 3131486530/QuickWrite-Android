@@ -151,7 +151,7 @@ class ReEditorSpanBuilder {
     required TextSpan textSpan,
   }) {
     final SettingsService settings = SettingsService.instance;
-    // 专注模式：光标所在段落/行以外的文字淡出，
+    // 专注模式：光标所在段落以外的文字淡出，
     // 只改颜色不透明度、不改字号字宽与行高，避免版面跳动与光标错位
     final bool focusDimmed =
         settings.focusModeEnabled &&

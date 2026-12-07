@@ -871,11 +871,8 @@ class SettingsService extends ChangeNotifier {
   /// 获取行间线不透明度（0.0 ~ 1.0）
   double get lineSeparatorOpacity => _settings.lineSeparatorOpacity;
 
-  /// 获取是否开启专注模式（淡化光标所在段落/行以外的文字）
+  /// 获取是否开启专注模式（淡化光标所在段落以外的文字）
   bool get focusModeEnabled => _settings.focusModeEnabled;
-
-  /// 获取专注模式作用范围（'paragraph' 段落 / 'line' 行）
-  String get focusModeScope => _settings.focusModeScope;
 
   // ================= 字体设置相关 =================
 
@@ -1365,12 +1362,6 @@ class SettingsService extends ChangeNotifier {
     return updateSettings(newSettings);
   }
 
-  /// 更新专注模式作用范围（'paragraph' 段落 / 'line' 行）
-  Future<bool> updateFocusModeScope(String value) async {
-    final newSettings = _settings.copyWith(focusModeScope: value);
-    return updateSettings(newSettings);
-  }
-
   /// 获取是否开启对话高亮
   bool get dialogueHighlightEnabled => _settings.dialogueHighlightEnabled;
 
@@ -1785,7 +1776,6 @@ class SettingsService extends ChangeNotifier {
       lineSeparatorStyle: AppSettings.defaults.lineSeparatorStyle,
       lineSeparatorOpacity: AppSettings.defaults.lineSeparatorOpacity,
       focusModeEnabled: AppSettings.defaults.focusModeEnabled,
-      focusModeScope: AppSettings.defaults.focusModeScope,
       dialogueHighlightEnabled: AppSettings.defaults.dialogueHighlightEnabled,
       dialogueHighlightColorLight:
           AppSettings.defaults.dialogueHighlightColorLight,

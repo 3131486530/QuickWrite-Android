@@ -730,7 +730,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 自定义高亮（含字面量 / 正则模式切换）、大纲关键词等配置变化后，
     // 解析缓存必须按新配置重算，否则正文要等到下一次输入才会按新配置着色
     widget.spanBuilder?.update(context: context, text: widget.controller.text);
-    // 专注模式开关与作用范围变化后，高亮行集合需要按新设置重算
+    // 专注模式开关变化后，高亮行集合需要按新设置重算
     _syncFocusHighlight();
     // 标题字号、标题显隐等设置会改变标题区域高度，需要重新测量
     if (widget.chapterTitleController != null && SettingsService.instance.showChapterTitle) {
@@ -1241,7 +1241,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
 
   /// 计算专注模式高亮的逻辑行索引集合
   ///
-  /// 段落模式以空行为界整块高亮，行模式只高亮光标所在逻辑行；
+  /// 以空行为界整块高亮当前段落；专注模式关闭时返回空集合，不产生任何淡化。
   /// 自动换行不产生新的逻辑行，因此一个长段落在段落模式下整体保持清晰。
   Set<int> _computeFocusHighlightLines() {
     final SettingsService settings = SettingsService.instance;
@@ -1254,9 +1254,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     final int rawIndex = value.selection.baseIndex;
     if (rawIndex < 0) return const <int>{};
     final int index = rawIndex >= codeLines.length ? codeLines.length - 1 : rawIndex;
-    if (settings.focusModeScope != 'paragraph') {
-      return <int>{index};
-    }
     // 段落以内为空行分隔的连续非空行整块高亮；
     // 行首缩进视为新段起点，覆盖「段间不空行、靠首行缩进分段」的写法
     // 光标停在段间空行时锚定到相邻正文段，否则整篇会被一起淡化
