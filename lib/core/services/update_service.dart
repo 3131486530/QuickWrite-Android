@@ -135,13 +135,11 @@ class UpdateService {
     'https://ghfast.top/',
   ];
 
-  /// 测速探测读取的分片大小（256KB）
+  /// 判为慢通道的阈值（512KB/s）
   ///
-  /// 太小会被 TCP 慢启动带偏，太大会浪费流量，256KB 足以拉开通道差距
-  static const int _probeBytes = 256 * 1024;
-
-  /// 判为慢通道的阈值（400KB/s）
-  static const int _slowChannelBytesPerSecond = 400 * 1024;
+  /// 实测正常通道 3 秒能跑到 8MB 以上，低于该值说明通道被限速或排队，
+  /// 继续等下去不如换一个；阈值取 512KB/s 兼顾弱网环境
+  static const int _slowChannelBytesPerSecond = 512 * 1024;
 
   /// 更新源列表
   ///
@@ -270,7 +268,7 @@ class UpdateService {
 
   /// 将资产下载到本地并返回保存路径
   ///
-  /// 先筛出可达镜像并按历史实测速率排序，再依次尝试；
+  /// 按历史实测速率排出通道顺序后直接开下，慢通道由限速判定淘汰；
   /// 下载过程写入 `.part` 临时文件，换通道或中断后可断点续传
   static Future<String> _downloadToFile(
     UpdateAsset asset, {
@@ -279,7 +277,7 @@ class UpdateService {
   }) async {
     final savePath = await _resolveSavePath(asset.name);
     final partPath = '$savePath.part';
-    final urls = await _rankDownloadUrls(asset.downloadUrl, cancelToken?.raw);
+    final urls = _rankDownloadUrls(asset.downloadUrl);
     final dio = _downloadClientFor();
 
     String? lastMessage;
@@ -447,14 +445,12 @@ class UpdateService {
     ];
   }
 
-  /// 给出下载顺序：可达镜像中历史速率快的优先，直连放最后兜底
+  /// 给出下载顺序：历史速率快的优先，直连放最后兜底
   ///
-  /// 镜像速度一天内能从 20MB/s 掉到 300KB/s，固定顺序必然踩坑；
-  /// 首次没有历史数据时按内置优先级排，下载过程中测得真实速率后自动修正
-  static Future<List<String>> _rankDownloadUrls(
-    String url,
-    CancelToken? cancelToken,
-  ) async {
+  /// 镜像速度一天内能从 20MB/s 掉到 50KB/s，且同一时刻各家快慢完全随机，
+  /// 与其花几秒预探测（探测结果也未必代表持续速率），不如直接开下：
+  /// 第一个通道跑满 3 秒若达不到阈值，由下载处自动换下一个接续
+  static List<String> _rankDownloadUrls(String url) {
     final candidates = _candidateDownloadUrls(url);
     if (candidates.length <= 1) return candidates;
 
@@ -470,68 +466,14 @@ class UpdateService {
       }
     }
 
-    if (mirrors.isEmpty) return [...direct, ...mirrors];
-
-    final alive = <String>[];
-    final dead = <String>[];
-    final reachable = await Future.wait(
-      mirrors.map((mirror) => _probeReachable(mirror, cancelToken)),
-    );
-    for (var index = 0; index < mirrors.length; index++) {
-      if (reachable[index]) {
-        alive.add(mirrors[index]);
-      } else {
-        dead.add(mirrors[index]);
-      }
-    }
-
-    alive.sort((a, b) {
+    mirrors.sort((a, b) {
       final speedA = _measuredSpeeds[a] ?? -1;
       final speedB = _measuredSpeeds[b] ?? -1;
       if (speedA != speedB) return speedB.compareTo(speedA);
       return mirrors.indexOf(a).compareTo(mirrors.indexOf(b));
     });
 
-    if (alive.isEmpty) return [...direct, ...mirrors];
-
-    return [...alive, ...dead, ...direct];
-  }
-
-  /// 通道是否可达（能取到首片即视为可用）
-  static Future<bool> _probeReachable(
-    String url,
-    CancelToken? cancelToken,
-  ) async {
-    final token = CancelToken();
-    var received = 0;
-
-    try {
-      final response = await _downloadClientFor().get<ResponseBody>(
-        url,
-        cancelToken: token,
-        options: Options(
-          responseType: ResponseType.stream,
-          headers: {'Range': 'bytes=0-${_probeBytes - 1}'},
-          receiveTimeout: const Duration(seconds: 6),
-          validateStatus: (status) => status != null && status < 400,
-        ),
-      );
-
-      final stream = response.data?.stream;
-      if (stream == null) return false;
-
-      await for (final chunk in stream) {
-        received += chunk.length;
-        if (received >= _probeBytes) break;
-        if (token.isCancelled || (cancelToken?.isCancelled ?? false)) break;
-      }
-    } on DioException {
-      return false;
-    } finally {
-      token.cancel();
-    }
-
-    return received >= 1024;
+    return [...mirrors, ...direct];
   }
 
   /// 记录镜像的真实下载速率，供下次排序参考
