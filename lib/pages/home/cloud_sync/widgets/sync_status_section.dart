@@ -6,6 +6,7 @@ import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/cloud_sync_provider.dart';
 import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
+import 'package:quick_write/core/services/cloud_sync/sync_traffic_counter.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'sync_conflict_dialog.dart';
@@ -92,6 +93,7 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
     final conflictTile = _buildConflictTile(context, provider);
     final historyTile = _buildHistoryTile(context, provider);
     final requestTile = _buildRequestCountTile(context, provider);
+    final trafficTile = _buildTrafficTile(context, provider);
 
     return SettingSectionCard(
       title: '数据同步',
@@ -102,6 +104,8 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
         if (historyTile != null) historyTile,
         // ignore: use_null_aware_elements
         if (requestTile != null) requestTile,
+        // ignore: use_null_aware_elements
+        if (trafficTile != null) trafficTile,
         // ignore: use_null_aware_elements
         if (cooldownTile != null) cooldownTile,
         // ignore: use_null_aware_elements
@@ -223,6 +227,41 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
       subtitle: '最近 ${history.length} 次同步的结果',
       trailing: const Icon(Icons.chevron_right, size: 20),
       onTap: () => _showHistoryDialog(context, history),
+    );
+  }
+
+  /// 本月流量：坚果云免费账号每月只有 1 GB 上传、3 GB 下载
+  ///
+  /// 服务端不提供剩余额度查询，这里显示的是本机累加的近似值（换设备、
+  /// 清配置都会重新计数），所以统一用「约」，避免把估算值说成官方数字。
+  /// 额度按自然月重置，每月 1 号自动回到满额
+  Widget? _buildTrafficTile(
+    BuildContext context,
+    CloudSyncProvider provider,
+  ) {
+    // 只有坚果云有这套额度，自建 WebDAV 凭空显示剩余额度反而误导
+    if (!provider.isConnected) return null;
+    if (!provider.hasMonthlyTrafficQuota) return null;
+
+    const uploadQuota = SyncTrafficCounter.monthlyUploadQuota;
+    const downloadQuota = SyncTrafficCounter.monthlyDownloadQuota;
+    final uploadRemaining = provider.monthUploadRemaining;
+    final downloadRemaining = provider.monthDownloadRemaining;
+    // 只剩一成时提醒：额度用尽后上传会被服务端直接拒绝，
+    // 那时同步会持续失败，事到临头才知道不如提前一句
+    final low = uploadRemaining < uploadQuota ~/ 10 ||
+        downloadRemaining < downloadQuota ~/ 10;
+
+    return SettingTile(
+      icon: low ? Icons.warning_amber_outlined : Icons.swap_vert,
+      accentColor: low ? Theme.of(context).colorScheme.tertiary : null,
+      title: '本月流量',
+      subtitle:
+          '上传约剩 ${_formatTrafficBytes(uploadRemaining)}'
+          '（共 ${_formatTrafficBytes(uploadQuota)}）\n'
+          '下载约剩 ${_formatTrafficBytes(downloadRemaining)}'
+          '（共 ${_formatTrafficBytes(downloadQuota)}），每月 1 号重置'
+          '${low ? '。额度快用完了，用尽后同步会被云端拒绝' : ''}',
     );
   }
 
@@ -775,4 +814,18 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
 
     SnackBarService.show(context, result.message);
   }
+}
+
+/// 把字节数写成人能读的流量单位
+///
+/// 额度都是 GB 级，小数位留一位就够：写「约剩 1.0 GB」比精确到字节更好读，
+/// 也不会让人误以为这是个能对得上账的数字
+String _formatTrafficBytes(int bytes) {
+  const kb = 1024;
+  const mb = kb * 1024;
+  const gb = mb * 1024;
+  if (bytes >= gb) return '${(bytes / gb).toStringAsFixed(1)} GB';
+  if (bytes >= mb) return '${(bytes / mb).toStringAsFixed(1)} MB';
+  if (bytes >= kb) return '${(bytes / kb).toStringAsFixed(0)} KB';
+  return '$bytes B';
 }

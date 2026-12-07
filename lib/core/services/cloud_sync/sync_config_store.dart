@@ -7,6 +7,7 @@ import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_request_counter.dart';
+import 'package:quick_write/core/services/cloud_sync/sync_traffic_counter.dart';
 
 /// 云同步配置存储
 ///
@@ -105,7 +106,15 @@ class SyncConfigStore {
   bool onlyAutoSyncOnWifi = false;
 
   /// 是否启用自动同步
+  ///
+  /// 首次连上云盘时会被打开，见 [autoSyncTouched]
   bool autoSyncEnabled = false;
+
+  /// 用户是否亲手改过自动同步开关
+  ///
+  /// 用来区分「从没设置过」和「特意关掉了」：前者在连接成功后默认打开，
+  /// 后者重连时必须尊重原选择，不能被悄悄覆盖回开启
+  bool autoSyncTouched = false;
 
   /// 自动同步间隔（分钟），固定为默认值，不再由用户选择
   int syncIntervalMinutes = defaultSyncIntervalMinutes;
@@ -189,6 +198,8 @@ class SyncConfigStore {
                 )
               : null;
           autoSyncEnabled = _readConfigBool(jsonMap, 'autoSyncEnabled') ?? false;
+          autoSyncTouched =
+              _readConfigBool(jsonMap, 'autoSyncTouched') ?? false;
           onlyAutoSyncOnWifi =
               _readConfigBool(jsonMap, 'onlyAutoSyncOnWifi') ?? false;
           // 历史报告里同样可能带脏字段，逐条按 SyncReport 的宽容解析还原，
@@ -208,6 +219,12 @@ class SyncConfigStore {
           SyncRequestCounter.instance.restore(
             month: _readConfigString(jsonMap, 'requestCountMonth') ?? '',
             count: _readConfigInt(jsonMap, 'requestCount') ?? 0,
+          );
+          // 流量同理：月份对不上就按本月零用量起算，额度在 1 号已经恢复
+          SyncTrafficCounter.instance.restore(
+            month: _readConfigString(jsonMap, 'trafficMonth') ?? '',
+            uploadBytes: _readConfigInt(jsonMap, 'trafficUpload') ?? 0,
+            downloadBytes: _readConfigInt(jsonMap, 'trafficDownload') ?? 0,
           );
           // 间隔不再提供档位选择，历史配置里的 10/30/60 与表示实时同步的 0
           // 一律按固定间隔执行，避免脏数据让同步退化为高频请求
@@ -282,11 +299,17 @@ class SyncConfigStore {
         'lastSyncReport': lastSyncReport?.toJson(),
         'syncHistory': [for (final report in syncHistory) report.toJson()],
         'autoSyncEnabled': autoSyncEnabled,
+        'autoSyncTouched': autoSyncTouched,
         'onlyAutoSyncOnWifi': onlyAutoSyncOnWifi,
         // 请求计数随配置一起落盘：计数在内存里累加，只有保存配置时才写盘，
         // 避免每次请求都产生一次文件写入
         'requestCountMonth': SyncRequestCounter.instance.month,
         'requestCount': SyncRequestCounter.instance.rawCount,
+        // 流量同样只在保存配置时落盘：一次同步结束写一次就够了，
+        // 逐字节写盘的开销比统计本身大得多
+        'trafficMonth': SyncTrafficCounter.instance.month,
+        'trafficUpload': SyncTrafficCounter.instance.rawUploadBytes,
+        'trafficDownload': SyncTrafficCounter.instance.rawDownloadBytes,
         'syncIntervalMinutes': defaultSyncIntervalMinutes,
       };
       final content = const JsonEncoder.withIndent('  ').convert(jsonMap);

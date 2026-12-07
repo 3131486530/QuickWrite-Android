@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_request_counter.dart';
+import 'package:quick_write/core/services/cloud_sync/sync_traffic_counter.dart';
 import 'package:webdav_client/webdav_client.dart' as webdav;
 
 /// WebDAV 客户端封装
@@ -1058,6 +1059,9 @@ class WebDavClient implements RemoteStorage {
       try {
         await raf.writeFrom(data);
         await raf.flush();
+        // 这一条走的是底层客户端，不经过 _request，得单独记一笔；
+        // 续传时 data 只是本次增量，按增量计才不会把整个文件重复算一遍
+        SyncTrafficCounter.instance.noteDownload(data.length);
       } finally {
         await raf.close();
         // 记录已落盘的字节数，本次中断后重试可从断点继续
@@ -1273,10 +1277,34 @@ class WebDavClient implements RemoteStorage {
         if ((method == 'PUT' || method == 'MKCOL') && _looksLikeHtmlError(response)) {
           throw _badResponseError(response);
         }
+        // 收发的字节在这里统一记账：所有上传下载都经过这一层，
+        // 放在各调用点统计既容易漏，也会被重试重复计一遍
+        _noteTraffic(method, response);
         return response;
       }
       throw _badResponseError(response);
     });
+  }
+
+  /// 按请求实际收发的字节数累计当月流量
+  ///
+  /// 只看 PUT 与 GET：前者是上传，后者是下载，MKCOL / PROPFIND / DELETE
+  /// 这类请求的载荷小到可以忽略，混进来只会让数字变得难解释。
+  /// 流式上传拿不到请求体本身，用 content-length 还原发出的大小
+  void _noteTraffic(String method, Response<dynamic> response) {
+    if (method == 'PUT') {
+      final headers = response.requestOptions.headers;
+      final declared = int.tryParse('${headers['content-length'] ?? ''}');
+      final data = response.requestOptions.data;
+      final sent = declared ?? (data is List<int> ? data.length : 0);
+      SyncTrafficCounter.instance.noteUpload(sent);
+      return;
+    }
+    if (method != 'GET') return;
+    final body = response.data;
+    if (body is List<int>) {
+      SyncTrafficCounter.instance.noteDownload(body.length);
+    }
   }
 
   /// 判断响应体是否是伪装成成功的 HTML 错误页

@@ -12,6 +12,7 @@ import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_request_counter.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_scheduler.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_state_store.dart';
+import 'package:quick_write/core/services/cloud_sync/sync_traffic_counter.dart';
 import 'package:quick_write/core/services/cloud_sync/webdav_client.dart';
 
 /// 云同步服务（门面）
@@ -279,6 +280,27 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 用来提示用户距配额还有多远
   int get monthRequestCount => SyncRequestCounter.instance.monthCount;
 
+  /// 本月已上传的字节数
+  ///
+  /// 与请求次数一样是本地累加值：坚果云不提供剩余流量查询接口，
+  /// 只能按本机真实发出的字节数估算，换设备同步过的量这里看不到
+  int get monthUploadBytes => SyncTrafficCounter.instance.monthUploadBytes;
+
+  /// 本月已下载的字节数
+  int get monthDownloadBytes => SyncTrafficCounter.instance.monthDownloadBytes;
+
+  /// 本月剩余上传额度（字节）
+  int get monthUploadRemaining => SyncTrafficCounter.instance.uploadRemaining;
+
+  /// 本月剩余下载额度（字节）
+  int get monthDownloadRemaining => SyncTrafficCounter.instance.downloadRemaining;
+
+  /// 当前账号是否有「每月限量流量」这回事
+  ///
+  /// 1 GB 上传 / 3 GB 下载是坚果云免费账号的额度，自建的通用 WebDAV
+  /// 多半不设这个限制，凭空显示一个剩余额度只会让人以为快用完了
+  bool get hasMonthlyTrafficQuota => isJianguoyun;
+
   /// 是否仅在 Wi-Fi 下执行自动同步
   bool get onlyAutoSyncOnWifi => _config.onlyAutoSyncOnWifi;
 
@@ -476,6 +498,12 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     _config.ignoreCertificateErrors = config.ignoreCertificateErrors;
     await _config.savePassword(config.secret);
     _config.isConnected = true;
+    // 第一次连上就把自动同步打开：刚配好云盘的用户期待的是它自己开始同步，
+    // 若还要再去设置里手动开一次，等于连好了却什么都没发生。
+    // 用户亲手关过的（autoSyncTouched）不再替他打开，重连不能覆盖那个选择
+    if (!_config.autoSyncTouched) {
+      _config.autoSyncEnabled = true;
+    }
     await _config.saveConfig();
 
     // 重建客户端供后续同步使用
@@ -1115,6 +1143,8 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> setAutoSyncEnabled(bool value) async {
     if (_config.autoSyncEnabled == value) return;
     _config.autoSyncEnabled = value;
+    // 这是用户自己的决定，记下来：之后重新连接云盘也不能把它翻回去
+    _config.autoSyncTouched = true;
     await _config.saveConfig();
     _applySchedulerSettings();
     notifyListeners();

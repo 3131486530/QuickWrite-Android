@@ -47,6 +47,21 @@ class CloudSyncProvider extends ChangeNotifier {
   /// 本月本机已发起的远端请求次数（近似值）
   int get monthRequestCount => _service.monthRequestCount;
 
+  /// 本月已上传的字节数
+  int get monthUploadBytes => _service.monthUploadBytes;
+
+  /// 本月已下载的字节数
+  int get monthDownloadBytes => _service.monthDownloadBytes;
+
+  /// 本月剩余上传额度（字节）
+  int get monthUploadRemaining => _service.monthUploadRemaining;
+
+  /// 本月剩余下载额度（字节）
+  int get monthDownloadRemaining => _service.monthDownloadRemaining;
+
+  /// 当前账号是否有每月限量流量（坚果云免费账号才有）
+  bool get hasMonthlyTrafficQuota => _service.hasMonthlyTrafficQuota;
+
   /// 是否仅在 Wi-Fi 下执行自动同步
   bool get onlyAutoSyncOnWifi => _service.onlyAutoSyncOnWifi;
 
