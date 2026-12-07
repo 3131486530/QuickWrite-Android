@@ -31,6 +31,8 @@ class TodayStatsCard extends StatelessWidget {
     // 码字速度 = 键盘输入字数 / 时长（小时），排除粘贴字数，无时长时为 0
     final hours = stat.durationSeconds / 3600.0;
     final speed = hours > 0 ? (stat.typedWords / hours).round() : 0;
+    // 没有时长就没有速度，显示占位符比 0 字/时更准确
+    final speedText = stat.durationSeconds > 0 ? '$speed 字/时' : '—';
     final bool isMobile = PlatformCapabilities.isMobile;
     final bool isTodaySelected = _normalizeDate(stat.date) == _normalizeDate(DateTime.now());
 
@@ -119,7 +121,7 @@ class TodayStatsCard extends StatelessWidget {
             child: _buildMetric(
               context,
               label: '码字速度',
-              value: '$speed 字/时',
+              value: speedText,
               icon: Icons.speed_rounded,
             ),
           ),
@@ -157,7 +159,7 @@ class TodayStatsCard extends StatelessWidget {
         icon: Icons.timer_outlined,
       ),
       _buildMobileDivider(context),
-      _buildMetricRow(context, label: '码字速度', value: '$speed 字/时', icon: Icons.speed_rounded),
+      _buildMetricRow(context, label: '码字速度', value: speedText, icon: Icons.speed_rounded),
       _buildMobileDivider(context),
       _buildMetricRow(
         context,

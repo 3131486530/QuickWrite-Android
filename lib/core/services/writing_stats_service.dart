@@ -56,6 +56,9 @@ class OverviewStats {
   /// 单日最高码字时长（秒）
   final int maxDayDuration;
 
+  /// 累计码字时长（秒）
+  final int totalDurationSeconds;
+
   const OverviewStats({
     required this.writingDays,
     required this.totalBooks,
@@ -64,6 +67,7 @@ class OverviewStats {
     required this.maxDayWords,
     required this.maxDayTypedWords,
     required this.maxDayDuration,
+    required this.totalDurationSeconds,
   });
 
   /// 空总览
@@ -75,6 +79,7 @@ class OverviewStats {
         maxDayWords: 0,
         maxDayTypedWords: 0,
         maxDayDuration: 0,
+        totalDurationSeconds: 0,
       );
 }
 
@@ -313,6 +318,7 @@ class WritingStatsService {
         maxDayWords: 0,
         maxDayTypedWords: 0,
         maxDayDuration: 0,
+        totalDurationSeconds: 0,
       );
     }
 
@@ -344,6 +350,7 @@ class WritingStatsService {
     int maxDayWords = 0;
     int maxDayTypedWords = 0;
     int maxDayDuration = 0;
+    int totalDuration = 0;
 
     for (final day in aggregated.values) {
       // 有码字活动：字数或时长大于 0
@@ -352,6 +359,7 @@ class WritingStatsService {
       }
       totalWords += day.wordsAdded;
       totalTyped += day.typedWords;
+      totalDuration += day.durationSeconds;
       if (day.wordsAdded > maxDayWords) maxDayWords = day.wordsAdded;
       if (day.typedWords > maxDayTypedWords) maxDayTypedWords = day.typedWords;
       if (day.durationSeconds > maxDayDuration) maxDayDuration = day.durationSeconds;
@@ -365,6 +373,7 @@ class WritingStatsService {
       maxDayWords: maxDayWords,
       maxDayTypedWords: maxDayTypedWords,
       maxDayDuration: maxDayDuration,
+      totalDurationSeconds: totalDuration,
     );
   }
 

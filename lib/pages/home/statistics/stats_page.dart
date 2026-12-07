@@ -4,6 +4,7 @@ import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/core/providers/writing_stats_provider.dart';
 import 'package:quick_write/core/services/chapter_word_count_service.dart';
+import 'package:quick_write/core/services/writing_stats_service.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
@@ -373,6 +374,7 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
       title: '创作字数统计',
       icon: Icons.show_chart_rounded,
       points: _toWordCountPoints(statsProvider.wordCountChartStats),
+      summaryText: _buildWordSummary(statsProvider.wordCountChartStats),
       lineColor: colorScheme.primary,
       valueLabel: '字数',
       valueFormatter: _formatWordCountAxis,
@@ -390,6 +392,7 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
       title: '创作时长统计',
       icon: Icons.timeline_rounded,
       points: _toDurationPoints(statsProvider.durationChartStats),
+      summaryText: _buildDurationSummary(statsProvider.durationChartStats),
       lineColor: colorScheme.tertiary,
       valueLabel: '时长',
       valueFormatter: _formatDurationAxis,
@@ -417,6 +420,53 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
     return stats.map((stat) {
       return ChartPoint(label: '${stat.date.month}/${stat.date.day}', value: stat.durationSeconds);
     }).toList();
+  }
+
+  /// 区间字数汇总：合计、日均、峰值、有效天数
+  ///
+  /// 折线只能看出形状，把结论直接写出来，避免每次都要靠肉眼估算
+  String _buildWordSummary(List<DailyStat> stats) {
+    if (stats.isEmpty) return '';
+    var total = 0;
+    var peak = 0;
+    var activeDays = 0;
+    for (final stat in stats) {
+      total += stat.wordsAdded;
+      if (stat.wordsAdded > 0) activeDays++;
+      if (stat.wordsAdded > peak) peak = stat.wordsAdded;
+    }
+    if (total == 0) return '区间内还没有记录';
+    final average = total ~/ stats.length;
+    return '合计 ${WordCountUtils.formatWordCountShort(total, wanThreshold: 100000)} 字'
+        ' · 日均 ${WordCountUtils.formatWordCountShort(average, wanThreshold: 100000)} 字'
+        ' · 最高 ${WordCountUtils.formatWordCountShort(peak, wanThreshold: 100000)} 字'
+        ' · 有效 $activeDays 天';
+  }
+
+  /// 区间时长汇总：合计、日均、最长单日
+  String _buildDurationSummary(List<DailyStat> stats) {
+    if (stats.isEmpty) return '';
+    var total = 0;
+    var peak = 0;
+    for (final stat in stats) {
+      total += stat.durationSeconds;
+      if (stat.durationSeconds > peak) peak = stat.durationSeconds;
+    }
+    if (total == 0) return '区间内还没有记录';
+    final average = total ~/ stats.length;
+    return '合计 ${_formatDurationText(total)}'
+        ' · 日均 ${_formatDurationText(average)}'
+        ' · 最长 ${_formatDurationText(peak)}';
+  }
+
+  /// 汇总用时长文案（秒 -> "X 时 Y 分" / "Y 分" / "不足 1 分"）
+  String _formatDurationText(int seconds) {
+    if (seconds <= 0) return '0 分';
+    final hours = seconds ~/ 3600;
+    final minutes = (seconds % 3600) ~/ 60;
+    if (hours > 0) return '$hours 时 $minutes 分';
+    if (minutes == 0) return '不足 1 分';
+    return '$minutes 分';
   }
 
   /// Y 轴字数格式化（一万以上显示万）

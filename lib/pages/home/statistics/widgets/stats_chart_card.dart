@@ -28,6 +28,9 @@ class StatsChartCard extends StatelessWidget {
   /// tooltip 数值格式化函数，为 null 时与 [valueFormatter] 一致
   final String Function(int value)? tooltipValueFormatter;
 
+  /// 区间汇总文案（合计/日均/峰值），为空时不展示
+  final String? summaryText;
+
   const StatsChartCard({
     required this.title,
     required this.icon,
@@ -36,6 +39,7 @@ class StatsChartCard extends StatelessWidget {
     required this.valueLabel,
     required this.valueFormatter,
     this.tooltipValueFormatter,
+    this.summaryText,
     super.key,
   });
 
@@ -56,6 +60,15 @@ class StatsChartCard extends StatelessWidget {
                 Text(title, style: context.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
               ],
             ),
+            if (summaryText != null && summaryText!.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                summaryText!,
+                style: context.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             if (_hasData)
               StatsLineChart(

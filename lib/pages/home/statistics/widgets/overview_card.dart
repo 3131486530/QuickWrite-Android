@@ -6,7 +6,8 @@ import 'package:quick_write/core/utils/word_count_utils.dart';
 
 /// 数据总览卡片
 ///
-/// 展示累计创作数据：创作天数、累计创作书籍数、累计字数、单日最高码字、单日最高时长。
+/// 展示累计创作数据：创作天数、累计创作书籍数、累计字数、累计时长、
+/// 单日最高码字、单日最高时长、日均字数。
 class OverviewCard extends StatelessWidget {
   /// 总览数据
   final OverviewStats stats;
@@ -16,6 +17,44 @@ class OverviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isMobile = PlatformCapabilities.isMobile;
+    // 日均按有码字活动的天数计算，没有活动时给 0，避免除零
+    final int dailyAverage =
+        stats.writingDays > 0 ? stats.totalWordsAdded ~/ stats.writingDays : 0;
+
+    final items = <Widget>[
+      _buildItem(context, '创作天数', '${stats.writingDays} 天', Icons.calendar_today_outlined),
+      _buildItem(context, '累计创作', '${stats.totalBooks} 本', Icons.menu_book_rounded),
+      _buildItem(
+        context,
+        '累计字数',
+        WordCountUtils.formatWordCount(stats.totalWordsAdded),
+        Icons.text_fields,
+      ),
+      _buildItem(
+        context,
+        '累计时长',
+        _formatDuration(stats.totalDurationSeconds),
+        Icons.schedule_rounded,
+      ),
+      _buildItem(
+        context,
+        '单日最高码字',
+        WordCountUtils.formatWordCount(stats.maxDayWords),
+        Icons.trending_up_rounded,
+      ),
+      _buildItem(
+        context,
+        '单日最高时长',
+        _formatDuration(stats.maxDayDuration),
+        Icons.timer_rounded,
+      ),
+      _buildItem(
+        context,
+        '日均字数',
+        WordCountUtils.formatWordCount(dailyAverage),
+        Icons.equalizer_rounded,
+      ),
+    ];
 
     return Card(
       margin: EdgeInsets.zero,
@@ -33,47 +72,27 @@ class OverviewCard extends StatelessWidget {
               ],
             ),
             SizedBox(height: isMobile ? 12 : 16),
-            // 数据项：移动端每行 3 项分行排布，桌面端单行并排
-            if (isMobile)
-              ..._buildMobileGrid(context)
-            else
-              Row(
-                children: [
-                  Expanded(child: _buildItem(context, '创作天数', '${stats.writingDays} 天', Icons.calendar_today_outlined)),
-                  Expanded(child: _buildItem(context, '累计创作', '${stats.totalBooks} 本', Icons.menu_book_rounded)),
-                  Expanded(child: _buildItem(context, '累计字数', WordCountUtils.formatWordCount(stats.totalWordsAdded), Icons.text_fields)),
-                  Expanded(child: _buildItem(context, '单日最高码字', WordCountUtils.formatWordCount(stats.maxDayWords), Icons.trending_up_rounded)),
-                  Expanded(child: _buildItem(context, '单日最高时长', _formatDuration(stats.maxDayDuration), Icons.timer_rounded)),
-                ],
-              ),
+            // 移动端每行 2 项，桌面端每行 4 项：数值与四字标签都不会被挤压
+            ..._buildGrid(items, perRow: isMobile ? 2 : 4),
           ],
         ),
       ),
     );
   }
 
-  /// 构建移动端数据项网格
+  /// 把数据项排成等宽网格
   ///
-  /// 每行排列 3 项，末行不足时用空白占位，保证各列宽度与其余各行一致。
-  List<Widget> _buildMobileGrid(BuildContext context) {
-    final items = <Widget>[
-      _buildItem(context, '创作天数', '${stats.writingDays} 天', Icons.calendar_today_outlined),
-      _buildItem(context, '累计创作', '${stats.totalBooks} 本', Icons.menu_book_rounded),
-      _buildItem(context, '累计字数', WordCountUtils.formatWordCount(stats.totalWordsAdded), Icons.text_fields),
-      _buildItem(context, '单日最高码字', WordCountUtils.formatWordCount(stats.maxDayWords), Icons.trending_up_rounded),
-      _buildItem(context, '单日最高时长', _formatDuration(stats.maxDayDuration), Icons.timer_rounded),
-    ];
-
-    const int perRow = 3;
+  /// 末行不足时用空白占位，保证各列宽度与其余各行一致。
+  List<Widget> _buildGrid(List<Widget> items, {required int perRow}) {
     final rows = <Widget>[];
     for (int i = 0; i < items.length; i += perRow) {
-      final rowItems = items.sublist(i, (i + perRow).clamp(0, items.length));
+      final end = i + perRow < items.length ? i + perRow : items.length;
+      final rowItems = items.sublist(i, end);
       rows.add(
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final item in rowItems) Expanded(child: item),
-            // 空白占位：补齐末行缺少的列，使该行列宽与前几行保持一致
             for (int k = rowItems.length; k < perRow; k++) const Expanded(child: SizedBox()),
           ],
         ),
@@ -111,7 +130,7 @@ class OverviewCard extends StatelessWidget {
     );
   }
 
-  /// 格式化时长（秒 -> "X时Y分" 或 "Y分"）
+  /// 格式化时长（秒 -> "X 时 Y 分" / "Y 分" / "不足 1 分"）
   String _formatDuration(int seconds) {
     if (seconds <= 0) return '0 分';
     final hours = seconds ~/ 3600;
@@ -119,6 +138,7 @@ class OverviewCard extends StatelessWidget {
     if (hours > 0) {
       return '$hours 时 $minutes 分';
     }
+    if (minutes == 0) return '不足 1 分';
     return '$minutes 分';
   }
 }

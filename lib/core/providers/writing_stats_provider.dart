@@ -327,6 +327,7 @@ class WritingStatsProvider extends ChangeNotifier {
       maxDayWords: stats.maxDayTypedWords,
       maxDayTypedWords: stats.maxDayTypedWords,
       maxDayDuration: stats.maxDayDuration,
+      totalDurationSeconds: stats.totalDurationSeconds,
     );
   }
 }
