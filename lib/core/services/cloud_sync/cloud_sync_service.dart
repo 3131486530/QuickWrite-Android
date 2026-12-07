@@ -80,6 +80,11 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 切换为「正在同步」，而不必等待后续进度通知
   bool _isSyncing = false;
 
+  /// 是否已请求中止本轮同步
+  ///
+  /// 每轮同步开始时复位，只由 [cancelSync] 置位，由引擎在派发下一项前读取
+  bool _cancelRequested = false;
+
   /// 同步执行期间是否又发生了本地变更
   ///
   /// 实时同步要求「每次保存都同步」，同步进行中的保存不能直接丢弃，
@@ -170,6 +175,22 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 与 [isBusy] 不同，连接测试与同步预演不计入同步中，
   /// 仅表示本地与云端的同步流程正在推进
   bool get isSyncing => _mirroredSyncing ?? _isSyncing;
+
+  /// 用户是否已请求中止当前这轮同步
+  ///
+  /// 界面据此把「取消」切成「正在停止」，避免连点
+  bool get isCancelRequested => _cancelRequested;
+
+  /// 请求中止当前这轮同步
+  ///
+  /// 只置标志，不强行打断正在传输的文件：并发池里已在跑的几项会自然传完，
+  /// 没轮到的项记成「待下次同步」，下次同步自动重新纳入。
+  /// 没有同步在进行时调用不产生效果
+  void cancelSync() {
+    if (!isSyncing || _cancelRequested) return;
+    _cancelRequested = true;
+    notifyListeners();
+  }
 
   /// 是否存在尚未同步到云端的本地改动
   ///
@@ -612,6 +633,8 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     _localChangePending = false;
+    // 上一轮的取消标记不能带进新一轮，否则刚点开始就会立刻停
+    _cancelRequested = false;
     // 先标记进入同步流程并立即通知：元数据合并阶段没有任何进度回调，
     // 若等到首个进度再刷新，界面会在这段时间里一直显示成「没在同步」
     _isSyncing = true;
@@ -619,11 +642,16 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     final future = _executeSync();
     _runningSync = future;
     return future.whenComplete(() {
+      // 本轮是否被用户叫停：复位前先记下，用来决定要不要补同步
+      final cancelled = _cancelRequested;
       _runningSync = null;
       _isSyncing = false;
+      // 同步已结束，「正在停止」的按钮状态要随之一并回落
+      _cancelRequested = false;
       // 同步任务已结束，通知界面同步状态由「正在同步」回落
       notifyListeners();
-      _scheduleFollowUpSync();
+      // 用户刚点了停，此时再自动补一轮等于把取消变成「重新开始」
+      if (!cancelled) _scheduleFollowUpSync();
     });
   }
 
@@ -677,6 +705,8 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       final summary = await engine.sync(
         onProgress: _onSyncProgress,
         onConfirmRisk: _confirmRisk,
+        // 界面点了取消后不再派发新任务，已在传输的文件传完即止
+        shouldCancel: () => _cancelRequested,
       );
 
       // 未获得确认时保留待确认状态，由界面引导用户手动触发
@@ -707,9 +737,12 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       _setHasUnsyncedChanges(
         summary.failedCount > 0 || summary.abortedCount > 0,
       );
-      // 有项目同步失败或被中断时，同步过程本身未完整成功
+      // 有项目同步失败或被中断时，同步过程本身未完整成功。
+      // 用户主动取消时只要没有真实失败项就不算失败：否则设置页会一直标红，
+      // 而用户只是中途叫停了这轮同步
       _setSyncFailed(
-        summary.failedCount > 0 || summary.abortedCount > 0,
+        summary.failedCount > 0 ||
+            (summary.abortedCount > 0 && !summary.userCancelled),
       );
 
       // 为本机版本另存出冲突副本时立即提醒用户，避免副本只留在磁盘上被忽略
@@ -1149,6 +1182,11 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 中途被限流中止时已完成的项目照常计入，剩余项目留待下次同步，
   /// 这种情况上层仍按成功处理，但调度器必须拉长下一次尝试的间隔
   bool _isThrottledSummary(SyncSummary summary) {
+    // 用户主动取消同样会留下未处理项，但那不是服务端限流：
+    // 误记一次冷却，下一轮同步就会被自己的冷却挡回去，像是取消后不能马上重来
+    if (summary.userCancelled) {
+      return summary.outcomes.any((outcome) => outcome.rateLimited);
+    }
     if (summary.abortedCount > 0) return true;
     return summary.outcomes.any((outcome) => outcome.rateLimited);
   }
@@ -1159,6 +1197,16 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     if (summary.cancelled) {
       return '本次同步未执行：${summary.risk?.reason ?? '本次同步改动较大'}。'
           '可在云同步页面重新发起';
+    }
+
+    if (summary.userCancelled) {
+      final done = summary.doneCount > 0
+          ? '已同步 ${summary.doneCount} 个文件，'
+          : '';
+      final rest = summary.abortedCount > 0
+          ? '剩余 ${summary.abortedCount} 个'
+          : '剩余内容';
+      return '已取消本次同步：$done$rest留到下次同步自动继续';
     }
 
     if (!summary.hasChanges) {

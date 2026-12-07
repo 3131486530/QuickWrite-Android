@@ -219,7 +219,10 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
               if (_report.message.trim().isNotEmpty) ...[
                 const SizedBox(height: 16),
                 _buildSectionTitle(theme, '结果说明'),
-                Text(_report.message, style: theme.textTheme.bodySmall),
+                _CollapsibleMessage(
+                  text: _report.message,
+                  style: theme.textTheme.bodySmall,
+                ),
               ],
               // 明细被清空后补一句去向，避免用户以为明细读取失败
               if (_dismissedCount > 0) ...[
@@ -471,5 +474,77 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
         '${time.hour.toString().padLeft(2, '0')}:'
         '${time.minute.toString().padLeft(2, '0')}:'
         '${time.second.toString().padLeft(2, '0')}';
+  }
+}
+
+/// 结果说明的可折叠文本
+///
+/// 同步结果里的错误文案常直接带上服务端原话，一行能铺满整屏，
+/// 把下方的待办明细挤出视野；默认只露三行，需要时再展开
+class _CollapsibleMessage extends StatefulWidget {
+  const _CollapsibleMessage({
+    required this.text,
+    this.style,
+    this.collapsedLines = 3,
+  });
+
+  /// 完整文案
+  final String text;
+
+  /// 文本样式（为空时沿用外层默认样式）
+  final TextStyle? style;
+
+  /// 折起时保留的行数
+  final int collapsedLines;
+
+  @override
+  State<_CollapsibleMessage> createState() => _CollapsibleMessageState();
+}
+
+class _CollapsibleMessageState extends State<_CollapsibleMessage> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style.merge(widget.style);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 先量一遍实际排版行数：文案没超过折起行数时不该出现展开按钮
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          maxLines: widget.collapsedLines,
+          textDirection: Directionality.of(context),
+        )..layout(maxWidth: constraints.maxWidth);
+        final overflows = painter.didExceedMaxLines;
+        painter.dispose();
+
+        if (!overflows) {
+          return Text(widget.text, style: style);
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              widget.text,
+              style: style,
+              maxLines: _expanded ? null : widget.collapsedLines,
+              overflow: _expanded ? TextOverflow.clip : TextOverflow.ellipsis,
+            ),
+            TextButton(
+              onPressed: () => setState(() => _expanded = !_expanded),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                alignment: Alignment.centerLeft,
+              ),
+              child: Text(_expanded ? '收起' : '展开全文'),
+            ),
+          ],
+        );
+      },
+    );
   }
 }

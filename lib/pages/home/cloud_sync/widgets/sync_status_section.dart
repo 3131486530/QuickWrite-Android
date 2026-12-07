@@ -312,15 +312,30 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
         ? ' · 当前文件 ${stalled.inSeconds} 秒未完成'
         : '';
 
+    // 已请求中止：说明正在收尾，别让用户以为按钮没生效
+    final cancelling = provider.isCancelRequested;
+
     return SettingTile(
       icon: Icons.sync_outlined,
-      title: '正在同步',
-      subtitle: '$stage$stalledHint',
-      trailing: const SizedBox(
-        width: 18,
-        height: 18,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
+      title: cancelling ? '正在停止同步' : '正在同步',
+      subtitle: cancelling
+          ? '已收到停止请求，正在收尾已开始传输的文件，剩余内容留到下次同步'
+          : '$stage$stalledHint',
+      trailing: cancelling
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : TextButton(
+              onPressed: () => provider.cancelSync(),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('取消'),
+            ),
     );
   }
 

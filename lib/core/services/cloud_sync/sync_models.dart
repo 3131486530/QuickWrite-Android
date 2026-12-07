@@ -498,12 +498,12 @@ class SyncSummary {
   /// 各计划项的执行结果
   final List<SyncOutcome> outcomes;
 
-  /// 因服务端限流而提前中止时未处理的项目数量
+  /// 因服务端限流或用户主动中止而提前停下时未处理的项目数量
   ///
   /// 这些项目在下次同步时会被重新纳入，不会丢失
   final int abortedCount;
 
-  /// 因服务端限流而提前中止时未处理的项目键
+  /// 因服务端限流或用户主动中止而提前停下时未处理的项目键
   ///
   /// 与 [abortedCount] 一起记录：数量用于结论与提示文案，
   /// 具体是哪些文件则留给用户事后核对，不必等下一次同步再猜
@@ -537,6 +537,12 @@ class SyncSummary {
   /// 保留前若干项用于提示文案，便于直接定位是哪些文件没写进去
   final List<String> integrityMissingKeys;
 
+  /// 是否是用户自己点了中止而停下
+  ///
+  /// 与 [cancelled] 区分：那个是风险预检时用户没确认，属于没开始就停；
+  /// 这个是一边传一边被喊停，需要告诉用户已完成的部分照常保留
+  final bool userCancelled;
+
   const SyncSummary({
     required this.outcomes,
     this.abortedCount = 0,
@@ -549,6 +555,7 @@ class SyncSummary {
     this.risk,
     this.integrityIssueCount = 0,
     this.integrityMissingKeys = const [],
+    this.userCancelled = false,
   });
 
   /// 执行成功的数量
