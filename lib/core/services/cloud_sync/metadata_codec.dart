@@ -2,6 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+// 解码策略：远端元数据属于外部输入，任何解压/JSON 结构问题都收敛成
+// MetadataDecodeException 由上层跳过该文件；单条墓碑记录字段非法时只丢该条，
+// 不允许整份快照因一条坏数据而作废，否则坏文件会让每轮同步重复失败。
+
 /// 元数据文件的格式版本
 const int kMetadataFormatVersion = 1;
 
