@@ -80,14 +80,43 @@ class OutlineMarkdownCodec {
     // 添加标题前缀
     if (node.headingLevel > 0) {
       result = '${'#' * node.headingLevel} $result';
-    } else if (result.startsWith('#')) {
-      // 无标题节点的文本以 # 开头时避免被解析成标题
-      result = '\\$result';
+    } else {
+      if (result.startsWith('#')) {
+        // 无标题节点的文本以 # 开头时避免被解析成标题
+        result = '\\$result';
+      }
+      // 无标题节点的文本以制表符或空格开头时，行首空白会在重新解析时
+      // 被当成层级缩进（制表符或 4 空格），导致层级抬升、前导空白丢失。
+      // 这里把前导空白编码成 \t / \s，解析时还原，保证往返幂等
+      result = _encodeLeadingWhitespace(result);
     }
     if (nodeId != null && nodeId.isNotEmpty) {
       result = '$result <!-- qw:id=$nodeId -->';
     }
     return result;
+  }
+
+  /// 把行首空白编码为 \t 与 \s 序列
+  ///
+  /// 解析端按行首制表符与 4 空格切分层级，节点文本自身的前导空白若不编码，
+  /// 保存后重新打开会被吃掉并抬高层级，因此用反斜杠转义序列表示
+  static String _encodeLeadingWhitespace(String line) {
+    var index = 0;
+    final buffer = StringBuffer();
+    while (index < line.length) {
+      final char = line[index];
+      if (char == '\t') {
+        buffer.write(r'\t');
+      } else if (char == ' ') {
+        buffer.write(r'\s');
+      } else {
+        break;
+      }
+      index++;
+    }
+    if (index == 0) return line;
+    buffer.write(line.substring(index));
+    return buffer.toString();
   }
 
   /// 转义文本中的标记字面量
@@ -221,7 +250,16 @@ class OutlineMarkdownCodec {
       // 反斜杠后的字符按字面量处理，保证标记文本往返不丢失
       if (markdown[i] == '\\') {
         if (i + 1 < markdown.length) {
-          textBuffer.write(markdown[i + 1]);
+          // \t、\s 是行首空白的转义形式（见 _encodeLeadingWhitespace），
+          // 需还原为真实的制表符与空格，否则节点文本会丢失前导空白
+          final escaped = markdown[i + 1];
+          if (escaped == 't') {
+            textBuffer.write('\t');
+          } else if (escaped == 's') {
+            textBuffer.write(' ');
+          } else {
+            textBuffer.write(escaped);
+          }
           i += 2;
         } else {
           textBuffer.write('\\');

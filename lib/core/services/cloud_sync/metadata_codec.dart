@@ -58,13 +58,29 @@ class MetadataCollectionData {
     if (rawTombstones is List) {
       for (final item in rawTombstones) {
         if (item is Map<String, dynamic>) {
-          tombstones.add(MetadataTombstone.fromJson(item));
+          // 单条删除记录字段异常时丢弃该条，其余集合仍可正常参与合并
+          final tombstone = MetadataTombstone.tryFromJson(item);
+          if (tombstone != null) tombstones.add(tombstone);
         }
       }
     }
 
     return MetadataCollectionData(entities: entities, tombstones: tombstones);
   }
+}
+
+/// 元数据快照解析失败
+///
+/// 表示远端元数据文件无法解压或不是合法的 JSON 结构，属于「单个文件损坏」，
+/// 由调用方决定跳过该文件还是提示用户，避免异常直接打断整轮同步
+class MetadataDecodeException implements Exception {
+  /// 失败原因
+  final String message;
+
+  const MetadataDecodeException(this.message);
+
+  @override
+  String toString() => '元数据解析失败: $message';
 }
 
 /// 元数据快照
@@ -120,8 +136,22 @@ class MetadataSnapshot {
   factory MetadataSnapshot.fromBytes(List<int> bytes) {
     if (bytes.isEmpty) return MetadataSnapshot.empty;
 
-    final jsonMap =
-        jsonDecode(utf8.decode(gzip.decode(bytes))) as Map<String, dynamic>;
+    // 远端文件可能被外部工具改写、上传中断或写入不完整。
+    // 解压与 JSON 解析统一在这里收敛为可识别的异常，交给同步流程按
+    // 「单个文件损坏」处理；若直接抛出原始异常，每一轮同步都会读到
+    // 同一份坏文件而永久失败
+    final Map<String, dynamic> jsonMap;
+    try {
+      final decoded = jsonDecode(utf8.decode(gzip.decode(bytes)));
+      if (decoded is! Map<String, dynamic>) {
+        throw const MetadataDecodeException('快照根节点不是 JSON 对象');
+      }
+      jsonMap = decoded;
+    } on MetadataDecodeException {
+      rethrow;
+    } catch (error) {
+      throw MetadataDecodeException('快照解压或解析失败: $error');
+    }
 
     final collections = <String, MetadataCollectionData>{};
     final rawCollections = jsonMap['collections'];
@@ -136,8 +166,10 @@ class MetadataSnapshot {
       }
     }
 
+    // 版本字段若被写成字符串或其它类型，按当前格式版本处理，不因此拒绝整份快照
+    final rawVersion = jsonMap['version'];
     return MetadataSnapshot(
-      version: jsonMap['version'] as int? ?? kMetadataFormatVersion,
+      version: rawVersion is int ? rawVersion : kMetadataFormatVersion,
       collections: collections,
     );
   }
@@ -198,11 +230,33 @@ class MetadataTombstone {
   };
 
   factory MetadataTombstone.fromJson(Map<String, dynamic> json) {
-    return MetadataTombstone(
-      uuid: json['uuid'] as String? ?? '',
-      deletedAt: json['deletedAt'] != null
-          ? DateTime.parse(json['deletedAt'] as String)
-          : DateTime.now(),
-    );
+    final tombstone = tryFromJson(json);
+    if (tombstone == null) {
+      throw const MetadataDecodeException('删除记录字段非法');
+    }
+    return tombstone;
+  }
+
+  /// 容错解析删除记录，字段非法时返回 null
+  ///
+  /// `deletedAt` 必须能解析为 ISO 时间：外部写入或旧版本可能留下空串、
+  /// 非法格式或错误类型，单条记录损坏时丢弃即可，不应让整份快照不可用
+  static MetadataTombstone? tryFromJson(Map<String, dynamic> json) {
+    final rawUuid = json['uuid'];
+    if (rawUuid is! String || rawUuid.isEmpty) return null;
+
+    final rawDeletedAt = json['deletedAt'];
+    DateTime deletedAt;
+    if (rawDeletedAt == null) {
+      deletedAt = DateTime.now();
+    } else if (rawDeletedAt is String) {
+      final parsed = DateTime.tryParse(rawDeletedAt);
+      if (parsed == null) return null;
+      deletedAt = parsed;
+    } else {
+      return null;
+    }
+
+    return MetadataTombstone(uuid: rawUuid, deletedAt: deletedAt);
   }
 }

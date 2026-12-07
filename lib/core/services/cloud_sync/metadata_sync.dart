@@ -224,23 +224,46 @@ class MetadataSync {
     );
   }
 
-  /// 读取单个元数据文件，文件不存在时返回 null
+  /// 读取单个元数据文件，文件不存在或内容损坏时返回 null
+  ///
+  /// 内容损坏按「本轮跳过该文件」处理，而不是让异常冒到同步主流程：
+  /// 远端文件被改坏后会一直存在，抛异常等于每一轮都停在同一个文件上，
+  /// 同步永久无法继续。跳过只会让这一份远端元数据本轮不参与合并，
+  /// 本地数据不会因此被当成「远端已删除」而清理，下一轮仍会重试读取
   Future<MetadataSnapshot?> _readSnapshot(
     String relativePath, {
     String? contentId,
   }) async {
     final path = '$kMetadataDirName/$relativePath';
-    final cached = contentId == null
-        ? null
-        : _snapshotCache.read(path, contentId);
-    if (cached != null) return MetadataSnapshot.fromBytes(cached);
+    if (contentId != null) {
+      final cached = _snapshotCache.read(path, contentId);
+      if (cached != null) {
+        final snapshot = _tryDecodeSnapshot(cached, path);
+        // 缓存解析失败说明本地缓存已损坏，回落到真实下载而不是继续复用坏字节
+        if (snapshot != null) return snapshot;
+      }
+    }
 
     final bytes = await _storage.downloadBytesIfExists(
       _storage.remotePathOf(path),
     );
     if (bytes == null) return null;
-    if (contentId != null) _snapshotCache.write(path, contentId, bytes);
-    return MetadataSnapshot.fromBytes(bytes);
+    final snapshot = _tryDecodeSnapshot(bytes, path);
+    // 解析成功才写缓存，避免把坏内容写进缓存后长期复用
+    if (snapshot != null && contentId != null) {
+      _snapshotCache.write(path, contentId, bytes);
+    }
+    return snapshot;
+  }
+
+  /// 解析单份元数据快照，内容损坏时返回 null 并记录日志
+  MetadataSnapshot? _tryDecodeSnapshot(List<int> bytes, String path) {
+    try {
+      return MetadataSnapshot.fromBytes(bytes);
+    } catch (error) {
+      debugPrint('元数据文件解析失败，本轮跳过: $path, 错误: $error');
+      return null;
+    }
   }
 
   /// 把分散的文件快照合并为一个整体快照

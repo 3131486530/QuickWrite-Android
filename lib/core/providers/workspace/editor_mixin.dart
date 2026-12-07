@@ -10,6 +10,20 @@ part of '../workspace_provider.dart';
 /// 并实现 [WorkspaceStateBase] 中声明的 [closeTab] 与
 /// [saveChapterCursorPositionIfAny] 协调方法，供 [BookDataMixin] 反向调用。
 mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
+  /// 已记录过「目标已被删除」的标签页
+  ///
+  /// 自动保存会周期性重试，同一标签只记录一次，避免日志被反复刷满
+  final Set<String> _missingTargetReported = {};
+
+  /// 记录标签页对应的章节或设定项已不存在
+  ///
+  /// 该标签页的正文仍留在内存中，用户可手动复制；这里不写盘、也不清掉
+  /// 未保存标记，避免界面上显示成「已保存」而让用户误以为内容已经落盘
+  void _reportTabTargetMissing(EditorTab tab, String kind) {
+    if (!_missingTargetReported.add(tab.id)) return;
+    debugPrint('$kind已被删除，无法保存，内容仅保留在标签页中: ${tab.title} (${tab.id})');
+  }
+
   // ================= 查找替换状态 =================
 
   /// 查找替换栏是否可见
@@ -2525,10 +2539,11 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
 
     // 设定项类型保存到文件
     if (tab.type == EditorTabType.settings) {
-      final item = _settingItems.firstWhere(
-        (i) => i.uuid == tab.id,
-        orElse: () => throw Exception('找不到设定项: ${tab.id}'),
-      );
+      final item = _settingItems.where((i) => i.uuid == tab.id).firstOrNull;
+      if (item == null) {
+        _reportTabTargetMissing(tab, '设定项');
+        return false;
+      }
 
       // 从大纲编辑器状态获取序列化后的纯文本内容
       final outlineState = tab.editorKey.currentState;
@@ -2578,7 +2593,13 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       // 章节类型保存
       if (tab.type == EditorTabType.chapter && tab.textController != null) {
         try {
-          final chapter = _chapters.firstWhere((c) => c.uuid == tab.id);
+          final chapter = _chapters.where((c) => c.uuid == tab.id).firstOrNull;
+          if (chapter == null) {
+            // 章节已被云同步删除：标签仍停留在旧内容上，此处不再尝试写盘，
+            // 并明确记录一次，避免异常被 catch 吞掉后用户以为已经保存
+            _reportTabTargetMissing(tab, '章节');
+            continue;
+          }
 
           // 更新章节标题
           final titleUpdated = await _updateChapterTitle(chapter, tab.title);
@@ -2606,7 +2627,12 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       // 大纲类型保存
       if (tab.type == EditorTabType.settings) {
         try {
-          final item = _settingItems.firstWhere((i) => i.uuid == tab.id);
+          final item = _settingItems.where((i) => i.uuid == tab.id).firstOrNull;
+          if (item == null) {
+            // 设定项已被云同步删除，同样跳过并记录，不把内存内容当成已保存
+            _reportTabTargetMissing(tab, '设定项');
+            continue;
+          }
 
           // 从大纲编辑器状态获取序列化后的纯文本内容
           final outlineState = tab.editorKey.currentState;
@@ -2690,7 +2716,11 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       // 章节类型自动保存
       if (tab.textController != null && tab.type == EditorTabType.chapter) {
         try {
-          final chapter = _chapters.firstWhere((c) => c.uuid == tab.id);
+          final chapter = _chapters.where((c) => c.uuid == tab.id).firstOrNull;
+          if (chapter == null) {
+            _reportTabTargetMissing(tab, '章节');
+            continue;
+          }
           if (chapter.title != tab.title) titleChanged = true;
           await _updateChapterTitle(chapter, tab.title);
           final content = tab.textController!.text;
@@ -2714,7 +2744,12 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       // 大纲类型自动保存
       if (tab.type == EditorTabType.settings) {
         try {
-          final item = _settingItems.firstWhere((i) => i.uuid == tab.id);
+          final item = _settingItems.where((i) => i.uuid == tab.id).firstOrNull;
+          if (item == null) {
+            // 设定项已被云同步删除，同样跳过并记录，不把内存内容当成已保存
+            _reportTabTargetMissing(tab, '设定项');
+            continue;
+          }
 
           // 从大纲编辑器状态获取序列化后的纯文本内容
           final outlineState = tab.editorKey.currentState;

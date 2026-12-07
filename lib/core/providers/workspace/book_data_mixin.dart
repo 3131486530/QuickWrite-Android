@@ -120,19 +120,14 @@ mixin BookDataMixin on WorkspaceStateBase {
   String? getTabFilePath(EditorTab tab) {
     switch (tab.type) {
       case EditorTabType.chapter:
-        try {
-          final chapter = _chapters.firstWhere((c) => c.uuid == tab.id);
-          return getChapterFilePath(chapter);
-        } catch (_) {
-          return null;
-        }
+        // 章节可能已被云同步删除，查不到时按无路径处理
+        final chapter = _chapters.where((c) => c.uuid == tab.id).firstOrNull;
+        if (chapter == null) return null;
+        return getChapterFilePath(chapter);
       case EditorTabType.settings:
-        try {
-          final item = _settingItems.firstWhere((i) => i.uuid == tab.id);
-          return getSettingItemFilePath(item);
-        } catch (_) {
-          return null;
-        }
+        final item = _settingItems.where((i) => i.uuid == tab.id).firstOrNull;
+        if (item == null) return null;
+        return getSettingItemFilePath(item);
       case EditorTabType.backupPreview:
         return tab.backupFilePath;
     }

@@ -296,9 +296,10 @@ ChapterArchiveContent _contentFromArchive(Archive archive) {
 /// 校验解包结果是否与清单一致
 ///
 /// 逐章核对内容哈希，任一章节缺失即视为归档不完整。
-/// [repairStaleManifest] 为真时，哈希不一致按「清单过期」处理：
-/// 旧版本打出的归档包可能沿用扫描时的旧哈希，正文本身是完好的，
-/// 此时用真实内容修正清单后继续，避免这类包让同步永久停在失败状态。
+/// [repairStaleManifest] 为真时，哈希不一致但字节长度与清单一致的条目
+/// 按「清单过期」处理：旧版本打出的归档包可能沿用扫描时的旧哈希，
+/// 正文本身是完好的，此时用真实内容修正清单后继续，避免这类包让同步
+/// 永久停在失败状态。长度也不一致的条目仍按损坏抛错，不会被当成清单过期。
 /// 返回校验（必要时已修正）后的内容，供写入与基线记录使用
 ChapterArchiveContent verifyArchiveContent(
   ChapterArchiveContent content, {
@@ -319,6 +320,15 @@ ChapterArchiveContent verifyArchiveContent(
     }
     if (!repairStaleManifest) {
       throw StateError('章节内容校验失败: ${entry.uuid}');
+    }
+    // 只有长度与清单一致、仅仅是哈希对不上，才可能是清单记录了扫描时的旧哈希；
+    // 长度都不一致说明正文被截断或替换，属于真实损坏，必须按失败处理，
+    // 否则损坏的正文会被当作最新版本写回本地并推回远端
+    if (bytes.length != entry.size) {
+      throw StateError(
+        '章节内容长度与清单不一致: ${entry.uuid} '
+        '(清单 ${entry.size} 字节，实际 ${bytes.length} 字节)',
+      );
     }
     repaired = true;
     entries.add(
