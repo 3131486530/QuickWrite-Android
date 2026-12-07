@@ -55,6 +55,15 @@ class ReEditorSpanBuilder {
   /// 仅按下时解析大纲关键词范围并叠加高亮与悬停注解。
   bool ctrlPressed = false;
 
+  /// 专注模式下保持正常显示的逻辑行索引
+  ///
+  /// 空集合表示专注模式未开启或尚未计算，此时所有行都按原样式渲染；
+  /// 行索引与 re_editor 的 [CodeLine] 索引一致（自动换行不产生新索引）。
+  Set<int> focusHighlightLines = const <int>{};
+
+  /// 专注模式淡化后保留的不透明度（越小越淡）
+  static const double _focusDimOpacity = 0.22;
+
   /// 大纲关键词悬停进入回调（参数为关键词文本与命中的全局矩形）
   void Function(String keyword, List<Rect> rects)? onKeywordHover;
 
@@ -142,8 +151,14 @@ class ReEditorSpanBuilder {
     required TextSpan textSpan,
   }) {
     final SettingsService settings = SettingsService.instance;
+    // 专注模式：光标所在段落/行以外的文字淡出，
+    // 只改颜色不透明度、不改字号字宽与行高，避免版面跳动与光标错位
+    final bool focusDimmed =
+        settings.focusModeEnabled &&
+        focusHighlightLines.isNotEmpty &&
+        !focusHighlightLines.contains(index);
     // 叠加编辑器的排版设置（CodeEditorStyle 未覆盖的部分）
-    final TextStyle baseStyle = style.copyWith(
+    TextStyle baseStyle = style.copyWith(
       fontFamily: settings.fontFamily,
       fontSize: settings.fontSize,
       height: settings.lineHeight,
@@ -151,6 +166,9 @@ class ReEditorSpanBuilder {
       fontStyle: settings.isItalic ? FontStyle.italic : FontStyle.normal,
       decoration: settings.isUnderline ? TextDecoration.underline : TextDecoration.none,
     );
+    if (focusDimmed) {
+      baseStyle = _dimStyle(baseStyle);
+    }
 
     final String lineText = codeLine.text;
     // 行首缩进等空白不属于正文内容，下划线不绘制在其下方
@@ -189,10 +207,12 @@ class ReEditorSpanBuilder {
         );
       }
       if (end > start) {
+        // 淡化时高亮色同样降低不透明度，否则被淡化的段落仍会被高亮抢走视线
+        final Color rangeColor = focusDimmed ? _dimColor(range.color) : range.color;
         // 查找匹配以文字底色标识，其余高亮覆盖文字颜色并可按范围叠加字重
         TextStyle highlightStyle = range.background
-            ? baseStyle.copyWith(backgroundColor: range.color)
-            : baseStyle.copyWith(color: range.color, fontWeight: _resolveFontWeight(baseStyle, range.fontWeight));
+            ? baseStyle.copyWith(backgroundColor: rangeColor)
+            : baseStyle.copyWith(color: rangeColor, fontWeight: _resolveFontWeight(baseStyle, range.fontWeight));
         // 范围自带装饰线时叠加到文字上（敏感词以删除线标识）
         if (range.decoration != null) {
           highlightStyle = highlightStyle.copyWith(
@@ -311,6 +331,18 @@ class ReEditorSpanBuilder {
 
   /// 计算行首连续空白字符的数量（首行缩进等）
   int _leadingWhitespaceLength(String text) => _leadingWhitespace.matchAsPrefix(text)?.end ?? 0;
+
+  /// 专注模式：把文字颜色压到淡出透明度
+  ///
+  /// 主题未指定文字颜色（color 为 null）时保持原样式，交由编辑器默认色渲染。
+  TextStyle _dimStyle(TextStyle style) {
+    final Color? color = style.color;
+    if (color == null) return style;
+    return style.copyWith(color: _dimColor(color));
+  }
+
+  /// 专注模式：按固定系数降低颜色不透明度
+  Color _dimColor(Color color) => color.withValues(alpha: color.a * _focusDimOpacity);
 
   /// 解析高亮范围的字重
   ///

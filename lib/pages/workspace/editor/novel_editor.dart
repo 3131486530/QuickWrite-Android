@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -436,6 +436,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 移动端关键词高亮常驻开启，首帧后同步给样式构建器，无需等待用户操作
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _applyKeywordHighlightState();
+      // 打开章节后按已定位的光标算一次专注模式范围
+      if (mounted) _syncFocusHighlight();
     });
 
     // 如果初始化时处于激活状态，请求焦点
@@ -719,6 +721,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 自定义高亮（含字面量 / 正则模式切换）、大纲关键词等配置变化后，
     // 解析缓存必须按新配置重算，否则正文要等到下一次输入才会按新配置着色
     widget.spanBuilder?.update(context: context, text: widget.controller.text);
+    // 专注模式开关与作用范围变化后，高亮行集合需要按新设置重算
+    _syncFocusHighlight();
     // 标题字号、标题显隐等设置会改变标题区域高度，需要重新测量
     if (widget.chapterTitleController != null && SettingsService.instance.showChapterTitle) {
       _scheduleTitleAreaMeasure();
@@ -1149,6 +1153,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
       widget.onSelectionChanged?.call(flatSelection);
     }
 
+    // 专注模式跟随光标：纯光标移动也要更新高亮范围，集合未变时不重绘
+    _syncFocusHighlight();
+
     if (!contentChanged) return;
 
     // 全文拼接成本随章节长度增长，内容变化时取一次复用
@@ -1193,6 +1200,79 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     }
     _lineStarts = starts;
     _textLength = count == 0 ? 0 : cursor - 1;
+  }
+
+  /// 同步专注模式需要保持正常显示的行集合
+  ///
+  /// 集合未变化时不触发重绘，保证纯光标移动在同一段内不产生额外开销。
+  void _syncFocusHighlight() {
+    final ReEditorSpanBuilder? spanBuilder = widget.spanBuilder;
+    if (spanBuilder == null) return;
+    final Set<int> lines = _computeFocusHighlightLines();
+    if (setEquals(lines, spanBuilder.focusHighlightLines)) return;
+    spanBuilder.focusHighlightLines = lines;
+    widget.controller.forceRepaint();
+  }
+
+  /// 计算专注模式高亮的逻辑行索引集合
+  ///
+  /// 段落模式以空行为界整块高亮，行模式只高亮光标所在逻辑行；
+  /// 自动换行不产生新的逻辑行，因此一个长段落在段落模式下整体保持清晰。
+  Set<int> _computeFocusHighlightLines() {
+    final SettingsService settings = SettingsService.instance;
+    if (!settings.focusModeEnabled) return const <int>{};
+    final CodeLineEditingValue value = widget.controller.value;
+    final CodeLines codeLines = value.codeLines;
+    if (codeLines.isEmpty) return const <int>{};
+    final int offset = value.selection.baseOffset < 0 ? 0 : value.selection.baseOffset;
+    final int index = _lineIndexForOffset(offset);
+    if (index < 0 || index >= codeLines.length) return const <int>{};
+    if (settings.focusModeScope != 'paragraph') {
+      return <int>{index};
+    }
+    // 段落以内为空行分隔的连续非空行整块高亮；
+    // 行首缩进视为新段起点，覆盖「段间不空行、靠首行缩进分段」的写法
+    int start = index;
+    int end = index;
+    while (start > 0) {
+      final String previous = codeLines[start - 1].text;
+      if (_isParagraphBoundary(previous)) break;
+      start--;
+    }
+    while (end + 1 < codeLines.length) {
+      final String next = codeLines[end + 1].text;
+      if (_isParagraphBoundary(next)) break;
+      end++;
+    }
+    // 全文既没有空行也没有段首缩进时整篇会被并成一段，
+    // 此时退化为只高亮当前行，避免专注模式在无分段痕迹的正文里形同虚设
+    if (start == 0 && end == codeLines.length - 1 && end > start) {
+      return <int>{index};
+    }
+    return <int>{for (int i = start; i <= end; i++) i};
+  }
+
+  /// 段落模式下识别段首：空行，或以缩进（全角空格 / 半角空格）开头的行
+  bool _isParagraphBoundary(String text) =>
+      text.trim().isEmpty || _paragraphIndentPattern.hasMatch(text);
+
+  /// 段首缩进模式：连续的全角空格或半角空格
+  static final RegExp _paragraphIndentPattern = RegExp(r'^[\u3000 ]+');
+
+  /// 用行首偏移表定位光标所在的逻辑行
+  int _lineIndexForOffset(int offset) {
+    if (_lineStarts.isEmpty) return 0;
+    int low = 0;
+    int high = _lineStarts.length - 1;
+    while (low < high) {
+      final int mid = (low + high + 1) >> 1;
+      if (_lineStarts[mid] <= offset) {
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return low;
   }
 
   /// 用行首偏移表把「行号 + 行内偏移」换算为全文偏移量

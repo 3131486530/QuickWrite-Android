@@ -255,6 +255,12 @@ class AppSettings {
   /// 行间线不透明度（0.0 ~ 1.0，1.0 为完全不透明）
   final double lineSeparatorOpacity;
 
+  /// 专注模式：是否淡化光标所在段落/行以外的文字
+  final bool focusModeEnabled;
+
+  /// 专注模式作用范围：'paragraph'（段落）或 'line'（行）
+  final String focusModeScope;
+
   /// 是否开启对话高亮
   final bool dialogueHighlightEnabled;
 
@@ -574,6 +580,8 @@ class AppSettings {
     this.showLineSeparator = false, // 是否显示行间线条
     this.lineSeparatorStyle = 'dashed', // 行间线样式（dashed/solid）
     this.lineSeparatorOpacity = 0.3, // 行间线不透明度
+    this.focusModeEnabled = false, // 专注模式默认关闭
+    this.focusModeScope = 'paragraph', // 专注模式默认按段落
     this.dialogueHighlightEnabled = true, // 是否开启对话高亮
     this.dialogueHighlightColorLight = '#CF1818', // 对话高亮颜色（亮色主题）
     this.dialogueHighlightColorDark = '#CF1818',
@@ -843,6 +851,12 @@ class AppSettings {
       lineSeparatorOpacity:
           (typographyJson['lineSeparatorOpacity'] as num?)?.toDouble() ??
           defaults.lineSeparatorOpacity,
+      focusModeEnabled:
+          typographyJson['focusMode'] as bool? ??
+          defaults.focusModeEnabled,
+      focusModeScope:
+          typographyJson['focusModeScope'] as String? ??
+          defaults.focusModeScope,
       dialogueHighlightEnabled:
           typographyJson['dialogueHighlight'] as bool? ??
           defaults.dialogueHighlightEnabled,
@@ -1168,6 +1182,8 @@ class AppSettings {
           'lineSeparator': showLineSeparator,
           'lineSeparatorStyle': lineSeparatorStyle,
           'lineSeparatorOpacity': lineSeparatorOpacity,
+          'focusMode': focusModeEnabled,
+          'focusModeScope': focusModeScope,
           'dialogueHighlight': dialogueHighlightEnabled,
           'dialogueHighlightColorLight': dialogueHighlightColorLight,
           'dialogueHighlightColorDark': dialogueHighlightColorDark,
@@ -1312,6 +1328,8 @@ class AppSettings {
     bool? showLineSeparator,
     String? lineSeparatorStyle,
     double? lineSeparatorOpacity,
+    bool? focusModeEnabled,
+    String? focusModeScope,
     bool? dialogueHighlightEnabled,
     Object? dialogueHighlightColorLight = _unset,
     Object? dialogueHighlightColorDark = _unset,
@@ -1483,6 +1501,8 @@ class AppSettings {
       showLineSeparator: showLineSeparator ?? this.showLineSeparator,
       lineSeparatorStyle: lineSeparatorStyle ?? this.lineSeparatorStyle,
       lineSeparatorOpacity: lineSeparatorOpacity ?? this.lineSeparatorOpacity,
+      focusModeEnabled: focusModeEnabled ?? this.focusModeEnabled,
+      focusModeScope: focusModeScope ?? this.focusModeScope,
       dialogueHighlightEnabled:
           dialogueHighlightEnabled ?? this.dialogueHighlightEnabled,
       dialogueHighlightColorLight: dialogueHighlightColorLight == _unset
@@ -1730,6 +1750,8 @@ class AppSettings {
         other.showLineSeparator == showLineSeparator &&
         other.lineSeparatorStyle == lineSeparatorStyle &&
         other.lineSeparatorOpacity == lineSeparatorOpacity &&
+        other.focusModeEnabled == focusModeEnabled &&
+        other.focusModeScope == focusModeScope &&
         other.dialogueHighlightEnabled == dialogueHighlightEnabled &&
         other.dialogueHighlightColorLight == dialogueHighlightColorLight &&
         other.dialogueHighlightColorDark == dialogueHighlightColorDark &&
@@ -1887,6 +1909,8 @@ class AppSettings {
         showLineSeparator,
         lineSeparatorStyle,
         lineSeparatorOpacity,
+        focusModeEnabled,
+        focusModeScope,
       ),
       // 对话高亮设置
       Object.hash(

@@ -469,6 +469,33 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                         ),
                         const SizedBox(height: 6),
                         _buildCustomHighlightRow(colorScheme),
+                        const SizedBox(height: 10),
+                        _buildSwitchRow(
+                          icon: Icons.center_focus_strong_rounded,
+                          label: '专注模式',
+                          value: SettingsService.instance.focusModeEnabled,
+                          onChanged: (value) =>
+                              SettingsService.instance.updateFocusModeEnabled(value),
+                        ),
+                        if (SettingsService.instance.focusModeEnabled) ...[
+                          const SizedBox(height: 10),
+                          // 两种效果二选一，与目录的「章节/设定」按钮同款分段控件
+                          _buildSettingRow(
+                            Icons.crop_free_rounded,
+                            '专注效果',
+                            SizedBox(
+                              width: _dropdownWidth,
+                              child: SegmentedControl(
+                                labels: const ['段落', '行'],
+                                selectedIndex:
+                                    SettingsService.instance.focusModeScope == 'line' ? 1 : 0,
+                                height: 32,
+                                onChanged: (index) => SettingsService.instance
+                                    .updateFocusModeScope(index == 0 ? 'paragraph' : 'line'),
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ],
                   ),
