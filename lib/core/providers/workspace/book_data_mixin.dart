@@ -526,6 +526,10 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 刷新章节列表
     await _loadChapters();
 
+    // _loadChapters 只替换内部列表、不发出变更通知，而目录面板的标题来自
+    // provider.chapters，必须在这里主动通知，否则重命名后目录里仍是旧标题
+    notifyListeners();
+
     // 章节改名已落盘，交由云同步服务安排一次同步
     _notifyBookshelfRefresh();
 
@@ -644,8 +648,9 @@ mixin BookDataMixin on WorkspaceStateBase {
         if (tab.chapterTitleController != null) {
           tab.chapterTitleController!.text = newTitle;
         }
-        notifyListeners();
       }
+      // 标签页标题同步后需再通知一次，让标签栏和目录一起重建
+      notifyListeners();
     }
     return success;
   }
