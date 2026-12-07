@@ -32,6 +32,11 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 留出时间让界面与数据库完成初始化，避免同步打断其他初始化流程
   static const Duration _startupSyncDelay = Duration(seconds: 5);
 
+  /// 自动同步失败后等待多久补一次
+  ///
+  /// 短到用户还在应用里就能等到结果，又不至于跟服务端抖动正面撞上
+  static const Duration _autoRetryDelay = Duration(seconds: 60);
+
   /// 打开书籍前等待同步完成的最长时间
   ///
   /// 同步耗时过长时不再等待，先让用户进入工作台，
@@ -130,6 +135,12 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 最近一次已提示的后台同步异常信息，相同的信息不重复打扰用户
   String? _lastNoticeMessage;
+
+  /// 自动同步失败后的一次性短延时重试
+  ///
+  /// 失败后等满一个同步周期太久，这里补一次；但只补一次，
+  /// 服务端持续异常时不反复消耗请求配额
+  Timer? _autoRetryTimer;
 
   /// 同步冲突副本提示回调
   ///
@@ -480,6 +491,8 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     _scheduler.stop();
+    // 断开后不再推送，之前失败的补一次也失去了意义
+    _cancelAutoRetry();
     _storage?.dispose();
     _storage = null;
     _engine = null;
@@ -874,7 +887,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 自动同步的统一入口
   ///
   /// 不满足条件或已有同步在执行时直接跳过，异常在内部消化，不会抛给调度器
-  Future<void> _autoSync({bool fromStartup = false}) async {
+  Future<void> _autoSync({bool fromStartup = false, bool retry = false}) async {
     // 冷启动补一次是固定行为，不受自动同步开关影响：用户关掉自动同步后
     // 仍需要在启动时与云端对齐一次，否则书架会一直显示本地旧数据
     if (fromStartup ? !_canSyncWithCloud : !_canAutoSync) return;
@@ -904,14 +917,44 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     if (result.rateLimited) notifyListeners();
     if (result.success) {
       _lastNoticeMessage = null;
+      // 已经同步成功，此前安排的短延时重试没有意义，取消掉避免多打一轮请求
+      _cancelAutoRetry();
       return;
     }
 
     debugPrint('自动同步未完成：${result.message}');
+    // 首次失败才安排重试；重试本身失败就等下一个周期，不再连环重试
+    // 限流不重试：冷却阶梯已按本次结果记录，立刻再打一次只会把恢复时间推得更长
+    if (!retry && !result.rateLimited) _scheduleAutoRetry();
     // 同一问题不重复提示；确认弹窗关闭后本次提示仍会补上，避免状态变得无迹可寻
     if (_lastNoticeMessage == result.message) return;
     _lastNoticeMessage = result.message;
     _noticeHandler?.call(result.message);
+  }
+
+  /// 自动同步失败后安排一次短延时重试
+  ///
+  /// 只补一次：重试再次失败说明不是一时抖动，等下一个周期即可，
+  /// 连环重试只会把服务端异常放大成本机请求配额消耗
+  void _scheduleAutoRetry() {
+    if (_autoRetryTimer != null) return;
+    _autoRetryTimer = Timer(_autoRetryDelay, () {
+      _autoRetryTimer = null;
+      if (!_canAutoSync) return;
+      if (_pendingRisk != null || _suppressRiskPrompt) return;
+      if (_scheduler.cooldownRemaining != null) {
+        debugPrint('云端仍在冷却中，跳过失败重试');
+        return;
+      }
+      debugPrint('自动同步失败后重试一次');
+      unawaited(_autoSync(retry: true));
+    });
+  }
+
+  /// 取消待执行的失败重试
+  void _cancelAutoRetry() {
+    _autoRetryTimer?.cancel();
+    _autoRetryTimer = null;
   }
 
   /// 实时同步：本轮同步期间又发生过保存时，补一次同步

@@ -127,12 +127,19 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
       // 有报告时把这次失败留下的证据直接摆出来，
       // 比一句笼统的「请检查网络或云盘设置」更有利于用户判断要不要处理
       final detail = _describeFailureDetail(provider.lastSyncReport);
+      // 自动同步开着时失败会在一分钟后自补一次，这里说清楚，
+      // 用户才不用一边盯着「未完成」一边犹豫要不要手动点；限流期间不会补，
+      // 冷却阶梯已经写明恢复时间，就别再承诺重试
+      final retryHint =
+          provider.autoSyncEnabled && provider.syncCooldownRemaining == null
+          ? '将在一分钟后自动重试一次'
+          : '点击重试';
       return SettingTile(
         icon: Icons.cloud_sync_outlined,
         title: '已连接 · 上次同步未完成',
         subtitle: detail.isEmpty
-            ? '请检查网络或云盘设置后再次同步'
-            : '$detail，点击重试',
+            ? '请检查网络或云盘设置，$retryHint'
+            : '$detail，$retryHint',
         accentColor: colorScheme.error,
         onTap: _retryTap(context, provider),
       );
