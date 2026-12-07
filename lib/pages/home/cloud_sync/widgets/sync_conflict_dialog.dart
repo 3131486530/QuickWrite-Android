@@ -85,6 +85,12 @@ class _SyncConflictDialogContentState
   /// 尚未处理的冲突副本
   late final List<SyncConflictCopy> _conflicts = List.of(widget.conflicts);
 
+  /// 是否正在批量处理
+  ///
+  /// 批量期间禁用入口与关闭按钮：逐份写盘需要时间，中途关窗会让剩下的副本
+  /// 既没处理、也不在待办里，用户下次不容易再找回来
+  bool _bulkRunning = false;
+
   /// 打开对比弹窗；用户完成替换后从列表中移除该冲突副本
   Future<void> _openCompare(SyncConflictCopy conflict) async {
     final replaced = await showDialogBase<bool>(
@@ -105,6 +111,100 @@ class _SyncConflictDialogContentState
     } catch (e) {
       debugPrint('冲突副本处理状态回写失败: $e');
     }
+  }
+
+  /// 批量用副本替换当前文件
+  Future<void> _replaceAllWithCopies() async {
+    final targets = List<SyncConflictCopy>.of(_conflicts);
+    if (targets.isEmpty) return;
+
+    final confirmed = await showConfirmDialog(
+      context: context,
+      title: '全部用副本替换？',
+      description:
+          '${targets.length} 个当前文件的内容将被各自的冲突副本覆盖，'
+          '副本在替换后删除，被覆盖的原内容无法撤回。'
+          '若其中有文件正在编辑，替换后请重新打开查看。',
+      type: ConfirmType.warning,
+      confirmText: '全部替换',
+      cancelText: '取消',
+    );
+    if (!confirmed || !mounted) return;
+
+    await _runBulk(targets, replaceCopy: true);
+  }
+
+  /// 批量保留当前文件
+  ///
+  /// 只把待办勾销，不动任何文件：副本本身仍留在原目录，
+  /// 之后想用还可在文件管理器里找到
+  Future<void> _keepAllCurrentFiles() async {
+    final targets = List<SyncConflictCopy>.of(_conflicts);
+    if (targets.isEmpty) return;
+
+    final confirmed = await showConfirmDialog(
+      context: context,
+      title: '全部保留当前文件？',
+      description:
+          '${targets.length} 份冲突副本将不再作为待办提示，当前文件内容保持不变；'
+          '副本文件本身仍留在原目录，需要时可在文件管理器中查看。',
+      type: ConfirmType.info,
+      confirmText: '保留当前',
+      cancelText: '取消',
+    );
+    if (!confirmed || !mounted) return;
+
+    await _runBulk(targets, replaceCopy: false);
+  }
+
+  /// 执行批量处理
+  ///
+  /// 逐份推进并及时从列表里移出，用户能看着待办一条条减少；
+  /// 单份失败只计数不中断，结束时一并汇报
+  Future<void> _runBulk(
+    List<SyncConflictCopy> targets, {
+    required bool replaceCopy,
+  }) async {
+    final overlay = Overlay.of(context, rootOverlay: true);
+    setState(() => _bulkRunning = true);
+
+    var done = 0;
+    var failed = 0;
+    for (final conflict in targets) {
+      if (replaceCopy) {
+        try {
+          await SyncConflictResolver.replaceWithCopy(conflict);
+          done++;
+        } catch (e) {
+          // 副本可能已被用户挪走或删除，这类失败不该卡住整批
+          debugPrint('批量替换冲突副本失败: $e');
+          failed++;
+        }
+      } else {
+        done++;
+      }
+
+      if (!mounted) return;
+      setState(() => _conflicts.remove(conflict));
+      try {
+        await widget.onHandled?.call(conflict);
+      } catch (e) {
+        debugPrint('冲突副本处理状态回写失败: $e');
+      }
+    }
+
+    if (!mounted) return;
+    setState(() => _bulkRunning = false);
+
+    // 批量替换改动了本机正文，需要尽快把结果推到云端
+    if (replaceCopy && done > 0) {
+      CloudSyncService.instance.notifyLocalChange();
+    }
+
+    final message = failed == 0
+        ? (replaceCopy ? '已用副本替换 $done 个文件' : '已保留 $done 个当前文件')
+        : '已处理 $done 个，$failed 个替换失败（副本可能已被移动或删除）';
+    SnackBarService.showOnOverlay(overlay, message);
   }
 
   @override
@@ -153,12 +253,36 @@ class _SyncConflictDialogContentState
                   ),
           ),
           const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('关闭'),
-            ),
+          // 底部：批量入口 + 关闭。副本多时逐个点开对比太慢，
+          // 这里给两个明确动作，选择本身仍由用户决定
+          Row(
+            children: [
+              if (_conflicts.isNotEmpty) ...[
+                TextButton(
+                  onPressed: _bulkRunning ? null : _replaceAllWithCopies,
+                  child: const Text('全部用副本替换'),
+                ),
+                TextButton(
+                  onPressed: _bulkRunning ? null : _keepAllCurrentFiles,
+                  child: const Text('全部保留当前'),
+                ),
+              ],
+              const Spacer(),
+              if (_bulkRunning) ...[
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 8),
+              ],
+              TextButton(
+                onPressed: _bulkRunning
+                    ? null
+                    : () => Navigator.of(context).pop(),
+                child: const Text('关闭'),
+              ),
+            ],
           ),
         ],
       ),

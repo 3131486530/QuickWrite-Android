@@ -105,17 +105,6 @@ class SyncConfigStore {
   /// 由用户在数据敏感的场景自行打开。手动同步不受该开关限制
   bool onlyAutoSyncOnWifi = false;
 
-  /// 是否启用自动同步
-  ///
-  /// 首次连上云盘时会被打开，见 [autoSyncTouched]
-  bool autoSyncEnabled = false;
-
-  /// 用户是否亲手改过自动同步开关
-  ///
-  /// 用来区分「从没设置过」和「特意关掉了」：前者在连接成功后默认打开，
-  /// 后者重连时必须尊重原选择，不能被悄悄覆盖回开启
-  bool autoSyncTouched = false;
-
   /// 自动同步间隔（分钟），固定为默认值，不再由用户选择
   int syncIntervalMinutes = defaultSyncIntervalMinutes;
 
@@ -197,9 +186,6 @@ class SyncConfigStore {
                   Map<String, dynamic>.from(rawLastSyncReport),
                 )
               : null;
-          autoSyncEnabled = _readConfigBool(jsonMap, 'autoSyncEnabled') ?? false;
-          autoSyncTouched =
-              _readConfigBool(jsonMap, 'autoSyncTouched') ?? false;
           onlyAutoSyncOnWifi =
               _readConfigBool(jsonMap, 'onlyAutoSyncOnWifi') ?? false;
           // 历史报告里同样可能带脏字段，逐条按 SyncReport 的宽容解析还原，
@@ -298,8 +284,6 @@ class SyncConfigStore {
         'lastSyncTime': lastSyncTime?.toIso8601String(),
         'lastSyncReport': lastSyncReport?.toJson(),
         'syncHistory': [for (final report in syncHistory) report.toJson()],
-        'autoSyncEnabled': autoSyncEnabled,
-        'autoSyncTouched': autoSyncTouched,
         'onlyAutoSyncOnWifi': onlyAutoSyncOnWifi,
         // 请求计数随配置一起落盘：计数在内存里累加，只有保存配置时才写盘，
         // 避免每次请求都产生一次文件写入

@@ -118,9 +118,6 @@ class CloudSyncProvider extends ChangeNotifier {
 
   // ================= 同步设置 =================
 
-  /// 是否启用自动同步
-  bool get autoSyncEnabled => _service.autoSyncEnabled;
-
   /// 自动同步间隔（分钟，恒为正数）
   int get syncIntervalMinutes => _service.syncIntervalMinutes;
 
@@ -156,6 +153,14 @@ class CloudSyncProvider extends ChangeNotifier {
   /// 清空云端同步数据
   Future<CloudSyncResult> clearRemoteData() => _service.clearRemoteData();
 
+  /// 扫描云端残留的冲突副本
+  Future<List<String>> scanRemoteConflictCopies() =>
+      _service.scanRemoteConflictCopies();
+
+  /// 删除云端残留的冲突副本
+  Future<CloudSyncResult> deleteRemoteConflictCopies(Iterable<String> keys) =>
+      _service.deleteRemoteConflictCopies(keys);
+
   /// 记录已处理掉的冲突副本
   ///
   /// 冲突副本属于同步之后留给用户的收尾工作，处理完要从上次同步的报告里
@@ -177,9 +182,6 @@ class CloudSyncProvider extends ChangeNotifier {
   );
 
   // ================= 同步设置更新 =================
-
-  /// 更新自动同步开关
-  Future<void> setAutoSyncEnabled(bool value) => _service.setAutoSyncEnabled(value);
 
   /// 更新「仅 Wi-Fi 下自动同步」开关
   Future<void> setOnlyAutoSyncOnWifi(bool value) =>

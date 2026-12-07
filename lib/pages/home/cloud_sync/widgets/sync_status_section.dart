@@ -137,14 +137,13 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
       // 有报告时把这次失败留下的证据直接摆出来，
       // 比一句笼统的「请检查网络或云盘设置」更有利于用户判断要不要处理
       final detail = _describeFailureDetail(provider.lastSyncReport);
-      // 自动同步开着时失败会在一分钟后自补一次，这里说清楚，
+      // 连接期间失败会在一分钟后自补一次，这里说清楚，
       // 用户才不用一边盯着「未完成」一边犹豫要不要手动点；限流期间不会补，
       // 冷却阶梯已经写明恢复时间，就别再承诺重试
       final retryDelayLabel = provider.onlyAutoSyncOnWifi
           ? '将在一分钟后自动重试一次（仅 Wi-Fi 下）'
           : '将在一分钟后自动重试一次';
-      final retryHint =
-          provider.autoSyncEnabled && provider.syncCooldownRemaining == null
+      final retryHint = provider.syncCooldownRemaining == null
           ? retryDelayLabel
           : '点击重试';
       return SettingTile(
@@ -161,11 +160,8 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
     return SettingTile(
       icon: Icons.cloud_done_outlined,
       title: '已连接',
-      // 自动同步关着时还写「将按照同步设置自动执行同步」，等于给了一个
-      // 不会发生的承诺，用户会一直等它自己同步
-      subtitle: provider.autoSyncEnabled
-          ? '数据将按照同步设置自动执行同步'
-          : '自动同步已关闭，仅在应用启动时补同步一次；需要时点下方「立即同步」',
+      // 自动同步已没有开关，连上后总是按固定间隔执行，这里不必再分情况
+      subtitle: '数据将按固定间隔自动同步，也可点下方「立即同步」',
     );
   }
 
@@ -289,7 +285,7 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
       title: '本月请求次数',
       subtitle: overThreshold
           ? '约 $count 次，已超过 $_requestCountWarnThreshold 次：'
-                '若云盘开始提示限流，可关闭自动同步、只保留启动补同步'
+                '若云盘开始提示限流，可先断开连接，待冷却结束后再连上'
           : '约 $count 次（本机统计，含自动与手动同步，仅供参考）',
     );
   }
@@ -298,7 +294,7 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   ///
   /// 云盘对 WebDAV 请求普遍有频率与总量限制，免费账号尤其紧；15 分钟一轮的
   /// 自动同步在改动频繁时一天就能攒下上百次请求。这里给一个数量级参考值，
-  /// 超过后提前提醒收窄同步频率，比撞上限流再回头找原因省事
+  /// 超过后提前把用量说出来，比撞上限流再回头找原因省事
   static const int _requestCountWarnThreshold = 3000;
 
   /// 展示最近的同步历史

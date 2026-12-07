@@ -165,8 +165,8 @@ String _describeSyncStatus(
   CloudSyncService service, {
   required bool hasPendingLocalEdits,
 }) {
-  // 未开启自动同步时，图标不代表云同步状态
-  if (!service.isRealtimeSyncActive) return '自动同步未开启';
+  // 未连接云服务时，图标不代表云同步状态
+  if (!service.isRealtimeSyncActive) return '未连接云服务';
   if (service.isSyncing) return '正在同步…';
   if (service.syncCooldownRemaining != null) {
     return '云端限流，自动同步暂停中，稍后会自动重试';

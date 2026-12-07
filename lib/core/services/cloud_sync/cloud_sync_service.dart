@@ -15,6 +15,11 @@ import 'package:quick_write/core/services/cloud_sync/sync_state_store.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_traffic_counter.dart';
 import 'package:quick_write/core/services/cloud_sync/webdav_client.dart';
 
+/// 冲突副本文件名中的标记，与同步引擎的命名规则保持一致
+///
+/// 名字形如「原文件名(冲突-设备名-时间戳).扩展名」，云端残留的副本靠它识别
+const String _conflictCopyMarker = '(冲突-';
+
 /// 云同步服务（门面）
 ///
 /// 作为界面层访问云同步能力的统一入口，负责：
@@ -210,11 +215,10 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 自动同步当前是否生效
   ///
-  /// 实时同步已下线，本地保存不再触发同步，因此这里只表示
-  /// 「已连接云服务且开启自动同步」，界面据此决定是否展示同步状态。
+  /// 实时同步已下线，本地保存不再触发同步，因此这里只表示「已连接云服务」：
+  /// 自动同步已没有开关，连上即按固定间隔执行。界面据此决定是否展示同步状态。
   /// 子窗口以主窗口推送的判定结果为准
-  bool get isRealtimeSyncActive =>
-      _mirroredRealtimeActive ?? (isConnected && autoSyncEnabled);
+  bool get isRealtimeSyncActive => _mirroredRealtimeActive ?? isConnected;
 
   /// 用于多窗口广播的同步状态快照
   ///
@@ -307,9 +311,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 待用户确认的高风险同步（null 表示没有）
   SyncRiskAssessment? get pendingRisk => _pendingRisk;
 
-  /// 是否启用自动同步
-  bool get autoSyncEnabled => _config.autoSyncEnabled;
-
   /// 自动同步间隔（分钟），0 表示实时同步
   int get syncIntervalMinutes => _config.syncIntervalMinutes;
 
@@ -394,7 +395,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     debugPrint(
       '云同步初始化完成：已连接=${_config.isConnected}，'
       '平台=${_config.storageKind.label}，'
-      '自动同步=${_config.autoSyncEnabled}，'
+      '自动同步=${_config.isConnected ? '已连接' : '未连接'}，'
       '同步间隔=${_config.isRealtimeSync ? '实时' : '${_config.syncIntervalMinutes} 分钟'}，'
       '章节归档=${_config.connectionConfig.packsChapters}',
     );
@@ -498,12 +499,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     _config.ignoreCertificateErrors = config.ignoreCertificateErrors;
     await _config.savePassword(config.secret);
     _config.isConnected = true;
-    // 第一次连上就把自动同步打开：刚配好云盘的用户期待的是它自己开始同步，
-    // 若还要再去设置里手动开一次，等于连好了却什么都没发生。
-    // 用户亲手关过的（autoSyncTouched）不再替他打开，重连不能覆盖那个选择
-    if (!_config.autoSyncTouched) {
-      _config.autoSyncEnabled = true;
-    }
+    // 自动同步已没有开关：连上即按固定间隔执行，重连也不会改变这一行为
     await _config.saveConfig();
 
     // 重建客户端供后续同步使用
@@ -726,6 +722,69 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// 扫描云端残留的冲突副本
+  ///
+  /// 冲突副本是同步为本机版本另存出的文件。本机处理完副本时只删本地那份，
+  /// 云端那份仍会留着——实体文件不做删除传播，下一轮同步又会把它当成
+  /// 「只在云端存在」的文件下载回来，副本就此复活。这里把云端仍存在的
+  /// 副本列出来，交给用户确认后集中清理
+  Future<List<String>> scanRemoteConflictCopies() async {
+    final storage = _storage;
+    if (storage == null) return const [];
+    final files = await storage.listFilesRecursive();
+    return [
+      for (final file in files)
+        if (file.key.contains(_conflictCopyMarker)) file.key,
+    ]..sort();
+  }
+
+  /// 删除云端残留的冲突副本
+  ///
+  /// 逐份删除，单份失败不影响其余：残留可能已被其他设备清掉，也可能正好
+  /// 撞上云盘限流，把成功与失败的数量都报出来，比整批报错更有用
+  Future<CloudSyncResult> deleteRemoteConflictCopies(
+    Iterable<String> keys,
+  ) async {
+    final storage = _storage;
+    if (storage == null) {
+      return const CloudSyncResult.failure('请先连接云服务');
+    }
+    if (_runningSync != null) {
+      return const CloudSyncResult.failure('正在同步中，请稍后再试');
+    }
+
+    final targets = keys.toList(growable: false);
+    if (targets.isEmpty) {
+      return const CloudSyncResult.success('云端没有残留的冲突副本');
+    }
+
+    _setBusy(true);
+    var deleted = 0;
+    var failed = 0;
+    String? firstError;
+    try {
+      for (final key in targets) {
+        try {
+          await storage.deleteFile(key);
+          deleted++;
+        } catch (e) {
+          failed++;
+          firstError ??= describeRemoteError(e);
+        }
+      }
+    } finally {
+      _setBusy(false);
+      notifyListeners();
+    }
+
+    if (failed == 0) {
+      return CloudSyncResult.success('已删除 $deleted 份云端冲突副本');
+    }
+    return CloudSyncResult.failure(
+      '已删除 $deleted 份，$failed 份失败：${firstError ?? '未知原因'}',
+    );
+  }
+
   /// 执行同步并汇总结果
   Future<CloudSyncResult> _executeSync() async {
     final engine = _engine!;
@@ -940,7 +999,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 实时模式下每次保存都会安排一次同步，若此时正在同步则记为待补，
   /// 在本次同步结束后立即再同步一次，保证最后一次保存也能落到云端
   void notifyLocalChange() {
-    if (!_canAutoSync) return;
+    if (!_canSyncWithCloud) return;
     // 本地内容已落盘，在同步完成前视为未同步
     _setHasUnsyncedChanges(true);
     if (_config.isRealtimeSync && _runningSync != null) {
@@ -951,11 +1010,10 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
 
   /// 自动同步的统一入口
   ///
+  /// 定时同步与启动补同步共用这一个入口，只看是否已连接云盘；
   /// 不满足条件或已有同步在执行时直接跳过，异常在内部消化，不会抛给调度器
-  Future<void> _autoSync({bool fromStartup = false, bool retry = false}) async {
-    // 冷启动补一次是固定行为，不受自动同步开关影响：用户关掉自动同步后
-    // 仍需要在启动时与云端对齐一次，否则书架会一直显示本地旧数据
-    if (fromStartup ? !_canSyncWithCloud : !_canAutoSync) return;
+  Future<void> _autoSync({bool retry = false}) async {
+    if (!_canSyncWithCloud) return;
 
     // 存在待确认的高风险同步时不再反复尝试，避免持续消耗服务端请求配额
     final pendingRisk = _pendingRisk;
@@ -1013,7 +1071,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     if (_autoRetryTimer != null) return;
     _autoRetryTimer = Timer(_autoRetryDelay, () {
       _autoRetryTimer = null;
-      if (!_canAutoSync) return;
+      if (!_canSyncWithCloud) return;
       if (_pendingRisk != null || _suppressRiskPrompt) return;
       if (_scheduler.cooldownRemaining != null) {
         debugPrint('云端仍在冷却中，跳过失败重试');
@@ -1037,7 +1095,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   void _scheduleFollowUpSync() {
     if (!_config.isRealtimeSync || !_localChangePending) return;
     // 退出阶段与待确认状态下不再自动发起，避免在不可见时消耗请求配额
-    if (!_canAutoSync || _pendingRisk != null || _suppressRiskPrompt) return;
+    if (!_canSyncWithCloud || _pendingRisk != null || _suppressRiskPrompt) return;
 
     _localChangePending = false;
     // 本轮同步期间保存的改动尚未推送，补同步完成前保持未同步状态
@@ -1056,7 +1114,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// 实时同步已下线，自动同步只由周期定时器驱动
   void _applySchedulerSettings() {
-    if (!_canAutoSync) {
+    if (!_canSyncWithCloud) {
       _scheduler.applyInterval(null);
       return;
     }
@@ -1070,39 +1128,35 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 安排应用启动后的首次同步
   ///
   /// 冷启动即补一次，避免书架在首个周期到来前一直显示本地旧数据；
-  /// 这一步是固定行为，不受「自动同步」开关影响（关闭后同样执行）；
-  /// 同时记录完成信号，使完整性校验能够等待同步结束
+  /// 与定时同步走同一入口，同时记录完成信号，使完整性校验能够等待同步结束
   void _scheduleStartupSync() {
     final signal = Completer<void>();
     _startupSyncSignal = signal;
 
     Timer(_startupSyncDelay, () async {
       try {
-        await _autoSync(fromStartup: true);
+        await _autoSync();
       } finally {
         if (!signal.isCompleted) signal.complete();
       }
     });
   }
 
-  /// 已具备与云端通信的前提（只看初始化与连接状态，不含自动同步开关）
+  /// 已具备与云端通信的前提（初始化完成且已连接云盘）
   ///
-  /// 启动补同步、完整性校验等固定时机只依赖这一层判定
+  /// 自动同步已没有开关，定时同步、启动补同步、完整性校验都只看这一层判定
   bool get _canSyncWithCloud => _isInitialized && _config.isConnected;
-
-  /// 当前是否具备自动同步的条件
-  bool get _canAutoSync => _canSyncWithCloud && _config.autoSyncEnabled;
 
   /// 打开书籍前是否会执行一次同步
   ///
-  /// 使用独立于自动同步间隔的短阈值（[SyncConfigStore.bookOpenSyncMinAgeMinutes]）：
-  /// 自动间隔由用户按书库规模和流量习惯设定，可能被调到 60 分钟；若开书前
-  /// 同步复用该间隔，跨设备写作时会长时间拉不到远端新内容，读到旧版本再编辑，
-  /// 冲突副本会明显变多。只在「刚同步过」的极短时间内跳过，避免重复拉取
+  /// 使用独立于同步间隔的短阈值（[SyncConfigStore.bookOpenSyncMinAgeMinutes]）：
+  /// 定时同步固定 15 分钟一轮，若开书前同步直接复用该间隔，跨设备写作时可能
+  /// 长时间拉不到远端新内容，读到旧版本再编辑会让冲突副本明显变多。
+  /// 只在「刚同步过」的极短时间内跳过，避免重复拉取
   /// 白白消耗坚果云按窗口计费的请求配额；
   /// 界面也据此决定是否展示等待提示
   bool get willSyncBeforeOpeningBook {
-    if (!_canAutoSync || _pendingRisk != null || _suppressRiskPrompt) {
+    if (!_canSyncWithCloud || _pendingRisk != null || _suppressRiskPrompt) {
       return false;
     }
     final lastSync = _config.lastSyncTime;
@@ -1138,17 +1192,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // ================= 同步设置更新 =================
-
-  /// 更新自动同步开关
-  Future<void> setAutoSyncEnabled(bool value) async {
-    if (_config.autoSyncEnabled == value) return;
-    _config.autoSyncEnabled = value;
-    // 这是用户自己的决定，记下来：之后重新连接云盘也不能把它翻回去
-    _config.autoSyncTouched = true;
-    await _config.saveConfig();
-    _applySchedulerSettings();
-    notifyListeners();
-  }
 
   /// 设置是否仅在 Wi-Fi 下执行自动同步
   ///

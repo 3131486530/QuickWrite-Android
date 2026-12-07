@@ -17,9 +17,83 @@ class CloudManageSection extends StatelessWidget {
     return SettingSectionCard(
       title: '云端数据管理',
       children: [
+        _buildClearConflictCopiesTile(context, provider),
         _buildClearCloudTile(context, provider),
       ],
     );
+  }
+
+  /// 清理云端冲突副本：删除云端残留的「(冲突-…)」文件
+  ///
+  /// 本机处理完副本后只删本地那份，云端那份会一直留着，还会在下一轮同步
+  /// 被当成「只在云端存在」的文件重新下载回来，副本就此复活
+  Widget _buildClearConflictCopiesTile(
+    BuildContext context,
+    CloudSyncProvider provider,
+  ) {
+    return SettingTile(
+      icon: Icons.copy_all_outlined,
+      title: '清理云端冲突副本',
+      subtitle: '删除云端残留的冲突副本，本地文件不受影响',
+      enabled: provider.isConnected && !provider.isBusy,
+      trailing: const Icon(Icons.chevron_right, size: 20),
+      onTap: () => _clearRemoteConflictCopies(context, provider),
+    );
+  }
+
+  /// 先扫描云端残留副本，再按结果决定提示还是确认
+  Future<void> _clearRemoteConflictCopies(
+    BuildContext context,
+    CloudSyncProvider provider,
+  ) async {
+    List<String> keys;
+    try {
+      keys = await provider.scanRemoteConflictCopies();
+    } catch (_) {
+      if (!context.mounted) return;
+      SnackBarService.show(context, '读取云端文件列表失败，请稍后重试');
+      return;
+    }
+    if (!context.mounted) return;
+
+    if (keys.isEmpty) {
+      SnackBarService.show(context, '云端没有残留的冲突副本');
+      return;
+    }
+
+    // 只列前几份，够让用户确认这是自己预期的那批文件即可
+    final preview = keys.take(5).map(_fileNameOf).join('、');
+    final rest = keys.length > 5 ? ' 等' : '';
+    showConfirmDialog(
+      context: context,
+      title: '清理云端冲突副本',
+      description:
+          '云端还有 ${keys.length} 份冲突副本：$preview$rest。'
+          '删除后这些副本不再占用云端空间，本地文件不受影响。'
+          '若本机仍留着尚未处理的副本，下次同步会重新上传，'
+          '届时可在冲突副本对比中决定保留哪一份。',
+      type: ConfirmType.delete,
+      confirmText: '删除',
+      cancelText: '取消',
+      onConfirm: () => _deleteRemoteConflictCopies(context, provider, keys),
+    );
+  }
+
+  /// 执行删除并提示结果
+  Future<void> _deleteRemoteConflictCopies(
+    BuildContext context,
+    CloudSyncProvider provider,
+    List<String> keys,
+  ) async {
+    final result = await provider.deleteRemoteConflictCopies(keys);
+    if (!context.mounted) return;
+    SnackBarService.show(context, result.message);
+  }
+
+  /// 取远端路径里的文件名，便于确认框里让人认出是哪几份副本
+  String _fileNameOf(String remoteKey) {
+    final index = remoteKey.lastIndexOf('/');
+    return index < 0 ? remoteKey : remoteKey.substring(index + 1);
   }
 
   /// 清空云端数据：删除云端存储的全部同步数据
