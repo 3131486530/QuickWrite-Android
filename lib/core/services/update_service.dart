@@ -523,7 +523,7 @@ class UpdateService {
       await for (final chunk in stream) {
         received += chunk.length;
         if (received >= _probeBytes) break;
-        if (cancelToken?.raw.isCancelled ?? false) break;
+        if (token.isCancelled || (cancelToken?.isCancelled ?? false)) break;
       }
     } on DioException {
       return false;
