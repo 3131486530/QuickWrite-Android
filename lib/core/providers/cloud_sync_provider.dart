@@ -62,9 +62,6 @@ class CloudSyncProvider extends ChangeNotifier {
   /// 当前账号是否有每月限量流量（坚果云免费账号才有）
   bool get hasMonthlyTrafficQuota => _service.hasMonthlyTrafficQuota;
 
-  /// 是否仅在 Wi-Fi 下执行自动同步
-  bool get onlyAutoSyncOnWifi => _service.onlyAutoSyncOnWifi;
-
   /// 当前同步进度（没有待处理的文件时为 null）
   SyncProgress? get syncProgress => _service.syncProgress;
 
@@ -180,12 +177,6 @@ class CloudSyncProvider extends ChangeNotifier {
     integrityKeys: integrityKeys,
     abortedKeys: abortedKeys,
   );
-
-  // ================= 同步设置更新 =================
-
-  /// 更新「仅 Wi-Fi 下自动同步」开关
-  Future<void> setOnlyAutoSyncOnWifi(bool value) =>
-      _service.setOnlyAutoSyncOnWifi(value);
 
   // ================= 生命周期 =================
 

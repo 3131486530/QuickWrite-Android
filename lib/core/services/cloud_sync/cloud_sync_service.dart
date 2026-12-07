@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_result.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
@@ -306,7 +305,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   bool get hasMonthlyTrafficQuota => isJianguoyun;
 
   /// 是否仅在 Wi-Fi 下执行自动同步
-  bool get onlyAutoSyncOnWifi => _config.onlyAutoSyncOnWifi;
 
   /// 待用户确认的高风险同步（null 表示没有）
   SyncRiskAssessment? get pendingRisk => _pendingRisk;
@@ -1027,14 +1025,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
     }
 
-    // 用户限定了仅 Wi-Fi 时，移动网络下放弃本轮自动同步。
-    // 判定放在真正开始前而不是定时器里：网络随时可能切换，
-    // 只要下一个周期连上了 Wi-Fi 就会自然补上
-    if (_config.onlyAutoSyncOnWifi && !await _isOnWifiNetwork()) {
-      debugPrint('当前不在 Wi-Fi 下，跳过本次自动同步');
-      return;
-    }
-
     if (_runningSync != null) {
       // 实时同步下这次保存不能被丢弃，标记为待补，由本轮同步结束时接手
       if (_config.isRealtimeSync) _localChangePending = true;
@@ -1191,36 +1181,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  // ================= 同步设置更新 =================
-
-  /// 设置是否仅在 Wi-Fi 下执行自动同步
-  ///
-  /// 不去重排定时器：网络类型在每次自动同步真正开始前才判定，
-  /// 从移动网络切回 Wi-Fi 后的下一个周期就会自然恢复同步
-  Future<void> setOnlyAutoSyncOnWifi(bool value) async {
-    if (_config.onlyAutoSyncOnWifi == value) return;
-    _config.onlyAutoSyncOnWifi = value;
-    await _config.saveConfig();
-    notifyListeners();
-  }
-
   // ================= 工具方法 =================
-
-  /// 判断当前是否处于 Wi-Fi（或桌面端的以太网）连接下
-  ///
-  /// 桌面端没有移动网络，以太网同样按「不计流量」处理。
-  /// 读不到网络类型时按放行处理：此时若一律跳过，用户会看到自动同步无声停摆，
-  /// 比起多耗一点流量，同步静默失效更难排查
-  Future<bool> _isOnWifiNetwork() async {
-    try {
-      final results = await Connectivity().checkConnectivity();
-      return results.contains(ConnectivityResult.wifi) ||
-          results.contains(ConnectivityResult.ethernet);
-    } catch (e) {
-      debugPrint('读取网络类型失败，按 Wi-Fi 处理：$e');
-      return true;
-    }
-  }
 
   /// 判断本机保存的连接配置是否完整
   bool get _hasCompleteCredentials =>

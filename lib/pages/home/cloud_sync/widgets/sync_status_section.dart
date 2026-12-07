@@ -140,11 +140,8 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
       // 连接期间失败会在一分钟后自补一次，这里说清楚，
       // 用户才不用一边盯着「未完成」一边犹豫要不要手动点；限流期间不会补，
       // 冷却阶梯已经写明恢复时间，就别再承诺重试
-      final retryDelayLabel = provider.onlyAutoSyncOnWifi
-          ? '将在一分钟后自动重试一次（仅 Wi-Fi 下）'
-          : '将在一分钟后自动重试一次';
       final retryHint = provider.syncCooldownRemaining == null
-          ? retryDelayLabel
+          ? '将在一分钟后自动重试一次'
           : '点击重试';
       return SettingTile(
         icon: Icons.cloud_sync_outlined,

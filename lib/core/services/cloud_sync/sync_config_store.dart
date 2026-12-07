@@ -99,12 +99,6 @@ class SyncConfigStore {
   /// 同步历史最多保留的条数
   static const int maxSyncHistory = 5;
 
-  /// 是否仅在 Wi-Fi 下执行自动同步
-  ///
-  /// 移动网络下自动同步会消耗流量，且书稿文件往往不小；默认关闭，
-  /// 由用户在数据敏感的场景自行打开。手动同步不受该开关限制
-  bool onlyAutoSyncOnWifi = false;
-
   /// 自动同步间隔（分钟），固定为默认值，不再由用户选择
   int syncIntervalMinutes = defaultSyncIntervalMinutes;
 
@@ -186,8 +180,6 @@ class SyncConfigStore {
                   Map<String, dynamic>.from(rawLastSyncReport),
                 )
               : null;
-          onlyAutoSyncOnWifi =
-              _readConfigBool(jsonMap, 'onlyAutoSyncOnWifi') ?? false;
           // 历史报告里同样可能带脏字段，逐条按 SyncReport 的宽容解析还原，
           // 读坏一条就少一条，不影响其余配置
           final Object? rawSyncHistory = jsonMap['syncHistory'];
@@ -284,7 +276,6 @@ class SyncConfigStore {
         'lastSyncTime': lastSyncTime?.toIso8601String(),
         'lastSyncReport': lastSyncReport?.toJson(),
         'syncHistory': [for (final report in syncHistory) report.toJson()],
-        'onlyAutoSyncOnWifi': onlyAutoSyncOnWifi,
         // 请求计数随配置一起落盘：计数在内存里累加，只有保存配置时才写盘，
         // 避免每次请求都产生一次文件写入
         'requestCountMonth': SyncRequestCounter.instance.month,
