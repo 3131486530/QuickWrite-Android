@@ -390,11 +390,26 @@ class _QwTextFieldState extends State<QwTextField>
 
   void _onFocusNodeChanged() {
     if (!mounted) return;
+    // 先按最新焦点强制同步光标可见性：焦点虽然已经转移，但 RenderEditable
+    // 未必在同一帧重绘，旧光标会残留在原输入框上（大纲标题处最明显）
+    _syncCaretVisibility();
     _applyCaretMode(_resolveCaretMode());
+  }
+
+  /// 按当前焦点同步自绘光标的可见性
+  ///
+  /// 只有显式隐藏才能保证「失焦即无光标」，不依赖上游是否重绘：
+  /// 光标 painter 挂在 RenderEditable 的 foreground 层，若该帧没有重绘，
+  /// 上一帧画下的光标像素会一直留在画面上。
+  void _syncCaretVisibility() {
+    final FocusNode? focusNode = widget.focusNode;
+    _caretPainter.setHidden(focusNode != null && !focusNode.hasFocus);
   }
 
   /// 应用光标模式：呼吸式启动动画，其余模式停止动画
   void _applyCaretMode(QwCaretMode mode) {
+    // 每次应用模式都对齐一次可见性：新贴挂的 RenderEditable 可能沿用旧的隐藏状态
+    _syncCaretVisibility();
     if (mode != _caretMode) {
       _caretMode = mode;
       if (mode == QwCaretMode.breathing) {

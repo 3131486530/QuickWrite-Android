@@ -259,6 +259,12 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 单元格输入与表格结构调整会不断重置计时，停止操作后统一提交为一条撤销记录。
   Timer? _tableUndoTimer;
 
+  /// 标题焦点释放复核是否已排入帧末任务
+  bool _titleFocusReleaseScheduled = false;
+
+  /// 指针落定后延迟复核标题焦点的定时器
+  Timer? _titleFocusReleaseTimer;
+
   /// 表格编辑合并为一条撤销记录的时间窗口
   static const Duration _tableUndoWindow = Duration(milliseconds: 800);
 
@@ -582,6 +588,7 @@ class OutlineEditorState extends State<OutlineEditor>
     _loadingIndicatorTimer?.cancel();
     _lastEditedKeySaveTimer?.cancel();
     _tableUndoTimer?.cancel();
+    _titleFocusReleaseTimer?.cancel();
     // 关闭时未保存的新插入图片不再有落盘机会，直接清理避免残留文件
     _cleanupUnsavedImages();
     _scrollGuard.dispose();
@@ -1387,6 +1394,32 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 「编辑器自身聚焦」，进而在同一帧抢走刚拿到的节点焦点。
   void _onEditorFocusNodeChanged() {
     if (_editorFocusNode.hasPrimaryFocus) _claimInputFocus(_editorFocusNode);
+  }
+
+  /// 指针落定后复核标题是否仍占着焦点
+  ///
+  /// 点击标题进入编辑后再点节点区域时，若指针落在圆点、行尾竖条或节点空白处，
+  /// 或手势被判成滑动、长按，节点输入框并不会接手焦点，标题就会一直持焦并
+  /// 持续绘制光标——表现为「光标残留在标题上」。这里在按下时登记一次复核：
+  /// 帧末先看一眼，抬手后仍无输入框接手焦点则主动释放标题焦点。
+  void _scheduleTitleFocusRelease() {
+    if (!_titleFocusNode.hasFocus) return;
+    if (_titleFocusReleaseScheduled) return;
+    _titleFocusReleaseScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _titleFocusReleaseScheduled = false;
+      if (!mounted) return;
+      // 抬手后节点输入框可能已接手焦点，此时无需再动
+      if (!_titleFocusNode.hasFocus) return;
+      _titleFocusReleaseTimer?.cancel();
+      _titleFocusReleaseTimer = Timer(const Duration(milliseconds: 120), () {
+        if (!mounted) return;
+        _titleFocusReleaseTimer = null;
+        if (!_titleFocusNode.hasFocus) return;
+        // 移动端节点输入框在抬手后才请求焦点，延迟复核后仍持焦说明确实没抢到
+        _titleFocusNode.unfocus();
+      });
+    });
   }
 
   /// 焦点互斥：谁拿到焦点，其余输入框立即让位
@@ -5773,6 +5806,10 @@ class OutlineEditorState extends State<OutlineEditor>
       _dragStartPosition = null;
       return;
     }
+
+    // 落在标题以外区域的按下都可能离开标题编辑态：登记一次复核，
+    // 避免节点侧没有接手焦点时光标一直停在标题上
+    _scheduleTitleFocusRelease();
 
     // 指针落在节点附加备注区时跳过编辑器级处理，交互交由备注输入框、图片与表格控件
     if (_isPositionOnNodeAttachment(event.position)) {

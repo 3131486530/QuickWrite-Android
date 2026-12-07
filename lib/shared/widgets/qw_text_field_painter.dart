@@ -37,11 +37,27 @@ class QwCaretPainter extends RenderEditablePainter {
   /// 自定义光标颜色，为空时取内置光标颜色
   Color? caretColor;
 
+  /// 是否强制不绘制光标
+  ///
+  /// 焦点转移后 RenderEditable 未必在同一帧重绘，旧光标像素会留在画面上；
+  /// 由输入框在失焦瞬间置为 true 并请求一次重绘，保证光标立刻消失。
+  bool hidden = false;
+
   /// 文字墨迹度量缓存：按样式量一次，避免每帧重新排版
   TextStyle? _inkStyle;
   double _inkTop = 0;
   double _inkHeight = 0;
   double _inkLineHeight = 0;
+
+  /// 强制设置光标可见性
+  ///
+  /// 与 [updateCaret] 不同，这里只关心「画不画」，状态变化时必定请求重绘，
+  /// 不受光标模式与不透明度是否变化的影响。
+  void setHidden(bool value) {
+    if (hidden == value) return;
+    hidden = value;
+    notifyListeners();
+  }
 
   void updateCaret({
     QwCaretMode? mode,
@@ -91,10 +107,13 @@ class QwCaretPainter extends RenderEditablePainter {
   bool shouldRepaint(covariant QwCaretPainter oldDelegate) =>
       oldDelegate.mode != mode ||
       oldDelegate.opacity != opacity ||
-      oldDelegate.caretColor != caretColor;
+      oldDelegate.caretColor != caretColor ||
+      oldDelegate.hidden != hidden;
 
   @override
   void paint(Canvas canvas, Size size, RenderEditable renderEditable) {
+    // 失焦时由输入框显式隐藏：即使焦点状态与重绘时序不同步，也不留下残影
+    if (hidden) return;
     if (renderEditable.paintCursorAboveText && mode == QwCaretMode.system) {
       return;
     }
