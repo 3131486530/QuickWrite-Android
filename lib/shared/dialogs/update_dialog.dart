@@ -59,6 +59,13 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
   /// 下载进度（0~1，总大小未知时为 null）
   double? _progress;
 
+  /// 实时下载速度（字节/秒）
+  double _bytesPerSecond = 0;
+
+  /// 上一次进度采样的字节数与时间点
+  int _lastProgressBytes = 0;
+  DateTime? _lastProgressAt;
+
   /// 下载完成后的本地路径
   String? _savedPath;
 
@@ -118,6 +125,9 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
       _stage = _UpdateStage.downloading;
       _progress = 0;
       _cancelToken = cancelToken;
+      _bytesPerSecond = 0;
+      _lastProgressBytes = 0;
+      _lastProgressAt = null;
     });
 
     try {
@@ -126,7 +136,10 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
         cancelToken: cancelToken,
         onProgress: (progress) {
           if (!mounted) return;
-          setState(() => _progress = progress);
+          setState(() {
+            _progress = progress;
+            _trackSpeed(progress, asset.size);
+          });
         },
       );
       if (!mounted) return;
@@ -151,6 +164,68 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
         _errorMessage = e.message;
       });
     }
+  }
+
+  /// 用两次进度采样估算下载速度
+  ///
+  /// 采样间隔小于 300ms 时跳过，避免进度回调过于密集导致数值跳动
+  void _trackSpeed(double? progress, int totalBytes) {
+    if (progress == null || totalBytes <= 0) return;
+
+    final bytes = (totalBytes * progress).round();
+    final now = DateTime.now();
+    final last = _lastProgressAt;
+    if (last == null) {
+      _lastProgressBytes = bytes;
+      _lastProgressAt = now;
+      return;
+    }
+
+    final elapsedMs = now.difference(last).inMilliseconds;
+    if (elapsedMs < 300) return;
+
+    final delta = bytes - _lastProgressBytes;
+    if (delta > 0) {
+      final instant = delta * 1000 / elapsedMs;
+      _bytesPerSecond =
+          _bytesPerSecond <= 0 ? instant : _bytesPerSecond * 0.5 + instant * 0.5;
+    }
+    _lastProgressBytes = bytes;
+    _lastProgressAt = now;
+  }
+
+  /// 速度文案
+  String _formatSpeed() {
+    final speed = _bytesPerSecond;
+    if (speed <= 0) return '';
+    if (speed >= 1024 * 1024) {
+      return '${(speed / 1024 / 1024).toStringAsFixed(1)} MB/s';
+    }
+    return '${(speed / 1024).toStringAsFixed(0)} KB/s';
+  }
+
+  /// 剩余时间文案
+  String _formatEta(double? progress) {
+    final totalBytes = _result?.asset?.size ?? 0;
+    if (progress == null || progress <= 0 || progress >= 1) return '';
+    if (_bytesPerSecond <= 0 || totalBytes <= 0) return '';
+
+    final remainSeconds = totalBytes * (1 - progress) / _bytesPerSecond;
+    if (remainSeconds < 1) return '即将完成';
+    if (remainSeconds < 60) return '剩余 ${remainSeconds.round()} 秒';
+    return '剩余 ${(remainSeconds / 60).ceil()} 分钟';
+  }
+
+  /// 下载状态文案：百分比 · 速度 · 剩余时间
+  String _downloadStatusText(double? progress) {
+    if (progress == null) return '下载中…';
+
+    final parts = <String>['${(progress * 100).toStringAsFixed(0)}%'];
+    final speed = _formatSpeed();
+    if (speed.isNotEmpty) parts.add(speed);
+    final eta = _formatEta(progress);
+    if (eta.isNotEmpty) parts.add(eta);
+    return parts.join(' · ');
   }
 
   /// 中止正在进行的下载
@@ -412,7 +487,7 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
           children: [
             Expanded(
               child: Text(
-                progress == null ? '下载中…' : '${(progress * 100).toStringAsFixed(0)}%',
+                _downloadStatusText(progress),
                 style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
             ),

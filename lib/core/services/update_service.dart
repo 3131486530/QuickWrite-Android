@@ -123,19 +123,23 @@ class UpdateService {
 
   /// GitHub 发布包的加速镜像前缀
   ///
-  /// GitHub 直连在部分网络下速度极慢甚至超时，下载前会先并行做一次
-  /// 小分片测速，再按实测速度从快到慢依次尝试，避免死等慢通道
+  /// GitHub 直连在部分网络下速度极慢甚至超时，下载前会并行探测各镜像
+  /// 是否可达，再按下面的优先级依次尝试，避免死等慢通道
+  ///
+  /// 顺序即实测优先级：gh-proxy.com 单连接可达 20MB/s 左右，
+  /// 其余镜像依次递减，直连放在最后兜底
   static const List<String> _downloadMirrors = [
-    'https://hk.gh-proxy.com/',
     'https://gh-proxy.com/',
-    'https://ghfast.top/',
+    'https://hk.gh-proxy.com/',
     'https://edgeone.gh-proxy.com/',
+    'https://ghfast.top/',
   ];
 
-  /// 测速分片大小（512KB）
+  /// 可达性探测取的首片大小（32KB）
   ///
-  /// 分片越小判定越快、流量越省；实测该体积足以区分直连与镜像的差距
-  static const int _probeBytes = 512 * 1024;
+  /// 只用来判断通道是否活着：小分片测出的速度受 TCP 慢启动影响极大，
+  /// 同一通道两次能差三倍，据此排序反而会选错通道
+  static const int _probeBytes = 32 * 1024;
 
   /// 更新源列表
   ///
@@ -251,69 +255,141 @@ class UpdateService {
     }
   }
 
+  /// 下载专用网络客户端
+  ///
+  /// 全流程复用同一实例：探测时建立的连接会被随后的下载直接复用，
+  /// 省掉一次 DNS + TLS 握手
+  static Dio? _downloadClient;
+
+  /// 最近一次成功下载所用的镜像前缀
+  ///
+  /// 同一次运行内再次下载时优先走这条通道，跳过重复探测
+  static String? _preferredMirrorPrefix;
+
   /// 将资产下载到本地并返回保存路径
   ///
-  /// 下载前先对各加速通道做小分片测速，优先走最快的一条；
-  /// 某条通道中途失败时自动换下一条，直到全部失败才抛错
+  /// 下载前先探测各镜像是否可达，按实测优先级依次尝试；
+  /// 下载过程写入 `.part` 临时文件，中断后重试可从断点续传
   static Future<String> _downloadToFile(
     UpdateAsset asset, {
     void Function(double? progress)? onProgress,
     UpdateCancelToken? cancelToken,
   }) async {
     final savePath = await _resolveSavePath(asset.name);
+    final partPath = '$savePath.part';
     final urls = await _rankDownloadUrls(asset.downloadUrl, cancelToken?.raw);
+    final dio = _downloadClientFor();
 
-    DioException? lastError;
+    String? lastMessage;
     for (final url in urls) {
       if (cancelToken?.raw.isCancelled ?? false) {
         throw const UpdateCancelledException();
       }
 
-      final downloadDio = Dio(
-        BaseOptions(
-          connectTimeout: const Duration(seconds: 15),
-          receiveTimeout: const Duration(minutes: 30),
-          headers: {'User-Agent': 'QuickWrite'},
-        ),
-      );
-
       try {
-        await downloadDio.download(
-          url,
-          savePath,
-          cancelToken: cancelToken?.raw,
-          onReceiveProgress: (received, total) {
-            onProgress?.call(total > 0 ? received / total : null);
-          },
+        await _downloadWithResume(
+          dio: dio,
+          url: url,
+          partPath: partPath,
+          targetPath: savePath,
+          asset: asset,
+          onProgress: onProgress,
+          cancelToken: cancelToken,
         );
-
-        // 镜像可能在异常时返回错误页，按发布资产大小校验，避免装到坏包
-        final length = await File(savePath).length();
-        if (asset.size > 0 && length != asset.size) {
-          lastError = DioException(
-            requestOptions: RequestOptions(path: url),
-            error: '文件大小不符：期望 ${asset.size}，实际 $length',
-          );
-          onProgress?.call(0);
-          continue;
-        }
-
+        _rememberMirror(asset.downloadUrl, url);
         return savePath;
-      } on DioException catch (e) {
-        if (CancelToken.isCancel(e)) throw const UpdateCancelledException();
-        lastError = e;
+      } on UpdateCancelledException {
+        rethrow;
+      } on UpdateException catch (e) {
+        lastMessage = e.message;
         // 换通道重来，进度归零避免回退时的视觉错乱
         onProgress?.call(0);
-      } finally {
-        downloadDio.close(force: true);
       }
     }
 
-    throw UpdateException(
-      lastError == null
-          ? '下载失败，请稍后重试'
-          : _describeError(lastError),
-    );
+    throw UpdateException(lastMessage ?? '下载失败，请稍后重试');
+  }
+
+  /// 断点续传下载单个地址
+  ///
+  /// 已下载的分片以 `Range` 请求续传，镜像不支持时自动从头重来；
+  /// 完成后校验文件长度再改名，避免留下半截安装包
+  static Future<void> _downloadWithResume({
+    required Dio dio,
+    required String url,
+    required String partPath,
+    required String targetPath,
+    required UpdateAsset asset,
+    void Function(double? progress)? onProgress,
+    UpdateCancelToken? cancelToken,
+  }) async {
+    final partFile = File(partPath);
+    var existing = await partFile.exists() ? await partFile.length() : 0;
+
+    if (existing > 0 && asset.size > 0 && existing >= asset.size) {
+      onProgress?.call(1);
+      await partFile.rename(targetPath);
+      return;
+    }
+
+    RandomAccessFile? raf;
+    try {
+      final response = await dio.get<ResponseBody>(
+        url,
+        cancelToken: cancelToken?.raw,
+        options: Options(
+          responseType: ResponseType.stream,
+          headers: existing > 0 ? {'Range': 'bytes=$existing-'} : null,
+          receiveTimeout: const Duration(minutes: 30),
+          validateStatus: (status) => status != null && status < 400,
+        ),
+      );
+
+      final status = response.statusCode ?? 0;
+      if (existing > 0 && status != 206) {
+        // 服务端不支持断点续传，丢弃已有的半截文件
+        existing = 0;
+        await partFile.writeAsBytes(const <int>[], flush: true);
+      }
+
+      raf = await partFile.open(
+        mode: existing > 0 ? FileMode.append : FileMode.write,
+      );
+
+      final totalBytes = asset.size > 0 ? asset.size : 0;
+      var received = existing;
+      final body = response.data;
+
+      if (body == null) {
+        throw const UpdateException('下载响应为空，请稍后重试');
+      }
+
+      await for (final chunk in body.stream) {
+        if (cancelToken?.raw.isCancelled ?? false) {
+          throw const UpdateCancelledException();
+        }
+        await raf.writeFrom(chunk);
+        received += chunk.length;
+        if (totalBytes > 0) onProgress?.call(received / totalBytes);
+      }
+
+      await raf.close();
+      raf = null;
+
+      final length = await partFile.length();
+      if (asset.size > 0 && length != asset.size) {
+        await partFile.writeAsBytes(const <int>[], flush: true);
+        throw UpdateException('安装包不完整（$length/${asset.size} 字节），请重试');
+      }
+
+      onProgress?.call(1);
+      await partFile.rename(targetPath);
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) throw const UpdateCancelledException();
+      throw UpdateException(_describeError(e));
+    } finally {
+      await raf?.close();
+    }
   }
 
   /// 生成候选下载地址
@@ -329,9 +405,10 @@ class UpdateService {
     ];
   }
 
-  /// 按实测速度对候选下载地址排序
+  /// 给出下载顺序：优先已验证通道，其次并行探测存活的镜像，直连兜底
   ///
-  /// 并行测速后把可用通道按速度降序排列，测速全失败时退回原始顺序
+  /// 直连在多数网络下会超时，只有镜像全部不可达时才优先试它，
+  /// 避免白等十几秒
   static Future<List<String>> _rankDownloadUrls(
     String url,
     CancelToken? cancelToken,
@@ -339,57 +416,100 @@ class UpdateService {
     final candidates = _candidateDownloadUrls(url);
     if (candidates.length <= 1) return candidates;
 
-    final speeds = await Future.wait(
-      candidates.map((candidate) => _probeSpeed(candidate, cancelToken)),
+    final preferred = _preferredMirrorPrefix;
+    if (preferred != null) {
+      for (final candidate in candidates) {
+        if (candidate.startsWith(preferred)) {
+          return [
+            candidate,
+            for (final other in candidates)
+              if (other != candidate) other,
+          ];
+        }
+      }
+    }
+
+    final isDirect = candidates.map(
+      (candidate) =>
+          candidate.startsWith('http://github.com/') ||
+          candidate.startsWith('https://github.com/'),
     );
-
-    final ranked = <int>[
+    final flags = isDirect.toList(growable: false);
+    final mirrors = <String>[
       for (var i = 0; i < candidates.length; i++)
-        if (speeds[i] > 0) i,
-    ]..sort((a, b) => speeds[b].compareTo(speeds[a]));
+        if (!flags[i]) candidates[i],
+    ];
+    final direct = <String>[
+      for (var i = 0; i < candidates.length; i++)
+        if (flags[i]) candidates[i],
+    ];
 
-    if (ranked.isEmpty) return candidates;
+    if (mirrors.isEmpty) return [...direct, ...mirrors];
+
+    final reachable = await Future.wait(
+      mirrors.map((mirror) => _probeReachable(mirror, cancelToken)),
+    );
+    final alive = <String>[
+      for (var i = 0; i < mirrors.length; i++)
+        if (reachable[i]) mirrors[i],
+    ];
+
+    if (alive.isEmpty) return [...direct, ...mirrors];
 
     return [
-      for (final index in ranked) candidates[index],
-      for (var i = 0; i < candidates.length; i++)
-        if (!ranked.contains(i)) candidates[i],
+      ...alive,
+      for (final mirror in mirrors)
+        if (!alive.contains(mirror)) mirror,
+      ...direct,
     ];
   }
 
-  /// 对单个地址做小分片测速，返回字节/秒（失败返回 0）
-  ///
-  /// 只取前 [_probeBytes] 字节，既能反映真实带宽又避免浪费流量
-  static Future<double> _probeSpeed(String url, CancelToken? cancelToken) async {
-    final probeDio = Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 5),
-        receiveTimeout: const Duration(seconds: 12),
-        headers: {
-          'User-Agent': 'QuickWrite',
-          'Range': 'bytes=0-${_probeBytes - 1}',
-        },
-      ),
-    );
-
-    final stopwatch = Stopwatch()..start();
+  /// 探测通道是否可用（能取到首片即视为可达）
+  static Future<bool> _probeReachable(
+    String url,
+    CancelToken? cancelToken,
+  ) async {
     try {
-      final response = await probeDio.get<List<int>>(
+      final response = await _downloadClientFor().get<List<int>>(
         url,
         cancelToken: cancelToken,
-        options: Options(responseType: ResponseType.bytes),
+        options: Options(
+          responseType: ResponseType.bytes,
+          headers: {'Range': 'bytes=0-${_probeBytes - 1}'},
+          receiveTimeout: const Duration(seconds: 8),
+          validateStatus: (status) => status != null && status < 400,
+        ),
       );
-      stopwatch.stop();
-
       final bytes = response.data?.length ?? 0;
-      final seconds = stopwatch.elapsedMicroseconds / Duration.microsecondsPerSecond;
-      if (bytes <= 0 || seconds <= 0) return 0;
-      return bytes / seconds;
+      return bytes >= 1024;
     } on DioException {
-      return 0;
-    } finally {
-      probeDio.close(force: true);
+      return false;
     }
+  }
+
+  /// 记住本次成功使用的镜像，下次直接命中
+  static void _rememberMirror(String originalUrl, String usedUrl) {
+    if (usedUrl == originalUrl) {
+      _preferredMirrorPrefix = null;
+      return;
+    }
+    for (final mirror in _downloadMirrors) {
+      if (usedUrl.startsWith(mirror)) {
+        _preferredMirrorPrefix = mirror;
+        return;
+      }
+    }
+  }
+
+  /// 探测与下载共用的网络客户端
+  static Dio _downloadClientFor() {
+    return _downloadClient ??= Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(minutes: 30),
+        headers: {'User-Agent': 'QuickWrite'},
+      ),
+    );
   }
 
   /// 在其他更新源中查找与 [asset] 同名的资产
