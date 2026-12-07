@@ -117,17 +117,76 @@ class ChapterNumberUtils {
 
   /// 生成下一个章节序号字符串
   ///
-  /// 根据已有的序号信息，递增并按相同格式生成下一个序号
+  /// 根据已有的序号信息，递增并按相同格式生成下一个序号；
+  /// 阿拉伯数字一律不补零，避免出现「第001章」这类不自然的序号
   static String generateNextChapterNumber(ChapterNumberInfo info) {
     final nextNumber = info.number + 1;
-    return '第${_formatNumber(nextNumber, info.format, info.padding)}章 ';
+    return '第${_formatNumber(nextNumber, info.format, 1)}章 ';
   }
 
   /// 生成默认的章节序号字符串
   ///
-  /// 新书没有章节或空分卷时使用此方法，默认格式为第001章
+  /// 新书没有章节或空分卷时使用此方法，默认格式为第1章
   static String generateDefaultChapterNumber(int nextNumber) {
-    return '第${nextNumber.toString().padLeft(3, '0')}章 ';
+    return '第$nextNumber章 ';
+  }
+
+  /// 按列表位置重新编号章节标题
+  ///
+  /// 章节拖拽调整顺序后，标题里的序号应跟着位置走：
+  /// 例如「第1章」「第2章」「第3章」把首尾两章调换位置后，
+  /// 新顺序下应显示「第3章」「第2章」「第1章」，即只调换序号数值，
+  /// 标题中的其余文字与章节正文仍跟随原章节本身。
+  ///
+  /// 无法解析出序号的标题（如「序章」「番外」）保持原样不参与重编号。
+  /// 只重排卷内已有序号，不做从头补号，避免删章后把第 5 章改成第 1 章。
+  /// 返回是否有标题被改写
+  static bool renumberByPosition(List<ChapterModel> chapters) {
+    // 先记录哪些位置带序号、各自用的格式，再把这批位置的序号数值统一排序
+    final positions = <int>[];
+    final formats = <ChapterNumberFormat>[];
+    final numbers = <int>[];
+
+    for (var i = 0; i < chapters.length; i++) {
+      final info = parseChapterNumber(chapters[i].title);
+      if (info == null) continue;
+      positions.add(i);
+      formats.add(info.format);
+      numbers.add(info.number);
+    }
+
+    if (numbers.length < 2) return false;
+
+    // 升序后按位置依次回填：位置最前的章节拿最小序号，
+    // 于是被拖拽调换的两章相当于只交换了序号数值，标题其余文字不动
+    numbers.sort();
+
+    var changed = false;
+
+    for (var i = 0; i < positions.length; i++) {
+      final chapter = chapters[positions[i]];
+      final renumbered =
+          _replaceChapterNumber(chapter.title, numbers[i], formats[i]);
+      if (renumbered != chapter.title) {
+        chapter.title = renumbered;
+        changed = true;
+      }
+    }
+
+    return changed;
+  }
+
+  /// 把标题里的序号替换为指定数值，保留标题其余文字
+  static String _replaceChapterNumber(
+    String title,
+    int number,
+    ChapterNumberFormat format,
+  ) {
+    final match = RegExp(r'^第(.+?)章').firstMatch(title);
+    if (match == null) return title;
+
+    final rest = title.substring(match.end);
+    return '第${_formatNumber(number, format, 1)}章$rest';
   }
 
   /// 从章节列表中获取指定分卷的最大章节序号信息
@@ -157,7 +216,7 @@ class ChapterNumberUtils {
   /// 根据章节列表和分卷 UUID 生成下一个章节序号
   ///
   /// 如果分卷中有可解析的章节序号，则按相同格式递增
-  /// 否则使用默认格式（第001章）
+  /// 否则使用默认格式（第1章）
   static String generateNextForVolume(
     List<ChapterModel> chapters,
     String volumeUuid,

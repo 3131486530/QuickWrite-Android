@@ -383,7 +383,10 @@ class BookshelfProvider extends ChangeNotifier {
   }
 
   /// 新建一本书
-  /// 
+  ///
+  /// [groupId] 归属分组 UUID，空字符串表示"书架（未分组）"；
+  /// 在哪个分组里创建就归属哪个分组，而不是一律落到未分组
+  ///
   /// 返回值：
   /// - 0: 创建成功
   /// - 1: 书名已存在，创建失败
@@ -391,6 +394,7 @@ class BookshelfProvider extends ChangeNotifier {
     required String bookTitle,
     String coverFileName = '',
     String synopsis = '',
+    String groupId = '',
   }) async {
     // 重名检测：书名不能重复
     final isDuplicate = _allBooks.any((book) => book.title == bookTitle);
@@ -417,6 +421,7 @@ class BookshelfProvider extends ChangeNotifier {
       ..latestChapter = '暂无章节'
       ..createdAt = now
       ..updatedAt = now
+      ..groupId = groupId // 归属创建时所在的分组
       ..orderIndex = 0; // 新书放在网格的最前面
 
     // 存入 Isar 数据库（新书 + 更新后的旧书序号）

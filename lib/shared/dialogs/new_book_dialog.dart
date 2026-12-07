@@ -18,7 +18,10 @@ import 'package:quick_write/shared/widgets/qw_text_field.dart';
 const double _mobileSynopsisHeight = 120;
 
 /// 显示新建作品弹窗
-Future<void> showNewBookDialog(BuildContext context) {
+///
+/// [groupId] 新建作品归属的分组 UUID，空字符串表示"书架（未分组）"；
+/// 由当前书架所处的分组传入，保证新建的书留在用户点击创建的那个分组里
+Future<void> showNewBookDialog(BuildContext context, {String groupId = ''}) {
   return showDialogBase(
     context: context,
     title: '新建作品',
@@ -26,7 +29,7 @@ Future<void> showNewBookDialog(BuildContext context) {
     height: 360,
     // 移动端内容竖向排列、高度随内容变化，需启用自适应高度；桌面端保持固定高度
     adaptiveHeight: PlatformCapabilities.isMobile,
-    content: const _NewBookDialogContent(),
+    content: _NewBookDialogContent(groupId: groupId),
   );
 }
 
@@ -48,7 +51,10 @@ class _NewBookDialogContent extends StatefulWidget {
   /// 编辑模式时传入的作品数据
   final BookModel? book;
 
-  const _NewBookDialogContent({this.book});
+  /// 新建模式下的归属分组 UUID（空字符串表示未分组）
+  final String groupId;
+
+  const _NewBookDialogContent({this.book, this.groupId = ''});
 
   @override
   State<_NewBookDialogContent> createState() => _NewBookDialogContentState();
@@ -219,6 +225,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
         bookTitle: title,
         coverFileName: coverFileName ?? '',
         synopsis: synopsis,
+        groupId: widget.groupId,
       );
 
       if (mounted) {

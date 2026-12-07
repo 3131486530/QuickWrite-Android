@@ -1242,6 +1242,10 @@ mixin BookDataMixin on WorkspaceStateBase {
       volumeChapters[i].updatedAt = now;
     }
 
+    // 位置变化后标题里的序号跟着走：调换位置的章节只交换序号数值，
+    // 标题其余文字与章节正文仍跟随原章节，避免出现「第3章」排在「第1章」前面
+    ChapterNumberUtils.renumberByPosition(volumeChapters);
+
     // 重建全局 orderIndex 并写入数据库
     await _rebuildGlobalOrderIndex();
 

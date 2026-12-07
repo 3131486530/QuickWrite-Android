@@ -141,6 +141,24 @@ class UpdateService {
   /// 继续等下去不如换一个；阈值取 512KB/s 兼顾弱网环境
   static const int _slowChannelBytesPerSecond = 512 * 1024;
 
+  /// 检查更新可用作兜底的代理前缀
+  ///
+  /// 移动网络直连 api.github.com 偶发超时，代理可直接转发同一个 API 地址
+  static const List<String> _apiMirrors = [
+    'https://gh-proxy.com/',
+    'https://hk.gh-proxy.com/',
+  ];
+
+  /// 多段并行下载的段数
+  ///
+  /// 4 条连接足以绕开单连接限速，再多会加剧镜像侧的排队反而变慢
+  static const int _segmentCount = 4;
+
+  /// 启用多段并行下载的最小包体（4MB）
+  ///
+  /// 太小的包分段握手开销占比过高，不如单路直接下完
+  static const int _segmentMinBytes = 4 * 1024 * 1024;
+
   /// 更新源列表
   ///
   /// 只保留自建安卓构建仓库的固定 tag，避免误报上游版本
@@ -221,15 +239,38 @@ class UpdateService {
   }
 
   /// 请求指定更新源的最新发布
+  ///
+  /// 直连 api.github.com 在部分移动网络下会超时，失败后先重试一次，
+  /// 仍失败则改用镜像代理转发同一个 API 地址，避免「检查更新失败」
   static Future<Response<Map<String, dynamic>>> _requestLatest(_UpdateSource source) async {
-    try {
-      return await _apiDio.get<Map<String, dynamic>>(
-        source.latestApi,
-        options: Options(headers: source.headers),
-      );
-    } on DioException catch (e) {
-      throw UpdateException(_describeError(e));
+    final endpoints = <String>[
+      source.latestApi,
+      for (final mirror in _apiMirrors) '$mirror${source.latestApi}',
+    ];
+
+    UpdateException? lastError;
+    for (var i = 0; i < endpoints.length; i++) {
+      // 直连重试一次，镜像各试一次即可，避免检查更新耗时过长
+      final attempts = i == 0 ? 2 : 1;
+      for (var attempt = 0; attempt < attempts; attempt++) {
+        try {
+          return await _apiDio.get<Map<String, dynamic>>(
+            endpoints[i],
+            options: Options(headers: source.headers),
+          );
+        } on DioException catch (e) {
+          if (CancelToken.isCancel(e)) throw const UpdateCancelledException();
+          lastError = UpdateException(_describeError(e));
+          // 资源不存在说明地址本身无效，换下一个地址
+          if (e.response?.statusCode == 404) break;
+          if (attempt + 1 < attempts) {
+            await Future<void>.delayed(const Duration(milliseconds: 300));
+          }
+        }
+      }
     }
+
+    throw lastError ?? const UpdateException('请求失败，请稍后重试');
   }
 
   // ================= 下载安装包 =================
@@ -305,8 +346,20 @@ class UpdateService {
       }
     }
 
-    // 所有通道都因限速被判切换时，放开限速用第一个通道跑完，避免明明能下却报错
+    // 所有通道都被判慢时先试多段并行：弱网下单连接往往被限速，
+    // 多连接能叠加带宽；分段也没起色则放开限速用第一个通道跑完，
+    // 避免明明能下却报错
     if (urls.isNotEmpty) {
+      final segmentedSuccess = await _downloadSegmented(
+        asset: asset,
+        urls: urls,
+        partPath: partPath,
+        targetPath: savePath,
+        onProgress: onProgress,
+        cancelToken: cancelToken,
+      );
+      if (segmentedSuccess) return savePath;
+
       try {
         await _downloadWithResume(
           dio: dio,
@@ -429,6 +482,148 @@ class UpdateService {
     } finally {
       await raf?.close();
       _recordSpeed(url, received - initialLength, overall.elapsedMilliseconds);
+    }
+  }
+
+  /// 多段并行下载（弱网兜底）
+  ///
+  /// 单连接在移动网络下常被限速，此时把安装包切成若干段、
+  /// 用多条连接同时抓取，往往能把总吞吐拉起来。
+  /// 分段会清空已有的 `.part` 文件，因此只在单路通道全部被判慢后才调用。
+  ///
+  /// 返回 true 表示已下载完成并改名为正式文件；
+  /// 返回 false 表示分段方案不适用或失败（半成品已清理，调用方可回退单路续传）。
+  static Future<bool> _downloadSegmented({
+    required UpdateAsset asset,
+    required List<String> urls,
+    required String partPath,
+    required String targetPath,
+    void Function(double? progress)? onProgress,
+    UpdateCancelToken? cancelToken,
+  }) async {
+    final total = asset.size;
+    // 体积太小或服务端未给出大小时分段没有意义
+    if (total <= 0 || total < _segmentMinBytes || urls.isEmpty) return false;
+
+    final partFile = File(partPath);
+
+    try {
+      // 分段需要整块重写，先丢掉单路阶段留下的半截文件
+      if (await partFile.exists()) {
+        await partFile.delete();
+      }
+
+      final placeholder = await partFile.open(mode: FileMode.write);
+      await placeholder.truncate(total);
+      await placeholder.close();
+
+      final per = (total + _segmentCount - 1) ~/ _segmentCount;
+      final segments = <List<int>>[];
+      for (var i = 0; i < _segmentCount; i++) {
+        final start = i * per;
+        if (start >= total) break;
+        var end = start + per - 1;
+        if (end >= total) end = total - 1;
+        segments.add([start, end]);
+      }
+      if (segments.length < 2) return false;
+
+      final dio = _downloadClientFor();
+      final overall = Stopwatch()..start();
+      var received = 0;
+      var aborted = false;
+
+      Future<void> runSegment(int index, List<int> segment) async {
+        final start = segment[0];
+        final end = segment[1];
+        // 段数多于通道时循环复用通道，让每条连接都跑在已知较快的镜像上
+        final url = urls[index % urls.length];
+        RandomAccessFile? handle;
+
+        try {
+          final response = await dio.get<ResponseBody>(
+            url,
+            cancelToken: cancelToken?.raw,
+            options: Options(
+              responseType: ResponseType.stream,
+              headers: {'Range': 'bytes=$start-$end'},
+              receiveTimeout: const Duration(minutes: 30),
+              validateStatus: (status) => status != null && status < 400,
+            ),
+          );
+
+          // 镜像忽略 Range 时会返回 200 和整包内容，继续写会写坏文件，直接放弃分段
+          if (response.statusCode != 206) {
+            throw const UpdateException('当前通道不支持分段下载');
+          }
+
+          final body = response.data;
+          if (body == null) {
+            throw const UpdateException('下载响应为空，请稍后重试');
+          }
+
+          handle = await partFile.open(mode: FileMode.writeOnly);
+          await handle.setPosition(start);
+
+          var windowBytes = 0;
+          final window = Stopwatch()..start();
+
+          await for (final chunk in body.stream) {
+            if (cancelToken?.raw.isCancelled ?? false) {
+              throw const UpdateCancelledException();
+            }
+
+            await handle.writeFrom(chunk);
+            received += chunk.length;
+            windowBytes += chunk.length;
+            onProgress?.call(received / total);
+
+            // 每 3 秒结一次速：整体平均速率仍上不去就说明并行也没用，
+            // 尽快退出交给单路放开限速跑完
+            if (window.elapsedMilliseconds >= 3000) {
+              final windowRate = windowBytes * 1000 / window.elapsedMilliseconds;
+              final averageRate = received * 1000 / overall.elapsedMilliseconds;
+              if (aborted ||
+                  (overall.elapsedMilliseconds > 6000 &&
+                      windowRate < _slowChannelBytesPerSecond &&
+                      averageRate < _slowChannelBytesPerSecond)) {
+                aborted = true;
+                throw const UpdateException('多段并行下载仍然过慢');
+              }
+              windowBytes = 0;
+              window.reset();
+            }
+          }
+        } finally {
+          await handle?.close();
+        }
+      }
+
+      await Future.wait<void>([
+        for (var i = 0; i < segments.length; i++) runSegment(i, segments[i]),
+      ]);
+
+      final length = await partFile.length();
+      if (length != total) {
+        await partFile.writeAsBytes(const <int>[], flush: true);
+        return false;
+      }
+
+      onProgress?.call(1);
+      await partFile.rename(targetPath);
+      return true;
+    } on UpdateCancelledException {
+      rethrow;
+    } catch (_) {
+      // 分段不可用：清掉半成品，交回单路续传逻辑重下
+      try {
+        if (await partFile.exists()) {
+          await partFile.delete();
+        }
+      } catch (_) {
+        // 清理失败不影响后续重试
+      }
+      return false;
     }
   }
 

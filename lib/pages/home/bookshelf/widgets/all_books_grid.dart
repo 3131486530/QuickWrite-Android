@@ -269,7 +269,9 @@ class _AllBooksGridState extends State<AllBooksGrid> {
 
   /// 处理新建书籍
   Future<void> _handleAddBook() async {
-    await showNewBookDialog(context);
+    // 在当前所处的分组里新建，「全部作品」视图下没有具体分组，归到未分组
+    final targetGroupId = _currentGroupId == '__all__' ? '' : _currentGroupId;
+    await showNewBookDialog(context, groupId: targetGroupId);
   }
 
   /// 处理导入书籍
