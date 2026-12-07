@@ -38,8 +38,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    # 单轮构建正常 4~5 分钟，超过 30 分钟必为网络/依赖卡死，直接判失败
-    timeout-minutes: 10
+    # 正常 4~5 分钟；依赖冷缓存时单次 flutter build 内部限时 15 分钟，
+    # job 级上限必须大于该值，否则构建还在跑就被整轮取消（历史上多次因此丢包）
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
