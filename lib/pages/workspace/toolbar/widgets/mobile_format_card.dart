@@ -250,6 +250,15 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                               .updateOutlineSentenceLeadEnabled(value),
                         ),
                         const SizedBox(height: 10),
+                        // 专注模式：只保留光标所在节点保持原色，其余节点淡化
+                        _buildSwitchRow(
+                          icon: Icons.center_focus_strong_rounded,
+                          label: '专注模式',
+                          value: SettingsService.instance.outlineFocusModeEnabled,
+                          onChanged: (value) => SettingsService.instance
+                              .updateOutlineFocusModeEnabled(value),
+                        ),
+                        const SizedBox(height: 10),
                         // 底部符号栏（快捷输入面板）默认展开状态
                         _buildSwitchRow(
                           icon: Icons.keyboard_alt_outlined,
