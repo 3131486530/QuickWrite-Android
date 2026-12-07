@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -176,6 +177,12 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
 
   /// 标题区域测量是否已排队，避免同一帧内重复排队
   bool _titleAreaMeasureScheduled = false;
+
+  /// 正文被点按后的标题焦点复核是否已排队
+  bool _titleFocusReleaseScheduled = false;
+
+  /// 正文点按后延迟复核标题焦点的定时器
+  Timer? _titleFocusReleaseTimer;
 
   /// 选择工具栏控制器
   ///
@@ -476,6 +483,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   @override
   void dispose() {
     _viewportRepaintTimer?.cancel();
+    _titleFocusReleaseTimer?.cancel();
     HardwareKeyboard.instance.removeHandler(_onHardwareKeyEvent);
     _keywordHoverExitTimer?.cancel();
     _removeKeywordCardEntry();
@@ -977,7 +985,39 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   ///
   /// 按住关键词修饰键（Ctrl / Command）且指针落在当前悬停的关键词上时，
   /// 跳转到绑定的节点。
+  /// 正文被点按后复核章节标题是否仍占着焦点
+  ///
+  /// 移动端正文的取焦点发生在抬手之后（re_editor 在 onTapUp 才请求焦点）。
+  /// 抬手被判成滑动或长按、或者正文取焦点失败时，焦点会留在章节标题上，
+  /// 而正文已经画出点击处的位置光标，屏幕上于是同时出现两个光标。
+  /// 这里在按下时登记一次复核：手势落定后标题仍在持焦就主动释放，
+  /// 保证「点在哪里光标就在哪里」，也不会把输入继续送进标题。
+  void _scheduleTitleFocusRelease() {
+    if (!PlatformCapabilities.isMobile) return;
+    if (_titleFocusReleaseScheduled) return;
+    if (!_titleFocusNode.hasFocus) return;
+    _titleFocusReleaseScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        _titleFocusReleaseScheduled = false;
+        return;
+      }
+      // 抬手与取焦点都在手势结束时完成，再等一拍确认焦点最终归属
+      _titleFocusReleaseTimer?.cancel();
+      _titleFocusReleaseTimer = Timer(const Duration(milliseconds: 120), () {
+        _titleFocusReleaseScheduled = false;
+        if (!mounted) return;
+        if (!_titleFocusNode.hasFocus) return;
+        // 正文已拿到焦点时这是一次幂等释放；正文没拿到焦点（点页边距空白、
+        // 滑动）时同样释放，避免标题继续占着焦点接收输入
+        _titleFocusNode.unfocus();
+      });
+    });
+  }
+
   void _onEditorPointerDown(PointerDownEvent event) {
+    // 移动端点按正文后复核章节标题是否还占着焦点
+    if (event.kind == PointerDeviceKind.touch) _scheduleTitleFocusRelease();
     if (!_keywordModifierPressed) return;
     final String? keyword = _hoveredKeyword;
     if (keyword == null) return;
@@ -1207,6 +1247,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   void _onFocusChanged() {
     if (_focusNode.hasFocus) {
       _scrollGuard.protect(const Duration(milliseconds: 150));
+      // 正文接管焦点后章节标题必须让位：两个输入框同时持焦时，屏幕上下会各画
+      // 一个光标，输入法也分不清该把后续输入送进哪一处
+      if (_titleFocusNode.hasFocus) _titleFocusNode.unfocus();
     } else {
       // 失焦后悬停位置不再有效，收起关键词悬浮卡片
       _hideKeywordCard();

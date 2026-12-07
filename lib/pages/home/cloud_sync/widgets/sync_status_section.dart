@@ -36,6 +36,12 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   /// 本轮同步的起始时刻，仅用于展示已用时
   DateTime? _syncStartedAt;
 
+  /// 预演/连接等忙碌操作的起始时刻
+  ///
+  /// 这些操作同样要拉一轮远端清单，期间既没有计划也没有进度，
+  /// 需要一个起始时刻把「已用时」撑起来
+  DateTime? _busyStartedAt;
+
   /// 上次看到的已完成数量及其时刻，用于判断传输是否长时间没有推进
   int? _lastDone;
   DateTime _lastProgressAt = DateTime.now();
@@ -70,8 +76,14 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
       _syncStartedAt = null;
       _lastDone = null;
     }
+    // 预演期间只置忙、不给进度，没有这一笔起始时刻，「已用时」只能停在 0 秒
+    if (provider.isBusy) {
+      _busyStartedAt ??= DateTime.now();
+    } else {
+      _busyStartedAt = null;
+    }
     _syncTicker(
-      syncing: syncing,
+      syncing: syncing || provider.isBusy,
       coolingDown: provider.syncCooldownRemaining != null,
     );
     final progressTile = _buildProgressTile(context, provider);
@@ -284,7 +296,19 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   ) {
     final progress = provider.syncProgress;
     // 拿到计划之前进度对象还是空的，但同步仍在进行，不能直接不显示
-    if (!provider.isSyncing && progress == null) return null;
+    if (!provider.isSyncing && progress == null) {
+      // 预演要等一轮远端列举，期间没有任何进度可用：只把按钮变灰，
+      // 用户会以为点了没反应，这里给出一行在跑的证据
+      final DateTime? busyStartedAt = _busyStartedAt;
+      if (!provider.isBusy || busyStartedAt == null) return null;
+      final int elapsed = DateTime.now().difference(busyStartedAt).inSeconds;
+      return SettingTile(
+        icon: Icons.cloud_sync_outlined,
+        title: '正在读取云端文件清单',
+        subtitle: '比对完成后才会开始传输 · 已用时 $elapsed 秒',
+        accentColor: Theme.of(context).colorScheme.tertiary,
+      );
+    }
 
     // 已完成数量变化时才重置停滞计时，两次数值变化之间即单个文件的耗时
     final done = progress?.done ?? 0;
@@ -441,47 +465,80 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
 
   /// 底部操作按钮行：手动触发一次同步
   Widget _buildSyncActionRow(BuildContext context, CloudSyncProvider provider) {
-    /// 同步进行中显示的加载指示器
-    const loadingIndicator = SizedBox(
-      width: 16,
-      height: 16,
-      child: CircularProgressIndicator(strokeWidth: 2),
-    );
+  /// 同步进行中显示的加载指示器
+  const loadingIndicator = SizedBox(
+    width: 16, height: 16,
+    child: CircularProgressIndicator(strokeWidth: 2),
+  );
 
-    // 冷却期内服务端必定继续拒绝，按钮直接禁用，避免用户白点一轮再看到失败提示
-    final coolingDown = provider.syncCooldownRemaining != null;
-    // 同步进行中两个入口都要禁用：预演会再发一轮远端列举，与正在跑的任务并发
-    // 抢同一份请求配额；立即同步只会复用在跑的那一轮，点了也看不到新反馈
-    final syncing = provider.isSyncing;
-    final canSync =
-        provider.isConnected && !provider.isBusy && !coolingDown && !syncing;
-    // 预演同样要拉取远端清单并消耗配额，冷却期内一并禁用，
-    // 否则用户仍能通过预演继续撞限流
-    final canPreview =
-        provider.isConnected && !provider.isBusy && !syncing && !coolingDown;
+  // 冷却期内服务端必定继续拒绝，按钮直接禁用，避免用户白点一轮再看到失败提示
+  final coolingDown = provider.syncCooldownRemaining != null;
+  // 同步进行中两个入口都要禁用：预演会再发一轮远端列举，与正在跑的任务并发
+  // 抢同一份请求配额；立即同步只会复用在跑的那一轮，点了也看不到新反馈
+  final syncing = provider.isSyncing;
+  final canSync =
+      provider.isConnected && !provider.isBusy && !coolingDown && !syncing;
+  // 预演同样要拉取远端清单并消耗配额，冷却期内一并禁用，
+  // 否则用户仍能通过预演继续撞限流
+  final canPreview =
+      provider.isConnected && !provider.isBusy && !syncing && !coolingDown;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          if (provider.isBusy) ...[loadingIndicator, const SizedBox(width: 12)],
-          // 预演只比对差异、不传输文件，代价远低于直接同步：
-          // 改动较多时可以先看清规模，再决定是否立即同步
-          TextButton(
-            onPressed: canPreview ? () => _previewSync(context) : null,
-            child: const Text('同步预演'),
+  // 按钮禁用时说明原因：只把按钮变灰，用户分辨不出是没连上、正在读清单
+  // 还是正在同步，容易反复点按以为界面卡住
+  final String? disabledHint = !provider.isConnected
+      ? '未连接云端，先在「服务连接」中完成配置'
+      : syncing
+          ? '同步进行中，完成后可再次手动同步'
+          : provider.isBusy
+              ? '正在读取云端清单，完成后再操作'
+              : null;
+
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        if (disabledHint != null) ...[
+          Text(
+            disabledHint,
+            textAlign: TextAlign.right,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.outline,
+                ),
           ),
-          const SizedBox(width: 8),
-          FilledButton.icon(
-            onPressed: canSync ? () => _syncNow(context) : null,
-            icon: const Icon(Icons.sync, size: 16),
-            label: Text(syncing ? '同步中' : '立即同步'),
-          ),
+          const SizedBox(height: 8),
         ],
-      ),
-    );
-  }
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            if (provider.isBusy) ...[
+              loadingIndicator,
+              const SizedBox(width: 12),
+            ],
+            TextButton(
+              onPressed: canPreview ? () => _previewSync(context) : null,
+              child: const Text('同步预演'),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              onPressed: canSync ? () => _syncNow(context) : null,
+              icon: const Icon(Icons.sync, size: 16),
+              // 预演与连接期间按钮同样不可点，文案要跟着变，
+              // 否则灰着的按钮写着「立即同步」看不出正在等谁
+              label: Text(
+                syncing
+                    ? '同步中'
+                    : provider.isBusy
+                        ? '准备中'
+                        : '立即同步',
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
 
   /// 格式化同步时间的显示文本
   String _formatTime(DateTime time) {

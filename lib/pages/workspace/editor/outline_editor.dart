@@ -542,6 +542,9 @@ class OutlineEditorState extends State<OutlineEditor>
     _titleController = TextEditingController(text: widget.title);
     // 标题输入框会被工具面板夺走焦点，登记后才能把名字插进标题并归还光标
     EditorFocusKeep.trackTitleInput(_titleFocusNode, _titleController);
+    // 焦点互斥：标题、大纲正文与各节点输入框同时持焦会在多处各画一个光标
+    _titleFocusNode.addListener(_onTitleFocusNodeChanged);
+    _editorFocusNode.addListener(_onEditorFocusNodeChanged);
 
     // 初始化批量选择滑选交互控制器，按住行尾竖条滑动时按区间连续选中或取消途经节点
     _batchSelectionController = BatchSelectionController(
@@ -1363,10 +1366,41 @@ class OutlineEditorState extends State<OutlineEditor>
       _focusNodes[node.id] = focusNode;
       // 登记输入节点：顶部快捷键、左右抽屉等操作让节点失焦后，仍需把光标还回原位
       EditorFocusKeep.track(focusNode);
+      // 节点拿到焦点后要让标题与其它节点让位，避免两处同时显示光标
+      focusNode.addListener(() => _claimInputFocus(focusNode));
     }
     // 预创建全局键，使未构建的节点也能被定位滚动
     if (!_nodeTileKeys.containsKey(node.id)) {
       _nodeTileKeys[node.id] = GlobalKey();
+    }
+  }
+
+  /// 标题焦点变化
+  void _onTitleFocusNodeChanged() {
+    if (_titleFocusNode.hasFocus) _claimInputFocus(_titleFocusNode);
+  }
+
+  /// 大纲正文焦点变化
+  void _onEditorFocusNodeChanged() {
+    if (_editorFocusNode.hasFocus) _claimInputFocus(_editorFocusNode);
+  }
+
+  /// 焦点互斥：谁拿到焦点，其余输入框立即让位
+  ///
+  /// Flutter 的焦点在同一作用域内本应互斥，但标题输入框、大纲正文与各节点
+  /// 输入框之间存在取焦点时序差（移动端正文在抬手后才请求焦点），失焦一侧
+  /// 有时会保留光标绘制；显式释放可以让「当前只有一处光标」始终成立。
+  void _claimInputFocus(FocusNode claimant) {
+    if (!claimant.hasFocus) return;
+    if (!identical(_titleFocusNode, claimant) && _titleFocusNode.hasFocus) {
+      _titleFocusNode.unfocus();
+    }
+    if (!identical(_editorFocusNode, claimant) && _editorFocusNode.hasFocus) {
+      _editorFocusNode.unfocus();
+    }
+    for (final FocusNode node in _focusNodes.values) {
+      if (identical(node, claimant)) continue;
+      if (node.hasFocus) node.unfocus();
     }
   }
 
