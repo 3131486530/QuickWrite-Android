@@ -537,12 +537,6 @@ class SyncSummary {
   /// 保留前若干项用于提示文案，便于直接定位是哪些文件没写进去
   final List<String> integrityMissingKeys;
 
-  /// 是否是用户自己点了中止而停下
-  ///
-  /// 与 [cancelled] 区分：那个是风险预检时用户没确认，属于没开始就停；
-  /// 这个是一边传一边被喊停，需要告诉用户已完成的部分照常保留
-  final bool userCancelled;
-
   const SyncSummary({
     required this.outcomes,
     this.abortedCount = 0,
@@ -555,7 +549,6 @@ class SyncSummary {
     this.risk,
     this.integrityIssueCount = 0,
     this.integrityMissingKeys = const [],
-    this.userCancelled = false,
   });
 
   /// 执行成功的数量
@@ -913,51 +906,6 @@ class SyncReport {
       conflictCopyPaths: conflictCopyPaths,
       conflictCopies: conflictCopies,
       failures: failures ?? this.failures,
-    );
-  }
-
-  /// 把上一次还没处理的冲突副本带进这份新报告
-  ///
-  /// 报告是整份覆盖写的：新一轮同步一完成，旧报告里没处理掉的副本就从界面上
-  /// 消失了，文件却仍躺在磁盘上，用户再没有处理入口。这里把旧副本合并进来，
-  /// 同一路径只保留一条，计数按合并后的数量算
-  SyncReport withPendingConflicts({
-    required List<SyncConflictCopy> copies,
-    required List<String> paths,
-  }) {
-    if (copies.isEmpty && paths.isEmpty) return this;
-
-    final seen = <String>{};
-    final mergedCopies = <SyncConflictCopy>[];
-    // 成对信息优先：只有成对记录才能安全地替换回正式文件
-    for (final copy in [...copies, ...conflictCopies]) {
-      if (seen.add(copy.copyPath)) mergedCopies.add(copy);
-    }
-    final mergedPaths = <String>[
-      for (final copy in mergedCopies) copy.copyPath,
-    ];
-    for (final path in [...paths, ...conflictCopyPaths]) {
-      if (!mergedPaths.contains(path)) mergedPaths.add(path);
-    }
-
-    return SyncReport(
-      finishedAt: finishedAt,
-      success: success,
-      message: message,
-      cancelled: cancelled,
-      rateLimited: rateLimited,
-      uploadCount: uploadCount,
-      downloadCount: downloadCount,
-      deleteRemoteCount: deleteRemoteCount,
-      conflictCount: mergedPaths.length,
-      failedCount: failedCount,
-      abortedCount: abortedCount,
-      abortedKeys: abortedKeys,
-      integrityIssueCount: integrityIssueCount,
-      integrityMissingKeys: integrityMissingKeys,
-      conflictCopyPaths: mergedPaths,
-      conflictCopies: mergedCopies,
-      failures: failures,
     );
   }
 

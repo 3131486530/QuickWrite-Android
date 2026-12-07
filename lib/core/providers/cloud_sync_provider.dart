@@ -33,11 +33,6 @@ class CloudSyncProvider extends ChangeNotifier {
   /// 避免同步进行中还能点「同步预演」再发一轮远端列举
   bool get isSyncing => _service.isSyncing;
 
-  /// 是否已请求中止当前同步
-  ///
-  /// 界面据此把「取消」切成「正在停止」，避免连点后又以为没生效
-  bool get isCancelRequested => _service.isCancelRequested;
-
   /// 上次同步时间（null 表示尚未同步过）
   DateTime? get lastSyncTime => _service.lastSyncTime;
 
@@ -133,11 +128,6 @@ class CloudSyncProvider extends ChangeNotifier {
 
   /// 执行一次完整同步
   Future<CloudSyncResult> syncNow() => _service.syncNow();
-
-  /// 中止当前这轮同步
-  ///
-  /// 已在传输的文件会传完，没轮到的项留到下次同步，不会丢内容
-  void cancelSync() => _service.cancelSync();
 
   /// 清空云端同步数据
   Future<CloudSyncResult> clearRemoteData() => _service.clearRemoteData();

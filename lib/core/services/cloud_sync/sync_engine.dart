@@ -82,12 +82,9 @@ class SyncEngine {
   /// [onProgress] 用于上报正文文件的同步进度，参数依次为已处理数量与总数
   /// [onConfirmRisk] 在首次同步或影响面过大时调用，返回 false 表示用户未确认，
   /// 此时只完成元数据合并，正文传输会被中止
-  /// [shouldCancel] 由界面发起的主动中止：返回 true 后不再派发新任务，
-  /// 已在传输中的文件会传完，未轮到的项照旧记下键留到下次同步
   Future<SyncSummary> sync({
     void Function(int done, int total)? onProgress,
     Future<bool> Function(SyncRiskAssessment risk)? onConfirmRisk,
-    bool Function()? shouldCancel,
   }) async {
     final isar = await _requireIsar();
 
@@ -163,27 +160,12 @@ class SyncEngine {
       });
     }
 
-    // 用户主动中止时同样要停止派发：已在传输中的文件照常传完，
-    // 没轮到的项走下面的 abortedKeys 记录，下次同步自动重新纳入
-    var userCancelled = false;
-    // 元数据合并可能耗时几十秒，用户在这段时间点取消同样要立刻生效：
-    // 计划为空时根本不会进入派发流程，只靠下面的 shouldStop 会把取消吞掉，
-    // 最后还报一句「两端内容一致」
-    if (shouldCancel?.call() ?? false) {
-      userCancelled = true;
-    }
     final outcomes = await _runWithLimit(
       tasks,
       _maxConcurrency,
-      () {
-        if (rateLimited) return true;
-        if (userCancelled) return true;
-        if (shouldCancel?.call() ?? false) {
-          userCancelled = true;
-          return true;
-        }
-        return false;
-      },
+      // 限流后不再派发新任务，已在传输的文件照常传完，
+      // 没轮到的项走下面的 abortedKeys 记录，下次同步自动重新纳入
+      () => rateLimited,
       onProgress: onProgress,
     );
     // 限流后不再派发新任务，计划里没轮到的那批要记下键：
@@ -208,7 +190,6 @@ class SyncEngine {
       risk: risk,
       integrityIssueCount: integrityMissingKeys.length,
       integrityMissingKeys: integrityMissingKeys,
-      userCancelled: userCancelled,
     );
   }
 

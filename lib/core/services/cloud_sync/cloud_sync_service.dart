@@ -80,11 +80,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 切换为「正在同步」，而不必等待后续进度通知
   bool _isSyncing = false;
 
-  /// 是否已请求中止本轮同步
-  ///
-  /// 每轮同步开始时复位，只由 [cancelSync] 置位，由引擎在派发下一项前读取
-  bool _cancelRequested = false;
-
   /// 同步执行期间是否又发生了本地变更
   ///
   /// 实时同步要求「每次保存都同步」，同步进行中的保存不能直接丢弃，
@@ -175,25 +170,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 与 [isBusy] 不同，连接测试与同步预演不计入同步中，
   /// 仅表示本地与云端的同步流程正在推进
   bool get isSyncing => _mirroredSyncing ?? _isSyncing;
-
-  /// 用户是否已请求中止当前这轮同步
-  ///
-  /// 界面据此把「取消」切成「正在停止」，避免连点
-  bool get isCancelRequested => _cancelRequested;
-
-  /// 请求中止当前这轮同步
-  ///
-  /// 只置标志，不强行打断正在传输的文件：并发池里已在跑的几项会自然传完，
-  /// 没轮到的项记成「待下次同步」，下次同步自动重新纳入。
-  /// 没有同步在进行时调用不产生效果
-  void cancelSync() {
-    // 判定用真实执行状态：isSyncing 可能被外部镜像覆盖（镜像更新滞后时
-    // 会让取消请求被静默丢掉，用户点了却没反应）
-    if (_runningSync == null && !_isSyncing) return;
-    if (_cancelRequested) return;
-    _cancelRequested = true;
-    notifyListeners();
-  }
 
   /// 是否存在尚未同步到云端的本地改动
   ///
@@ -340,7 +316,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     // 风险预检未确认属于等待用户操作，不计入失败
     final lastReport = _config.lastSyncReport;
     if (lastReport != null && !lastReport.success) {
-      // 未完成（出错或被取消）说明计划没落地，本地仍可能有没推上去的内容；
+      // 未完成（出错或被限流中断）说明计划没落地，本地仍可能有没推上去的内容；
       // 只有此前成功同步过才需要在这里补标记，首次同步本就按未同步处理
       if (_config.lastSyncTime != null) {
         _setHasUnsyncedChanges(true);
@@ -636,8 +612,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     _localChangePending = false;
-    // 上一轮的取消标记不能带进新一轮，否则刚点开始就会立刻停
-    _cancelRequested = false;
     // 先标记进入同步流程并立即通知：元数据合并阶段没有任何进度回调，
     // 若等到首个进度再刷新，界面会在这段时间里一直显示成「没在同步」
     _isSyncing = true;
@@ -645,16 +619,11 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     final future = _executeSync();
     _runningSync = future;
     return future.whenComplete(() {
-      // 本轮是否被用户叫停：复位前先记下，用来决定要不要补同步
-      final cancelled = _cancelRequested;
       _runningSync = null;
       _isSyncing = false;
-      // 同步已结束，「正在停止」的按钮状态要随之一并回落
-      _cancelRequested = false;
       // 同步任务已结束，通知界面同步状态由「正在同步」回落
       notifyListeners();
-      // 用户刚点了停，此时再自动补一轮等于把取消变成「重新开始」
-      if (!cancelled) _scheduleFollowUpSync();
+      _scheduleFollowUpSync();
     });
   }
 
@@ -708,8 +677,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       final summary = await engine.sync(
         onProgress: _onSyncProgress,
         onConfirmRisk: _confirmRisk,
-        // 界面点了取消后不再派发新任务，已在传输的文件传完即止
-        shouldCancel: () => _cancelRequested,
       );
 
       // 未获得确认时保留待确认状态，由界面引导用户手动触发
@@ -740,13 +707,8 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       _setHasUnsyncedChanges(
         summary.failedCount > 0 || summary.abortedCount > 0,
       );
-      // 有项目同步失败或被中断时，同步过程本身未完整成功。
-      // 用户主动取消时只要没有真实失败项就不算失败：否则设置页会一直标红，
-      // 而用户只是中途叫停了这轮同步
-      _setSyncFailed(
-        summary.failedCount > 0 ||
-            (summary.abortedCount > 0 && !summary.userCancelled),
-      );
+      // 有项目同步失败或被中断时，同步过程本身未完整成功
+      _setSyncFailed(summary.failedCount > 0 || summary.abortedCount > 0);
 
       // 为本机版本另存出冲突副本时立即提醒用户，避免副本只留在磁盘上被忽略
       final conflicts = summary.conflictCopies;
@@ -818,7 +780,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     // 没有实际变化就不落盘，避免每次关闭对话框都写一遍配置
     if (identical(remaining, report)) return;
 
-    await _persistSyncReport(remaining, carryPendingConflicts: false);
+    await _persistSyncReport(remaining);
     notifyListeners();
   }
 
@@ -843,7 +805,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     // 各消减方法在没命中时都原样返回，据此判断是否真的变了
     if (identical(report, before)) return;
 
-    await _persistSyncReport(report, carryPendingConflicts: false);
+    await _persistSyncReport(report);
     notifyListeners();
   }
 
@@ -851,25 +813,8 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// 报告与配置一起落盘，写盘失败只影响界面上能看到的明细，
   /// 不改变本次同步本身的成败判定
-  ///
-  /// [carryPendingConflicts] 表示这是一份新同步的结果，需要接手上一份报告里
-  /// 还没处理的冲突副本；用户就地勾销报告条目时必须传 false，否则刚处理掉的
-  /// 副本会被旧报告重新带回来，怎么点都消不掉
-  Future<void> _persistSyncReport(
-    SyncReport report, {
-    bool carryPendingConflicts = true,
-  }) async {
-    // 上一份报告里还没处理的冲突副本要一起带过来：报告是整份覆盖写的，
-    // 用户常常隔一两次同步才回头处理副本，直接覆盖会让这些文件从界面上消失，
-    // 只剩一堆没人知道的文件躺在磁盘上
-    final previous = _config.lastSyncReport;
-    _config.lastSyncReport =
-        !carryPendingConflicts || previous == null
-        ? report
-        : report.withPendingConflicts(
-            copies: previous.conflictCopies,
-            paths: previous.conflictCopyPaths,
-          );
+  Future<void> _persistSyncReport(SyncReport report) async {
+    _config.lastSyncReport = report;
     try {
       await _config.saveConfig();
     } catch (e) {
@@ -1202,11 +1147,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 中途被限流中止时已完成的项目照常计入，剩余项目留待下次同步，
   /// 这种情况上层仍按成功处理，但调度器必须拉长下一次尝试的间隔
   bool _isThrottledSummary(SyncSummary summary) {
-    // 用户主动取消同样会留下未处理项，但那不是服务端限流：
-    // 误记一次冷却，下一轮同步就会被自己的冷却挡回去，像是取消后不能马上重来
-    if (summary.userCancelled) {
-      return summary.outcomes.any((outcome) => outcome.rateLimited);
-    }
     if (summary.abortedCount > 0) return true;
     return summary.outcomes.any((outcome) => outcome.rateLimited);
   }
@@ -1217,20 +1157,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     if (summary.cancelled) {
       return '本次同步未执行：${summary.risk?.reason ?? '本次同步改动较大'}。'
           '可在云同步页面重新发起';
-    }
-
-    if (summary.userCancelled) {
-      final done = summary.doneCount > 0
-          ? '已同步 ${summary.doneCount} 个文件，'
-          : '';
-      if (summary.abortedCount > 0) {
-        return '已取消本次同步：$done剩余 ${summary.abortedCount} 个留到下次同步自动继续';
-      }
-      // 没有未处理项时（在比对阶段就停下、或刚好传完最后一项），
-      // 不能再提「剩余内容」，否则用户会以为还有东西留在本地没上去
-      return summary.doneCount > 0
-          ? '已取消本次同步：本轮 ${summary.doneCount} 个文件已全部传完'
-          : '已取消本次同步：两端内容无需传输';
     }
 
     if (!summary.hasChanges) {
