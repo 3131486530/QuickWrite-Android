@@ -121,6 +121,22 @@ class UpdateService {
   static const String releasesPageUrl =
       'https://github.com/$_owner/$_githubRepo/releases/tag/$_releaseTag';
 
+  /// GitHub 发布包的加速镜像前缀
+  ///
+  /// GitHub 直连在部分网络下速度极慢甚至超时，下载前会先并行做一次
+  /// 小分片测速，再按实测速度从快到慢依次尝试，避免死等慢通道
+  static const List<String> _downloadMirrors = [
+    'https://hk.gh-proxy.com/',
+    'https://gh-proxy.com/',
+    'https://ghfast.top/',
+    'https://edgeone.gh-proxy.com/',
+  ];
+
+  /// 测速分片大小（512KB）
+  ///
+  /// 分片越小判定越快、流量越省；实测该体积足以区分直连与镜像的差距
+  static const int _probeBytes = 512 * 1024;
+
   /// 更新源列表
   ///
   /// 只保留自建安卓构建仓库的固定 tag，避免误报上游版本
@@ -236,36 +252,144 @@ class UpdateService {
   }
 
   /// 将资产下载到本地并返回保存路径
+  ///
+  /// 下载前先对各加速通道做小分片测速，优先走最快的一条；
+  /// 某条通道中途失败时自动换下一条，直到全部失败才抛错
   static Future<String> _downloadToFile(
     UpdateAsset asset, {
     void Function(double? progress)? onProgress,
     UpdateCancelToken? cancelToken,
   }) async {
     final savePath = await _resolveSavePath(asset.name);
+    final urls = await _rankDownloadUrls(asset.downloadUrl, cancelToken?.raw);
 
-    final downloadDio = Dio(
+    DioException? lastError;
+    for (final url in urls) {
+      if (cancelToken?.raw.isCancelled ?? false) {
+        throw const UpdateCancelledException();
+      }
+
+      final downloadDio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(minutes: 30),
+          headers: {'User-Agent': 'QuickWrite'},
+        ),
+      );
+
+      try {
+        await downloadDio.download(
+          url,
+          savePath,
+          cancelToken: cancelToken?.raw,
+          onReceiveProgress: (received, total) {
+            onProgress?.call(total > 0 ? received / total : null);
+          },
+        );
+
+        // 镜像可能在异常时返回错误页，按发布资产大小校验，避免装到坏包
+        final length = await File(savePath).length();
+        if (asset.size > 0 && length != asset.size) {
+          lastError = DioException(
+            requestOptions: RequestOptions(path: url),
+            error: '文件大小不符：期望 ${asset.size}，实际 $length',
+          );
+          onProgress?.call(0);
+          continue;
+        }
+
+        return savePath;
+      } on DioException catch (e) {
+        if (CancelToken.isCancel(e)) throw const UpdateCancelledException();
+        lastError = e;
+        // 换通道重来，进度归零避免回退时的视觉错乱
+        onProgress?.call(0);
+      } finally {
+        downloadDio.close(force: true);
+      }
+    }
+
+    throw UpdateException(
+      lastError == null
+          ? '下载失败，请稍后重试'
+          : _describeError(lastError),
+    );
+  }
+
+  /// 生成候选下载地址
+  ///
+  /// 仅 GitHub 发布包可套用加速镜像，其余地址原样使用
+  static List<String> _candidateDownloadUrls(String url) {
+    final isGithub = url.startsWith('https://github.com/') ||
+        url.startsWith('http://github.com/');
+    if (!isGithub) return [url];
+    return [
+      for (final mirror in _downloadMirrors) '$mirror$url',
+      url,
+    ];
+  }
+
+  /// 按实测速度对候选下载地址排序
+  ///
+  /// 并行测速后把可用通道按速度降序排列，测速全失败时退回原始顺序
+  static Future<List<String>> _rankDownloadUrls(
+    String url,
+    CancelToken? cancelToken,
+  ) async {
+    final candidates = _candidateDownloadUrls(url);
+    if (candidates.length <= 1) return candidates;
+
+    final speeds = await Future.wait(
+      candidates.map((candidate) => _probeSpeed(candidate, cancelToken)),
+    );
+
+    final ranked = <int>[
+      for (var i = 0; i < candidates.length; i++)
+        if (speeds[i] > 0) i,
+    ]..sort((a, b) => speeds[b].compareTo(speeds[a]));
+
+    if (ranked.isEmpty) return candidates;
+
+    return [
+      for (final index in ranked) candidates[index],
+      for (var i = 0; i < candidates.length; i++)
+        if (!ranked.contains(i)) candidates[i],
+    ];
+  }
+
+  /// 对单个地址做小分片测速，返回字节/秒（失败返回 0）
+  ///
+  /// 只取前 [_probeBytes] 字节，既能反映真实带宽又避免浪费流量
+  static Future<double> _probeSpeed(String url, CancelToken? cancelToken) async {
+    final probeDio = Dio(
       BaseOptions(
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(minutes: 30),
-        headers: {'User-Agent': 'QuickWrite'},
+        connectTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(seconds: 12),
+        headers: {
+          'User-Agent': 'QuickWrite',
+          'Range': 'bytes=0-${_probeBytes - 1}',
+        },
       ),
     );
 
+    final stopwatch = Stopwatch()..start();
     try {
-      await downloadDio.download(
-        asset.downloadUrl,
-        savePath,
-        cancelToken: cancelToken?.raw,
-        onReceiveProgress: (received, total) {
-          onProgress?.call(total > 0 ? received / total : null);
-        },
+      final response = await probeDio.get<List<int>>(
+        url,
+        cancelToken: cancelToken,
+        options: Options(responseType: ResponseType.bytes),
       );
-    } on DioException catch (e) {
-      if (CancelToken.isCancel(e)) throw const UpdateCancelledException();
-      throw UpdateException(_describeError(e));
-    }
+      stopwatch.stop();
 
-    return savePath;
+      final bytes = response.data?.length ?? 0;
+      final seconds = stopwatch.elapsedMicroseconds / Duration.microsecondsPerSecond;
+      if (bytes <= 0 || seconds <= 0) return 0;
+      return bytes / seconds;
+    } on DioException {
+      return 0;
+    } finally {
+      probeDio.close(force: true);
+    }
   }
 
   /// 在其他更新源中查找与 [asset] 同名的资产
