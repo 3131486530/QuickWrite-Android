@@ -484,11 +484,28 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   }
 
   /// 同步预演：比对差异但不传输文件，明细以对话框呈现
+  ///
+  /// 看完预演往往就是要同步，弹窗里直接给出入口；预演本身要等一轮远端
+  /// 列举，期间状态可能已经变了（限流冷却、别的入口刚发起同步），
+  /// 真正执行前再核一次，避免用户点了却看到「正在同步」「已被限流」
   Future<void> _previewSync(BuildContext context) async {
-    final result = await context.read<CloudSyncProvider>().previewPlan();
+    final provider = context.read<CloudSyncProvider>();
+    final result = await provider.previewPlan();
     if (!context.mounted) return;
 
-    await showSyncPreviewDialog(context, result);
+    final goSync = await showSyncPreviewDialog(
+      context,
+      result,
+      canSync: provider.isConnected && !provider.isBusy,
+    );
+    if (!goSync || !context.mounted) return;
+    if (!provider.isConnected ||
+        provider.isBusy ||
+        provider.isSyncing ||
+        provider.syncCooldownRemaining != null) {
+      return;
+    }
+    await _syncNow(context);
   }
 
   /// 立即同步：手动执行一次完整的同步流程

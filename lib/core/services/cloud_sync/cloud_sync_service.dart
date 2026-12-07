@@ -781,7 +781,25 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     if (identical(remaining, report)) return;
 
     await _persistSyncReport(remaining);
+    _clearSyncFailedIfNoPendingWork(remaining);
     notifyListeners();
+  }
+
+  /// 待办全部处理完后解除失败标记
+  ///
+  /// 失败明细、未确认文件、因限流没轮到的文件与冲突副本都是留给用户
+  /// 事后核对的项目，逐条处理完却还在状态行标红「上次同步未完成」，
+  /// 等于一直提示一个已经查过的问题。报告自己的 success 保持原值，
+  /// 历史留痕与「上次同步」的说明都不受影响
+  void _clearSyncFailedIfNoPendingWork(SyncReport report) {
+    if (!_lastSyncFailed) return;
+    if (report.failedCount > 0 ||
+        report.abortedCount > 0 ||
+        report.integrityIssueCount > 0 ||
+        report.conflictCount > 0) {
+      return;
+    }
+    _setSyncFailed(false);
   }
 
   /// 记录用户已经确认过的报告条目
@@ -806,6 +824,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     if (identical(report, before)) return;
 
     await _persistSyncReport(report);
+    _clearSyncFailedIfNoPendingWork(report);
     notifyListeners();
   }
 

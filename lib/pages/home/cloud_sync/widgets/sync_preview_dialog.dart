@@ -5,14 +5,20 @@ import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 ///
 /// 预演不改动任何内容，这里只是把「将要动到哪些文件」摊开，
 /// 让用户在点下立即同步之前就能核对规模与对象
-Future<void> showSyncPreviewDialog(
+/// 返回 true 表示用户在明细里选择了立即同步
+///
+/// 核对完规模却必须退出弹窗再点一次同步，多一步也容易让人放弃；
+/// 待处理项目较多时直接给出入口，是否真的执行由调用方再核一次状态
+Future<bool> showSyncPreviewDialog(
   BuildContext context,
-  SyncPreviewResult result,
-) {
-  return showDialog<void>(
+  SyncPreviewResult result, {
+  bool canSync = false,
+}) async {
+  final goSync = await showDialog<bool>(
     context: context,
-    builder: (context) => SyncPreviewDialog(result: result),
+    builder: (context) => SyncPreviewDialog(result: result, canSync: canSync),
   );
+  return goSync ?? false;
 }
 
 /// 同步预演明细对话框
@@ -20,7 +26,16 @@ class SyncPreviewDialog extends StatelessWidget {
   /// 预演结果
   final SyncPreviewResult result;
 
-  const SyncPreviewDialog({super.key, required this.result});
+  /// 是否允许在明细里直接发起同步
+  ///
+  /// 冷却期、同步进行中等情况下由调用方传 false，弹窗只做展示
+  final bool canSync;
+
+  const SyncPreviewDialog({
+    super.key,
+    required this.result,
+    this.canSync = false,
+  });
 
   /// 每组最多列出的条目数
   ///
@@ -71,9 +86,15 @@ class SyncPreviewDialog extends StatelessWidget {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => Navigator.of(context).pop(false),
           child: const Text('关闭'),
         ),
+        // 两端完全一致时不摆同步按钮：点了也只是空转一轮，还多消耗一次请求配额
+        if (canSync && !failed && (result.plan?.hasChanges ?? false))
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('立即同步'),
+          ),
       ],
     );
   }
