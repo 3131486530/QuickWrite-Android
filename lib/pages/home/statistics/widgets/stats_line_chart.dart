@@ -422,6 +422,9 @@ class _LineChartPainter extends CustomPainter {
       canvas.drawCircle(offset, dotRadius, dotPaint);
     }
 
+    // 绘制日均参考线（在折线与数据点之上，方便直接比较当天与均值）
+    _drawAverageGuide(canvas, plotLeft, plotRight, plotTop, plotBottom, plotHeight, yMax);
+
     // 绘制 X 轴标签（数据点过多时隔点显示）
     final labelInterval = _xLabelInterval(points.length);
     for (int i = 0; i < points.length; i++) {
@@ -438,6 +441,54 @@ class _LineChartPainter extends CustomPainter {
     if (hoveredIndex >= 0 && hoveredIndex < pointOffsets.length) {
       _drawHoverGuide(canvas, hoveredIndex, pointOffsets, plotTop, plotBottom);
     }
+  }
+
+  /// 绘制日均参考线：水平虚线 + 右端「日均」标注
+  void _drawAverageGuide(
+    Canvas canvas,
+    double plotLeft,
+    double plotRight,
+    double plotTop,
+    double plotBottom,
+    double plotHeight,
+    int yMax,
+  ) {
+    if (points.isEmpty || yMax <= 0) return;
+    var total = 0;
+    for (final point in points) {
+      total += point.value;
+    }
+    final average = total / points.length;
+    // 均值为 0 说明整段没有码字，或均值超出上限时无需绘制
+    if (average <= 0 || average >= yMax) return;
+
+    final y = plotBottom - plotHeight * (average / yMax);
+    final dashPaint = Paint()
+      ..color = lineColor.withValues(alpha: 0.5)
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
+    final dashPath = Path();
+    double x = plotLeft;
+    const dashWidth = 5.0;
+    const gapWidth = 4.0;
+    while (x < plotRight) {
+      final end = x + dashWidth > plotRight ? plotRight : x + dashWidth;
+      dashPath.moveTo(x, y);
+      dashPath.lineTo(end, y);
+      x += dashWidth + gapWidth;
+    }
+    canvas.drawPath(dashPath, dashPaint);
+
+    // 标注贴在参考线右端，压到顶部时不超出绘图区
+    final tp = TextPainter(
+      text: TextSpan(
+        text: '日均 ${valueFormatter(average.round())}',
+        style: labelStyle.copyWith(color: lineColor.withValues(alpha: 0.85)),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final labelY = y - tp.height - 2 < plotTop ? y + 2 : y - tp.height - 2;
+    tp.paint(canvas, Offset(plotRight - tp.width, labelY));
   }
 
   /// 绘制悬停指示：竖直虚线 + 高亮点

@@ -16,6 +16,7 @@ class OverviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final bool isMobile = PlatformCapabilities.isMobile;
     // 日均按有码字活动的天数计算，没有活动时给 0，避免除零
     final int dailyAverage =
@@ -74,6 +75,25 @@ class OverviewCard extends StatelessWidget {
             SizedBox(height: isMobile ? 12 : 16),
             // 移动端每行 2 项，桌面端每行 4 项：数值与四字标签都不会被挤压
             ..._buildGrid(items, perRow: isMobile ? 2 : 4),
+            // 全空时给一句引导，避免一排 0 看不出接下来会有什么
+            if (stats.writingDays == 0 &&
+                stats.totalWordsAdded == 0 &&
+                stats.totalDurationSeconds == 0) ...[
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.lightbulb_outline_rounded, size: 16, color: colorScheme.outline),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '开始码字后，这里会自动累积创作天数、累计字数与累计时长',
+                      style: context.bodySmall?.copyWith(color: colorScheme.outline),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

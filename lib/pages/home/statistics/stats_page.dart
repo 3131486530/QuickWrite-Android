@@ -435,7 +435,8 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
       if (stat.wordsAdded > 0) activeDays++;
       if (stat.wordsAdded > peak) peak = stat.wordsAdded;
     }
-    if (total == 0) return '区间内还没有记录';
+    // 图表自身有空态提示，这里再写一遍会重复
+    if (total == 0) return '';
     final average = total ~/ stats.length;
     return '合计 ${WordCountUtils.formatWordCountShort(total, wanThreshold: 100000)} 字'
         ' · 日均 ${WordCountUtils.formatWordCountShort(average, wanThreshold: 100000)} 字'
@@ -452,7 +453,8 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
       total += stat.durationSeconds;
       if (stat.durationSeconds > peak) peak = stat.durationSeconds;
     }
-    if (total == 0) return '区间内还没有记录';
+    // 图表自身有空态提示，这里再写一遍会重复
+    if (total == 0) return '';
     final average = total ~/ stats.length;
     return '合计 ${_formatDurationText(total)}'
         ' · 日均 ${_formatDurationText(average)}'
