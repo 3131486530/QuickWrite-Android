@@ -80,6 +80,12 @@ class SyncScheduler {
   /// 当前连续限流次数
   int get throttleCount => _throttleCount;
 
+  /// 本轮冷却期内是否有同步请求被暂缓
+  ///
+  /// 冷却结束会自动补一次，界面据此说明「结束后会自动补同步」，
+  /// 避免用户以为这次改动要等到下一个同步间隔才会推上去
+  bool get hasDeferredSync => _skippedDuringCooldown;
+
   /// 通知本地内容发生了变化
   ///
   /// 实时同步已下线，本地保存不再触发同步，此方法保留为空实现以兼容既有调用点；

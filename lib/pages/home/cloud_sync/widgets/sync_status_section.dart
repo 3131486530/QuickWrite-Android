@@ -271,10 +271,21 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
     final remaining = provider.syncCooldownRemaining;
     if (remaining == null) return null;
 
+    // 光说「自动恢复」有两个看不出来的问题：
+    // 一是冷却时长会随连续限流次数逐级拉长，用户会以为这次格外久；
+    // 二是冷却结束后会自动补一次同步，不说清就会以为改动还要等下一轮
+    final notes = <String>[
+      if (provider.syncThrottleCount >= 2)
+        '本次已是连续第 ${provider.syncThrottleCount} 次限流，冷却时间会逐级拉长',
+      if (provider.hasDeferredAutoSync)
+        '期间被暂缓的同步会在冷却结束后自动补一次',
+    ];
+    final base = '${_formatDuration(remaining)} 后自动恢复，期间同步与预演暂停';
+
     return SettingTile(
       icon: Icons.hourglass_empty_outlined,
       title: '云端限流中',
-      subtitle: '${_formatDuration(remaining)} 后自动恢复，期间同步与预演暂停',
+      subtitle: notes.isEmpty ? base : '$base\n${notes.join('；')}',
       accentColor: Theme.of(context).colorScheme.tertiary,
     );
   }

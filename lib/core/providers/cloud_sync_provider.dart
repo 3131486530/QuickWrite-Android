@@ -59,6 +59,12 @@ class CloudSyncProvider extends ChangeNotifier {
   /// 云端限流冷却的剩余时长（null 表示未处于冷却期）
   Duration? get syncCooldownRemaining => _service.syncCooldownRemaining;
 
+  /// 连续限流次数（0 表示当前未限流）
+  int get syncThrottleCount => _service.syncThrottleCount;
+
+  /// 本轮冷却期内是否有同步请求被暂缓
+  bool get hasDeferredAutoSync => _service.hasDeferredAutoSync;
+
   /// 存储平台类型
   RemoteStorageKind get storageKind => _service.storageKind;
 

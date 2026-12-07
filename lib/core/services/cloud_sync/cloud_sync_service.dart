@@ -189,6 +189,17 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 避免用户把「限流退避」误认为同步故障
   Duration? get syncCooldownRemaining => _scheduler.cooldownRemaining;
 
+  /// 连续限流次数
+  ///
+  /// 冷却时长按次数逐级拉长（30 秒起，最长 10 分钟），界面据此说明
+  /// 为什么这一次要等更久，而不是把变长的冷却当成新的故障
+  int get syncThrottleCount => _scheduler.throttleCount;
+
+  /// 本轮冷却期内是否有同步请求被暂缓
+  ///
+  /// 为真表示冷却结束后会自动补一次同步，界面需要把这件事说出来
+  bool get hasDeferredAutoSync => _scheduler.hasDeferredSync;
+
   /// 自动同步当前是否生效
   ///
   /// 实时同步已下线，本地保存不再触发同步，因此这里只表示
