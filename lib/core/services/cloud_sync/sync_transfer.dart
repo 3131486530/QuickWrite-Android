@@ -365,8 +365,10 @@ class SyncTransfer {
       // 先落盘再以文件流解包，避免整包字节与解包结果同时驻留内存
       await _storage.downloadFile(remotePath, archiveFile.path);
       final content = unpackArchiveFile(archiveFile);
-      verifyArchiveContent(content);
-      return content;
+      // 旧版本可能打出"清单哈希过期"的包：正文完好，但清单沿用扫描时的旧哈希。
+      // 这类包若按损坏处理，会让同步永久停在失败状态，因此按真实内容修正清单后继续；
+      // 基线随之记录修正后的清单标识，下一轮同步会把自洽的新包推回远端
+      return verifyArchiveContent(content, repairStaleManifest: true);
     } finally {
       try {
         if (await tempDir.exists()) {

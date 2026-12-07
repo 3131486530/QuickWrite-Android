@@ -159,23 +159,23 @@ ChapterArchiveManifest buildManifest(List<ChapterArchiveSource> sources) {
 ///
 /// 归档内含清单文件与各章节正文，正文以章节 UUID 命名，
 /// 与本地文件名解耦，使本地重命名章节不会影响归档内容。
-/// 各条目直接写入目标文件，避免整包在内存中拼装
-Future<void> packArchiveToFile(
+/// 各条目逐个写入目标文件，避免整包在内存中拼装
+///
+/// 清单里的哈希与体积按打包时磁盘上的真实内容重算后返回，
+/// 不再沿用调用方传入的清单：索引中的哈希可能来自上一次扫描，
+/// 若章节在扫描后又被保存过，沿用旧哈希会打出正文与清单不一致的包，
+/// 下载侧逐章校验将永久失败。返回值即包内实际生效的清单
+Future<ChapterArchiveManifest> packArchiveToFile(
   File target,
   ChapterArchiveManifest manifest,
   List<ChapterArchiveSource> sources,
 ) async {
   final sourceByUuid = {for (final source in sources) source.uuid: source};
   final encoder = ZipFileEncoder();
+  final packedEntries = <ChapterManifestEntry>[];
 
   encoder.create(target.path);
   try {
-    // 先放入清单，便于下载后无需遍历全部条目即可完成校验
-    final manifestBytes = manifest.toBytes();
-    encoder.addArchiveFile(
-      ArchiveFile(kArchiveManifestFileName, manifestBytes.length, manifestBytes),
-    );
-
     for (final entry in manifest.entries) {
       final source = sourceByUuid[entry.uuid];
       if (source == null) continue;
@@ -183,9 +183,32 @@ Future<void> packArchiveToFile(
       final chapterFile = File(source.localPath);
       if (!await chapterFile.exists()) continue;
 
-      // addFile 直接读取磁盘内容写入 ZIP，不把章节正文读入内存
-      encoder.addFile(chapterFile, entry.entryName);
+      // 章节正文只从磁盘读取一次：写入包内的字节与清单登记的哈希同源，
+      // 从根本上保证包内清单与正文一致（单章正文很小，逐个装载可接受）
+      final bytes = await chapterFile.readAsBytes();
+      encoder.addArchiveFile(
+        ArchiveFile(entry.entryName, bytes.length, bytes),
+      );
+      packedEntries.add(
+        ChapterManifestEntry(
+          uuid: entry.uuid,
+          hash: sha256.convert(bytes).toString(),
+          size: bytes.length,
+        ),
+      );
     }
+
+    // 清单最后写入：此时各章节的真实哈希已经确定；
+    // 下载侧按条目名查找清单，与清单在包内的位置无关
+    final resolved = ChapterArchiveManifest(
+      version: manifest.version,
+      entries: packedEntries,
+    );
+    final manifestBytes = resolved.toBytes();
+    encoder.addArchiveFile(
+      ArchiveFile(kArchiveManifestFileName, manifestBytes.length, manifestBytes),
+    );
+    return resolved;
   } finally {
     encoder.closeSync();
   }
@@ -272,16 +295,47 @@ ChapterArchiveContent _contentFromArchive(Archive archive) {
 
 /// 校验解包结果是否与清单一致
 ///
-/// 逐章核对内容哈希，任一章节不一致即视为归档不完整
-void verifyArchiveContent(ChapterArchiveContent content) {
+/// 逐章核对内容哈希，任一章节缺失即视为归档不完整。
+/// [repairStaleManifest] 为真时，哈希不一致按「清单过期」处理：
+/// 旧版本打出的归档包可能沿用扫描时的旧哈希，正文本身是完好的，
+/// 此时用真实内容修正清单后继续，避免这类包让同步永久停在失败状态。
+/// 返回校验（必要时已修正）后的内容，供写入与基线记录使用
+ChapterArchiveContent verifyArchiveContent(
+  ChapterArchiveContent content, {
+  bool repairStaleManifest = false,
+}) {
+  var repaired = false;
+  final entries = <ChapterManifestEntry>[];
+
   for (final entry in content.manifest.entries) {
     final bytes = content.chapters[entry.uuid];
     if (bytes == null) {
       throw StateError('归档包缺少章节内容: ${entry.uuid}');
     }
     final actual = sha256.convert(bytes).toString();
-    if (actual != entry.hash) {
+    if (actual == entry.hash) {
+      entries.add(entry);
+      continue;
+    }
+    if (!repairStaleManifest) {
       throw StateError('章节内容校验失败: ${entry.uuid}');
     }
+    repaired = true;
+    entries.add(
+      ChapterManifestEntry(
+        uuid: entry.uuid,
+        hash: actual,
+        size: bytes.length,
+      ),
+    );
   }
+
+  if (!repaired) return content;
+  return ChapterArchiveContent(
+    manifest: ChapterArchiveManifest(
+      version: content.manifest.version,
+      entries: entries,
+    ),
+    chapters: content.chapters,
+  );
 }
