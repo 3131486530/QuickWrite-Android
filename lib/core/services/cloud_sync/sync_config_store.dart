@@ -40,9 +40,6 @@ class SyncConfigStore {
   /// 且撞限流后还有冷却阶梯兜底。
   static const int defaultSyncIntervalMinutes = 15;
 
-  /// 旧版本的默认同步间隔（分钟），仅用于一次性迁移判定
-  static const int _legacyDefaultSyncIntervalMinutes = 30;
-
   /// 打开书籍前预同步的最小时间差（分钟）
   ///
   /// 与自动同步间隔解耦：自动间隔由用户按书库规模和流量习惯设定，可能被
@@ -93,14 +90,8 @@ class SyncConfigStore {
   /// 是否启用自动同步
   bool autoSyncEnabled = false;
 
-  /// 自动同步间隔（分钟），0 表示实时同步
+  /// 自动同步间隔（分钟），固定为默认值，不再由用户选择
   int syncIntervalMinutes = defaultSyncIntervalMinutes;
-
-  /// 应用启动时自动同步
-  bool syncOnStartup = false;
-
-  /// 应用退出时自动同步
-  bool syncOnExit = false;
 
   /// 是否启用实时同步
   ///
@@ -181,25 +172,9 @@ class SyncConfigStore {
                 )
               : null;
           autoSyncEnabled = _readConfigBool(jsonMap, 'autoSyncEnabled') ?? false;
-          final rawIntervalValue =
-              _readConfigInt(jsonMap, 'syncIntervalMinutes');
-          // 旧版本默认值是 30 分钟，且每次保存都会把默认值一并落盘，
-          // 所以老用户配置里躺着的 30 分不清是"默认值"还是"手选值"。
-          // 这里用一次性迁移标记区分：没有标记且仍等于旧默认值的，
-          // 视为沿用旧默认，迁到新默认 15 分钟；已手选 10/60 等值的配置不动。
-          final bool intervalMigrated =
-              _readConfigBool(jsonMap, 'syncIntervalMigrated') ?? false;
-          int rawInterval = rawIntervalValue ?? defaultSyncIntervalMinutes;
-          if (!intervalMigrated &&
-              rawInterval == _legacyDefaultSyncIntervalMinutes) {
-            rawInterval = defaultSyncIntervalMinutes;
-          }
-          // 实时同步下线后 0 不再有意义（旧配置里 0 表示实时同步），
-          // 连同负数一起归一化为默认间隔，避免脏数据让同步退化为高频请求
-          syncIntervalMinutes =
-              rawInterval <= 0 ? defaultSyncIntervalMinutes : rawInterval;
-          syncOnStartup = _readConfigBool(jsonMap, 'syncOnStartup') ?? false;
-          syncOnExit = _readConfigBool(jsonMap, 'syncOnExit') ?? false;
+          // 间隔不再提供档位选择，历史配置里的 10/30/60 与表示实时同步的 0
+          // 一律按固定间隔执行，避免脏数据让同步退化为高频请求
+          syncIntervalMinutes = defaultSyncIntervalMinutes;
         } catch (e) {
           debugPrint('读取云同步配置失败: $e');
         }
@@ -246,11 +221,7 @@ class SyncConfigStore {
         'lastSyncTime': lastSyncTime?.toIso8601String(),
         'lastSyncReport': lastSyncReport?.toJson(),
         'autoSyncEnabled': autoSyncEnabled,
-        'syncIntervalMinutes': syncIntervalMinutes,
-        // 落盘即表示默认间隔已完成迁移，后续不再改写用户的选择
-        'syncIntervalMigrated': true,
-        'syncOnStartup': syncOnStartup,
-        'syncOnExit': syncOnExit,
+        'syncIntervalMinutes': defaultSyncIntervalMinutes,
       };
       final content = const JsonEncoder.withIndent('  ').convert(jsonMap);
       final String configPath = _configFilePath!;
@@ -352,10 +323,3 @@ bool? _readConfigBool(Map<String, dynamic> map, String key) {
   return value is bool ? value : null;
 }
 
-int? _readConfigInt(Map<String, dynamic> map, String key) {
-  final Object? value = map[key];
-  if (value is int) return value;
-  // 兼容被写成字符串的数字（旧版本或手工编辑常见）
-  if (value is String) return int.tryParse(value.trim());
-  return null;
-}

@@ -17,18 +17,6 @@ import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/services/tray_service.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/pages/workspace/workspace_page.dart';
-import 'package:window_manager/window_manager.dart';
-
-/// 主窗口关闭后的收尾：先把窗口藏起来，在后台完成退出同步
-///
-/// 隐藏窗口后同步在后台静默进行，界面不再占用桌面；同步结束后
-/// 窗口流程才真正关闭应用，因此用户感受不到等待过程
-Future<void> _handleMainWindowExit() async {
-  if (!CloudSyncService.instance.willSyncOnExit) return;
-
-  await windowManager.hide();
-  await CloudSyncService.instance.handleAppExit();
-}
 
 /// 将应用内容包裹在按界面字号缩放的 MediaQuery 中
 ///
@@ -127,12 +115,10 @@ class MyWriterApp extends StatelessWidget {
           lazy: false,
           create: (_) {
             final provider = WindowProvider();
-            // 关闭拦截与退出收尾依赖原生窗口，仅在支持原生窗口控制的平台启用
+            // 关闭拦截依赖原生窗口，仅在支持原生窗口控制的平台启用
             if (PlatformCapabilities.supportsNativeWindowControl) {
               // 关闭拦截：按设置决定退出程序还是最小化至托盘
               provider.onCloseIntercept = TrayService.instance.handleCloseIntercept;
-              // 关闭确认后先隐藏窗口，在后台完成退出同步
-              provider.onCloseConfirmed = _handleMainWindowExit;
             }
             return provider;
           },

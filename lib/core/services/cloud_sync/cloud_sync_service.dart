@@ -27,12 +27,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
 
   // ================= 常量定义 =================
 
-  /// 应用退出前等待同步完成的最长时间
-  ///
-  /// 超过该时长仍然允许退出：同步过程中的写入都是原子操作，
-  /// 未完成的部分会在下次同步时自动补齐
-  static const Duration _exitSyncTimeout = Duration(seconds: 30);
-
   /// 应用启动后延迟执行首次同步的时长
   ///
   /// 留出时间让界面与数据库完成初始化，避免同步打断其他初始化流程
@@ -142,9 +136,9 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 由应用启动时注入，同步为本机版本另存出冲突副本时用于提醒用户；未注入时不提示
   void Function(List<SyncConflictCopy> conflicts)? _conflictNoticeHandler;
 
-  /// 启动同步的完成信号（未安排启动同步时为 null）
+  /// 启动同步的完成信号
   ///
-  /// 应用启动时若安排了启动同步，此处保存其完成信号，
+  /// 应用启动时固定安排一次同步，此处保存其完成信号，
   /// 供完整性校验等待同步结束，避免校验读到同步前的过期状态
   Completer<void>? _startupSyncSignal;
 
@@ -272,12 +266,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// 实时同步在每次本地保存后立即执行一次同步，不再等待周期定时器
   bool get isRealtimeSync => _config.isRealtimeSync;
-
-  /// 应用启动时自动同步
-  bool get syncOnStartup => _config.syncOnStartup;
-
-  /// 应用退出时自动同步
-  bool get syncOnExit => _config.syncOnExit;
 
   /// 存储平台类型
   RemoteStorageKind get storageKind => _config.storageKind;
@@ -883,25 +871,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     _scheduler.notifyLocalChange();
   }
 
-  /// 应用退出前的处理
-  ///
-  /// 启用退出时同步时先等待一次同步完成；未启用或等待超时则直接放行，
-  /// 返回 false 会取消退出，这里始终允许退出
-  Future<bool> handleAppExit() async {
-    if (!willSyncOnExit) return true;
-
-    // 退出阶段界面已隐藏，无法展示确认弹窗，遇到高风险同步时跳过本次同步
-    _suppressRiskPrompt = true;
-    try {
-      await Future.any([syncNow(), Future<void>.delayed(_exitSyncTimeout)]);
-    } catch (e) {
-      debugPrint('退出前同步失败: $e');
-    } finally {
-      _suppressRiskPrompt = false;
-    }
-    return true;
-  }
-
   /// 自动同步的统一入口
   ///
   /// 不满足条件或已有同步在执行时直接跳过，异常在内部消化，不会抛给调度器
@@ -980,12 +949,11 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  /// 按设置安排应用启动后的首次同步
+  /// 安排应用启动后的首次同步
   ///
+  /// 冷启动即补一次，避免书架在首个周期到来前一直显示本地旧数据；
   /// 同时记录完成信号，使完整性校验能够等待同步结束
   void _scheduleStartupSync() {
-    if (!_config.syncOnStartup) return;
-
     final signal = Completer<void>();
     _startupSyncSignal = signal;
 
@@ -1001,10 +969,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 当前是否具备自动同步的条件
   bool get _canAutoSync =>
       _isInitialized && _config.isConnected && _config.autoSyncEnabled;
-
-  /// 当前是否需要处理退出时同步
-  bool get willSyncOnExit =>
-      _isInitialized && _config.isConnected && _config.syncOnExit;
 
   /// 打开书籍前是否会执行一次同步
   ///
@@ -1058,34 +1022,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     _config.autoSyncEnabled = value;
     await _config.saveConfig();
     _applySchedulerSettings();
-    notifyListeners();
-  }
-
-  /// 更新自动同步间隔
-  Future<void> setSyncIntervalMinutes(int value) async {
-    // 间隔必须为正数：0 曾表示实时同步（已下线），与负数一样直接拒绝，
-    // 避免被当成高频同步把坚果云的请求配额打满
-    if (value <= 0) return;
-    if (_config.syncIntervalMinutes == value) return;
-    _config.syncIntervalMinutes = value;
-    await _config.saveConfig();
-    _applySchedulerSettings();
-    notifyListeners();
-  }
-
-  /// 更新启动时自动同步开关
-  Future<void> setSyncOnStartup(bool value) async {
-    if (_config.syncOnStartup == value) return;
-    _config.syncOnStartup = value;
-    await _config.saveConfig();
-    notifyListeners();
-  }
-
-  /// 更新退出时自动同步开关
-  Future<void> setSyncOnExit(bool value) async {
-    if (_config.syncOnExit == value) return;
-    _config.syncOnExit = value;
-    await _config.saveConfig();
     notifyListeners();
   }
 

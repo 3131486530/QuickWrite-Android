@@ -103,12 +103,6 @@ class CloudSyncProvider extends ChangeNotifier {
   /// 是否启用实时同步（已下线，恒为 false）
   bool get isRealtimeSync => _service.isRealtimeSync;
 
-  /// 应用启动时自动同步
-  bool get syncOnStartup => _service.syncOnStartup;
-
-  /// 应用退出时自动同步
-  bool get syncOnExit => _service.syncOnExit;
-
   // ================= 连接操作 =================
 
   /// 测试服务器连接
@@ -162,16 +156,6 @@ class CloudSyncProvider extends ChangeNotifier {
 
   /// 更新自动同步开关
   Future<void> setAutoSyncEnabled(bool value) => _service.setAutoSyncEnabled(value);
-
-  /// 更新自动同步间隔
-  Future<void> setSyncIntervalMinutes(int value) =>
-      _service.setSyncIntervalMinutes(value);
-
-  /// 更新启动时自动同步开关
-  Future<void> setSyncOnStartup(bool value) => _service.setSyncOnStartup(value);
-
-  /// 更新退出时自动同步开关
-  Future<void> setSyncOnExit(bool value) => _service.setSyncOnExit(value);
 
   // ================= 生命周期 =================
 
