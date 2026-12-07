@@ -312,15 +312,23 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
         ? ' · 当前文件 ${stalled.inSeconds} 秒未完成'
         : '';
 
-    // 已请求中止：说明正在收尾，别让用户以为按钮没生效
+    // 已请求中止：说明正在收尾，别让用户以为按钮没生效；
+    // 同时保留已处理数量，否则点了取消就看不出还要等多久
     final cancelling = provider.isCancelRequested;
+    final String cancellingStage;
+    if (progress == null) {
+      cancellingStage = '已收到停止请求，当前阶段结束后停下，剩余内容留到下次同步';
+    } else if (progress.done >= progress.total) {
+      cancellingStage = '已收到停止请求 · 已处理 ${progress.done} / ${progress.total} 个文件';
+    } else {
+      cancellingStage = '已收到停止请求 · 已处理 ${progress.done} / ${progress.total} 个文件，'
+          '剩余 ${progress.total - progress.done} 个留到下次同步';
+    }
 
     return SettingTile(
       icon: Icons.sync_outlined,
       title: cancelling ? '正在停止同步' : '正在同步',
-      subtitle: cancelling
-          ? '已收到停止请求，正在收尾已开始传输的文件，剩余内容留到下次同步'
-          : '$stage$stalledHint',
+      subtitle: cancelling ? cancellingStage : '$stage$stalledHint',
       trailing: cancelling
           ? const SizedBox(
               width: 18,
@@ -377,10 +385,11 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
     return SettingTile(
       icon: Icons.copy_all_outlined,
       title: '冲突副本',
-      // 只有路径没有原文件位置的旧报告无法安全替换，退回只读的报告明细
+      // 只有路径没有原文件位置的旧报告无法安全替换，退回只读的报告明细。
+      // 计数按「还没处理掉的总数」说：未处理的副本会跨几轮同步累积在一行里
       subtitle: copies.isEmpty
-          ? '上次同步保留了 ${report.conflictCount} 份双份文件，可在上次同步结果中查看位置'
-          : '上次同步保留了 ${report.conflictCount} 份双份文件，点按逐个确认是否替换当前文件',
+          ? '还有 ${report.conflictCount} 份双份文件未处理，可在上次同步结果中查看位置'
+          : '还有 ${report.conflictCount} 份双份文件未处理，点按逐个确认是否替换当前文件',
       accentColor: Theme.of(context).colorScheme.tertiary,
       trailing: const Icon(Icons.chevron_right, size: 20),
       onTap: copies.isEmpty

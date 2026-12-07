@@ -187,7 +187,10 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 没轮到的项记成「待下次同步」，下次同步自动重新纳入。
   /// 没有同步在进行时调用不产生效果
   void cancelSync() {
-    if (!isSyncing || _cancelRequested) return;
+    // 判定用真实执行状态：isSyncing 可能被外部镜像覆盖（镜像更新滞后时
+    // 会让取消请求被静默丢掉，用户点了却没反应）
+    if (_runningSync == null && !_isSyncing) return;
+    if (_cancelRequested) return;
     _cancelRequested = true;
     notifyListeners();
   }
@@ -815,7 +818,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     // 没有实际变化就不落盘，避免每次关闭对话框都写一遍配置
     if (identical(remaining, report)) return;
 
-    await _persistSyncReport(remaining);
+    await _persistSyncReport(remaining, carryPendingConflicts: false);
     notifyListeners();
   }
 
@@ -840,7 +843,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     // 各消减方法在没命中时都原样返回，据此判断是否真的变了
     if (identical(report, before)) return;
 
-    await _persistSyncReport(report);
+    await _persistSyncReport(report, carryPendingConflicts: false);
     notifyListeners();
   }
 
@@ -848,8 +851,25 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// 报告与配置一起落盘，写盘失败只影响界面上能看到的明细，
   /// 不改变本次同步本身的成败判定
-  Future<void> _persistSyncReport(SyncReport report) async {
-    _config.lastSyncReport = report;
+  ///
+  /// [carryPendingConflicts] 表示这是一份新同步的结果，需要接手上一份报告里
+  /// 还没处理的冲突副本；用户就地勾销报告条目时必须传 false，否则刚处理掉的
+  /// 副本会被旧报告重新带回来，怎么点都消不掉
+  Future<void> _persistSyncReport(
+    SyncReport report, {
+    bool carryPendingConflicts = true,
+  }) async {
+    // 上一份报告里还没处理的冲突副本要一起带过来：报告是整份覆盖写的，
+    // 用户常常隔一两次同步才回头处理副本，直接覆盖会让这些文件从界面上消失，
+    // 只剩一堆没人知道的文件躺在磁盘上
+    final previous = _config.lastSyncReport;
+    _config.lastSyncReport =
+        !carryPendingConflicts || previous == null
+        ? report
+        : report.withPendingConflicts(
+            copies: previous.conflictCopies,
+            paths: previous.conflictCopyPaths,
+          );
     try {
       await _config.saveConfig();
     } catch (e) {
@@ -1203,10 +1223,14 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       final done = summary.doneCount > 0
           ? '已同步 ${summary.doneCount} 个文件，'
           : '';
-      final rest = summary.abortedCount > 0
-          ? '剩余 ${summary.abortedCount} 个'
-          : '剩余内容';
-      return '已取消本次同步：$done$rest留到下次同步自动继续';
+      if (summary.abortedCount > 0) {
+        return '已取消本次同步：$done剩余 ${summary.abortedCount} 个留到下次同步自动继续';
+      }
+      // 没有未处理项时（在比对阶段就停下、或刚好传完最后一项），
+      // 不能再提「剩余内容」，否则用户会以为还有东西留在本地没上去
+      return summary.doneCount > 0
+          ? '已取消本次同步：本轮 ${summary.doneCount} 个文件已全部传完'
+          : '已取消本次同步：两端内容无需传输';
     }
 
     if (!summary.hasChanges) {

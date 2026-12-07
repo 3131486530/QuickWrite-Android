@@ -916,6 +916,51 @@ class SyncReport {
     );
   }
 
+  /// 把上一次还没处理的冲突副本带进这份新报告
+  ///
+  /// 报告是整份覆盖写的：新一轮同步一完成，旧报告里没处理掉的副本就从界面上
+  /// 消失了，文件却仍躺在磁盘上，用户再没有处理入口。这里把旧副本合并进来，
+  /// 同一路径只保留一条，计数按合并后的数量算
+  SyncReport withPendingConflicts({
+    required List<SyncConflictCopy> copies,
+    required List<String> paths,
+  }) {
+    if (copies.isEmpty && paths.isEmpty) return this;
+
+    final seen = <String>{};
+    final mergedCopies = <SyncConflictCopy>[];
+    // 成对信息优先：只有成对记录才能安全地替换回正式文件
+    for (final copy in [...copies, ...conflictCopies]) {
+      if (seen.add(copy.copyPath)) mergedCopies.add(copy);
+    }
+    final mergedPaths = <String>[
+      for (final copy in mergedCopies) copy.copyPath,
+    ];
+    for (final path in [...paths, ...conflictCopyPaths]) {
+      if (!mergedPaths.contains(path)) mergedPaths.add(path);
+    }
+
+    return SyncReport(
+      finishedAt: finishedAt,
+      success: success,
+      message: message,
+      cancelled: cancelled,
+      rateLimited: rateLimited,
+      uploadCount: uploadCount,
+      downloadCount: downloadCount,
+      deleteRemoteCount: deleteRemoteCount,
+      conflictCount: mergedPaths.length,
+      failedCount: failedCount,
+      abortedCount: abortedCount,
+      abortedKeys: abortedKeys,
+      integrityIssueCount: integrityIssueCount,
+      integrityMissingKeys: integrityMissingKeys,
+      conflictCopyPaths: mergedPaths,
+      conflictCopies: mergedCopies,
+      failures: failures,
+    );
+  }
+
   /// 是否还有值得展开给用户看的明细
   ///
   /// 计数还在、明细却被勾完或按 [maxDetailCount] 截断时也要能展开：

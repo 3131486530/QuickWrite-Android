@@ -166,6 +166,12 @@ class SyncEngine {
     // 用户主动中止时同样要停止派发：已在传输中的文件照常传完，
     // 没轮到的项走下面的 abortedKeys 记录，下次同步自动重新纳入
     var userCancelled = false;
+    // 元数据合并可能耗时几十秒，用户在这段时间点取消同样要立刻生效：
+    // 计划为空时根本不会进入派发流程，只靠下面的 shouldStop 会把取消吞掉，
+    // 最后还报一句「两端内容一致」
+    if (shouldCancel?.call() ?? false) {
+      userCancelled = true;
+    }
     final outcomes = await _runWithLimit(
       tasks,
       _maxConcurrency,
