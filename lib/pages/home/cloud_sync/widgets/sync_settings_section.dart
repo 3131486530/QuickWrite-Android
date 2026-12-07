@@ -17,7 +17,11 @@ class SyncSettingsSection extends StatelessWidget {
 
     return SettingSectionCard(
       title: '同步设置',
-      children: [_buildAutoSyncTile(provider), _buildIntervalTile(provider)],
+      children: [
+        _buildAutoSyncTile(provider),
+        _buildWifiOnlyTile(provider),
+        _buildIntervalTile(provider),
+      ],
     );
   }
 
@@ -32,6 +36,22 @@ class SyncSettingsSection extends StatelessWidget {
       trailing: QwSwitch(
         value: provider.autoSyncEnabled,
         onChanged: (value) => provider.setAutoSyncEnabled(value),
+      ),
+    );
+  }
+
+  /// 仅 Wi-Fi 下自动同步：移动网络下跳过自动同步，避免消耗流量
+  ///
+  /// 只约束自动同步：手动点「立即同步」始终可用，否则用户在移动网络下
+  /// 想临时同步一次会找不到入口
+  Widget _buildWifiOnlyTile(CloudSyncProvider provider) {
+    return SettingTile(
+      icon: Icons.wifi_outlined,
+      title: '仅 Wi-Fi 下自动同步',
+      subtitle: '开启后在移动网络下跳过自动同步（含启动补同步）；手动同步不受限制',
+      trailing: QwSwitch(
+        value: provider.onlyAutoSyncOnWifi,
+        onChanged: (value) => provider.setOnlyAutoSyncOnWifi(value),
       ),
     );
   }

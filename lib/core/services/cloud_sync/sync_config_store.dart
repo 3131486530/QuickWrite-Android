@@ -6,6 +6,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
+import 'package:quick_write/core/services/cloud_sync/sync_request_counter.dart';
 
 /// 云同步配置存储
 ///
@@ -86,6 +87,22 @@ class SyncConfigStore {
   /// 需要在应用重启后仍然可见，否则用户回来只看到一个时间点，
   /// 无法判断上次到底是同步成功还是中断了
   SyncReport? lastSyncReport;
+
+  /// 最近几次同步的结果报告（最新在前）
+  ///
+  /// 单份 [lastSyncReport] 只能说明「上一次」，用户想判断「是不是一直在失败」
+  /// 时缺一条时间轴；这里保留最近几次的聚合结果，够看出趋势又不会让配置
+  /// 文件随同步次数无限膨胀
+  final List<SyncReport> syncHistory = [];
+
+  /// 同步历史最多保留的条数
+  static const int maxSyncHistory = 5;
+
+  /// 是否仅在 Wi-Fi 下执行自动同步
+  ///
+  /// 移动网络下自动同步会消耗流量，且书稿文件往往不小；默认关闭，
+  /// 由用户在数据敏感的场景自行打开。手动同步不受该开关限制
+  bool onlyAutoSyncOnWifi = false;
 
   /// 是否启用自动同步
   bool autoSyncEnabled = false;
@@ -172,6 +189,26 @@ class SyncConfigStore {
                 )
               : null;
           autoSyncEnabled = _readConfigBool(jsonMap, 'autoSyncEnabled') ?? false;
+          onlyAutoSyncOnWifi =
+              _readConfigBool(jsonMap, 'onlyAutoSyncOnWifi') ?? false;
+          // 历史报告里同样可能带脏字段，逐条按 SyncReport 的宽容解析还原，
+          // 读坏一条就少一条，不影响其余配置
+          final Object? rawSyncHistory = jsonMap['syncHistory'];
+          syncHistory.clear();
+          if (rawSyncHistory is List) {
+            for (final raw in rawSyncHistory) {
+              if (raw is Map && syncHistory.length < maxSyncHistory) {
+                syncHistory.add(
+                  SyncReport.fromJson(Map<String, dynamic>.from(raw)),
+                );
+              }
+            }
+          }
+          // 请求计数与月份一起还原：存下的月份不是本月时，计数器会自行按零处理
+          SyncRequestCounter.instance.restore(
+            month: _readConfigString(jsonMap, 'requestCountMonth') ?? '',
+            count: _readConfigInt(jsonMap, 'requestCount') ?? 0,
+          );
           // 间隔不再提供档位选择，历史配置里的 10/30/60 与表示实时同步的 0
           // 一律按固定间隔执行，避免脏数据让同步退化为高频请求
           syncIntervalMinutes = defaultSyncIntervalMinutes;
@@ -198,6 +235,21 @@ class SyncConfigStore {
     }
   }
 
+  // ================= 报告记录 =================
+
+  /// 记录一次同步结果
+  ///
+  /// 同时更新「上次同步」与历史列表。历史里保留的是每次同步结束时的原始结果：
+  /// 用户事后逐条勾销明细只改动 [lastSyncReport]，不回写历史，
+  /// 否则回头翻记录时会看到「每次都成功」，那反而掩盖了当时的失败
+  void recordSyncReport(SyncReport report) {
+    lastSyncReport = report;
+    syncHistory.insert(0, report);
+    if (syncHistory.length > maxSyncHistory) {
+      syncHistory.removeRange(maxSyncHistory, syncHistory.length);
+    }
+  }
+
   // ================= 保存方法 =================
 
   /// 保存非敏感配置
@@ -220,7 +272,13 @@ class SyncConfigStore {
         'isConnected': isConnected,
         'lastSyncTime': lastSyncTime?.toIso8601String(),
         'lastSyncReport': lastSyncReport?.toJson(),
+        'syncHistory': [for (final report in syncHistory) report.toJson()],
         'autoSyncEnabled': autoSyncEnabled,
+        'onlyAutoSyncOnWifi': onlyAutoSyncOnWifi,
+        // 请求计数随配置一起落盘：计数在内存里累加，只有保存配置时才写盘，
+        // 避免每次请求都产生一次文件写入
+        'requestCountMonth': SyncRequestCounter.instance.month,
+        'requestCount': SyncRequestCounter.instance.rawCount,
         'syncIntervalMinutes': defaultSyncIntervalMinutes,
       };
       final content = const JsonEncoder.withIndent('  ').convert(jsonMap);
@@ -321,5 +379,13 @@ String? _readConfigString(Map<String, dynamic> map, String key) {
 bool? _readConfigBool(Map<String, dynamic> map, String key) {
   final Object? value = map[key];
   return value is bool ? value : null;
+}
+
+int? _readConfigInt(Map<String, dynamic> map, String key) {
+  final Object? value = map[key];
+  // JSON 里的数字可能被写成 double（如 12.0），整型字段按截断处理
+  if (value is int) return value;
+  if (value is double) return value.toInt();
+  return null;
 }
 

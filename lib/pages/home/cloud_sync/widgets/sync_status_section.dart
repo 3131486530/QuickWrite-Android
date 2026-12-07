@@ -90,12 +90,18 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
     final cooldownTile = _buildCooldownTile(context, provider);
     final pendingRiskTile = _buildPendingRiskTile(context, provider);
     final conflictTile = _buildConflictTile(context, provider);
+    final historyTile = _buildHistoryTile(context, provider);
+    final requestTile = _buildRequestCountTile(context, provider);
 
     return SettingSectionCard(
       title: '数据同步',
       children: [
         _buildStatusTile(context, provider),
         _buildLastSyncTile(context, provider),
+        // ignore: use_null_aware_elements
+        if (historyTile != null) historyTile,
+        // ignore: use_null_aware_elements
+        if (requestTile != null) requestTile,
         // ignore: use_null_aware_elements
         if (cooldownTile != null) cooldownTile,
         // ignore: use_null_aware_elements
@@ -130,9 +136,12 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
       // 自动同步开着时失败会在一分钟后自补一次，这里说清楚，
       // 用户才不用一边盯着「未完成」一边犹豫要不要手动点；限流期间不会补，
       // 冷却阶梯已经写明恢复时间，就别再承诺重试
+      final retryDelayLabel = provider.onlyAutoSyncOnWifi
+          ? '将在一分钟后自动重试一次（仅 Wi-Fi 下）'
+          : '将在一分钟后自动重试一次';
       final retryHint =
           provider.autoSyncEnabled && provider.syncCooldownRemaining == null
-          ? '将在一分钟后自动重试一次'
+          ? retryDelayLabel
           : '点击重试';
       return SettingTile(
         icon: Icons.cloud_sync_outlined,
@@ -195,6 +204,99 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
               onEntriesDismissed: (failureKeys, integrityKeys, abortedKeys) =>
                   _dismissEntries(context, failureKeys, integrityKeys, abortedKeys),
             ),
+    );
+  }
+
+  /// 同步历史：列出最近几次同步的结果，便于回看是否在反复失败
+  ///
+  /// 只有一次记录时不给入口：内容与「上次同步」完全重复，
+  /// 多一个点进去结果一样的入口只是噪音
+  Widget? _buildHistoryTile(
+    BuildContext context,
+    CloudSyncProvider provider,
+  ) {
+    final history = provider.syncHistory;
+    if (history.length < 2) return null;
+    return SettingTile(
+      icon: Icons.history_outlined,
+      title: '同步历史',
+      subtitle: '最近 ${history.length} 次同步的结果',
+      trailing: const Icon(Icons.chevron_right, size: 20),
+      onTap: () => _showHistoryDialog(context, history),
+    );
+  }
+
+  /// 本月请求次数：坚果云按月限制请求数，提前提示比撞上限制再干等更友好
+  ///
+  /// 这是本机累加的近似值：换设备、清配置都会重新计数，真实用量以服务端为准，
+  /// 所以文案只写「约」不写「剩余」，避免给出一个不准确的额度
+  Widget? _buildRequestCountTile(
+    BuildContext context,
+    CloudSyncProvider provider,
+  ) {
+    if (!provider.isConnected) return null;
+    final count = provider.monthRequestCount;
+    if (count <= 0) return null;
+    return SettingTile(
+      icon: Icons.data_usage_outlined,
+      title: '本月请求次数',
+      subtitle: '约 $count 次（本机统计，含自动与手动同步，仅供参考）',
+    );
+  }
+
+  /// 展示最近的同步历史
+  ///
+  /// 只读展示：勾销失败、处理冲突副本仍回到「上次同步」的报告对话框，
+  /// 处理动作只在那一处，历史里再摆一遍会让人分不清该点哪个
+  void _showHistoryDialog(BuildContext context, List<SyncReport> history) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        final colorScheme = Theme.of(dialogContext).colorScheme;
+        return AlertDialog(
+          title: const Text('同步历史'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 320),
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: history.length,
+                separatorBuilder: (_, index) => const Divider(height: 16),
+                itemBuilder: (_, index) {
+                  final report = history[index];
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${_formatTime(report.finishedAt)} · '
+                        '${report.success ? '成功' : '未完成'}',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: report.success
+                              ? colorScheme.primary
+                              : colorScheme.error,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        report.message,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('关闭'),
+            ),
+          ],
+        );
+      },
     );
   }
 

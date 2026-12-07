@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_result.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
@@ -8,6 +9,7 @@ import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_config_store.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_engine.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
+import 'package:quick_write/core/services/cloud_sync/sync_request_counter.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_scheduler.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_state_store.dart';
 import 'package:quick_write/core/services/cloud_sync/webdav_client.dart';
@@ -263,6 +265,22 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// 报告随配置落盘，应用重启后仍可查看上次同步的成败与明细
   SyncReport? get lastSyncReport => _config.lastSyncReport;
+
+  /// 最近几次同步的结果报告（最新在前，最多 5 条）
+  ///
+  /// 与 [lastSyncReport] 不同，历史是每次同步结束时的原始留痕，
+  /// 不随用户逐条勾销明细而改变
+  List<SyncReport> get syncHistory =>
+      List<SyncReport>.unmodifiable(_config.syncHistory);
+
+  /// 本月本机发起的远端请求次数
+  ///
+  /// 服务端不提供用量查询，这是按本地实际发出的请求累加得到的近似值，
+  /// 用来提示用户距配额还有多远
+  int get monthRequestCount => SyncRequestCounter.instance.monthCount;
+
+  /// 是否仅在 Wi-Fi 下执行自动同步
+  bool get onlyAutoSyncOnWifi => _config.onlyAutoSyncOnWifi;
 
   /// 待用户确认的高风险同步（null 表示没有）
   SyncRiskAssessment? get pendingRisk => _pendingRisk;
@@ -708,6 +726,8 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
             message: cancelledMessage,
             rateLimited: false,
           ),
+          // 被风险确认拦下也是一次同步尝试，历史里要留痕
+          asNewRun: true,
         );
         notifyListeners();
         return CloudSyncResult.failure(cancelledMessage);
@@ -744,6 +764,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
           message: message,
           rateLimited: rateLimited,
         ),
+        asNewRun: true,
       );
 
       if (rateLimited) {
@@ -767,6 +788,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       final message = '同步失败：${describeRemoteError(e)}';
       await _persistSyncReport(
         SyncReport.failure(message: message, rateLimited: throttled),
+        asNewRun: true,
       );
       if (throttled) {
         // 与正常结果一致地记录冷却，避免手动同步异常后仍可不停重试撞限流
@@ -844,8 +866,19 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// 报告与配置一起落盘，写盘失败只影响界面上能看到的明细，
   /// 不改变本次同步本身的成败判定
-  Future<void> _persistSyncReport(SyncReport report) async {
-    _config.lastSyncReport = report;
+  ///
+  /// [asNewRun] 为 true 表示这是一次刚结束的同步，除更新「上次同步」外
+  /// 还要追加进历史；用户事后勾销明细走的是同一入口，但只更新上次结果，
+  /// 不回写历史——历史要保留当时真实的成败
+  Future<void> _persistSyncReport(
+    SyncReport report, {
+    bool asNewRun = false,
+  }) async {
+    if (asNewRun) {
+      _config.recordSyncReport(report);
+    } else {
+      _config.lastSyncReport = report;
+    }
     try {
       await _config.saveConfig();
     } catch (e) {
@@ -902,6 +935,14 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       }
       _pendingRisk = null;
       notifyListeners();
+    }
+
+    // 用户限定了仅 Wi-Fi 时，移动网络下放弃本轮自动同步。
+    // 判定放在真正开始前而不是定时器里：网络随时可能切换，
+    // 只要下一个周期连上了 Wi-Fi 就会自然补上
+    if (_config.onlyAutoSyncOnWifi && !await _isOnWifiNetwork()) {
+      debugPrint('当前不在 Wi-Fi 下，跳过本次自动同步');
+      return;
     }
 
     if (_runningSync != null) {
@@ -1075,7 +1116,34 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// 设置是否仅在 Wi-Fi 下执行自动同步
+  ///
+  /// 不去重排定时器：网络类型在每次自动同步真正开始前才判定，
+  /// 从移动网络切回 Wi-Fi 后的下一个周期就会自然恢复同步
+  Future<void> setOnlyAutoSyncOnWifi(bool value) async {
+    if (_config.onlyAutoSyncOnWifi == value) return;
+    _config.onlyAutoSyncOnWifi = value;
+    await _config.saveConfig();
+    notifyListeners();
+  }
+
   // ================= 工具方法 =================
+
+  /// 判断当前是否处于 Wi-Fi（或桌面端的以太网）连接下
+  ///
+  /// 桌面端没有移动网络，以太网同样按「不计流量」处理。
+  /// 读不到网络类型时按放行处理：此时若一律跳过，用户会看到自动同步无声停摆，
+  /// 比起多耗一点流量，同步静默失效更难排查
+  Future<bool> _isOnWifiNetwork() async {
+    try {
+      final results = await Connectivity().checkConnectivity();
+      return results.contains(ConnectivityResult.wifi) ||
+          results.contains(ConnectivityResult.ethernet);
+    } catch (e) {
+      debugPrint('读取网络类型失败，按 Wi-Fi 处理：$e');
+      return true;
+    }
+  }
 
   /// 判断本机保存的连接配置是否完整
   bool get _hasCompleteCredentials =>

@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 5.3.9900094+248
+version: 5.3.9900095+249
 environment:
   sdk: ^3.11.0
 
@@ -55,6 +55,7 @@ dependencies:
   webdav_client: ^1.2.2  # 用于 WebDAV 云同步
   flutter_secure_storage: ^10.3.4  # 用于安全存储云同步密码
   crypto: ^3.0.7  # 用于计算文件哈希
+  connectivity_plus: ^6.1.5  # 读取当前网络类型，供「仅 Wi-Fi 下自动同步」判定（7.x 要求 AGP ≥ 8.12.1，本项目为 8.11.1）
   dio: ^5.11.1  # HTTP 客户端，WebDAV 依赖
   ffi: ^2.2.0  # 用于本地数据库存储
   re_editor: ^0.10.0  # 超长文本编辑器，用于替代 TextField 解决长文本卡顿

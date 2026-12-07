@@ -7,6 +7,7 @@ import 'package:dio/io.dart';
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
+import 'package:quick_write/core/services/cloud_sync/sync_request_counter.dart';
 import 'package:webdav_client/webdav_client.dart' as webdav;
 
 /// WebDAV 客户端封装
@@ -1345,6 +1346,9 @@ class WebDavClient implements RemoteStorage {
     var attempt = 0;
     while (true) {
       await _throttle.acquire();
+      // 每次真实发出的请求都计入本月用量：重试同样占用服务端配额，
+      // 只统计「成功的业务调用」会让用户看到的数字远小于实际消耗
+      SyncRequestCounter.instance.noteRequest();
 
       try {
         return await action();
