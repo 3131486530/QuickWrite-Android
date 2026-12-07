@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
+// 只取 Linux 窗口边缘缩放用的控件：退出同步已下线后不再需要 window_manager 的
+// 其它能力，用 show 限定导入可避免整包符号进入本文件
+import 'package:window_manager/window_manager.dart' show DragToResizeArea;
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/theme_provider.dart';
