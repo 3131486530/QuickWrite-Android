@@ -680,6 +680,10 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       _config.lastSyncTime = null;
       // 云端已被清空，上一次同步的结果不再能说明当前两端关系，一并清除
       _config.lastSyncReport = null;
+      // 历史记录同理：里面的上传、下载都指向已经不存在的内容，留着只会让人
+      // 以为云端还有那些文件。清空后从零开始记，重新同步的那一轮才看得懂。
+      // 磁盘上的冲突副本文件不受影响，只是不再作为待办提示
+      _config.syncHistory.clear();
       await _config.saveConfig();
       // 远端已清空，本地内容需要重新推送
       _setHasUnsyncedChanges(true);

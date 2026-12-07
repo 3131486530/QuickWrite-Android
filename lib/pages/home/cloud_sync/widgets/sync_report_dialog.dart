@@ -25,6 +25,7 @@ Future<void> showSyncReportDialog(
   SyncReport report, {
   Future<void> Function(SyncConflictCopy conflict)? onConflictHandled,
   SyncReportEntriesDismissed? onEntriesDismissed,
+  String title = '上次同步结果',
 }) {
   return showDialog<void>(
     context: context,
@@ -32,6 +33,7 @@ Future<void> showSyncReportDialog(
       report: report,
       onConflictHandled: onConflictHandled,
       onEntriesDismissed: onEntriesDismissed,
+      title: title,
     ),
   );
 }
@@ -40,6 +42,12 @@ Future<void> showSyncReportDialog(
 class SyncReportDialog extends StatefulWidget {
   /// 待展示的同步报告
   final SyncReport report;
+
+  /// 标题
+  ///
+  /// 从同步历史点进来时，这一份不是「上次同步」，标题要跟着换说法，
+  /// 否则用户会以为自己点错了记录
+  final String title;
 
   /// 从明细里处理掉某个冲突副本之后的回调
   final Future<void> Function(SyncConflictCopy conflict)? onConflictHandled;
@@ -52,6 +60,7 @@ class SyncReportDialog extends StatefulWidget {
     required this.report,
     this.onConflictHandled,
     this.onEntriesDismissed,
+    this.title = '上次同步结果',
   });
 
   @override
@@ -88,7 +97,7 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
             color: accent,
           ),
           const SizedBox(width: 8),
-          const Expanded(child: Text('上次同步结果')),
+          Expanded(child: Text(widget.title)),
         ],
       ),
       content: SizedBox(
@@ -160,7 +169,7 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
                   ),
                 // 报告是事后复查的地方：看完「多出了哪几份」通常会接着处理，
                 // 这里直接给一个能逐个对比、用副本替换的入口
-                if (_report.conflictCopies.isNotEmpty)
+                if (!_readOnly && _report.conflictCopies.isNotEmpty)
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton(
@@ -191,7 +200,11 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
                   ),
                 ),
                 for (final key in _report.abortedKeys)
-                  _buildKeyRow(theme, key, () => _dismissAborted(key)),
+                  _buildKeyRow(
+                    theme,
+                    key,
+                    _readOnly ? null : () => _dismissAborted(key),
+                  ),
                 _buildOverflowNote(
                   theme,
                   _report.abortedCount - _report.abortedKeys.length,
@@ -208,7 +221,11 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
                   ),
                 ),
                 for (final key in _report.integrityMissingKeys)
-                  _buildKeyRow(theme, key, () => _dismissIntegrity(key)),
+                  _buildKeyRow(
+                    theme,
+                    key,
+                    _readOnly ? null : () => _dismissIntegrity(key),
+                  ),
                 _buildOverflowNote(
                   theme,
                   _report.integrityIssueCount -
@@ -238,7 +255,7 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
         ),
       ),
       actions: [
-        if (_pendingDismissibleCount > 0)
+        if (!_readOnly && _pendingDismissibleCount > 0)
           TextButton(
             onPressed: _dismissAllPending,
             child: Text('全部标记已处理（$_pendingDismissibleCount）'),
@@ -258,6 +275,13 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
       _report.failures.length +
       _report.integrityMissingKeys.length +
       _report.abortedKeys.length;
+
+  /// 是否只读展示
+  ///
+  /// 同步历史里的报告是过去的结论，勾销与替换只对「上次同步」那一份生效；
+  /// 调用方没接回调时就把这些入口藏起来，免得点下去毫无反应
+  bool get _readOnly =>
+      widget.onConflictHandled == null && widget.onEntriesDismissed == null;
 
   /// 报告结论：区分未执行、未完成与成功三种情况
   String get _headline {
@@ -341,7 +365,8 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
               ],
             ),
           ),
-          _buildDismissButton(() => _dismissFailure(failure)),
+          if (!_readOnly)
+            _buildDismissButton(() => _dismissFailure(failure)),
         ],
       ),
     );
@@ -351,7 +376,11 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
   ///
   /// 「未能在云端确认」与「因限流没轮到」都只是列一串键，
   /// 展示形式一致，差别只在勾销后落到哪个字段
-  Widget _buildKeyRow(ThemeData theme, String key, VoidCallback onDismiss) {
+  Widget _buildKeyRow(
+    ThemeData theme,
+    String key,
+    VoidCallback? onDismiss,
+  ) {
     return Row(
       children: [
         Expanded(
@@ -362,7 +391,8 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
             style: theme.textTheme.bodySmall,
           ),
         ),
-        _buildDismissButton(onDismiss),
+        // 只读展示时只留键名，右侧不留一个点了没反应的勾
+        if (onDismiss != null) _buildDismissButton(onDismiss),
       ],
     );
   }

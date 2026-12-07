@@ -814,6 +814,52 @@ class SyncReport {
     );
   }
 
+  /// 把上一份报告里还没收尾的冲突副本接手到本轮结果里
+  ///
+  /// 报告是整份覆盖写的：新一轮同步一结束，上一次的结果就被换掉，上一轮还没
+  /// 处理完的副本虽然文件还躺在磁盘上，却再没有入口能把它们替换回正式文件。
+  /// 副本是磁盘上真实多出来的文件，不能跟着报告换代一起消失，因此新报告要
+  /// 把上一份里用户还没勾销的副本接着记下去
+  ///
+  /// [previous] 应是用户已经勾销过的手头报告（见 [withoutConflicts]），
+  /// 其中剩下的就是还没处理的副本。本轮已经出现过的副本按路径跳过，避免同一
+  /// 份副本因为连续两轮都冲突而被记两遍；旧配置只有裸路径、没有成对明细时，
+  /// 路径照样接手，只是少了「用副本替换」的入口
+  SyncReport withCarriedConflicts(SyncReport previous) {
+    final knownPaths = <String>{
+      ...conflictCopyPaths,
+      for (final copy in conflictCopies) copy.copyPath,
+    };
+    // Set.add 返回是否真的插进去了，顺带完成去重
+    final carriedCopies = <SyncConflictCopy>[
+      for (final copy in previous.conflictCopies)
+        if (knownPaths.add(copy.copyPath)) copy,
+    ];
+    final carriedPaths = <String>[
+      for (final path in previous.conflictCopyPaths)
+        if (knownPaths.add(path)) path,
+    ];
+    if (carriedCopies.isEmpty && carriedPaths.isEmpty) return this;
+
+    // 两份列表已按路径去重、互不重叠，条数相加就是接手过来的份数。
+    // 旧报告里超出明细上限、没能记下路径的那几份无从点起，不并入计数：
+    // 宁可少报，也不要出现「还有 12 份」却只列得出 3 份的局面
+    final carriedCount = carriedCopies.length + carriedPaths.length;
+    final mergedCopies = [...carriedCopies, ...conflictCopies];
+    // 展示用的是路径列表，处理用的是成对明细，两边都补齐同一批副本，
+    // 否则「份数」与「列出来的路径条数」会对不上，溢出提示也跟着算错
+    final mergedPaths = <String>{
+      ...carriedPaths,
+      ...conflictCopyPaths,
+      for (final copy in mergedCopies) copy.copyPath,
+    }.toList(growable: false);
+    return _copyWith(
+      conflictCount: conflictCount + carriedCount,
+      conflictCopyPaths: mergedPaths,
+      conflictCopies: mergedCopies,
+    );
+  }
+
   /// 去掉用户已经确认过的失败条目
   ///
   /// 失败明细同样是留给用户收尾的记录：原因已经自己排查掉、或者
@@ -880,11 +926,14 @@ class SyncReport {
   /// 明细消减只影响自己那一段，其余统计与结论原样带走；
   /// 集中在一处改，避免每加一种可消减明细就复制一遍全部字段
   SyncReport _copyWith({
+    int? conflictCount,
     int? failedCount,
     int? abortedCount,
     List<String>? abortedKeys,
     int? integrityIssueCount,
     List<String>? integrityMissingKeys,
+    List<String>? conflictCopyPaths,
+    List<SyncConflictCopy>? conflictCopies,
     List<SyncReportFailure>? failures,
   }) {
     return SyncReport(
@@ -896,15 +945,15 @@ class SyncReport {
       uploadCount: uploadCount,
       downloadCount: downloadCount,
       deleteRemoteCount: deleteRemoteCount,
-      conflictCount: conflictCount,
+      conflictCount: conflictCount ?? this.conflictCount,
       failedCount: failedCount ?? this.failedCount,
       abortedCount: abortedCount ?? this.abortedCount,
       abortedKeys: abortedKeys ?? this.abortedKeys,
       integrityIssueCount: integrityIssueCount ?? this.integrityIssueCount,
       integrityMissingKeys:
           integrityMissingKeys ?? this.integrityMissingKeys,
-      conflictCopyPaths: conflictCopyPaths,
-      conflictCopies: conflictCopies,
+      conflictCopyPaths: conflictCopyPaths ?? this.conflictCopyPaths,
+      conflictCopies: conflictCopies ?? this.conflictCopies,
       failures: failures ?? this.failures,
     );
   }

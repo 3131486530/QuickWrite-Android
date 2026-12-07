@@ -237,17 +237,39 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
     if (!provider.isConnected) return null;
     final count = provider.monthRequestCount;
     if (count <= 0) return null;
+    // 只有数字不给参照，用户看不出这个量算多算少；超过阈值就换一套说法，
+    // 并在图标上换配色，让「该收一收了」这件事一眼可见
+    final overThreshold = count >= _requestCountWarnThreshold;
     return SettingTile(
-      icon: Icons.data_usage_outlined,
+      icon: overThreshold
+          ? Icons.warning_amber_outlined
+          : Icons.data_usage_outlined,
+      accentColor: overThreshold
+          ? Theme.of(context).colorScheme.tertiary
+          : null,
       title: '本月请求次数',
-      subtitle: '约 $count 次（本机统计，含自动与手动同步，仅供参考）',
+      subtitle: overThreshold
+          ? '约 $count 次，已超过 $_requestCountWarnThreshold 次：'
+                '若云盘开始提示限流，可关闭自动同步、只保留启动补同步'
+          : '约 $count 次（本机统计，含自动与手动同步，仅供参考）',
     );
   }
 
+  /// 本月请求次数的提醒阈值
+  ///
+  /// 云盘对 WebDAV 请求普遍有频率与总量限制，免费账号尤其紧；15 分钟一轮的
+  /// 自动同步在改动频繁时一天就能攒下上百次请求。这里给一个数量级参考值，
+  /// 超过后提前提醒收窄同步频率，比撞上限流再回头找原因省事
+  static const int _requestCountWarnThreshold = 3000;
+
   /// 展示最近的同步历史
   ///
-  /// 只读展示：勾销失败、处理冲突副本仍回到「上次同步」的报告对话框，
-  /// 处理动作只在那一处，历史里再摆一遍会让人分不清该点哪个
+  /// 条目只报时间与结论，看不出当时是哪几个文件出的问题，所以点进去复用
+  /// 「上次同步」的报告对话框看明细：同一套排版，位置和叫法都对得上
+  ///
+  /// 明细只读——勾销失败、处理冲突副本仍只对「上次同步」那一份生效。
+  /// 历史是既成结论，改它等于篡改当时的记录；报告对话框拿不到回调时
+  /// 会自己把处理入口藏起来
   void _showHistoryDialog(BuildContext context, List<SyncReport> history) {
     showDialog<void>(
       context: context,
@@ -265,25 +287,56 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
                 separatorBuilder: (_, index) => const Divider(height: 16),
                 itemBuilder: (_, index) {
                   final report = history[index];
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${_formatTime(report.finishedAt)} · '
-                        '${report.success ? '成功' : '未完成'}',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: report.success
-                              ? colorScheme.primary
-                              : colorScheme.error,
+                  // 没有明细的记录（只说了失败、没记具体文件）点进去还是
+                  // 同一段话，不如不给点击反馈
+                  final hasDetails = report.hasDetails;
+                  return InkWell(
+                    onTap: hasDetails
+                        ? () => showSyncReportDialog(
+                            dialogContext,
+                            report,
+                            title: '同步结果明细',
+                          )
+                        : null,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${_formatTime(report.finishedAt)} · '
+                          '${report.success ? '成功' : '未完成'}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: report.success
+                                ? colorScheme.primary
+                                : colorScheme.error,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        report.message,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        Text(
+                          report.message,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        if (hasDetails) ...[
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Text(
+                                '查看明细',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: colorScheme.primary,
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right,
+                                size: 14,
+                                color: colorScheme.primary,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
                   );
                 },
               ),
