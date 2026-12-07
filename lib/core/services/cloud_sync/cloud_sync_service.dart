@@ -874,8 +874,10 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 自动同步的统一入口
   ///
   /// 不满足条件或已有同步在执行时直接跳过，异常在内部消化，不会抛给调度器
-  Future<void> _autoSync() async {
-    if (!_canAutoSync) return;
+  Future<void> _autoSync({bool fromStartup = false}) async {
+    // 冷启动补一次是固定行为，不受自动同步开关影响：用户关掉自动同步后
+    // 仍需要在启动时与云端对齐一次，否则书架会一直显示本地旧数据
+    if (fromStartup ? !_canSyncWithCloud : !_canAutoSync) return;
 
     // 存在待确认的高风险同步时不再反复尝试，避免持续消耗服务端请求配额
     final pendingRisk = _pendingRisk;
@@ -952,6 +954,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 安排应用启动后的首次同步
   ///
   /// 冷启动即补一次，避免书架在首个周期到来前一直显示本地旧数据；
+  /// 这一步是固定行为，不受「自动同步」开关影响（关闭后同样执行）；
   /// 同时记录完成信号，使完整性校验能够等待同步结束
   void _scheduleStartupSync() {
     final signal = Completer<void>();
@@ -959,16 +962,20 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
 
     Timer(_startupSyncDelay, () async {
       try {
-        await _autoSync();
+        await _autoSync(fromStartup: true);
       } finally {
         if (!signal.isCompleted) signal.complete();
       }
     });
   }
 
+  /// 已具备与云端通信的前提（只看初始化与连接状态，不含自动同步开关）
+  ///
+  /// 启动补同步、完整性校验等固定时机只依赖这一层判定
+  bool get _canSyncWithCloud => _isInitialized && _config.isConnected;
+
   /// 当前是否具备自动同步的条件
-  bool get _canAutoSync =>
-      _isInitialized && _config.isConnected && _config.autoSyncEnabled;
+  bool get _canAutoSync => _canSyncWithCloud && _config.autoSyncEnabled;
 
   /// 打开书籍前是否会执行一次同步
   ///

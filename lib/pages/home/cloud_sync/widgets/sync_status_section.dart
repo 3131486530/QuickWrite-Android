@@ -145,7 +145,7 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
       // 不会发生的承诺，用户会一直等它自己同步
       subtitle: provider.autoSyncEnabled
           ? '数据将按照同步设置自动执行同步'
-          : '自动同步已关闭，需要时点下方「立即同步」',
+          : '自动同步已关闭，仅在应用启动时补同步一次；需要时点下方「立即同步」',
     );
   }
 

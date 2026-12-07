@@ -26,7 +26,9 @@ class SyncSettingsSection extends StatelessWidget {
     return SettingTile(
       icon: Icons.sync_outlined,
       title: '自动同步',
-      subtitle: '开启后每 ${provider.syncIntervalMinutes} 分钟自动将本地变更同步到云端',
+      subtitle:
+          '开启后每 ${provider.syncIntervalMinutes} 分钟自动将本地变更同步到云端；'
+          '关闭后仅在应用启动时补同步一次',
       trailing: QwSwitch(
         value: provider.autoSyncEnabled,
         onChanged: (value) => provider.setAutoSyncEnabled(value),
