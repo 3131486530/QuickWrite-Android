@@ -1224,16 +1224,33 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     final CodeLineEditingValue value = widget.controller.value;
     final CodeLines codeLines = value.codeLines;
     if (codeLines.isEmpty) return const <int>{};
-    final int offset = value.selection.baseOffset < 0 ? 0 : value.selection.baseOffset;
-    final int index = _lineIndexForOffset(offset);
-    if (index < 0 || index >= codeLines.length) return const <int>{};
+    // CodeLineSelection 的 baseOffset 是行内偏移，行号要取 baseIndex，
+    // 用 baseOffset 配合行首偏移表定位会恒定落回第一行
+    final int rawIndex = value.selection.baseIndex;
+    if (rawIndex < 0) return const <int>{};
+    final int index = rawIndex >= codeLines.length ? codeLines.length - 1 : rawIndex;
     if (settings.focusModeScope != 'paragraph') {
       return <int>{index};
     }
     // 段落以内为空行分隔的连续非空行整块高亮；
     // 行首缩进视为新段起点，覆盖「段间不空行、靠首行缩进分段」的写法
-    int start = index;
-    int end = index;
+    // 光标停在段间空行时锚定到相邻正文段，否则整篇会被一起淡化
+    int anchor = index;
+    if (codeLines[anchor].text.trim().isEmpty) {
+      while (anchor + 1 < codeLines.length && codeLines[anchor + 1].text.trim().isEmpty) {
+        anchor++;
+      }
+      if (anchor + 1 < codeLines.length) {
+        anchor++;
+      } else {
+        anchor = index;
+        while (anchor > 0 && codeLines[anchor].text.trim().isEmpty) {
+          anchor--;
+        }
+      }
+    }
+    int start = anchor;
+    int end = anchor;
     while (start > 0) {
       final String previous = codeLines[start - 1].text;
       if (_isParagraphBoundary(previous)) break;
@@ -1247,7 +1264,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 全文既没有空行也没有段首缩进时整篇会被并成一段，
     // 此时退化为只高亮当前行，避免专注模式在无分段痕迹的正文里形同虚设
     if (start == 0 && end == codeLines.length - 1 && end > start) {
-      return <int>{index};
+      return <int>{anchor};
     }
     return <int>{for (int i = start; i <= end; i++) i};
   }
@@ -1258,22 +1275,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
 
   /// 段首缩进模式：连续的全角空格或半角空格
   static final RegExp _paragraphIndentPattern = RegExp(r'^[\u3000 ]+');
-
-  /// 用行首偏移表定位光标所在的逻辑行
-  int _lineIndexForOffset(int offset) {
-    if (_lineStarts.isEmpty) return 0;
-    int low = 0;
-    int high = _lineStarts.length - 1;
-    while (low < high) {
-      final int mid = (low + high + 1) >> 1;
-      if (_lineStarts[mid] <= offset) {
-        low = mid;
-      } else {
-        high = mid - 1;
-      }
-    }
-    return low;
-  }
 
   /// 用行首偏移表把「行号 + 行内偏移」换算为全文偏移量
   ///
