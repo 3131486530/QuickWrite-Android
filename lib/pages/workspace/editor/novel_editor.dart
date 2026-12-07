@@ -300,6 +300,15 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 全文长度：各行文本长度之和 + 行间换行符数量
   int _textLength = 0;
 
+  /// 正文是否含段落标志（空行或行首缩进行），随行结构调整刷新
+  ///
+  /// 专注模式段落扩展必须先知道整章是否存在可识别的段首，
+  /// 否则「全顶格、段间不空行」的正文会被并成一整段而不产生任何淡化。
+  bool _focusHasParagraphBoundary = false;
+
+  /// 最后一个非空行的索引，随行结构调整刷新
+  int _focusLastContentLine = 0;
+
   /// 上一次向外通知的选区委
   TextSelection? _lastSelection;
 
@@ -1200,6 +1209,22 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     }
     _lineStarts = starts;
     _textLength = count == 0 ? 0 : cursor - 1;
+    _scanParagraphBoundaries(lines);
+  }
+
+  /// 扫描整章段落标志，结果供专注模式按段落扩展时复用
+  ///
+  /// 与行首偏移表同批重建：两者都依赖行结构，分开遍历会多走一遍全文。
+  void _scanParagraphBoundaries(CodeLines lines) {
+    bool hasBoundary = false;
+    int lastContent = 0;
+    for (int i = 0; i < lines.length; i++) {
+      final String text = lines[i].text;
+      if (!hasBoundary && _isParagraphBoundary(text)) hasBoundary = true;
+      if (text.trim().isNotEmpty) lastContent = i;
+    }
+    _focusHasParagraphBoundary = hasBoundary;
+    _focusLastContentLine = lines.isEmpty ? 0 : lastContent;
   }
 
   /// 同步专注模式需要保持正常显示的行集合
@@ -1249,6 +1274,12 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
         }
       }
     }
+    // 整章没有任何段落标志时，任何扩展都会一路并到首尾，
+    // 表现为整篇都不淡化（段落模式形同失效）。首行缩进由排版设置渲染、
+    // 不写进正文的章节正是这种形态，此时按「一行一段」处理。
+    if (!_focusHasParagraphBoundary) {
+      return <int>{anchor};
+    }
     int start = anchor;
     int end = anchor;
     while (start > 0) {
@@ -1261,9 +1292,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
       if (_isParagraphBoundary(next)) break;
       end++;
     }
-    // 全文既没有空行也没有段首缩进时整篇会被并成一段，
-    // 此时退化为只高亮当前行，避免专注模式在无分段痕迹的正文里形同虚设
-    if (start == 0 && end == codeLines.length - 1 && end > start) {
+    // 扩展后仍覆盖到全文首尾（正文只有末尾空行、段落之间没有段首标志），
+    // 继续整段高亮等于没有淡化，退化为只高亮锚点行
+    if (start == 0 && end >= _focusLastContentLine && end > start) {
       return <int>{anchor};
     }
     return <int>{for (int i = start; i <= end; i++) i};
