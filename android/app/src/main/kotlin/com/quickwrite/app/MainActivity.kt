@@ -18,6 +18,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.nio.charset.Charset
 import kotlin.concurrent.thread
 
 /**
@@ -84,6 +85,12 @@ class MainActivity : FlutterActivity() {
                     "listChapterFiles" -> listChapterFiles(call.argument("treeUri"), result)
                     // 读取授权文件的字节内容
                     "readFileBytes" -> readFileBytes(call.argument("uri"), result)
+                    // 用系统字符集解码文本字节（导入 GBK/GB2312 文本时使用）
+                    "decodeTextBytes" -> decodeTextBytes(
+                        call.argument("bytes"),
+                        call.argument("charset"),
+                        result
+                    )
                     else -> result.notImplemented()
                 }
             }
@@ -413,6 +420,41 @@ class MainActivity : FlutterActivity() {
             }
 
             runOnUiThread { result.success(bytes) }
+        }
+    }
+
+    /**
+     * 用系统字符集解码文本字节。
+     *
+     * Flutter 侧只内置 UTF-8，GBK/GB2312 编码的文本无法在 Dart 里正确解码，
+     * 交给系统字符集表处理；[charset] 缺省或不被支持时退回 GB18030，
+     * 它能覆盖 GBK 与 GB2312 的全部字符。
+     */
+    private fun decodeTextBytes(
+        bytes: ByteArray?,
+        charset: String?,
+        result: MethodChannel.Result
+    ) {
+        if (bytes == null || bytes.isEmpty()) {
+            result.success(null)
+            return
+        }
+
+        thread {
+            val text = try {
+                val name = charset?.takeIf { it.isNotEmpty() } ?: "GB18030"
+                val decoder = try {
+                    Charset.forName(name)
+                } catch (_: Exception) {
+                    Charset.forName("GB18030")
+                }
+                String(bytes, decoder)
+            } catch (e: Exception) {
+                runOnUiThread { result.error("decode_failed", e.message, null) }
+                return@thread
+            }
+
+            runOnUiThread { result.success(text) }
         }
     }
 
