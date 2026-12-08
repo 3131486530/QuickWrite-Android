@@ -141,10 +141,21 @@ class SyncEngine {
 
     // 确认通过后再执行不可逆的远端清理。
     // 先按回收站记录清理具体文件，再删除整本书的正文目录
-    await _deleteRecycledRemoteFiles(
+    final removedRemoteKeys = await _deleteRecycledRemoteFiles(
       isar: isar,
       remoteFiles: {for (final file in remoteFiles) file.key: file},
     );
+    // 计划建立在清理前的远端清单上：刚被删掉的残留文件仍留在计划里，
+    // 继续按计划下载只会拿到 404 并把本次同步标成失败，故剔除后重建计划
+    final SyncPlan effectivePlan = removedRemoteKeys.isEmpty
+        ? plan
+        : _planFrom(
+            index,
+            [
+              for (final file in remoteFiles)
+                if (!removedRemoteKeys.contains(file.key)) file,
+            ],
+          );
     final deletedBookDirCount = await _metadataSync.deleteBookDirs(
       deletableBookDirs,
     );
@@ -152,7 +163,7 @@ class SyncEngine {
     // 服务端开始限流时置位，用于提前停止派发新任务
     var rateLimited = false;
     final tasks = <Future<SyncOutcome> Function()>[];
-    for (final item in plan.items) {
+    for (final item in effectivePlan.items) {
       tasks.add(() async {
         final outcome = await _runItem(item, index);
         if (!outcome.success && outcome.rateLimited) rateLimited = true;
@@ -172,16 +183,19 @@ class SyncEngine {
     // 只报「还剩 N 个」时用户无法判断是不是某个重要文件被跳过了
     final doneKeys = {for (final outcome in outcomes) outcome.key};
     final abortedKeys = [
-      for (final item in plan.items)
+      for (final item in effectivePlan.items)
         if (!doneKeys.contains(item.key)) item.key,
     ];
-    final integrityMissingKeys = await _applyUploadBaselines(plan, outcomes);
+    final integrityMissingKeys = await _applyUploadBaselines(
+      effectivePlan,
+      outcomes,
+    );
     // 扫描阶段可能更新了章节正文的哈希缓存，统一落盘以便下次同步直接复用
     await _stateStore.save();
 
     return SyncSummary(
       outcomes: outcomes,
-      abortedCount: plan.items.length - outcomes.length,
+      abortedCount: effectivePlan.items.length - outcomes.length,
       abortedKeys: abortedKeys,
       metadataUpsertCount: metadataResult.upsertCount,
       metadataRemovalCount: metadataResult.removalCount,
@@ -289,12 +303,17 @@ class SyncEngine {
   /// - 仍在回收站中的项：按回收记录推导出对应的章节文件、设定文件与伴生文件
   /// - 已从回收站彻底删除的项：删除前已登记的逻辑键
   /// 从回收站恢复后记录消失，下一次同步会把文件重新上传。
-  Future<void> _deleteRecycledRemoteFiles({
+  ///
+  /// 返回本次确实从远端删除的键：调用方据此从同步计划中剔除已不存在的文件
+  Future<Set<String>> _deleteRecycledRemoteFiles({
     required Isar isar,
     required Map<String, RemoteSyncFile> remoteFiles,
   }) async {
+    final deletedKeys = <String>{};
     final recycleItems = await isar.recycleItemModels.where().findAll();
-    if (recycleItems.isEmpty && _stateStore.pendingRemoteDeletes.isEmpty) return;
+    if (recycleItems.isEmpty && _stateStore.pendingRemoteDeletes.isEmpty) {
+      return deletedKeys;
+    }
 
     final chapters = await isar.chapterModels.where().findAll();
     final settingItems = await isar.settingItemModels.where().findAll();
@@ -374,6 +393,7 @@ class SyncEngine {
         }
         try {
           await _storage.deleteFile(_storage.remotePathOf(key));
+          deletedKeys.add(key);
           // 远端文件已删除，基线随之失效；恢复后会按新文件重新上传
           _stateStore.removeBaseline(key);
         } catch (e) {
@@ -384,6 +404,7 @@ class SyncEngine {
       }
       _stateStore.resolveRemoteDelete(key);
     }
+    return deletedKeys;
   }
 
   /// 回填上传项的基线并校验上传结果

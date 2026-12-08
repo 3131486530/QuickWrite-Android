@@ -1881,11 +1881,17 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
         final oldTab = _openedTabs[previewIndex];
         // 替换前先把旧预览标签未保存的修改落盘
         // 正文在调用瞬间已同步取出，随后释放控制器不影响这次写入
-        unawaited(_flushTabBeforeClosing(oldTab));
-        _disposeTabResources(oldTab);
-        // 替换预览标签页
-        _openedTabs[previewIndex] = tab;
-        _currentTabIndex = previewIndex;
+        if (!oldTab.isModified) {
+          // 没有待落盘的内容，直接替换，保持切换的即时手感
+          _disposeTabResources(oldTab);
+          // 替换预览标签页
+          _openedTabs[previewIndex] = tab;
+          _currentTabIndex = previewIndex;
+        } else {
+          // 有未保存内容：必须先落盘再替换。保存失败时保留旧标签页，
+          // 否则控制器被释放后，未写入文件的内容就再也找不回来
+          unawaited(_replacePreviewTab(oldTab: oldTab, newTab: tab));
+        }
       } else {
         // 没有预览标签页，添加新标签页
         _openedTabs.add(tab);
@@ -2012,6 +2018,38 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     if (!saved) return;
     // 期间标签可能已被用户手动关闭，closeTab 内部按下标查找，找不到会直接返回
     closeTab(tab.id);
+  }
+
+  /// 用新标签页替换旧的预览标签页
+  ///
+  /// 替换意味着旧标签的控制器会被释放，因此必须先确认内容已落盘：
+  /// 保存失败（内容仍在载入、读取失败、写盘失败）时保留旧标签页，
+  /// 把新文档追加到列表末尾，避免未落盘的正文随控制器一起被丢掉。
+  Future<void> _replacePreviewTab({
+    required EditorTab oldTab,
+    required EditorTab newTab,
+  }) async {
+    final saved = await _flushTabBeforeClosing(oldTab);
+
+    // 等待期间用户可能已经关掉旧标签或新标签已被打开，按 id 重新定位
+    final oldIndex = _openedTabs.indexOf(oldTab);
+    final bool newTabOpened = _openedTabs.any((t) => t.id == newTab.id);
+
+    if (saved && oldIndex != -1) {
+      _disposeTabResources(oldTab);
+      _openedTabs[oldIndex] = newTab;
+      _currentTabIndex = oldIndex;
+      refreshFindIfVisible(resetIndex: true);
+      notifyListeners();
+      return;
+    }
+
+    // 旧标签没能落盘：保留它，新文档追加为独立标签页
+    if (!newTabOpened) {
+      _openedTabs.add(newTab);
+      _currentTabIndex = _openedTabs.length - 1;
+    }
+    notifyListeners();
   }
 
   /// 关闭标签页前把未保存的修改落盘
@@ -2725,7 +2763,10 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
 
           // 更新章节标题
           final titleUpdated = await _updateChapterTitle(chapter, tab.title);
-          if (!titleUpdated) continue;
+          if (!titleUpdated) {
+            _reportTabSaveBlocked(tab, '标题更新失败');
+            continue;
+          }
 
           final content = tab.textController!.text;
           // 同自动保存：字数以本次写入文本的统计结果为准，
@@ -2740,6 +2781,10 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
             chaptersSaved = true;
             tab.isModified = false;
             savedCount++;
+          } else {
+            // 写盘失败不能静默跳过：批量保存后界面不会再提示，
+            // 用户会误以为已经存好，实际上修改还只存在内存里
+            _reportTabSaveBlocked(tab, '保存失败');
           }
         } catch (e) {
           debugPrint('保存标签页失败: ${tab.title}, 错误: $e');
@@ -2772,7 +2817,10 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
           // 更新设定项标题
           final titleUpdated =
               await renameSettingItem(itemUuid: item.uuid, newTitle: tab.title);
-          if (!titleUpdated) continue;
+          if (!titleUpdated) {
+            _reportTabSaveBlocked(tab, '标题更新失败');
+            continue;
+          }
 
           final success = await saveSettingItemContent(item, content);
           if (success) {
@@ -2780,6 +2828,8 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
             await outlineState.saveCompanionData();
             tab.isModified = false;
             savedCount++;
+          } else {
+            _reportTabSaveBlocked(tab, '保存失败');
           }
         } catch (e) {
           debugPrint('保存大纲标签页失败: ${tab.title}, 错误: $e');

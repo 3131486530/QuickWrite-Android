@@ -117,6 +117,17 @@ class TabCloseGuard {
         // 批量保存会跳过「载入中/读取失败/目标已删除」的标签页，
         // 这里把首条跳过原因告诉用户，避免「点了保存却什么都没发生」
         final notice = provider.consumeSaveBlockedNotice();
+        // 仍存在未保存内容的标签页说明本次并未全部写盘成功
+        // （写盘失败、内容仍在载入或目标已被删除），此时放行关闭会连同
+        // 内存中的修改一起销毁，必须阻止并让用户先处理
+        final remaining = provider.unsavedTabsCount();
+        if (remaining > 0) {
+          final message = notice ?? '还有 $remaining 个标签页未能保存';
+          if (context.mounted) {
+            SnackBarService.show(context, '$message，已取消关闭，请处理后重试');
+          }
+          return false;
+        }
         if (notice != null && context.mounted) {
           SnackBarService.show(context, notice);
         }
