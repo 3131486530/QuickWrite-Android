@@ -361,6 +361,7 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
     int failCount = 0;
     String? lastError;
     bool cancelled = false;
+    final missingContentTitles = <String>[];
 
     for (int i = 0; i < widget.books!.length; i++) {
       // 中断检查点：当前这本已完整落盘，从下一本开始不再继续
@@ -394,6 +395,7 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
 
       if (result.success) {
         successCount++;
+        missingContentTitles.addAll(result.missingContentTitles);
       } else {
         failCount++;
         lastError = result.errorMessage;
@@ -405,6 +407,7 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       failCount: failCount,
       lastError: lastError,
       cancelled: cancelled,
+      missingContentTitles: missingContentTitles,
       // 单位只描述量词本身，总本数已体现在进度里；
       // 原先拼入总本数会让汇总显示成"成功 1 3 本书籍"
       unit: '本',
@@ -444,6 +447,7 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       failCount: result.success ? 0 : 1,
       lastError: result.errorMessage,
       unit: _isSingleChapter ? '章节' : '分卷',
+      missingContentTitles: result.missingContentTitles,
     );
   }
 
@@ -480,7 +484,19 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       failCount: result.success ? 0 : 1,
       lastError: result.errorMessage,
       unit: _isSingleSetting ? '设定项' : '分组',
+      missingContentTitles: result.missingContentTitles,
     );
+  }
+
+  /// 正文缺失提示文案
+  ///
+  /// 缺失条目可能很多，只列前 3 个并给出总数，避免提示条被撑爆
+  String _missingContentHint(List<String> titles) {
+    if (titles.isEmpty) return '';
+    final preview = titles.take(3).join('、');
+    final count = titles.length;
+    final more = count > 3 ? ' 等 $count 项' : '';
+    return '；注意：$preview$more 正文读取失败，导出件中仅有标题';
   }
 
   /// 完成导出，更新 UI 状态
@@ -493,9 +509,11 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
     // 恢复对话框交互
     widget.interactiveNotifier.value = true;
 
+    final missingHint = _missingContentHint(summary.missingContentTitles);
+
     if (summary.failCount == 0) {
       Navigator.of(context).pop();
-      SnackBarService.show(context, '导出完成');
+      SnackBarService.show(context, '导出完成$missingHint');
     } else if (summary.successCount == 0) {
       setState(() {
         _errorMessage = summary.lastError ?? '导出失败';
@@ -504,7 +522,7 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       Navigator.of(context).pop();
       SnackBarService.show(
         context,
-        '导出完成：成功 ${summary.successCount} ${summary.unit}，失败 ${summary.failCount} ${summary.unit}',
+        '导出完成：成功 ${summary.successCount} ${summary.unit}，失败 ${summary.failCount} ${summary.unit}$missingHint',
       );
     }
   }
@@ -982,11 +1000,15 @@ class _ExportSummary {
   /// 是否被用户中途取消（仅批量导出会置位）
   final bool cancelled;
 
+  /// 正文读取失败、导出件里只剩标题的条目名称
+  final List<String> missingContentTitles;
+
   const _ExportSummary({
     required this.successCount,
     required this.failCount,
     required this.unit,
     this.lastError,
     this.cancelled = false,
+    this.missingContentTitles = const <String>[],
   });
 }

@@ -33,13 +33,22 @@ class ExportResult {
   final String? exportPath;
   /// 导出的书籍数量
   final int bookCount;
+  /// 正文缺失的章节/设定项标题
+  ///
+  /// 正文文件不存在或读取抛异常时，内容会退化为空串（导出件里只剩标题）。
+  /// 这里记录受影响的条目，供调用方提示用户导出件可能不完整
+  final List<String> missingContentTitles;
 
   ExportResult({
     required this.success,
     this.errorMessage,
     this.exportPath,
     this.bookCount = 0,
+    this.missingContentTitles = const <String>[],
   });
+
+  /// 是否存在正文缺失（导出件内容不完整）
+  bool get hasMissingContent => missingContentTitles.isNotEmpty;
 }
 
 /// 书籍导出服务
@@ -150,6 +159,7 @@ class BookExportService {
       final bookFolderPath = '$worksPath${Platform.pathSeparator}${book.title}';
 
       // 预读章节内容，避免拼接阶段逐章串行等待磁盘 IO
+      _clearMissingContent();
       await _prefetchChapterTexts(bookFolderPath, chapters);
 
       final extension = format == ExportFormat.txt ? '.txt' : '.docx';
@@ -262,6 +272,7 @@ class BookExportService {
       success: true,
       exportPath: exportDir,
       bookCount: 1,
+      missingContentTitles: _missingContentTitles(chapters: chapters, settings: settingItems),
     );
   }
 
@@ -677,6 +688,7 @@ class BookExportService {
         success: true,
         exportPath: bookExportDir,
         bookCount: 1,
+        missingContentTitles: _missingContentTitles(chapters: chapters, settings: settingItems),
       );
     } catch (_) {
       // 导出中断时本次目录只有半套内容（缺章节或设定项），整目录清理掉，
@@ -751,6 +763,46 @@ class BookExportService {
     return sorted;
   }
 
+  /// 本次导出中正文缺失的条目键
+  ///
+  /// 加 c:/s: 前缀区分章节与设定项，避免两者相对路径同名时串味
+  final Set<String> _missingContentKeys = <String>{};
+
+  /// 记录一条正文缺失（文件丢失或读取失败）
+  void _noteMissingContent(String relativePath, {required bool isChapter}) {
+    if (relativePath.isEmpty) return;
+    _missingContentKeys.add('${isChapter ? 'c' : 's'}:$relativePath');
+  }
+
+  /// 清空正文缺失记录（每次导出入口开始时调用）
+  void _clearMissingContent() => _missingContentKeys.clear();
+
+  /// 把缺失条目键还原成用户可读的标题清单
+  List<String> _missingContentTitles({
+    Iterable<ChapterModel> chapters = const <ChapterModel>[],
+    Iterable<SettingItemModel> settings = const <SettingItemModel>[],
+  }) {
+    if (_missingContentKeys.isEmpty) return const <String>[];
+    final titleMap = <String, String>{};
+    for (final chapter in chapters) {
+      if (chapter.filePath.isNotEmpty) {
+        titleMap['c:${chapter.filePath}'] = chapter.title;
+      }
+    }
+    for (final item in settings) {
+      if (item.filePath.isNotEmpty) {
+        titleMap['s:${item.filePath}'] = item.title;
+      }
+    }
+    final titles = <String>[];
+    for (final key in _missingContentKeys) {
+      final title = titleMap[key];
+      // 找不到标题时回退成相对路径，至少让用户知道是哪个文件
+      titles.add(title == null || title.isEmpty ? key.substring(2) : title);
+    }
+    return titles;
+  }
+
   /// 读取章节内容
   ///
   /// [bookFolderPath] 书籍文件夹路径
@@ -764,12 +816,17 @@ class BookExportService {
     final fullPath = p.join(bookFolderPath, 'chapters', relativePathToPlatform(relativePath));
     final file = File(fullPath);
 
-    if (!await file.exists()) return '';
+    if (!await file.exists()) {
+      // 正文文件缺失：记入告警清单，避免导出件静默只剩标题
+      _noteMissingContent(relativePath, isChapter: true);
+      return '';
+    }
 
     try {
       return await file.readAsString();
     } catch (e) {
       debugPrint('读取章节文件失败: $fullPath, 错误: $e');
+      _noteMissingContent(relativePath, isChapter: true);
       return '';
     }
   }
@@ -784,12 +841,17 @@ class BookExportService {
     final fullPath = p.join(bookFolderPath, 'settings', relativePathToPlatform(relativePath));
     final file = File(fullPath);
 
-    if (!await file.exists()) return '';
+    if (!await file.exists()) {
+      // 正文文件缺失：记入告警清单，避免导出件静默只剩标题
+      _noteMissingContent(relativePath, isChapter: false);
+      return '';
+    }
 
     try {
       return await file.readAsString();
     } catch (e) {
       debugPrint('读取设定项文件失败: $fullPath, 错误: $e');
+      _noteMissingContent(relativePath, isChapter: false);
       return '';
     }
   }
@@ -827,6 +889,7 @@ class BookExportService {
       final bookFolderPath = '$worksPath${Platform.pathSeparator}$bookTitle';
 
       // 预读章节内容，避免拼接阶段逐章串行等待磁盘 IO
+      _clearMissingContent();
       await _prefetchChapterTexts(bookFolderPath, chapters);
 
       final extension = format == ExportFormat.txt ? '.txt' : '.docx';
@@ -937,6 +1000,7 @@ class BookExportService {
       success: true,
       exportPath: filePath,
       bookCount: 1,
+      missingContentTitles: _missingContentTitles(chapters: [chapter]),
     );
   }
 
@@ -1054,6 +1118,7 @@ class BookExportService {
       success: true,
       exportPath: filePath,
       bookCount: 1,
+      missingContentTitles: _missingContentTitles(chapters: chapters),
     );
   }
 
@@ -1132,6 +1197,7 @@ class BookExportService {
       success: true,
       exportPath: bookExportDir,
       bookCount: 1,
+      missingContentTitles: _missingContentTitles(chapters: chapters),
     );
   }
 
@@ -1173,6 +1239,8 @@ class BookExportService {
       final bookFolderPath = '$worksPath${Platform.pathSeparator}$bookTitle';
 
       final extension = format == ExportFormat.txt ? '.txt' : '.docx';
+
+      _clearMissingContent();
 
       // 查询分组映射（groupUuid -> groupName）
       final groupMap = <String, String>{};
@@ -1284,6 +1352,7 @@ class BookExportService {
       success: true,
       exportPath: filePath,
       bookCount: 1,
+      missingContentTitles: _missingContentTitles(settings: [settingItem]),
     );
   }
 
@@ -1405,6 +1474,7 @@ class BookExportService {
       success: true,
       exportPath: filePath,
       bookCount: 1,
+      missingContentTitles: _missingContentTitles(settings: settingItems),
     );
   }
 
@@ -1489,6 +1559,7 @@ class BookExportService {
       success: true,
       exportPath: bookExportDir,
       bookCount: 1,
+      missingContentTitles: _missingContentTitles(settings: settingItems),
     );
   }
 
