@@ -514,15 +514,21 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
     final colorScheme = Theme.of(context).colorScheme;
     final TextStyle baseStyle = _resultTextStyle(context, colorScheme);
     final String lowerText = text.toLowerCase();
+    // 小写映射可能改变 UTF-16 长度（例如 'İ' 会展开为两个 code unit），
+    // 一旦长度不一致，小写串上的索引就不能再用于原文切片，否则整行标红错位、
+    // 极端情况下 substring 越界抛 RangeError 让检查对话框白屏。
+    // 这里统一改为：长度一致才用小写串检索，否则退化为大小写敏感检索。
+    final bool caseAligned = lowerText.length == text.length;
+    final String haystack = caseAligned ? lowerText : text;
 
     // 收集所有词条的命中区间（区间端点基于原始文本索引）
     final matches = <({int start, int end})>[];
     for (final word in words) {
-      final keyword = word.toLowerCase();
+      final keyword = caseAligned ? word.toLowerCase() : word;
       if (keyword.isEmpty) continue;
       int searchStart = 0;
       while (true) {
-        final index = lowerText.indexOf(keyword, searchStart);
+        final index = haystack.indexOf(keyword, searchStart);
         if (index == -1) break;
         matches.add((start: index, end: index + keyword.length));
         searchStart = index + keyword.length;
