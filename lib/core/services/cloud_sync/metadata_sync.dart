@@ -337,9 +337,21 @@ class MetadataSync {
   /// 将合并结果写回本地
   Future<void> _applyUpserts(Isar isar, MetadataMergeOutcome outcome) async {
     for (final type in kMetadataEntityTypes) {
-      final entities = outcome.localUpserts[type.name];
-      if (entities == null || entities.isEmpty) continue;
+      final rawEntities = outcome.localUpserts[type.name];
+      if (rawEntities == null || rawEntities.isEmpty) continue;
 
+      // 同一批次内可能出现标识重复的实体（云端文件里同一实体被写入多次），
+      // 归一化为「标识 → 实体」后只保留最后一条，避免落库时主键或唯一索引冲突；
+      // 标识为空的实体无法与本地记录对应，跳过以免插入一条空标识的重复数据。
+      final byKey = <String, Map<String, dynamic>>{};
+      for (final entity in rawEntities) {
+        final key = type.keyOf(entity);
+        if (key.isEmpty) continue;
+        byKey[key] = entity;
+      }
+      if (byKey.isEmpty) continue;
+
+      final entities = byKey.values.toList();
       await isar.writeTxn(() async {
         await type.putAll(isar, entities);
       });
