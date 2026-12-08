@@ -664,7 +664,16 @@ class _ChapterPanelState extends State<ChapterPanel>
 
   @override
   void applyContentsHeaderReorder({required int oldDataIndex, required int newDataIndex}) {
-    context.read<WorkspaceProvider>().reorderVolumes(oldDataIndex, newDataIndex);
+    // 写盘失败时 Provider 会把内存顺序还原，这里补一句提示，
+    // 否则用户只看到分卷弹回原位、不知道是保存失败
+    () async {
+      try {
+        await context.read<WorkspaceProvider>().reorderVolumes(oldDataIndex, newDataIndex);
+      } catch (_) {
+        if (!context.mounted) return;
+        SnackBarService.show(context, '保存分卷排序失败，顺序已还原，请重试');
+      }
+    }();
   }
 
   @override
@@ -688,7 +697,18 @@ class _ChapterPanelState extends State<ChapterPanel>
         length: targetCount,
         reversed: _isChapterReversed,
       );
-      provider.reorderChaptersInVolume(targetGroupUuid, indices.dataOldIndex, indices.dataNewIndex);
+      () async {
+        try {
+          await provider.reorderChaptersInVolume(
+            targetGroupUuid,
+            indices.dataOldIndex,
+            indices.dataNewIndex,
+          );
+        } catch (_) {
+          if (!context.mounted) return;
+          SnackBarService.show(context, '保存章节排序失败，顺序已还原，请重试');
+        }
+      }();
       return;
     }
 
@@ -709,7 +729,16 @@ class _ChapterPanelState extends State<ChapterPanel>
         length: targetCount + 1,
         reversed: _isChapterReversed,
       );
-      await provider.reorderChaptersInVolume(targetGroupUuid, indices.dataOldIndex, indices.dataNewIndex);
+      try {
+        await provider.reorderChaptersInVolume(
+          targetGroupUuid,
+          indices.dataOldIndex,
+          indices.dataNewIndex,
+        );
+      } catch (_) {
+        if (!context.mounted) return;
+        SnackBarService.show(context, '保存章节排序失败，顺序已还原，请重试');
+      }
     }();
   }
 

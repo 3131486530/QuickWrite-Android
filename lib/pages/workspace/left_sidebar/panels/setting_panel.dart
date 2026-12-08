@@ -673,7 +673,18 @@ class _SettingPanelState extends State<SettingPanel>
 
   @override
   void applyContentsHeaderReorder({required int oldDataIndex, required int newDataIndex}) {
-    context.read<WorkspaceProvider>().reorderSettingGroups(oldDataIndex, newDataIndex);
+    // 写盘失败时 Provider 会把内存顺序还原，这里补一句提示，
+    // 否则用户只看到分组弹回原位、不知道是保存失败
+    () async {
+      try {
+        await context
+            .read<WorkspaceProvider>()
+            .reorderSettingGroups(oldDataIndex, newDataIndex);
+      } catch (_) {
+        if (!context.mounted) return;
+        SnackBarService.show(context, '保存分组排序失败，顺序已还原，请重试');
+      }
+    }();
   }
 
   @override
@@ -697,7 +708,18 @@ class _SettingPanelState extends State<SettingPanel>
         length: targetCount,
         reversed: _isReversed,
       );
-      provider.reorderSettingItemsInGroup(targetGroupUuid, indices.dataOldIndex, indices.dataNewIndex);
+      () async {
+        try {
+          await provider.reorderSettingItemsInGroup(
+            targetGroupUuid,
+            indices.dataOldIndex,
+            indices.dataNewIndex,
+          );
+        } catch (_) {
+          if (!context.mounted) return;
+          SnackBarService.show(context, '保存设定项排序失败，顺序已还原，请重试');
+        }
+      }();
       return;
     }
 
@@ -718,7 +740,16 @@ class _SettingPanelState extends State<SettingPanel>
         length: targetCount + 1,
         reversed: _isReversed,
       );
-      await provider.reorderSettingItemsInGroup(targetGroupUuid, indices.dataOldIndex, indices.dataNewIndex);
+      try {
+        await provider.reorderSettingItemsInGroup(
+          targetGroupUuid,
+          indices.dataOldIndex,
+          indices.dataNewIndex,
+        );
+      } catch (_) {
+        if (!context.mounted) return;
+        SnackBarService.show(context, '保存设定项排序失败，顺序已还原，请重试');
+      }
     }();
   }
 

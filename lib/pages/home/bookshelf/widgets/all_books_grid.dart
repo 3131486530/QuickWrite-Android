@@ -560,13 +560,22 @@ class _AllBooksGridState extends State<AllBooksGrid> {
                       },
                       onReorder: (ReorderedListFunction reorderedListFunction) {
                         // 使用 context.read 获取 Provider 并调用其方法，不会引起额外重绘
-                        // 传入当前分组 ID，用于分组内排序
-                        context.read<BookshelfProvider>().reorderBooks(
-                          reorderedListFunction,
-                          groupId: _currentGroupId == '__all__'
-                              ? null
-                              : _currentGroupId,
-                        );
+                        // 传入当前分组 ID，用于分组内排序。
+                        // 写盘失败时 Provider 会把内存顺序还原，这里补一句提示，
+                        // 否则用户只看到卡片弹回原位、不知道是保存失败
+                        () async {
+                          try {
+                            await context.read<BookshelfProvider>().reorderBooks(
+                              reorderedListFunction,
+                              groupId: _currentGroupId == '__all__'
+                                  ? null
+                                  : _currentGroupId,
+                            );
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            SnackBarService.show(context, '保存排序失败，顺序已还原，请重试');
+                          }
+                        }();
                       },
                       builder: (children) {
                         return _buildGrid(children: children, metrics: metrics);

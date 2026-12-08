@@ -1340,22 +1340,56 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     if (oldIndex == newIndex) return;
 
+    // 写盘失败时数据库事务会整体回滚，但下面改动的是 _chapters 里的同一批对象，
+    // 卷内序号、全局序号、修改时间和标题里的章节序号都要能还原，
+    // 否则列表会停在拖动后的顺序与标题上，与磁盘内容不一致
+    final backup = <
+        String,
+        ({
+          int volumeOrderIndex,
+          int orderIndex,
+          DateTime updatedAt,
+          String title,
+        })>{
+      for (final item in _chapters)
+        item.uuid: (
+          volumeOrderIndex: item.volumeOrderIndex,
+          orderIndex: item.orderIndex,
+          updatedAt: item.updatedAt,
+          title: item.title,
+        ),
+    };
+
     final chapter = volumeChapters.removeAt(oldIndex);
     volumeChapters.insert(newIndex, chapter);
 
-    // 更新卷内序号与修改时间，修改时间保证排序变化参与同步合并
-    final now = DateTime.now();
-    for (int i = 0; i < volumeChapters.length; i++) {
-      volumeChapters[i].volumeOrderIndex = i;
-      volumeChapters[i].updatedAt = now;
+    try {
+      // 更新卷内序号与修改时间，修改时间保证排序变化参与同步合并
+      final now = DateTime.now();
+      for (int i = 0; i < volumeChapters.length; i++) {
+        volumeChapters[i].volumeOrderIndex = i;
+        volumeChapters[i].updatedAt = now;
+      }
+
+      // 位置变化后标题里的序号跟着走：调换位置的章节只交换序号数值，
+      // 标题其余文字与章节正文仍跟随原章节，避免出现「第3章」排在「第1章」前面
+      ChapterNumberUtils.renumberByPosition(volumeChapters);
+
+      // 重建全局 orderIndex 并写入数据库
+      await _rebuildGlobalOrderIndex();
+    } catch (error) {
+      for (final item in _chapters) {
+        final original = backup[item.uuid];
+        if (original == null) continue;
+        item.volumeOrderIndex = original.volumeOrderIndex;
+        item.orderIndex = original.orderIndex;
+        item.updatedAt = original.updatedAt;
+        item.title = original.title;
+      }
+      debugPrint('保存章节排序失败，已还原内存顺序: $error');
+      notifyListeners();
+      rethrow;
     }
-
-    // 位置变化后标题里的序号跟着走：调换位置的章节只交换序号数值，
-    // 标题其余文字与章节正文仍跟随原章节，避免出现「第3章」排在「第1章」前面
-    ChapterNumberUtils.renumberByPosition(volumeChapters);
-
-    // 重建全局 orderIndex 并写入数据库
-    await _rebuildGlobalOrderIndex();
 
     notifyListeners();
 
@@ -1369,6 +1403,14 @@ mixin BookDataMixin on WorkspaceStateBase {
   /// 确保 _chapters 按 orderIndex 排序时，各分卷内章节顺序与 volumeOrderIndex 一致。
   /// 同时将更新后的章节数据批量写入数据库。
   Future<void> _rebuildGlobalOrderIndex() async {
+    // 写盘失败时事务会回滚，但内存里就地改写的序号与修改时间不会跟着回滚，
+    // 这里先记下原值，失败时整体还原
+    final previousChapters = _chapters;
+    final backup = <String, ({int orderIndex, DateTime updatedAt})>{
+      for (final item in _chapters)
+        item.uuid: (orderIndex: item.orderIndex, updatedAt: item.updatedAt),
+    };
+
     // 按分卷分组（包含未分卷组）
     final groups = <String, List<ChapterModel>>{};
     for (final v in _volumes) {
@@ -1411,10 +1453,23 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 立即通知 UI 更新，避免拖拽完成后因等待数据库写入而产生的闪烁
     notifyListeners();
 
-    // 批量写入数据库
-    await _isar.writeTxn(() async {
-      await _isar.chapterModels.putAll(newAllChapters);
-    });
+    try {
+      // 批量写入数据库
+      await _isar.writeTxn(() async {
+        await _isar.chapterModels.putAll(newAllChapters);
+      });
+    } catch (error) {
+      for (final item in _chapters) {
+        final original = backup[item.uuid];
+        if (original == null) continue;
+        item.orderIndex = original.orderIndex;
+        item.updatedAt = original.updatedAt;
+      }
+      _chapters = previousChapters;
+      debugPrint('保存章节全局序号失败，已还原内存顺序: $error');
+      notifyListeners();
+      rethrow;
+    }
   }
 
   /// 调整分卷的显示顺序
@@ -1432,6 +1487,13 @@ mixin BookDataMixin on WorkspaceStateBase {
     }
     if (oldIndex == newIndex) return;
 
+    // 写盘失败时数据库会回滚，内存里的分卷列表与序号需要按原状还原
+    final previousVolumes = _volumes;
+    final backup = <String, ({int orderIndex, DateTime updatedAt})>{
+      for (final item in volumes)
+        item.uuid: (orderIndex: item.orderIndex, updatedAt: item.updatedAt),
+    };
+
     final volume = volumes.removeAt(oldIndex);
     volumes.insert(newIndex, volume);
 
@@ -1446,11 +1508,24 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 立即通知 UI 更新，避免等待数据库写入造成顺序生效延迟
     notifyListeners();
 
-    // 写入数据库，并重建章节的全局 orderIndex（分卷顺序变化会影响章节归组顺序）
-    await _isar.writeTxn(() async {
-      await _isar.volumeModels.putAll(volumes);
-    });
-    await _rebuildGlobalOrderIndex();
+    try {
+      // 写入数据库，并重建章节的全局 orderIndex（分卷顺序变化会影响章节归组顺序）
+      await _isar.writeTxn(() async {
+        await _isar.volumeModels.putAll(volumes);
+      });
+      await _rebuildGlobalOrderIndex();
+    } catch (error) {
+      for (final item in volumes) {
+        final original = backup[item.uuid];
+        if (original == null) continue;
+        item.orderIndex = original.orderIndex;
+        item.updatedAt = original.updatedAt;
+      }
+      _volumes = previousVolumes;
+      debugPrint('保存分卷排序失败，已还原内存顺序: $error');
+      notifyListeners();
+      rethrow;
+    }
 
     notifyListeners();
 
@@ -2362,18 +2437,43 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     if (oldIndex == newIndex) return;
 
+    // 写盘失败时数据库事务会回滚，但下面改动的是 _settingItems 里的同一批对象，
+    // 组内序号与修改时间要能还原，否则列表停在拖动后的顺序、与磁盘不一致
+    final backup =
+        <String, ({int groupOrderIndex, int orderIndex, DateTime updatedAt})>{
+      for (final entry in _settingItems)
+        entry.uuid: (
+          groupOrderIndex: entry.groupOrderIndex,
+          orderIndex: entry.orderIndex,
+          updatedAt: entry.updatedAt,
+        ),
+    };
+
     final item = groupItems.removeAt(oldIndex);
     groupItems.insert(newIndex, item);
 
-    // 更新组内序号与修改时间，修改时间保证排序变化参与同步合并
-    final now = DateTime.now();
-    for (int i = 0; i < groupItems.length; i++) {
-      groupItems[i].groupOrderIndex = i;
-      groupItems[i].updatedAt = now;
-    }
+    try {
+      // 更新组内序号与修改时间，修改时间保证排序变化参与同步合并
+      final now = DateTime.now();
+      for (int i = 0; i < groupItems.length; i++) {
+        groupItems[i].groupOrderIndex = i;
+        groupItems[i].updatedAt = now;
+      }
 
-    // 重建全局 orderIndex 并写入数据库
-    await _rebuildGlobalSettingOrderIndex();
+      // 重建全局 orderIndex 并写入数据库
+      await _rebuildGlobalSettingOrderIndex();
+    } catch (error) {
+      for (final entry in _settingItems) {
+        final original = backup[entry.uuid];
+        if (original == null) continue;
+        entry.groupOrderIndex = original.groupOrderIndex;
+        entry.orderIndex = original.orderIndex;
+        entry.updatedAt = original.updatedAt;
+      }
+      debugPrint('保存设定项排序失败，已还原内存顺序: $error');
+      notifyListeners();
+      rethrow;
+    }
 
     notifyListeners();
 
@@ -2387,6 +2487,14 @@ mixin BookDataMixin on WorkspaceStateBase {
   /// 确保 _settingItems 按 orderIndex 排序时，各分组内设定项顺序与 groupOrderIndex 一致。
   /// 同时将更新后的设定项数据批量写入数据库。
   Future<void> _rebuildGlobalSettingOrderIndex() async {
+    // 写盘失败时事务会回滚，但内存里就地改写的序号与修改时间不会跟着回滚，
+    // 这里先记下原值，失败时整体还原
+    final previousItems = _settingItems;
+    final backup = <String, ({int orderIndex, DateTime updatedAt})>{
+      for (final entry in _settingItems)
+        entry.uuid: (orderIndex: entry.orderIndex, updatedAt: entry.updatedAt),
+    };
+
     // 按分组分组（包含未分组）
     final groups = <String, List<SettingItemModel>>{};
     for (final g in _settingGroups) {
@@ -2429,10 +2537,23 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 立即通知 UI 更新，避免拖拽完成后因等待数据库写入而产生的闪烁
     notifyListeners();
 
-    // 批量写入数据库
-    await _isar.writeTxn(() async {
-      await _isar.settingItemModels.putAll(newAllItems);
-    });
+    try {
+      // 批量写入数据库
+      await _isar.writeTxn(() async {
+        await _isar.settingItemModels.putAll(newAllItems);
+      });
+    } catch (error) {
+      for (final entry in _settingItems) {
+        final original = backup[entry.uuid];
+        if (original == null) continue;
+        entry.orderIndex = original.orderIndex;
+        entry.updatedAt = original.updatedAt;
+      }
+      _settingItems = previousItems;
+      debugPrint('保存设定项全局序号失败，已还原内存顺序: $error');
+      notifyListeners();
+      rethrow;
+    }
   }
 
   /// 调整设定分组的显示顺序
@@ -2450,6 +2571,13 @@ mixin BookDataMixin on WorkspaceStateBase {
     }
     if (oldIndex == newIndex) return;
 
+    // 写盘失败时数据库会回滚，内存里的分组列表与序号需要按原状还原
+    final previousGroups = _settingGroups;
+    final backup = <String, ({int orderIndex, DateTime updatedAt})>{
+      for (final entry in groups)
+        entry.uuid: (orderIndex: entry.orderIndex, updatedAt: entry.updatedAt),
+    };
+
     final group = groups.removeAt(oldIndex);
     groups.insert(newIndex, group);
 
@@ -2464,11 +2592,24 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 立即通知 UI 更新，避免等待数据库写入造成顺序生效延迟
     notifyListeners();
 
-    // 写入数据库，并重建设定项的全局 orderIndex（分组顺序变化会影响设定项归组顺序）
-    await _isar.writeTxn(() async {
-      await _isar.settingGroupModels.putAll(groups);
-    });
-    await _rebuildGlobalSettingOrderIndex();
+    try {
+      // 写入数据库，并重建设定项的全局 orderIndex（分组顺序变化会影响设定项归组顺序）
+      await _isar.writeTxn(() async {
+        await _isar.settingGroupModels.putAll(groups);
+      });
+      await _rebuildGlobalSettingOrderIndex();
+    } catch (error) {
+      for (final entry in groups) {
+        final original = backup[entry.uuid];
+        if (original == null) continue;
+        entry.orderIndex = original.orderIndex;
+        entry.updatedAt = original.updatedAt;
+      }
+      _settingGroups = previousGroups;
+      debugPrint('保存设定分组排序失败，已还原内存顺序: $error');
+      notifyListeners();
+      rethrow;
+    }
 
     notifyListeners();
 

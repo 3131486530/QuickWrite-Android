@@ -351,23 +351,48 @@ class BookshelfProvider extends ChangeNotifier {
     // 排序变更时间，用于让云同步识别本次顺序调整
     final now = DateTime.now();
 
-    // Isar 事务 (Transaction)：极速批量更新数据库
-    // writeTxn 保证了这段代码要么全部成功，要么全部回滚，绝对安全
-    await _isar.writeTxn(() async {
-      for (int i = 0; i < newOrderedBooks.length; i++) {
-        final book = newOrderedBooks[i];
-        final targetOrderIndex = orderSlots[i];
+    // 事务失败时数据库会整体回滚，但下面改动的是列表里的同一批对象，
+    // 内存里的序号不会跟着回滚：不记原始值的话，写盘失败后书架会停在
+    // 拖动后的顺序、与磁盘内容不一致，重启后又变回旧顺序
+    final originals =
+        <int, ({int orderIndex, DateTime orderUpdatedAt})>{};
 
-        // 只有当新的序号和原来的序号不同时，才去改数据库，节省性能
-        if (book.orderIndex != targetOrderIndex) {
-          book.orderIndex = targetOrderIndex; // 直接修改对象的属性
-          // 更新排序变更时间，使排序结果能被同步识别，避免被远端的旧序号覆盖；
-          // 不修改 updatedAt，避免拖动排序影响「最近编辑」的判定
-          book.orderUpdatedAt = now;
-          await _isar.bookModels.put(book); // put() 会根据 id 自动更新这一行数据
+    // Isar 事务 (Transaction)：极速批量更新数据库
+    // writeTxn 保证写入要么全部成功，要么全部回滚
+    try {
+      await _isar.writeTxn(() async {
+        for (int i = 0; i < newOrderedBooks.length; i++) {
+          final book = newOrderedBooks[i];
+          final targetOrderIndex = orderSlots[i];
+
+          // 只有当新的序号和原来的序号不同时，才去改数据库，节省性能
+          if (book.orderIndex != targetOrderIndex) {
+            originals.putIfAbsent(
+              book.id,
+              () => (
+                orderIndex: book.orderIndex,
+                orderUpdatedAt: book.orderUpdatedAt,
+              ),
+            );
+            book.orderIndex = targetOrderIndex; // 直接修改对象的属性
+            // 更新排序变更时间，使排序结果能被同步识别，避免被远端的旧序号覆盖；
+            // 不修改 updatedAt，避免拖动排序影响「最近编辑」的判定
+            book.orderUpdatedAt = now;
+            await _isar.bookModels.put(book); // put() 会根据 id 自动更新这一行数据
+          }
         }
+      });
+    } catch (error) {
+      for (final book in newOrderedBooks) {
+        final original = originals[book.id];
+        if (original == null) continue;
+        book.orderIndex = original.orderIndex;
+        book.orderUpdatedAt = original.orderUpdatedAt;
       }
-    });
+      debugPrint('保存书籍排序失败，已还原内存顺序: $error');
+      notifyListeners();
+      rethrow;
+    }
 
     // 通知 UI 重绘
     notifyListeners();
