@@ -141,7 +141,9 @@ _CompiledRules _compiledRulesOf(HighlightComputeRequest request) {
 
   KeywordMultiMatcher? sensitiveMatcher;
   if (request.sensitiveEnabled && request.sensitiveWords.isNotEmpty) {
-    final KeywordMultiMatcher matcher = KeywordMultiMatcher(request.sensitiveWords);
+    final KeywordMultiMatcher matcher = KeywordMultiMatcher(
+      request.sensitiveWords,
+    );
     if (!matcher.isEmpty) sensitiveMatcher = matcher;
   }
 
@@ -169,18 +171,23 @@ HighlightComputeResult computeHighlightRanges(HighlightComputeRequest request) {
   final List<String> outlineKeywords = <String>[];
 
   if (request.dialogueEnabled) {
-    ranges.addAll(HighlightRangeResolver.parseDialogueRanges(
-      text,
-      request.dialogueColor,
-      fontWeight: request.highlightBold ? FontWeight.bold : null,
-    ));
+    ranges.addAll(
+      HighlightRangeResolver.parseDialogueRanges(
+        text,
+        request.dialogueColor,
+        fontWeight: request.highlightBold ? FontWeight.bold : null,
+      ),
+    );
   }
 
   if (request.customEnabled) {
     final _CompiledRules rules = _compiledRulesOf(request);
     final List<HighlightComputeItem> items = request.customItems;
     final List<List<HighlightRange>> perItem =
-        List<List<HighlightRange>>.generate(items.length, (_) => <HighlightRange>[]);
+        List<List<HighlightRange>>.generate(
+          items.length,
+          (_) => <HighlightRange>[],
+        );
 
     for (final MapEntry<int, RegExp> entry in rules.regexes) {
       perItem[entry.key] = HighlightRangeResolver.parseRegexRanges(
@@ -195,13 +202,15 @@ HighlightComputeResult computeHighlightRanges(HighlightComputeRequest request) {
       final List<int> slots = rules.literalSlots;
       for (final KeywordHit hit in matcher.findMatches(text)) {
         final int slot = slots[hit.pattern];
-        perItem[slot].add(HighlightRange(
-          hit.start,
-          hit.end,
-          items[slot].color,
-          HighlightRangeResolver.customKeywordPriority,
-          fontWeight: request.highlightBold ? FontWeight.bold : null,
-        ));
+        perItem[slot].add(
+          HighlightRange(
+            hit.start,
+            hit.end,
+            items[slot].color,
+            HighlightRangeResolver.customKeywordPriority,
+            fontWeight: request.highlightBold ? FontWeight.bold : null,
+          ),
+        );
       }
     }
 
@@ -223,12 +232,13 @@ HighlightComputeResult computeHighlightRanges(HighlightComputeRequest request) {
     for (final String keyword in keywords) {
       final Color? color = colorOf[keyword];
       if (color == null) continue;
-      final List<HighlightRange> matches = HighlightRangeResolver.parseKeywordRanges(
-        text,
-        keyword,
-        color,
-        priority: HighlightRangeResolver.outlineKeywordPriority,
-      );
+      final List<HighlightRange> matches =
+          HighlightRangeResolver.parseKeywordRanges(
+            text,
+            keyword,
+            color,
+            priority: HighlightRangeResolver.outlineKeywordPriority,
+          );
       for (final HighlightRange match in matches) {
         // 与已接受的关键词区间重叠时跳过，保证长词优先且区间互不重叠
         bool overlapped = false;
@@ -243,29 +253,37 @@ HighlightComputeResult computeHighlightRanges(HighlightComputeRequest request) {
         outlineStarts.add(match.start);
         outlineEnds.add(match.end);
         outlineKeywords.add(keyword);
-        ranges.add(HighlightRange(
-          match.start,
-          match.end,
-          color,
-          HighlightRangeResolver.outlineKeywordPriority,
-          fontWeight: FontWeight.w500,
-        ));
+        ranges.add(
+          HighlightRange(
+            match.start,
+            match.end,
+            color,
+            HighlightRangeResolver.outlineKeywordPriority,
+            fontWeight: FontWeight.w500,
+          ),
+        );
       }
     }
   }
 
   if (request.sensitiveEnabled) {
-    final KeywordMultiMatcher? matcher = _compiledRulesOf(request).sensitiveMatcher;
+    final KeywordMultiMatcher? matcher = _compiledRulesOf(
+      request,
+    ).sensitiveMatcher;
     if (matcher != null) {
-      ranges.addAll(HighlightRangeResolver.resolveSensitiveWordRanges(
-        text,
-        matcher,
-        request.sensitiveColor,
-      ));
+      ranges.addAll(
+        HighlightRangeResolver.resolveSensitiveWordRanges(
+          text,
+          matcher,
+          request.sensitiveColor,
+        ),
+      );
     }
   }
 
-  final List<HighlightRange> merged = HighlightRangeResolver.mergeRanges(ranges);
+  final List<HighlightRange> merged = HighlightRangeResolver.mergeRanges(
+    ranges,
+  );
   final List<int> lineStarts = merged.isEmpty
       ? const <int>[]
       : HighlightRangeResolver.lineStarts(text);
@@ -289,7 +307,8 @@ void _highlightWorkerEntry(SendPort toMain) {
   port.listen((dynamic message) {
     if (message is! List || message.length < 2) return;
     final int seq = message[0] as int;
-    final HighlightComputeRequest request = message[1] as HighlightComputeRequest;
+    final HighlightComputeRequest request =
+        message[1] as HighlightComputeRequest;
     try {
       final HighlightComputeResult result = computeHighlightRanges(request);
       toMain.send(<Object>[
@@ -322,27 +341,53 @@ class HighlightRangeExecutor {
   Future<void>? _starting;
   int _seq = 0;
 
-  /// 后台 isolate 不可用（spawn 失败或解析异常）时置位，之后一直走同步解析，
-  /// 避免每敲一个字都去重试一次启动
+  /// 后台 isolate 确实不可用（spawn 失败，或连续多次超时/解析异常）时置位，
+  /// 之后一直走同步解析，避免每敲一个字都去重试一次启动
   bool _unavailable = false;
+
+  /// 连续失败次数；成功一次即清零，避免偶发慢请求累积成永久降级
+  int _consecutiveFailures = 0;
+
+  /// 连续失败多少次才判定 worker 不可用
+  static const int _maxConsecutiveFailures = 3;
 
   final Map<int, Completer<HighlightComputeResult>> _pending =
       <int, Completer<HighlightComputeResult>>{};
 
   /// 提交一次解析；isolate 不可用或超时则就地同步计算，保证功能不降级
-  Future<HighlightComputeResult> compute(HighlightComputeRequest request) async {
+  Future<HighlightComputeResult> compute(
+    HighlightComputeRequest request,
+  ) async {
     if (_unavailable) return computeHighlightRanges(request);
+    // 只有「启动失败」才说明 worker 真的用不了；单次计算超时只是这一次慢，
+    // 不能据此把整个会话的高亮永久退回主 isolate——长章节每次输入都在主线程
+    // 解析全文，正是后台解析要避免的卡顿。
+    final SendPort port;
+    try {
+      port = await _ensureStarted();
+    } catch (_) {
+      _unavailable = true;
+      return computeHighlightRanges(request);
+    }
     int seq = -1;
     try {
-      final SendPort port = await _ensureStarted();
       seq = ++_seq;
-      final Completer<HighlightComputeResult> completer = Completer<HighlightComputeResult>();
+      final Completer<HighlightComputeResult> completer =
+          Completer<HighlightComputeResult>();
       _pending[seq] = completer;
       port.send(<Object>[seq, request]);
-      return await completer.future.timeout(const Duration(seconds: 5));
+      final HighlightComputeResult result = await completer.future.timeout(
+        const Duration(seconds: 5),
+      );
+      _consecutiveFailures = 0;
+      return result;
     } catch (_) {
-      // isolate 不可用或超时：立刻在主 isolate 同步解析，功能不降级
-      _unavailable = true;
+      // 超时或解析异常：本次就地同步解析，连续多次失败才判定 worker 不可用，
+      // 避免一次慢请求就永久降级
+      _consecutiveFailures++;
+      if (_consecutiveFailures >= _maxConsecutiveFailures) {
+        _unavailable = true;
+      }
       return computeHighlightRanges(request);
     } finally {
       if (seq >= 0) _pending.remove(seq);
@@ -384,7 +429,9 @@ class HighlightRangeExecutor {
       }
       _dispatch(message);
     });
-    final SendPort port = await handshake.future.timeout(const Duration(seconds: 5));
+    final SendPort port = await handshake.future.timeout(
+      const Duration(seconds: 5),
+    );
     _sendPort = port;
   }
 
@@ -399,13 +446,15 @@ class HighlightRangeExecutor {
       return;
     }
     if (completer.isCompleted) return;
-    completer.complete(HighlightComputeResult(
-      ranges: List<HighlightRange>.from(message[1] as List),
-      lineStarts: List<int>.from(message[2] as List),
-      outlineStarts: List<int>.from(message[3] as List),
-      outlineEnds: List<int>.from(message[4] as List),
-      outlineKeywords: List<String>.from(message[5] as List),
-    ));
+    completer.complete(
+      HighlightComputeResult(
+        ranges: List<HighlightRange>.from(message[1] as List),
+        lineStarts: List<int>.from(message[2] as List),
+        outlineStarts: List<int>.from(message[3] as List),
+        outlineEnds: List<int>.from(message[4] as List),
+        outlineKeywords: List<String>.from(message[5] as List),
+      ),
+    );
   }
 
   /// 释放全局 worker（目前只在测试中需要）
@@ -416,6 +465,13 @@ class HighlightRangeExecutor {
     _isolate = null;
     _sendPort = null;
     _starting = null;
+    _consecutiveFailures = 0;
+    // 等待中的请求不会再有回包，直接以失败结束，避免调用方空等到 5 秒超时
+    for (final Completer<HighlightComputeResult> completer in _pending.values) {
+      if (!completer.isCompleted) {
+        completer.completeError(StateError('高亮 worker 已释放'));
+      }
+    }
     _pending.clear();
   }
 }
