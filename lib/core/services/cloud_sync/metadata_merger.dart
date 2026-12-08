@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:isar/isar.dart';
 import 'package:quick_write/core/services/cloud_sync/metadata_codec.dart';
 import 'package:quick_write/core/services/cloud_sync/metadata_types.dart';
@@ -65,14 +66,68 @@ class MetadataMerger {
     final mergedCollections = <String, MetadataCollectionData>{};
     final aliveKeys = <String, Set<String>>{};
 
+    // 第一阶段：先读出每个集合的本地实体，把「读取/解析失败」与「真的为空」
+    // 区分开。删除判定会直接向云端推送删除记录，误判一次就会清掉有效数据。
+    final localByType = <String, List<Map<String, dynamic>>>{};
+    final loadFailedTypes = <String>{};
     for (final type in kMetadataEntityTypes) {
-      final localEntities = await type.loadAll(isar);
+      List<Map<String, dynamic>> entities;
+      try {
+        entities = await type.loadAll(isar);
+        // 标识解析同样可能因脏数据抛错，提前校验，避免合并中途抛出中断整轮同步
+        for (final entity in entities) {
+          type.keyOf(entity);
+        }
+      } catch (e) {
+        // 读取失败不能等价于「实体已被全部删除」：这里只做「远端 → 本地」的补齐，
+        // 不推导任何删除，避免把读取异常当成删除清掉云端数据
+        debugPrint('[MetadataMerger] 读取本地 ${type.name} 失败，本轮跳过删除判定: $e');
+        entities = const [];
+        loadFailedTypes.add(type.name);
+      }
+      localByType[type.name] = entities;
+    }
+
+    // 第二阶段：判断本地数据库是否整体异常（重建、尚未完成初始化）。
+    //
+    // 只把「所有集合都读不出实体」或「多个原本非空的集合同时整体为空」视为异常；
+    // 单个集合被用户删光、或一个集合里超过一半条目被批量删除，都是正常的删除
+    // 行为，必须照常推送删除记录——否则云端数据会在下一轮同步被还原回来，
+    // 出现「删掉的主题/分组自己复活」。
+    final bool allLocalEmpty = kMetadataEntityTypes.every(
+      (type) =>
+          (localByType[type.name] ?? const <Map<String, dynamic>>[]).isEmpty,
+    );
+    var emptyBaselineCollections = 0;
+    for (final type in kMetadataEntityTypes) {
+      final baseline = baselineKeys[type.name] ?? const <String>{};
+      if (baseline.isEmpty) continue;
+      if (loadFailedTypes.contains(type.name)) continue;
+      if ((localByType[type.name] ?? const <Map<String, dynamic>>[]).isEmpty) {
+        emptyBaselineCollections++;
+      }
+    }
+    final bool databaseLooksReset = allLocalEmpty || emptyBaselineCollections >= 2;
+    if (databaseLooksReset) {
+      debugPrint(
+        '[MetadataMerger] 本地数据库疑似重建（基线非空却整体为空的集合 '
+        '$emptyBaselineCollections 个），本轮跳过删除判定，仅按远端结果补齐',
+      );
+    }
+
+    for (final type in kMetadataEntityTypes) {
+      final localEntities =
+          localByType[type.name] ?? const <Map<String, dynamic>>[];
+      final bool skipBaselineDeletions =
+          databaseLooksReset || loadFailedTypes.contains(type.name);
+
       final result = mergeCollection(
         type: type,
         localEntities: localEntities,
         remoteData: remote[type.name],
-        baselineKeys: baselineKeys[type.name] ?? const {},
+        baselineKeys: baseline,
         now: now,
+        allowBaselineDeletions: !skipBaselineDeletions,
       );
 
       if (result.upserts.isNotEmpty) upserts[type.name] = result.upserts;
@@ -99,6 +154,7 @@ class MetadataMerger {
     required MetadataCollectionData remoteData,
     required Set<String> baselineKeys,
     required DateTime now,
+    bool allowBaselineDeletions = true,
   }) {
     final localByKey = {
       for (final entity in localEntities) type.keyOf(entity): entity,
@@ -116,9 +172,15 @@ class MetadataMerger {
       }
     }
     // 基线中存在、当前本地不存在，说明本地删除了该实体
-    for (final key in baselineKeys) {
-      if (key.isNotEmpty && !localByKey.containsKey(key)) {
-        tombstones[key] = now;
+    if (allowBaselineDeletions) {
+      for (final key in baselineKeys) {
+        if (key.isEmpty || localByKey.containsKey(key)) continue;
+        final previous = tombstones[key];
+        // 本地新推导出的删除记录不能把远端更晚的删除时间往回拨：设备时钟偏慢时
+        // 直接取 now 会让删除时间落后于实体自身的修改时间，第三台设备合并时
+        // 会把这个已删除的实体重新复活。
+        tombstones[key] =
+            previous == null || now.isAfter(previous) ? now : previous;
       }
     }
 

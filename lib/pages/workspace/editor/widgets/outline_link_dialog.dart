@@ -3,6 +3,7 @@ import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/outline_link.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
+import 'package:quick_write/core/utils/outline_html_codec.dart';
 import 'package:quick_write/core/utils/outline_markdown_codec.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
@@ -92,7 +93,10 @@ class OutlineLinkDialog extends StatefulWidget {
 
 class _OutlineLinkDialogState extends State<OutlineLinkDialog> {
   /// 允许选择的最大大纲层级
-  static const int _maxDepth = 20;
+  ///
+  /// 与大纲编辑器、剪贴板解析共用 [kOutlineMaxDepth]，避免可选层级与
+  /// 实际编辑层级不一致导致「能选到却被截断」或「编辑不到却显示可关联」
+  static const int _maxDepth = kOutlineMaxDepth;
 
   /// 当前筛选的文件类型
   late OutlineLinkTargetType _mode;

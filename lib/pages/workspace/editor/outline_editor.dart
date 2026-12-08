@@ -186,7 +186,9 @@ class OutlineEditorState extends State<OutlineEditor>
   static const double _indentWidth = 24.0;
 
   /// 最大节点深度（避免节点层级过深导致显示溢出）
-  static const int _maxDepth = 20;
+  ///
+  /// 与剪贴板解析、关联选择弹窗共用 [kOutlineMaxDepth]
+  static const int _maxDepth = kOutlineMaxDepth;
 
   /// 圆点与文本间距缩减量
   static const double _dotTextGapReduction = 5.0;
@@ -7475,8 +7477,18 @@ class OutlineEditorState extends State<OutlineEditor>
 
     final html = content.html;
     if (html != null && html.isNotEmpty) {
-      final parsed = OutlineHtmlCodec.parseHtml(html, maxDepth: _maxDepth);
-      if (parsed.isNotEmpty) return _buildNodesFromParsed(parsed);
+      // HTML 只含图片等不受支持的结构时会解析出空列表，解析异常也可能发生；
+      // 这两种情况都不能就此结束，否则用户看到的是「粘贴毫无反应」。
+      // 统一记为一次失败并回退到纯文本分支（纯文本按缩进还原层级）。
+      try {
+        final parsed = OutlineHtmlCodec.parseHtml(html, maxDepth: _maxDepth);
+        if (parsed.isNotEmpty && parsed.any((node) => node.text.trim().isNotEmpty)) {
+          return _buildNodesFromParsed(parsed);
+        }
+        debugPrint('[OutlineEditor] 剪贴板 HTML 未解析出有效文本，回退纯文本');
+      } catch (e) {
+        debugPrint('[OutlineEditor] 解析剪贴板 HTML 失败，回退纯文本: $e');
+      }
     }
 
     final text = content.text;

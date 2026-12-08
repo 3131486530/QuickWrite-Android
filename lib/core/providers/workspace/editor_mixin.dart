@@ -10,18 +10,64 @@ part of '../workspace_provider.dart';
 /// 并实现 [WorkspaceStateBase] 中声明的 [closeTab] 与
 /// [saveChapterCursorPositionIfAny] 协调方法，供 [BookDataMixin] 反向调用。
 mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
-  /// 已记录过「目标已被删除」的标签页
+  /// 已记录过的保存受阻原因（`标签页ID|原因`）
   ///
-  /// 自动保存会周期性重试，同一标签只记录一次，避免日志被反复刷满
+  /// 自动保存会周期性重试，同一标签的同一原因只记录一次，避免提示与日志被反复刷满
   final Set<String> _missingTargetReported = {};
+
+  /// 最近一次保存被跳过时给用户的提示
+  ///
+  /// 保存被跳过（目标已删除、内容仍在载入、内容读取失败）时既不能写盘，
+  /// 也不能清掉 isModified，只能把原因留给界面提示，否则用户会以为已经保存
+  String? _saveBlockedNotice;
+
+  /// 最近一次保存被跳过的原因（界面读取后应调用 [consumeSaveBlockedNotice] 清空）
+  String? get saveBlockedNotice => _saveBlockedNotice;
+
+  /// 取出并清空保存被跳过的提示，避免同一条提示重复弹给用户
+  String? consumeSaveBlockedNotice() {
+    final notice = _saveBlockedNotice;
+    _saveBlockedNotice = null;
+    return notice;
+  }
 
   /// 记录标签页对应的章节或设定项已不存在
   ///
   /// 该标签页的正文仍留在内存中，用户可手动复制；这里不写盘、也不清掉
   /// 未保存标记，避免界面上显示成「已保存」而让用户误以为内容已经落盘
   void _reportTabTargetMissing(EditorTab tab, String kind) {
-    if (!_missingTargetReported.add(tab.id)) return;
-    debugPrint('$kind已被删除，无法保存，内容仅保留在标签页中: ${tab.title} (${tab.id})');
+    if (!_missingTargetReported.add('${tab.id}|$kind')) return;
+    final message = '$kind已被删除，无法保存，内容仅保留在标签页「${tab.title}」中，请手动复制备份';
+    _saveBlockedNotice = message;
+    debugPrint('$message (${tab.id})');
+  }
+
+  /// 记录因内容尚未载入或读取失败而跳过的保存
+  ///
+  /// 这类原因是暂时状态，同一标签修好之前会反复命中：提示每次刷新，
+  /// 但日志按「标签页 + 原因」去重，避免自动保存把日志刷满
+  void _reportTabSaveBlocked(EditorTab tab, String reason) {
+    final message = '「${tab.title}」$reason，本次未保存，内容仍保留在标签页中';
+    _saveBlockedNotice = message;
+    if (_missingTargetReported.add('${tab.id}|$reason')) {
+      debugPrint('$message (${tab.id})');
+    }
+  }
+
+  /// 判断标签页当前是否禁止保存，禁止时记录提示原因
+  ///
+  /// 内容仍在载入或读取失败时写盘会用空内容/半截内容覆盖原文件，
+  /// 因此必须跳过，但跳过原因要交给界面提示用户
+  bool _isTabSaveBlocked(EditorTab tab) {
+    if (tab.isContentLoading) {
+      _reportTabSaveBlocked(tab, '内容仍在载入');
+      return true;
+    }
+    if (tab.loadErrorMessage != null) {
+      _reportTabSaveBlocked(tab, '内容读取失败');
+      return true;
+    }
+    return false;
   }
 
   // ================= 查找替换状态 =================
@@ -2501,12 +2547,12 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
   ///
   /// 返回是否保存成功
   Future<bool> saveCurrentTab() async {
+    // 每轮保存重新收集跳过原因，避免把上一次的提示当成本次结果
+    _saveBlockedNotice = null;
     final tab = currentTab;
     if (tab == null) return false;
     // 内容尚未载入或读取失败时禁止保存，避免空内容覆盖原文件
-    if (tab.isContentLoading || tab.loadErrorMessage != null) {
-      return false;
-    }
+    if (_isTabSaveBlocked(tab)) return false;
     // 章节类型需要文本控制器；大纲类型使用编辑器状态，无需文本控制器
     if (tab.type == EditorTabType.chapter && tab.textController == null) {
       return false;
@@ -2514,10 +2560,13 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
 
     // 章节类型保存到文件
     if (tab.type == EditorTabType.chapter) {
-      final chapter = _chapters.firstWhere(
-        (c) => c.uuid == tab.id,
-        orElse: () => throw Exception('找不到章节: ${tab.id}'),
-      );
+      final chapter = _chapters.where((c) => c.uuid == tab.id).firstOrNull;
+      if (chapter == null) {
+        // 章节已被云同步删除：与批量保存保持一致，不写盘并提示用户，
+        // 原先直接抛异常会被上层当成普通失败吞掉，用户看不到任何原因
+        _reportTabTargetMissing(tab, '章节');
+        return false;
+      }
 
       // 更新章节标题
       final titleUpdated = await _updateChapterTitle(chapter, tab.title);
@@ -2548,10 +2597,12 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       // 从大纲编辑器状态获取序列化后的纯文本内容
       final outlineState = tab.editorKey.currentState;
       if (outlineState == null || outlineState is! OutlineEditorState) {
+        _reportTabSaveBlocked(tab, '编辑区尚未就绪');
         return false;
       }
       // 大纲仍在载入或读取失败时禁止保存，避免空内容覆盖原文件
       if (!outlineState.canSave) {
+        _reportTabSaveBlocked(tab, '大纲内容仍在载入或读取失败');
         return false;
       }
       final content = outlineState.serializeToText();
@@ -2581,14 +2632,17 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
   ///
   /// 返回保存成功的数量
   Future<int> saveAllTabs() async {
+    // 每轮保存重新收集跳过原因，保证提示反映的是本次保存的结果
+    _saveBlockedNotice = null;
     int savedCount = 0;
     // 是否有章节内容被写入，用于在循环结束后统一刷新一次章节列表
     bool chaptersSaved = false;
 
     for (final tab in _openedTabs) {
       if (!tab.isModified) continue;
-      // 跳过内容仍在载入或读取失败的标签页，避免把空内容写回文件
-      if (tab.isContentLoading || tab.loadErrorMessage != null) continue;
+      // 跳过内容仍在载入或读取失败的标签页，避免把空内容写回文件；
+      // 跳过原因同样要落到提示上，否则批量保存后用户会以为已经全部保存
+      if (_isTabSaveBlocked(tab)) continue;
 
       // 章节类型保存
       if (tab.type == EditorTabType.chapter && tab.textController != null) {
@@ -2637,10 +2691,12 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
           // 从大纲编辑器状态获取序列化后的纯文本内容
           final outlineState = tab.editorKey.currentState;
           if (outlineState == null || outlineState is! OutlineEditorState) {
+            _reportTabSaveBlocked(tab, '编辑区尚未就绪');
             continue;
           }
           // 大纲仍在载入或读取失败时跳过，避免空内容覆盖原文件
           if (!outlineState.canSave) {
+            _reportTabSaveBlocked(tab, '大纲内容仍在载入或读取失败');
             continue;
           }
           final content = outlineState.serializeToText();
@@ -2703,16 +2759,18 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     if (_isDisposed) return;
     if (!SettingsService.instance.autoSaveEnabled) return;
 
-    // 跳过内容仍在载入或读取失败的标签页，避免把空内容写回文件
-    final modifiedTabs = _openedTabs
-        .where((t) => t.isModified && !t.isContentLoading && t.loadErrorMessage == null)
-        .toList();
+    // 不再在此处过滤「载入中/读取失败」的标签页：过滤掉就没人记录原因，
+    // 用户点保存后看不到任何反馈；统一交给循环里的 _isTabSaveBlocked 判断
+    final modifiedTabs = _openedTabs.where((t) => t.isModified).toList();
     if (modifiedTabs.isEmpty) return;
 
     // 标题被改动后标签栏需要同步新标题，此时不能只走轻量通知
     bool titleChanged = false;
 
     for (final tab in modifiedTabs) {
+      // 内容仍在载入或读取失败时跳过写盘，并记录跳过原因
+      if (_isTabSaveBlocked(tab)) continue;
+
       // 章节类型自动保存
       if (tab.textController != null && tab.type == EditorTabType.chapter) {
         try {
@@ -2754,10 +2812,12 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
           // 从大纲编辑器状态获取序列化后的纯文本内容
           final outlineState = tab.editorKey.currentState;
           if (outlineState == null || outlineState is! OutlineEditorState) {
+            _reportTabSaveBlocked(tab, '编辑区尚未就绪');
             continue;
           }
           // 大纲仍在载入或读取失败时跳过，避免空内容覆盖原文件
           if (!outlineState.canSave) {
+            _reportTabSaveBlocked(tab, '大纲内容仍在载入或读取失败');
             continue;
           }
           final content = outlineState.serializeToText();

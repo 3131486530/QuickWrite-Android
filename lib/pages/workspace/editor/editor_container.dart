@@ -452,6 +452,17 @@ class _EditorContainerState extends State<EditorContainer> {
     }
   }
 
+  /// 保存被跳过时把原因提示给用户
+  ///
+  /// 保存被跳过的情形（目标已被删除、内容仍在载入、内容读取失败）不该静默：
+  /// provider 不持有上下文，由这里统一取提示并弹出
+  void _showSaveBlockedNotice(WorkspaceProvider provider) {
+    final notice = provider.consumeSaveBlockedNotice();
+    if (notice == null) return;
+    if (!mounted) return;
+    SnackBarService.show(context, notice);
+  }
+
   @override
   Widget build(BuildContext context) {
     // 从上下文获取工作区提供者，这个提供者负责管理所有标签页的状态和操作
@@ -720,7 +731,10 @@ class _EditorContainerState extends State<EditorContainer> {
                   provider.sessionTracker?.includeSettingWords ?? true,
             );
           },
-          onSave: () => provider.saveCurrentTab(),
+          onSave: () async {
+            final saved = await provider.saveCurrentTab();
+            if (!saved) _showSaveBlockedNotice(provider);
+          },
           onStatsChanged: (topicCount, wordCount) {
             tab.topicCount = topicCount;
             tab.wordCount = wordCount;
@@ -874,7 +888,12 @@ class _EditorContainerState extends State<EditorContainer> {
                 // 触发自动保存
                 provider.triggerAutoSave();
               },
-        onSave: tab.isReadOnly ? null : () => provider.saveCurrentTab(),
+        onSave: tab.isReadOnly
+            ? null
+            : () async {
+                final saved = await provider.saveCurrentTab();
+                if (!saved) _showSaveBlockedNotice(provider);
+              },
         extraTopPadding: provider.findReplaceBarPadding,
       );
     }).toList();

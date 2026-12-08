@@ -143,7 +143,7 @@ class SyncEngine {
     // 先按回收站记录清理具体文件，再删除整本书的正文目录
     await _deleteRecycledRemoteFiles(
       isar: isar,
-      remoteKeys: {for (final file in remoteFiles) file.key},
+      remoteFiles: {for (final file in remoteFiles) file.key: file},
     );
     final deletedBookDirCount = await _metadataSync.deleteBookDirs(
       deletableBookDirs,
@@ -291,7 +291,7 @@ class SyncEngine {
   /// 从回收站恢复后记录消失，下一次同步会把文件重新上传。
   Future<void> _deleteRecycledRemoteFiles({
     required Isar isar,
-    required Set<String> remoteKeys,
+    required Map<String, RemoteSyncFile> remoteFiles,
   }) async {
     final recycleItems = await isar.recycleItemModels.where().findAll();
     if (recycleItems.isEmpty && _stateStore.pendingRemoteDeletes.isEmpty) return;
@@ -318,13 +318,24 @@ class SyncEngine {
     };
 
     final keys = <String>{};
-    for (final key in _stateStore.pendingRemoteDeletes.toList()) {
+    // 每个待清理键的「放弃时限」：远端文件在该时刻之后被改动，说明另一台设备
+    // 在此期间重新上传过（典型是跨设备从回收站恢复），本机不能再把它当残留删掉，
+    // 否则会把他端刚恢复的内容抹掉，且基线丢失让恢复无法再同步回来。
+    final guards = <String, DateTime>{};
+    void guardWith(String key, DateTime at) {
+      final existing = guards[key];
+      if (existing == null || at.isBefore(existing)) guards[key] = at;
+    }
+
+    for (final entry in _stateStore.pendingRemoteDeletes.entries) {
+      final key = entry.key;
       // 实体已恢复时撤销登记，避免误删重新上传的云端文件
       if (aliveKeys.contains(key)) {
         _stateStore.resolveRemoteDelete(key);
         continue;
       }
       keys.add(key);
+      guardWith(key, entry.value);
     }
     for (final item in recycleItems) {
       final bool alive = item.isChapter
@@ -332,18 +343,35 @@ class SyncEngine {
           : settingItemUuids.contains(item.itemUuid);
       if (alive) continue;
 
-      keys.addAll(
-        recycleItemRemoteKeysOf(
-          isChapter: item.isChapter,
-          bookUuid: item.bookUuid,
-          itemUuid: item.itemUuid,
-        ),
+      final itemKeys = recycleItemRemoteKeysOf(
+        isChapter: item.isChapter,
+        bookUuid: item.bookUuid,
+        itemUuid: item.itemUuid,
       );
+      keys.addAll(itemKeys);
+      // 回收项自身的更新时间即进入回收站的时刻
+      for (final key in itemKeys) {
+        guardWith(key, item.updatedAt);
+      }
     }
 
     for (final key in keys) {
+      final remote = remoteFiles[key];
       // 远端不存在时无需请求，视为已清理
-      if (remoteKeys.contains(key)) {
+      if (remote != null) {
+        final guard = guards[key];
+        final remoteModifiedAt = remote.modifiedAt;
+        if (guard != null &&
+            remoteModifiedAt != null &&
+            remoteModifiedAt.isAfter(
+              guard.add(const Duration(seconds: 1)),
+            )) {
+          // 远端内容晚于本机删除动作，判定为他端恢复后重新上传：
+          // 撤销登记并保留文件，让下一轮同步按正常流程重新对齐
+          debugPrint('远端文件在本机回收之后被重新上传，跳过清理: $key');
+          _stateStore.resolveRemoteDelete(key);
+          continue;
+        }
         try {
           await _storage.deleteFile(_storage.remotePathOf(key));
           // 远端文件已删除，基线随之失效；恢复后会按新文件重新上传

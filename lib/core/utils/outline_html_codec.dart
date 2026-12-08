@@ -7,6 +7,12 @@ import 'package:quick_write/core/models/outline_models.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/text_style_range.dart';
 
+/// 大纲节点的最大层级深度
+///
+/// 编辑器、关联选择弹窗与剪贴板解析共用同一上限：任何一处单独放宽，
+/// 都会出现「粘贴进来但无法继续缩进」或「层级被截断」的不一致现象。
+const int kOutlineMaxDepth = 20;
+
 /// 剪贴板 HTML 解析得到的临时节点
 ///
 /// 不包含节点 ID，由大纲编辑器创建真实节点时生成。
@@ -180,7 +186,7 @@ class OutlineHtmlCodec {
   ///
   /// 支持段落、标题、嵌套列表以及常见的内联样式；
   /// 层级深度不超过 [maxDepth]，空白块会被忽略。
-  static List<ParsedOutlineNode> parseHtml(String html, {int maxDepth = 20}) {
+  static List<ParsedOutlineNode> parseHtml(String html, {int maxDepth = kOutlineMaxDepth}) {
     final document = html_parser.parse(html);
     return _HtmlOutlineParser(maxDepth).parse(document);
   }
@@ -345,10 +351,33 @@ class _HtmlOutlineParser {
     _headingLevel = previousHeading;
   }
 
+  /// HTML 源码中的普通空白（不含不换行空格）
+  ///
+  /// 这里刻意不使用 `\s`：Dart 的 `\s` 覆盖 U+00A0，会把导出阶段用来承载
+  /// 连续空格的不换行空格一起折叠掉，导致复制粘贴后「两个空格」变回一个。
+  static final RegExp _htmlSpaceRun = RegExp(r'[\t\n\r\f\v ]+');
+
+  /// 规整 HTML 源码空白
+  ///
+  /// - 源码格式化产生的换行与缩进 → 单个空格（HTML 语义本就如此）
+  /// - 纯制表符空白串原样保留，否则 Tab 会在往返后退化成空格
+  /// - 不换行空格还原为普通空格，恢复导出前的原始文本
+  static String _normalizeHtmlWhitespace(String raw) {
+    if (raw.isEmpty) return raw;
+    final folded = raw.replaceAllMapped(_htmlSpaceRun, (match) {
+      final run = match.group(0)!;
+      // 含换行的空白串是导出/编辑器格式化写进 HTML 的缩进，按 HTML 语义折叠；
+      // 只有不含换行的纯制表符串才视为用户输入，原样保留
+      if (run.contains('\n') || run.contains('\r')) return ' ';
+      return run.contains('\t') ? run : ' ';
+    });
+    return folded.replaceAll('\u00A0', ' ');
+  }
+
   /// 累积文本及其样式
   void _append(String raw, TextStyleFlags style) {
-    // 折叠 HTML 源码中的换行与连续空白
-    final text = raw.replaceAll(RegExp(r'\s+'), ' ');
+    // 折叠 HTML 源码中的换行与缩进，但保留用户输入的连续空格与制表符
+    final text = _normalizeHtmlWhitespace(raw);
     if (text.isEmpty) return;
 
     // 与 data-json 片段按文本顺序对齐时，采用其中的精确样式

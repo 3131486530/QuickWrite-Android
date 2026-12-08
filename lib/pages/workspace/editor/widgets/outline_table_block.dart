@@ -1591,6 +1591,9 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     if (_isMobile) _resetMobileInteraction();
     _selection = null;
     _selectionAnchor = null;
+    // 行列删除后索引整体前移，仍持有焦点的单元格会跳到别的格上，
+    // 先把表格自身的输入焦点收起，避免光标落在错误位置
+    _unfocusTableCells();
     _activeCell = null;
     _hoveredRowHandle = null;
     widget.onBeforeChange?.call();
@@ -1610,6 +1613,9 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     if (_isMobile) _resetMobileInteraction();
     _selection = null;
     _selectionAnchor = null;
+    // 行列删除后索引整体前移，仍持有焦点的单元格会跳到别的格上，
+    // 先把表格自身的输入焦点收起，避免光标落在错误位置
+    _unfocusTableCells();
     _activeCell = null;
     _hoveredColumnHandle = null;
     widget.onBeforeChange?.call();

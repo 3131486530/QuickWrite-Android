@@ -65,15 +65,23 @@ class SyncStateStore {
   ///
   /// 回收项被彻底删除后已无法再推导其云端文件，因此需要在删除记录之前登记，
   /// 由后续同步完成清理；本机回收站仍在的项无需登记，可随时按记录推导
-  final Set<String> _pendingRemoteDeletes = {};
+  /// 待清理的远端文件键 → 登记时刻
+  ///
+  /// 记录时刻是为了在真正清理前判断远端文件是否已被其他设备重新上传
+  /// （例如从回收站恢复），避免把别的设备刚写回的内容当成残留删掉。
+  final Map<String, DateTime> _pendingRemoteDeletes = {};
 
   /// 获取待清理的远端文件逻辑键（只读）
-  Set<String> get pendingRemoteDeletes =>
-      Set.unmodifiable(_pendingRemoteDeletes);
+  Map<String, DateTime> get pendingRemoteDeletes =>
+      Map.unmodifiable(_pendingRemoteDeletes);
 
   /// 登记待清理的远端文件
   void enqueueRemoteDeletes(Iterable<String> keys) {
-    _pendingRemoteDeletes.addAll(keys.where((key) => key.isNotEmpty));
+    final now = DateTime.now();
+    for (final key in keys) {
+      if (key.isEmpty) continue;
+      _pendingRemoteDeletes.putIfAbsent(key, () => now);
+    }
   }
 
   /// 标记远端文件已清理，移出待清理队列
@@ -271,7 +279,19 @@ class SyncStateStore {
 
       final rawPendingDeletes = jsonMap['pendingRemoteDeletes'];
       if (rawPendingDeletes is List) {
-        _pendingRemoteDeletes.addAll(rawPendingDeletes.whereType<String>());
+        for (final entry in rawPendingDeletes) {
+          if (entry is String) {
+            // 旧格式没有时间戳，按读取时刻计，只会让远端清理略偏保守
+            if (entry.isNotEmpty) _pendingRemoteDeletes[entry] = DateTime.now();
+            continue;
+          }
+          if (entry is Map) {
+            final key = entry['key'];
+            if (key is! String || key.isEmpty) continue;
+            _pendingRemoteDeletes[key] =
+                DateTime.tryParse('${entry['at'] ?? ''}') ?? DateTime.now();
+          }
+        }
       }
 
       // 旧版本把扫描得到的章节哈希写进了基线，需要还原为可正常比对的状态
@@ -338,7 +358,10 @@ class SyncStateStore {
         'entityBaselines': _entityBaselines.map(
           (key, value) => MapEntry(key, value.toList()),
         ),
-        'pendingRemoteDeletes': _pendingRemoteDeletes.toList(),
+        'pendingRemoteDeletes': [
+          for (final entry in _pendingRemoteDeletes.entries)
+            {'key': entry.key, 'at': entry.value.toIso8601String()},
+        ],
       };
       final content = const JsonEncoder.withIndent('  ').convert(jsonMap);
       final String statePath = _stateFilePath!;

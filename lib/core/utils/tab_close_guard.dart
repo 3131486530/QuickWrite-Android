@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
+import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 
 /// 标签页关闭守卫
 ///
@@ -53,7 +54,15 @@ class TabCloseGuard {
         }
         // 执行保存，失败则不关闭以便用户处理错误
         final saved = await provider.saveCurrentTab();
-        if (!saved) return false;
+        if (!saved) {
+          // 保存可能因「内容仍在载入」「目标已被删除」被跳过，
+          // 不提示的话用户只会看到弹窗消失、标签页仍在，不知道发生了什么
+          final notice = provider.consumeSaveBlockedNotice();
+          if (notice != null && context.mounted) {
+            SnackBarService.show(context, notice);
+          }
+          return false;
+        }
         provider.closeTab(tabId);
         return true;
       case UnsavedConfirmResult.discard:
@@ -105,6 +114,12 @@ class TabCloseGuard {
       case UnsavedConfirmResult.save:
         // 保存所有未保存的标签页内容
         await provider.saveAllTabs();
+        // 批量保存会跳过「载入中/读取失败/目标已删除」的标签页，
+        // 这里把首条跳过原因告诉用户，避免「点了保存却什么都没发生」
+        final notice = provider.consumeSaveBlockedNotice();
+        if (notice != null && context.mounted) {
+          SnackBarService.show(context, notice);
+        }
         return true;
       case UnsavedConfirmResult.discard:
         // 用户选择放弃所有未保存修改
