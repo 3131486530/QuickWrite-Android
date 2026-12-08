@@ -506,6 +506,23 @@ class RecycleBinProvider extends ChangeNotifier {
     return restoredItem;
   }
 
+  /// 诊断书籍恢复失败的可见原因
+  ///
+  /// 返回提示文案；返回 null 表示回收站中的书籍文件夹仍在，失败属于搬运或写入异常，
+  /// 稍后重试可能成功。书籍文件夹一旦丢失，恢复必定失败且无法靠重试解决。
+  Future<String?> describeBookRestoreBlocker({
+    required RecycleBinModel recycledBook,
+  }) async {
+    final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
+    final folder = Directory(
+      '$recycleBinPath${Platform.pathSeparator}${recycledBook.recycleFolderName}',
+    );
+    if (!folder.existsSync()) {
+      return '回收站中「${recycledBook.title}」的书籍文件已丢失，无法恢复；可彻底删除该记录';
+    }
+    return null;
+  }
+
   /// 诊断单个回收项恢复失败的可见原因
   ///
   /// 返回提示文案；返回 null 表示正文与书籍目录都在，失败属于写入异常，
