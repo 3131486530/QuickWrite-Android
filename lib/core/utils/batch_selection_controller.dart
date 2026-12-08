@@ -58,8 +58,15 @@ class BatchSelectionController {
   /// 拖拽应用前各项的原始选中状态（滑出区间时用于还原）
   final Map<String, bool> _dragOriginalStates = {};
 
-  /// 拖拽结束后是否需要抑制下一次点击
-  bool _suppressNextTap = false;
+  /// 拖拽结束后抑制点击的截止时间
+  ///
+  /// 鼠标拖拽可能以一次点击收尾，需要抑制紧随其后的 onTap；
+  /// 但拖拽若没有尾随点击（指针移到别的行或行外抬起），抑制标记不能一直留着，
+  /// 否则下一次真实点击会被当作拖拽收尾吞掉。因此按时间窗口失效。
+  DateTime? _suppressTapUntil;
+
+  /// 拖拽结束后抑制点击的时间窗口
+  static const Duration _suppressTapWindow = Duration(milliseconds: 250);
 
   /// 判定拖拽开始的移动阈值（像素）
   static const double _dragThreshold = 4.0;
@@ -76,7 +83,7 @@ class BatchSelectionController {
     _dragStartPosition = null;
     _dragAppliedIds.clear();
     _dragOriginalStates.clear();
-    _suppressNextTap = false;
+    _suppressTapUntil = null;
   }
 
   // ================= 点击与范围选择 =================
@@ -87,9 +94,11 @@ class BatchSelectionController {
   /// 返回 true 表示已处理（调用方不再执行其他逻辑）。
   bool onItemTap(String id) {
     // 拖拽刚结束，抑制本次点击避免与拖拽末端的 onTap 重复触发
-    if (_suppressNextTap) {
-      _suppressNextTap = false;
-      return true;
+    // 仅在时间窗口内有效，避免拖拽没有尾随点击时把后续真实点击吞掉
+    final suppressUntil = _suppressTapUntil;
+    if (suppressUntil != null) {
+      _suppressTapUntil = null;
+      if (DateTime.now().isBefore(suppressUntil)) return true;
     }
 
     if (HardwareKeyboard.instance.isShiftPressed) {
@@ -165,7 +174,7 @@ class BatchSelectionController {
     if (event.kind != PointerDeviceKind.mouse || event.buttons != kPrimaryButton) return;
 
     // 新一次按下开始，重置点击抑制标志
-    _suppressNextTap = false;
+    _suppressTapUntil = null;
 
     _dragStartId = id;
     _dragStartPosition = event.position;
@@ -287,7 +296,7 @@ class BatchSelectionController {
   void onPointerUp() {
     // 复选框区域拖拽由纵向手势完成，不会产生尾随点击，无需抑制
     if (_isDragging && !_isCheckboxDragging) {
-      _suppressNextTap = true;
+      _suppressTapUntil = DateTime.now().add(_suppressTapWindow);
     }
     _isDragging = false;
     _isCheckboxDragging = false;
