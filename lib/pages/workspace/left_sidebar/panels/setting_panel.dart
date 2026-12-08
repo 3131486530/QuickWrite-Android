@@ -1669,11 +1669,15 @@ class _SettingPanelState extends State<SettingPanel>
   void _toggleSelectAll() {
     setState(() {
       final allItems = context.read<WorkspaceProvider>().settingItems;
-      if (_selectedItemIds.length == allItems.length) {
+      final itemUuids = allItems.map((item) => item.uuid).toSet();
+      // 先清掉已不存在的设定项 UUID：残留会让「数量相等」被误判成已全选，
+      // 用户点全选反而变成全部取消选择
+      _selectedItemIds.removeWhere((id) => !itemUuids.contains(id));
+      if (itemUuids.isNotEmpty && itemUuids.every(_selectedItemIds.contains)) {
         _selectedItemIds.clear();
       } else {
         _selectedItemIds.clear();
-        _selectedItemIds.addAll(allItems.map((item) => item.uuid));
+        _selectedItemIds.addAll(itemUuids);
       }
     });
   }
@@ -1694,7 +1698,8 @@ class _SettingPanelState extends State<SettingPanel>
   /// 判断是否全选
   bool _isAllSelected() {
     final allItems = context.read<WorkspaceProvider>().settingItems;
-    return allItems.isNotEmpty && _selectedItemIds.length == allItems.length;
+    // 按集合包含判断，长度相等不代表选中项就是当前书的全部设定项
+    return allItems.isNotEmpty && allItems.every((item) => _selectedItemIds.contains(item.uuid));
   }
 
   /// 构建批量模式下的分组标题
@@ -1763,7 +1768,11 @@ class _SettingPanelState extends State<SettingPanel>
   /// 构建批量操作底部操作栏
   Widget _buildBatchActionBar(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final hasSelection = _selectedItemIds.isNotEmpty;
+    // 只统计仍存在的设定项，避免同步或外部删除后计数虚高
+    final allItems = context.watch<WorkspaceProvider>().settingItems;
+    final itemUuids = allItems.map((item) => item.uuid).toSet();
+    final selectedCount = _selectedItemIds.where(itemUuids.contains).length;
+    final hasSelection = selectedCount > 0;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1785,7 +1794,7 @@ class _SettingPanelState extends State<SettingPanel>
                   style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                   children: [
                     TextSpan(
-                      text: '${_selectedItemIds.length}',
+                      text: '$selectedCount',
                       style: context.bodySmall?.copyWith(color: colorScheme.primary, fontWeight: FontWeight.w600),
                     ),
                     TextSpan(

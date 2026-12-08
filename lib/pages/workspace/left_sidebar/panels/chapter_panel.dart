@@ -1641,13 +1641,17 @@ class _ChapterPanelState extends State<ChapterPanel>
   /// 全选/取消全选
   void _toggleSelectAll(List<ChapterModel> chapters) {
     setState(() {
-      if (_selectedChapterIds.length == chapters.length) {
+      final chapterUuids = chapters.map((c) => c.uuid).toSet();
+      // 先清掉已不在当前书的章节 UUID：残留会让「数量相等」被误判成已全选，
+      // 用户点全选反而变成全部取消选择
+      _selectedChapterIds.removeWhere((id) => !chapterUuids.contains(id));
+      if (chapterUuids.isNotEmpty && chapterUuids.every(_selectedChapterIds.contains)) {
         // 已全选，取消全选
         _selectedChapterIds.clear();
       } else {
         // 未全选，全选
         _selectedChapterIds.clear();
-        _selectedChapterIds.addAll(chapters.map((c) => c.uuid));
+        _selectedChapterIds.addAll(chapterUuids);
       }
     });
   }
@@ -1671,7 +1675,8 @@ class _ChapterPanelState extends State<ChapterPanel>
   bool _isAllSelected(BuildContext context) {
     final provider = context.read<WorkspaceProvider>();
     final chapters = provider.chapters;
-    return chapters.isNotEmpty && _selectedChapterIds.length == chapters.length;
+    // 按集合包含判断，长度相等不代表选中项就是当前书的全部章节
+    return chapters.isNotEmpty && chapters.every((c) => _selectedChapterIds.contains(c.uuid));
   }
 
   /// 构建批量模式下的分卷标题
@@ -1816,7 +1821,10 @@ class _ChapterPanelState extends State<ChapterPanel>
   /// 构建批量操作底部操作栏
   Widget _buildBatchActionBar(BuildContext context, List<ChapterModel> chapters) {
     final colorScheme = Theme.of(context).colorScheme;
-    final hasSelection = _selectedChapterIds.isNotEmpty;
+    // 只统计仍存在于当前书的章节，避免同步或外部删除后计数虚高
+    final chapterUuids = chapters.map((c) => c.uuid).toSet();
+    final selectedCount = _selectedChapterIds.where(chapterUuids.contains).length;
+    final hasSelection = selectedCount > 0;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1845,7 +1853,7 @@ class _ChapterPanelState extends State<ChapterPanel>
                   ),
                   children: [
                     TextSpan(
-                      text: '${_selectedChapterIds.length}',
+                      text: '$selectedCount',
                       style: context.bodySmall?.copyWith(
                         color: colorScheme.primary,
                         fontWeight: FontWeight.w600,
