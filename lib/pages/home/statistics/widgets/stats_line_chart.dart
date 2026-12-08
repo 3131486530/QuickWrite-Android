@@ -52,16 +52,19 @@ class StatsLineChart extends StatefulWidget {
   State<StatsLineChart> createState() => _StatsLineChartState();
 }
 
+/// 绘图区域内边距：左留 Y 轴标签，右留少量间距
+///
+/// 悬停命中检测与绘制必须共用同一组数值。两侧曾经各写一份（48 与 32/36），
+/// 导致鼠标落在某个数据点上时 tooltip 取到的是相邻点，点数越密偏移越明显。
+final double _chartLeftPadding = PlatformCapabilities.isMobile ? 32 : 36;
+const double _chartRightPadding = 16;
+
 class _StatsLineChartState extends State<StatsLineChart> {
   /// 当前悬停的数据点索引（-1 表示未悬停）
   int _hoveredIndex = -1;
 
   /// 图表区域 Key，用于获取图表全局坐标以进行边缘检测
   final GlobalKey _chartKey = GlobalKey();
-
-  // 绘图区域内边距（与 painter 保持一致）
-  static const double _leftPadding = 48;
-  static const double _rightPadding = 16;
 
   @override
   void dispose() {
@@ -176,8 +179,8 @@ class _StatsLineChartState extends State<StatsLineChart> {
   /// 根据鼠标 x 坐标找到最接近的数据点索引
   int _findNearestPoint(double mouseX, double chartWidth) {
     if (widget.points.isEmpty) return -1;
-    final plotLeft = _leftPadding;
-    final plotRight = chartWidth - _rightPadding;
+    final plotLeft = _chartLeftPadding;
+    final plotRight = chartWidth - _chartRightPadding;
     final plotWidth = plotRight - plotLeft;
     if (plotWidth <= 0) return -1;
 
@@ -329,16 +332,14 @@ class _LineChartPainter extends CustomPainter {
     required this.hoveredIndex,
   });
 
-  // 绘图区域内边距：左留 Y 轴标签，底留 X 轴标签，上右留少量间距
-  static final double _leftPadding = PlatformCapabilities.isMobile ? 32 : 36;
-  static const double _rightPadding = 16;
+  // 绘图区域内边距：与命中检测共用顶层常量，避免两侧数值漂移
   static const double _topPadding = 16;
   static const double _bottomPadding = 28;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final plotLeft = _leftPadding;
-    final plotRight = size.width - _rightPadding;
+    final plotLeft = _chartLeftPadding;
+    final plotRight = size.width - _chartRightPadding;
     final plotTop = _topPadding;
     final plotBottom = size.height - _bottomPadding;
     final plotWidth = plotRight - plotLeft;

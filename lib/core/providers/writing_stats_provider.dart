@@ -225,16 +225,23 @@ class WritingStatsProvider extends ChangeNotifier {
     _isLoading = true;
     notifyListeners();
 
-    await Future.wait([
-      _loadSelectedDateStat(),
-      _loadCalendarStats(),
-      _loadChartStats(),
-      _loadOverview(),
-      _loadConsecutiveDays(),
-    ]);
-
-    _isLoading = false;
-    notifyListeners();
+    try {
+      await Future.wait([
+        _loadSelectedDateStat(),
+        _loadCalendarStats(),
+        _loadChartStats(),
+        _loadOverview(),
+        _loadConsecutiveDays(),
+      ]);
+    } catch (error) {
+      // 统计查询失败不应打断页面：记录后保留上一轮数据，由 finally 复位加载态
+      debugPrint('加载码字统计失败: $error');
+    } finally {
+      // 任一子查询抛错也必须复位：否则刷新按钮会永久停在禁用+转圈状态，
+      // 后续切回本页、下拉刷新、点刷新都再也触发不了加载。
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 
   /// 加载选中日期的统计
@@ -264,8 +271,9 @@ class WritingStatsProvider extends ChangeNotifier {
 
     if (_chartRangeMode == ChartRangeMode.week) {
       // 本周：从周一到今天
+      // 用日历构造而非 subtract(Duration)：夏令时切换周会让减固定时长落到前一天
       final weekday = now.weekday; // 周一为 1
-      start = now.subtract(Duration(days: weekday - 1));
+      start = DateTime(now.year, now.month, now.day - (weekday - 1));
     } else {
       // 本月：从月初到今天
       start = DateTime(now.year, now.month);

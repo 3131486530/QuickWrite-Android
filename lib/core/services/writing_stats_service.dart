@@ -214,9 +214,7 @@ class WritingStatsService {
     }
 
     final dayStart = normalized;
-    final dayEnd = normalized
-        .add(const Duration(days: 1))
-        .subtract(const Duration(microseconds: 1));
+    final dayEnd = _dayEndOf(normalized);
 
     // 历史数据中可能存在未归一化的同日多条记录（如旧版本或跨设备同步写入），
     // 此处统一按整天范围查询并累加，避免只取第一条导致与日历/总览数字不一致。
@@ -284,7 +282,7 @@ class WritingStatsService {
     var cursor = normalizedStart;
     while (!cursor.isAfter(normalizedEnd)) {
       result.add(aggregated[cursor] ?? DailyStat.empty(cursor));
-      cursor = cursor.add(const Duration(days: 1));
+      cursor = _addDays(cursor, 1);
     }
     return result;
   }
@@ -394,7 +392,7 @@ class WritingStatsService {
 
     // 一次性拉取最近三年的记录用于回溯，避免逐日查询；
     // 仅回溯 365 天会让连续写作满一年的用户被截断在 365。
-    final start = today.subtract(const Duration(days: 365 * 3));
+    final start = _addDays(today, -365 * 3);
     final stats = await isar.writingStatModels
         .where()
         .dateBetween(_dayStartOf(start), _dayEndOf(today))
@@ -415,11 +413,11 @@ class WritingStatsService {
     var cursor = today;
     // 今日无活动时，从昨日开始计算连续天数（避免今日尚未码字时显示 0）
     if (!activeDays.containsKey(today)) {
-      cursor = today.subtract(const Duration(days: 1));
+      cursor = _addDays(today, -1);
     }
     while (activeDays.containsKey(cursor)) {
       streak++;
-      cursor = cursor.subtract(const Duration(days: 1));
+      cursor = _addDays(cursor, -1);
     }
     return streak;
   }
@@ -436,7 +434,15 @@ class WritingStatsService {
 /// 历史数据或跨设备同步的数据可能带时分秒，零点精确匹配会漏查或重复插入。
 DateTime _dayStartOf(DateTime date) => DateTime(date.year, date.month, date.day);
 
+/// 在本地日历上加减天数
+///
+/// 不能用 `add(const Duration(days: 1))`：夏令时切换当天只有 23 小时或 25 小时，
+/// 加减固定时长会落到 23:00 / 01:00，与「当天零点」的日期键对不上，
+/// 结果是区间查询漏掉当天尾部记录、连续天数在切换日断链。
+DateTime _addDays(DateTime date, int days) =>
+    DateTime(date.year, date.month, date.day + days);
+
 /// 当天终点（次日零点前 1 微秒），用于闭区间查询
-DateTime _dayEndOf(DateTime date) => DateTime(date.year, date.month, date.day)
-    .add(const Duration(days: 1))
-    .subtract(const Duration(microseconds: 1));
+DateTime _dayEndOf(DateTime date) =>
+    _addDays(DateTime(date.year, date.month, date.day), 1)
+        .subtract(const Duration(microseconds: 1));
