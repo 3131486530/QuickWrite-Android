@@ -121,7 +121,12 @@ class NameGenerator {
   }) {
     final results = <String>[];
     final seen = <String>{};
-    for (int i = 0; i < count; i++) {
+    // 去重会消耗循环配额：词池较小时前 count 次抽样可能大量落在重复项上，
+    // 明明还能生成新名字却只返回两三成，用户看到的条数与设定不符。
+    // 这里改为按「尝试次数上限 + 结果数达标」双条件循环：
+    // 结果凑够即停；词池为空等必然失败的情况仍由 name == null 立即退出，不会空转。
+    final int maxAttempts = count * 4;
+    for (int attempt = 0; attempt < maxAttempts && results.length < count; attempt++) {
       final name = generate(dictionary, options: options, random: random);
       if (name == null) break;
       if (seen.add(name)) results.add(name);
