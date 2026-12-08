@@ -112,12 +112,14 @@ class SyncStateStore {
 
   /// 本机设备名称
   ///
-  /// 用于生成冲突副本的文件名，已过滤掉文件名中不允许的字符
+  /// 用于生成冲突副本的文件名，已过滤掉文件名中不允许的字符；
+  /// 括号也一并替换：副本名用括号包住「冲突-设备名-时间」这段标记，
+  /// 设备名自带括号会让「去掉括号回到原文件名」的反解出现歧义
   String get deviceName {
     try {
       final name = Platform.localHostname.trim();
       if (name.isEmpty) return _fallbackDeviceName;
-      return name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      return name.replaceAll(RegExp(r'[\\/:*?"<>|()]'), '_');
     } catch (e) {
       debugPrint('获取设备名称失败: $e');
       return _fallbackDeviceName;
