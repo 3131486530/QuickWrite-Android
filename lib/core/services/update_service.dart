@@ -795,10 +795,31 @@ class UpdateService {
           if (asset.name.contains(preferredVersion)) return asset;
         }
       }
-      return matched.first;
+      // 未命中目标版本时不能直接取第一个：发布页保留着历史安装包，
+      // 接口返回的资产顺序不保证由新到旧，取首个可能把旧包当成新包下载。
+      return _latestVersionAsset(matched);
     }
 
     return assets.length == 1 ? assets.first : null;
+  }
+
+  /// 在候选资产中挑出文件名里版本号最大的一个
+  ///
+  /// 用于未命中目标版本时的兜底挑选；文件名不含版本号时退回列表首个，
+  /// 保持与旧行为一致。
+  static UpdateAsset _latestVersionAsset(List<UpdateAsset> assets) {
+    UpdateAsset? latest;
+    var latestVersion = '';
+    for (final asset in assets) {
+      final match = RegExp(r'(\d+\.\d+\.\d+)').firstMatch(asset.name);
+      if (match == null) continue;
+      final version = match.group(1)!;
+      if (latest == null || compareVersion(version, latestVersion) > 0) {
+        latest = asset;
+        latestVersion = version;
+      }
+    }
+    return latest ?? assets.first;
   }
 
   /// 当前平台对应的资产文件名关键词
