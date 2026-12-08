@@ -438,23 +438,34 @@ class SyncEngine {
     };
     if (uploadedKeys.isEmpty) return const [];
 
-    final List<RemoteSyncFile> remoteFiles;
+    // 列举失败时不直接放弃：改为逐个上传成功的文件查询属性，
+    // 只要查到就把基线写上。否则基线会整体缺失，下次同步把同一份内容
+    // 当成「两端各自新增」而生成内容完全相同的冲突副本。
+    Map<String, RemoteSyncFile> remoteByKey = const {};
     try {
-      remoteFiles = await _storage.listFilesRecursive();
+      final List<RemoteSyncFile> remoteFiles =
+          await _storage.listFilesRecursive();
+      remoteByKey = {for (final file in remoteFiles) file.key: file};
     } catch (e) {
-      // 列举失败时不写入基线，下次同步会通过内容比对自动补齐
-      debugPrint('回读远端内容标识失败，将在下次同步自动补齐: $e');
-      return const [];
+      debugPrint('回读远端内容标识失败，改为逐项查询已上传文件: $e');
     }
 
-    final remoteByKey = {for (final file in remoteFiles) file.key: file};
     final itemByKey = {for (final item in plan.items) item.key: item};
 
     final missingKeys = <String>[];
     for (final key in uploadedKeys) {
       final local = itemByKey[key]?.local;
-      final remote = remoteByKey[key];
-      if (local == null || remote == null) {
+      if (local == null) {
+        debugPrint('上传结果校验未通过，计划中缺少本地信息: $key');
+        missingKeys.add(key);
+        continue;
+      }
+
+      // 清单里查不到该键时逐项查询一次：
+      // 既覆盖目录列举失败，也覆盖清单未包含该文件的情况
+      final RemoteSyncFile? remote =
+          remoteByKey[key] ?? await _queryRemoteFileInfo(key);
+      if (remote == null) {
         // 远端未能查到该文件，说明上传未真正落盘
         debugPrint('上传结果校验未通过，远端缺少: $key');
         missingKeys.add(key);
@@ -471,6 +482,19 @@ class SyncEngine {
     }
 
     return missingKeys;
+  }
+
+  /// 查询单个远端文件的属性
+  ///
+  /// 目录列举失败或清单未包含该文件时用于补齐基线；文件不存在、网络异常
+  /// 一律返回 null，由调用方按「未能确认」处理，不影响上传本身的结果
+  Future<RemoteSyncFile?> _queryRemoteFileInfo(String key) async {
+    try {
+      return await _storage.fileInfo(key);
+    } catch (e) {
+      debugPrint('查询远端文件属性失败 $key: $e');
+      return null;
+    }
   }
 
   /// 执行单个计划项并把异常转换为执行结果
