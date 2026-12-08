@@ -636,7 +636,19 @@ class RecycleBinProvider extends ChangeNotifier {
     if (items.isEmpty) return;
 
     final store = SyncStateStore.instance;
-    if (!store.isInitialized) return;
+    // 直接放弃会让这批云端文件永远无人清理：回收记录已删、再也推导不出来。
+    // 初始化本身幂等，这里补一次，只在真的初始化不出来时才放弃
+    if (!store.isInitialized) {
+      try {
+        await store.initialize();
+      } catch (e) {
+        debugPrint('登记待清理远端文件前初始化同步状态失败: $e');
+      }
+    }
+    if (!store.isInitialized) {
+      debugPrint('同步状态未初始化，跳过登记待清理远端文件');
+      return;
+    }
 
     store.enqueueRemoteDeletes([
       for (final item in items)
@@ -646,7 +658,11 @@ class RecycleBinProvider extends ChangeNotifier {
           itemUuid: item.itemUuid,
         ),
     ]);
-    await store.save();
+    // 登记只存在内存里时进程退出即丢失，落盘失败至少要留下可排查的痕迹
+    final saved = await store.save();
+    if (!saved) {
+      debugPrint('待清理远端文件登记落盘失败，重启后可能无法清理云端副本');
+    }
     CloudSyncService.instance.notifyLocalChange();
   }
 }
