@@ -842,8 +842,19 @@ class SyncReport {
         if (alive(path)) path,
       for (final copy in keptCopies) copy.copyPath,
     }.toList(growable: false);
-    if (keptCopies.length == conflictCopies.length &&
-        keptPaths.length == conflictCopyPaths.length) {
+    // 按内容判断是否真的发生了收敛：只比条数会漏判——一份副本失效的同时，
+    // 成对明细里又补进一条原路径列表没有的副本时，条数相等却并不等价，
+    // 失效路径会继续留在报告里，份数却已被算成收敛后的值，两者从此对不上
+    final keptPathSet = keptPaths.toSet();
+    final keptCopyPathSet = {for (final copy in keptCopies) copy.copyPath};
+    final unchanged =
+        keptCopies.length == conflictCopies.length &&
+        keptPaths.length == conflictCopyPaths.length &&
+        keptPathSet.containsAll(conflictCopyPaths) &&
+        keptCopyPathSet.containsAll(
+          conflictCopies.map((copy) => copy.copyPath),
+        );
+    if (unchanged) {
       return this;
     }
     return _copyWith(
