@@ -447,10 +447,19 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         }
         _deselectAll();
         if (!mounted) return;
-        SnackBarService.show(
-          context,
-          cleared ? '已清空章节回收站，共删除 $count 个项目' : '清空失败，请稍后重试',
-        );
+        if (cleared) {
+          SnackBarService.show(context, '已清空章节回收站，共删除 $count 个项目');
+        } else {
+          // 清空可能只删掉一部分：给出真实删除数量，避免用户以为一项都没删
+          final remaining = provider.recycledItemsCount;
+          final removed = count - remaining;
+          SnackBarService.show(
+            context,
+            removed > 0
+                ? '已删除 $removed 个项目，剩余 $remaining 个未能删除，请重试'
+                : '清空失败，请稍后重试',
+          );
+        }
       },
     );
   }
