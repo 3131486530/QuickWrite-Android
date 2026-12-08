@@ -488,7 +488,14 @@ class _HistoryPanelState extends State<HistoryPanel> {
       cancelText: '取消',
       onConfirm: () async {
         final success = await BackupService.instance.deleteBackup(record.filePath);
-        if (!success || !mounted) return;
+        if (!mounted) return;
+        if (!success) {
+          // 删除失败时原来直接 return，用户点完「删除」没有任何反应，
+          // 列表也不刷新，只能靠反复点击试探
+          SnackBarService.show(context, '删除备份失败，文件可能已被占用或已不存在');
+          _loadBackups();
+          return;
+        }
 
         // 该备份若正被预览，关闭其预览标签：文件已删，预览已无内容可读
         context.read<WorkspaceProvider>().closeBackupPreviewTabByPath(record.filePath);
@@ -508,7 +515,15 @@ class _HistoryPanelState extends State<HistoryPanel> {
       cancelText: '取消',
       onConfirm: () async {
         final content = await BackupService.instance.readBackupContent(record.filePath);
-        if (content != null && mounted) {
+        if (!mounted) return;
+        if (content == null) {
+          // 备份文件在列表加载之后被清理或损坏时，原来点「恢复」毫无反馈，
+          // 用户会以为恢复到了一份空内容
+          SnackBarService.show(context, '备份文件已丢失或无法读取，无法恢复');
+          _loadBackups();
+          return;
+        }
+        try {
           final provider = context.read<WorkspaceProvider>();
           final tab = provider.currentTab;
 
@@ -523,6 +538,11 @@ class _HistoryPanelState extends State<HistoryPanel> {
             // 章节或大纲标签页：直接恢复到当前标签页
             await provider.restoreFromBackup(content, backupFilePath: record.filePath);
           }
+        } catch (error) {
+          // 写盘失败（目录只读、磁盘写满、同步锁占用）不能让异常冒成
+          // 未处理的异步异常，否则用户只看到弹窗关闭、正文没变
+          if (!mounted) return;
+          SnackBarService.show(context, '恢复历史版本失败：$error');
         }
       },
     );

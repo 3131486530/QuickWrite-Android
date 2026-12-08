@@ -51,8 +51,13 @@ class UpdateProvider extends ChangeNotifier {
         hasUpdate: result.hasUpdate,
         latestVersion: result.hasUpdate ? result.latestVersion : null,
       );
-    } on UpdateException {
-      // 检查失败不影响使用，保持当前状态
+    } catch (error) {
+      // 检查失败不影响使用，保持当前状态。
+      // 这里不能只捕获 UpdateException：发布接口返回的字段类型与预期不符时
+      // （assets 不是列表、版本号段超长等），转换过程抛的是 TypeError /
+      // FormatException，漏出去会变成未处理的异步异常，启动阶段的静默检查
+      // 反而会在控制台刷错误栈
+      debugPrint('检查更新失败: $error');
     }
   }
 

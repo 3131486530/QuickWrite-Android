@@ -661,11 +661,17 @@ class UpdateService {
       }
     }
 
+    // 并列时按配置里的先后顺序排，不能直接拿 indexOf 现算：
+    // sort 过程中列表元素一直在被交换，indexOf 取到的是当时的排位，
+    // 比较结果自相矛盾，排序后的通道顺序会变得随机
+    final Map<String, int> configuredOrder = <String, int>{
+      for (var i = 0; i < mirrors.length; i++) mirrors[i]: i,
+    };
     mirrors.sort((a, b) {
       final speedA = _measuredSpeeds[a] ?? -1;
       final speedB = _measuredSpeeds[b] ?? -1;
       if (speedA != speedB) return speedB.compareTo(speedA);
-      return mirrors.indexOf(a).compareTo(mirrors.indexOf(b));
+      return (configuredOrder[a] ?? 0).compareTo(configuredOrder[b] ?? 0);
     });
 
     return [...mirrors, ...direct];
@@ -736,7 +742,9 @@ class UpdateService {
   static List<int> _versionSegments(String version) {
     return version.split('.').map((segment) {
       final digits = RegExp(r'^\d+').firstMatch(segment)?.group(0);
-      return digits == null ? 0 : int.parse(digits);
+      // 版本号段异常长时（外部工具改过的 tag、拼错的文件名）int.parse 会
+      // 抛 FormatException，让整个检查更新直接失败，这里按 0 处理
+      return digits == null ? 0 : int.tryParse(digits) ?? 0;
     }).toList();
   }
 
