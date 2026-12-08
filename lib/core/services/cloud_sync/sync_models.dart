@@ -1098,8 +1098,12 @@ String? _originalPathOfConflictCopy(String copyPath) {
   const marker = '(冲突-';
   final start = copyPath.lastIndexOf(marker);
   if (start <= 0) return null;
-  final end = copyPath.indexOf(')', start + marker.length);
-  if (end < 0) return null;
+  // 副本名形如「原名(冲突-设备名-时间)扩展名」。设备名取自系统主机名，
+  // 可能自带括号（如「Galaxy (5G)」），因此必须取最后一个右括号：
+  // 取第一个会把设备名的括号当成分隔符，反解出一条并不存在的路径，
+  // 用户点「用副本替换」时就把内容写到了错误位置
+  final end = copyPath.lastIndexOf(')');
+  if (end <= start) return null;
   return copyPath.substring(0, start) + copyPath.substring(end + 1);
 }
 
