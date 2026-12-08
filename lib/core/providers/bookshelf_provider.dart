@@ -406,6 +406,10 @@ class BookshelfProvider extends ChangeNotifier {
     final newUuid = const Uuid().v4(); // 生成 UUID
 
     // 先把所有现有书的 orderIndex +1，腾出第一个位置，并记录本次顺序调整
+    // 记录原始序号，写库失败时用来回滚，避免内存里书架顺序被改乱
+    final originalOrderIndexes = <String, int>{
+      for (final book in _allBooks) book.uuid: book.orderIndex,
+    };
     for (var book in _allBooks) {
       book.orderIndex++;
       book.orderUpdatedAt = now;
@@ -488,25 +492,35 @@ class BookshelfProvider extends ChangeNotifier {
     final stopwatch = Stopwatch()..start();
     
     // 存入数据库（只存元数据，不存内容）
-    await _isar.writeTxn(() async {
-      // 存入书籍
-      await _isar.bookModels.put(newBook);
-      debugPrint('书籍信息已存入，耗时: ${stopwatch.elapsedMilliseconds}ms');
+    try {
+        await _isar.writeTxn(() async {
+        // 存入书籍
+        await _isar.bookModels.put(newBook);
+        debugPrint('书籍信息已存入，耗时: ${stopwatch.elapsedMilliseconds}ms');
       
-      // 存入所有分卷
-      if (importResult.volumes.isNotEmpty) {
+        // 存入所有分卷
+        if (importResult.volumes.isNotEmpty) {
         await _isar.volumeModels.putAll(importResult.volumes);
-      }
+        }
       
-      // 存入所有章节元数据
-      await _isar.chapterModels.putAll(importResult.chapters);
-      debugPrint('章节元数据已存入，耗时: ${stopwatch.elapsedMilliseconds}ms');
+        // 存入所有章节元数据
+        await _isar.chapterModels.putAll(importResult.chapters);
+        debugPrint('章节元数据已存入，耗时: ${stopwatch.elapsedMilliseconds}ms');
       
-      // 更新其他书籍的序号
-      if (_allBooks.isNotEmpty) {
-        await _isar.bookModels.putAll(_allBooks);
+        // 更新其他书籍的序号
+        if (_allBooks.isNotEmpty) {
+          await _isar.bookModels.putAll(_allBooks);
+        }
+      });
+    } catch (e) {
+      // 写库失败：把内存里的序号改回去再上抛，调用方据此提示并清理已落盘目录
+      for (var book in _allBooks) {
+        final original = originalOrderIndexes[book.uuid];
+        if (original != null) book.orderIndex = original;
       }
-    });
+      debugPrint('导入书籍写入数据库失败: $e');
+      rethrow;
+    }
     
     debugPrint('数据库写入完成，总耗时: ${stopwatch.elapsedMilliseconds}ms');
     
