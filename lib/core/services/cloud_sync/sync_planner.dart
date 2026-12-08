@@ -27,10 +27,14 @@ class SyncPlanner {
   /// [localFiles] 本地逻辑文件表
   /// [remoteFiles] 远端文件清单
   /// [baselines] 上次同步基线
+  /// [incompleteChunkBookUuids] 存在章节正文缺失（归档包不完整）的书籍 UUID
+  ///
+  /// 这类书籍的归档包数量偏少并不代表章节被删减，不能据此清理远端归档包。
   SyncPlan buildPlan({
     required List<LocalSyncFile> localFiles,
     required List<RemoteSyncFile> remoteFiles,
     required Map<String, SyncBaselineRecord> baselines,
+    Set<String> incompleteChunkBookUuids = const {},
   }) {
     final localMap = {for (final file in localFiles) file.key: file};
     final remoteMap = {for (final file in remoteFiles) file.key: file};
@@ -51,6 +55,7 @@ class SyncPlanner {
         remote: remoteMap[key],
         baseline: baselines[key],
         localKeys: localKeys,
+        incompleteChunkBookUuids: incompleteChunkBookUuids,
       );
       if (action == null) continue;
       items.add(
@@ -77,6 +82,7 @@ class SyncPlanner {
     RemoteSyncFile? remote,
     SyncBaselineRecord? baseline,
     required Set<String> localKeys,
+    required Set<String> incompleteChunkBookUuids,
   }) {
     // 基线被标记为墓碑时，等同于没有基线，文件视为重新出现
     final hasBaseline = baseline != null && !baseline.deleted;
@@ -126,6 +132,7 @@ class SyncPlanner {
         remote: remote,
         baseline: baseline,
         localKeys: localKeys,
+        incompleteChunkBookUuids: incompleteChunkBookUuids,
       )) {
         return SyncAction.deleteRemote;
       }
@@ -275,11 +282,13 @@ class SyncPlanner {
   /// 既没有本地内容引用，又会在下次同步被当成缺失内容下载回来。满足以下条件时才删除：
   /// - 上次同步留有基线，且远端内容自上次同步后未变化
   /// - 本地这本书仍有归档包，且该包序号超出本地最大序号（即尾部章节已被删减）
+  /// - 该书的本地归档包完整（不存在章节正文缺失），否则数量偏少不能作为删减依据
   bool _shouldDeleteRemoteChapterChunk({
     required String key,
     required RemoteSyncFile remote,
     required SyncBaselineRecord? baseline,
     required Set<String> localKeys,
+    required Set<String> incompleteChunkBookUuids,
   }) {
     if (baseline == null || baseline.deleted) return false;
     if (!isChapterChunkKey(key)) return false;
@@ -289,6 +298,11 @@ class SyncPlanner {
 
     final List<String> segments = key.split('/');
     if (segments.length != 4 || segments[1].isEmpty) return false;
+
+    // 本书存在正文缺失导致的不完整归档包时，本地包数量偏少不代表章节被删减，
+    // 直接放弃清理，避免把云端保存完好的章节包误删
+    if (incompleteChunkBookUuids.contains(segments[1])) return false;
+
     final String chapterPrefix = '$kBooksKeyPrefix${segments[1]}/chapters/';
 
     int? maxLocalIndex;
