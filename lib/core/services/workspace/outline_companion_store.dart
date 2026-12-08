@@ -26,6 +26,13 @@ class OutlineCompanionData {
   /// 节点路径 → 备注与图片数据
   Map<String, OutlineNoteData> notes;
 
+  /// 读取时文件存在却无法解析（云同步半写、文件损坏或读取异常）
+  ///
+  /// 此时各字段均为空，仅用于让调用方区分「确实没有数据」与「数据读不出来」，
+  /// 避免在迁移等会删除原文件的流程中把读不出内容的文件当成空文件处理。
+  /// 不参与序列化。
+  bool unreadable = false;
+
   OutlineCompanionData({
     Map<String, OutlineKeywordFileNode>? keywords,
     Map<String, OutlineLinkTarget>? links,
@@ -310,7 +317,13 @@ class OutlineCompanionStore {
 
     final String? oldMetaPath = BookFolderService.outlineMetaFilePath(oldFilePath);
     final String? newMetaPath = BookFolderService.outlineMetaFilePath(newFilePath);
-    if (oldMetaPath == null || newMetaPath == null) return Future.value();
+    // 两个不同的设定项路径可能推导出同一个伴生文件（如路径规范化后相同），
+    // 此时先写后删会把刚写好的数据删掉，直接跳过迁移。
+    if (oldMetaPath == null ||
+        newMetaPath == null ||
+        oldMetaPath == newMetaPath) {
+      return Future.value();
+    }
 
     return _enqueue(() async {
       try {
@@ -323,7 +336,10 @@ class OutlineCompanionStore {
         target.mergeFrom(source);
         await _writeOrDelete(newMetaPath, target);
 
-        if (await oldFile.exists()) {
+        // 旧文件存在但解析不出内容时（云同步半写、文件损坏），source 会被
+        // 降级为空数据，合并到新位置的内容里不含旧数据；此时若仍删除旧文件，
+        // 用户的关键词、关联与备注就只剩 .corrupt 副本可找回，故保留原文件。
+        if (await oldFile.exists() && !source.unreadable) {
           await oldFile.delete();
         }
         CloudSyncService.instance.notifyLocalChange();
@@ -363,14 +379,16 @@ class OutlineCompanionStore {
       return await _readMetaFile(metaFile);
     } catch (e) {
       debugPrint('读取大纲伴生文件失败: $e');
-      return OutlineCompanionData();
+      return OutlineCompanionData()..unreadable = true;
     }
   }
 
   /// 解析合并伴生文件
   Future<OutlineCompanionData> _readMetaFile(File file) async {
     final Map<String, dynamic>? json = await _readJsonMap(file);
-    if (json == null) return OutlineCompanionData();
+    // 调用前已确认文件存在，此处取不到 JSON 对象说明内容损坏（副本已在
+    // _readJsonMap 中留档），标记为读取失败供迁移等流程判断。
+    if (json == null) return OutlineCompanionData()..unreadable = true;
 
     final Map<String, dynamic>? links = _asMap(json['links']);
     return OutlineCompanionData(
