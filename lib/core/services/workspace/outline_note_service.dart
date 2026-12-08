@@ -53,10 +53,22 @@ class OutlineNoteService {
       for (final String fileName in imageFileNames) {
         if (fileName.isEmpty) continue;
 
-        final File source = File('$oldDirectory${Platform.pathSeparator}$fileName');
+        // 文件名同样要过校验：迁移发生在设定项改名/移动时，
+        // 未校验的名字会让源路径与目标路径跳出 image 目录
+        final String? oldImagePath = BookFolderService.settingImageFilePath(
+          oldSettingItemFilePath,
+          fileName,
+        );
+        if (oldImagePath == null) continue;
+        final File source = File(oldImagePath);
         if (!await source.exists()) continue;
 
-        final File target = File('$newDirectory${Platform.pathSeparator}$fileName');
+        final String? newImagePath = BookFolderService.settingImageFilePath(
+          newSettingItemFilePath,
+          fileName,
+        );
+        if (newImagePath == null) continue;
+        final File target = File(newImagePath);
         if (await target.exists()) continue;
 
         final Directory targetDir = target.parent;

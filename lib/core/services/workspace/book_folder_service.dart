@@ -138,11 +138,25 @@ class BookFolderService {
     return '$parentPath${Platform.pathSeparator}$settingImageDirName';
   }
 
+  /// 判断图片文件名能否安全拼进 image 目录
+  ///
+  /// 备注图片名会随伴生数据落盘、并跟着云同步在设备之间传递，来源不止本机生成。
+  /// 若名字里带路径分隔符或上级目录引用，拼出来的路径就会跳出 image 目录：
+  /// 读取会把设定项目录里的其它文件当成图片读出来，删除更会把正文、伴生数据
+  /// 一并删掉，并随同步推到其它设备。因此拼接前必须校验文件名。
+  static bool isValidImageFileName(String imageFileName) {
+    if (imageFileName.isEmpty) return false;
+    if (imageFileName == '.' || imageFileName == '..') return false;
+    if (imageFileName.contains('/') || imageFileName.contains('\\')) return false;
+    if (imageFileName.contains('..')) return false;
+    return true;
+  }
+
   /// 获取设定项附加图片的完整路径
   ///
-  /// [imageFileName] 为空或设定项路径为空时返回 null。
+  /// [imageFileName] 为空或不合法、设定项路径为空时返回 null。
   static String? settingImageFilePath(String? settingItemFilePath, String imageFileName) {
-    if (imageFileName.isEmpty) return null;
+    if (!isValidImageFileName(imageFileName)) return null;
     final String? directory = settingImageDirectory(settingItemFilePath);
     if (directory == null) return null;
     return '$directory${Platform.pathSeparator}$imageFileName';
