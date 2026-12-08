@@ -211,6 +211,9 @@ class _ReadingModePageState extends State<ReadingModePage>
     // 关键词索引变化（新增、改色、删除关键词或删除整个设定项）后，
     // 需要立即按新索引重新解析高亮并重新分页，不能等下一次进入阅读模式
     widget.outlineKeywordService?.addListener(_onKeywordIndexChanged);
+    // 自定义高亮词库变化（启用开关、增删改词条、改色）同样要重新解析高亮，
+    // 否则停留在阅读页时改完配置回来看到的仍是旧高亮
+    widget.customHighlightService?.addListener(_onKeywordIndexChanged);
     // 退到后台时停止朗读，回到前台由用户自行继续
     WidgetsBinding.instance.addObserver(this);
     // 语速与单章循环是本地持久化偏好，读到后刷新一次按钮状态
@@ -231,6 +234,13 @@ class _ReadingModePageState extends State<ReadingModePage>
       oldWidget.outlineKeywordService?.removeListener(_onKeywordIndexChanged);
       widget.outlineKeywordService?.addListener(_onKeywordIndexChanged);
     }
+    if (!identical(
+      oldWidget.customHighlightService,
+      widget.customHighlightService,
+    )) {
+      oldWidget.customHighlightService?.removeListener(_onKeywordIndexChanged);
+      widget.customHighlightService?.addListener(_onKeywordIndexChanged);
+    }
   }
 
   /// 关键词索引变化：触发重建，[_ensurePaginated] 会因版本号变化而重新分页
@@ -243,6 +253,7 @@ class _ReadingModePageState extends State<ReadingModePage>
   void dispose() {
     _rootFocusNode.dispose();
     widget.outlineKeywordService?.removeListener(_onKeywordIndexChanged);
+    widget.customHighlightService?.removeListener(_onKeywordIndexChanged);
     WidgetsBinding.instance.removeObserver(this);
     _tts.dispose();
     _pageController.dispose();
@@ -525,10 +536,14 @@ class _ReadingModePageState extends State<ReadingModePage>
 
   /// 续读下一章：正文与分页在下一帧才可用，届时从章首开始
   Future<void> _continueToNextChapter() async {
-    await _loadChapter(_chapterIndex + 1);
+    final int target = _chapterIndex + 1;
+    await _loadChapter(target);
     if (!mounted || !_ttsEnabled) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_ttsEnabled) return;
+      // 等待加载期间用户可能手动跳章，那次请求会让本次续读作废；
+      // 若不校验章节仍然一致，就会在用户新选的章节里突然开口朗读
+      if (_chapterIndex != target) return;
       _pendingRevealParagraph = 0;
       _speakFrom(0);
     });
@@ -674,6 +689,8 @@ class _ReadingModePageState extends State<ReadingModePage>
       '${settings.dialogueHighlightEnabled}|${Theme.of(context).brightness}',
       // 关键词索引变化（新增、改色、删除）后需重新解析高亮再分页
       '${widget.outlineKeywordService?.revision ?? -1}',
+      // 自定义高亮词库同样参与着色，版本变化必须重排，否则改完词条/配色不生效
+      '${widget.customHighlightService?.revision ?? -1}',
       _firstLineIndent,
     ].join('#');
     if (signature == _paginationSignature) return;
@@ -915,7 +932,13 @@ class _ReadingModePageState extends State<ReadingModePage>
         // 翻页只靠点击/按键触发，禁用拖动抢占
         physics: const NeverScrollableScrollPhysics(),
         itemCount: _pages.length,
-        onPageChanged: (int index) => setState(() => _pageIndex = index),
+        onPageChanged: (int index) => setState(() {
+          _pageIndex = index;
+          // 翻页时若已停止朗读，把待读游标交还给新的可见页：
+          // 否则暂停后点「上一段/下一段」会以旧区域的段落为基准跳转，
+          // 把页面翻回用户已经离开的位置
+          if (!_ttsPlaying) _ttsCursor = _firstParagraphOfPage(index);
+        }),
         itemBuilder: (BuildContext context, int index) =>
             _buildPage(context, index),
       ),
@@ -1236,7 +1259,9 @@ class _ReadingModePageState extends State<ReadingModePage>
   Future<void> _readFromSelectedParagraph() async {
     final int? index = _selectedParagraph;
     _hideSelectionBar();
-    if (index == null) return;
+    // 选中后若发生重排（改字号、换主题、编辑段落），段落数可能变少，
+    // 旧序号已越界，直接朗读会误触发"读完本章"的跨章推进
+    if (index == null || index >= _paragraphs.length) return;
     if (!_ttsEnabled) {
       final bool ready = await _tts.ensureReady();
       if (!mounted) return;
