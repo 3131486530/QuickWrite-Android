@@ -225,43 +225,79 @@ class _ImportBookDialogContentState extends State<_ImportBookDialogContent> {
       _titleError = null;
     });
 
-    final result = await importFunction();
+    // 导入链路里任何未预期异常都不能让弹窗停在「导入中」，必须恢复交互再提示
+    ImportResult result;
+    try {
+      result = await importFunction();
+    } catch (e) {
+      debugPrint('导入书籍失败: $e');
+      _showImportFailure('导入失败: $e');
+      return;
+    }
 
     if (!mounted) return;
 
-    if (result.success) {
-      setState(() {
-        _progress = 90;
-        _statusText = '正在写入数据库...';
-      });
-
-      final bookshelfProvider = context.read<BookshelfProvider>();
-      await bookshelfProvider.importBook(result);
-
-      if (!mounted) return;
-
-      setState(() {
-        _progress = 100;
-        _statusText = '导入完成';
-      });
-
-      Navigator.of(context).pop();
-
-      SnackBarService.show(
-        context,
-        '导入成功：${result.bookTitle}\n'
-        '${result.volumeCount} 个分卷，共 ${result.chapterCount} 章，'
-        '${WordCountUtils.formatWordCount(result.totalWordCount)}',
-      );
-    } else {
-      widget.interactiveNotifier.value = true;
-
-      setState(() {
-        _isImporting = false;
-        _progress = 0;
-        _errorMessage = result.errorMessage ?? '导入失败';
-      });
+    if (!result.success) {
+      _showImportFailure(result.errorMessage ?? '导入失败');
+      return;
     }
+
+    setState(() {
+      _progress = 90;
+      _statusText = '正在写入数据库...';
+    });
+
+    // 章节文件已落盘，写库失败时要回收目录，否则会留下书架里看不到的残留
+    var saved = false;
+    try {
+      saved = await context.read<BookshelfProvider>().importBook(result) != null;
+    } catch (e) {
+      debugPrint('导入书籍写入书架失败: $e');
+    }
+
+    if (!mounted) return;
+
+    if (!saved) {
+      await BookImportService.instance
+          .discardImportedFolder(result.bookFolderPath);
+      if (!mounted) return;
+      _showImportFailure('导入失败：书籍未能写入书架，请重试');
+      return;
+    }
+
+    setState(() {
+      _progress = 100;
+      _statusText = '导入完成';
+    });
+
+    final skippedFiles = result.skippedFiles;
+    final message = StringBuffer()
+      ..write('导入成功：${result.bookTitle}\n')
+      ..write('${result.volumeCount} 个分卷，共 ${result.chapterCount} 章，')
+      ..write(WordCountUtils.formatWordCount(result.totalWordCount));
+    if (skippedFiles.isNotEmpty) {
+      final shown = skippedFiles.take(3).join('、');
+      message.write('\n已跳过 ${skippedFiles.length} 个文件：$shown');
+      if (skippedFiles.length > 3) {
+        message.write(' 等');
+      }
+    }
+
+    // 先弹提示再关闭弹窗：关闭后本页 context 已失效，取 Overlay 会异常
+    SnackBarService.show(context, message.toString());
+
+    Navigator.of(context).pop();
+  }
+
+  /// 恢复可交互状态并展示失败原因
+  void _showImportFailure(String message) {
+    widget.interactiveNotifier.value = true;
+    if (!mounted) return;
+    setState(() {
+      _isImporting = false;
+      _progress = 0;
+      _errorMessage = message;
+    });
   }
 
 
