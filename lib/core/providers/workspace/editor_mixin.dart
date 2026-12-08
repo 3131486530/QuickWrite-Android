@@ -1880,7 +1880,8 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
         // 释放被替换的预览标签页资源
         final oldTab = _openedTabs[previewIndex];
         // 替换前先把旧预览标签未保存的修改落盘
-        _flushTabBeforeClosing(oldTab);
+        // 正文在调用瞬间已同步取出，随后释放控制器不影响这次写入
+        unawaited(_flushTabBeforeClosing(oldTab));
         _disposeTabResources(oldTab);
         // 替换预览标签页
         _openedTabs[previewIndex] = tab;
@@ -1998,36 +1999,97 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     if (siblingIndex == -1) return;
 
     // 关闭前把未保存的修改落盘，避免切换同类文档时丢失内容
-    _flushTabBeforeClosing(_openedTabs[siblingIndex]);
-    closeTab(_openedTabs[siblingIndex].id);
+    final sibling = _openedTabs[siblingIndex];
+    unawaited(_flushAndCloseSibling(sibling));
   }
 
 
-  /// 关闭标签页前尽力把未保存的修改写回文件
+  /// 先落盘再关闭被顶替的同类标签页
   ///
-  /// 章节直接取文本控制器快照，设定项在大纲编辑器状态仍可用时序列化文本；
-  /// 写盘为异步执行，不阻塞标签页切换，失败时仍由自动保存兜底
-  void _flushTabBeforeClosing(EditorTab tab) {
+  /// 保存失败时保留该标签页，避免切换文档时把未落盘的正文直接丢掉
+  Future<void> _flushAndCloseSibling(EditorTab tab) async {
+    final saved = await _flushTabBeforeClosing(tab);
+    if (!saved) return;
+    // 期间标签可能已被用户手动关闭，closeTab 内部按下标查找，找不到会直接返回
+    closeTab(tab.id);
+  }
+
+  /// 关闭标签页前把未保存的修改落盘
+  ///
+  /// 返回是否保存成功：关闭流程据此决定能否安全丢掉这个标签页。
+  /// 正文与标题都在第一个 await 之前同步取出，调用方即便随后释放文本控制器，
+  /// 也不影响这次写入的内容。
+  Future<bool> _flushTabBeforeClosing(EditorTab tab) async {
     // 历史备份是只读标签，没有需要落盘的内容
-    if (!tab.isModified || tab.type == EditorTabType.backupPreview) return;
+    if (!tab.isModified || tab.type == EditorTabType.backupPreview) return true;
+
+    // 内容仍在载入或读取失败时写盘会用空内容/半截内容覆盖原文件
+    if (_isTabSaveBlocked(tab)) return false;
+
+    final String? chapterContent =
+        tab.type == EditorTabType.chapter ? tab.textController?.text : null;
+
+    OutlineEditorState? outlineState;
+    String? settingContent;
+    if (tab.type == EditorTabType.settings) {
+      final state = tab.editorKey.currentState;
+      if (state is OutlineEditorState && state.canSave) {
+        outlineState = state;
+        settingContent = state.serializeToText();
+      }
+    }
 
     try {
-      if (tab.type == EditorTabType.chapter && tab.textController != null) {
+      if (tab.type == EditorTabType.chapter) {
         final chapter = _chapters.where((c) => c.uuid == tab.id).firstOrNull;
-        if (chapter != null) {
-          final content = tab.textController!.text;
-          saveChapterContent(chapter, content);
+        if (chapter == null) {
+          _reportTabTargetMissing(tab, '章节');
+          return false;
         }
-      } else if (tab.type == EditorTabType.settings) {
-        final state = tab.editorKey.currentState;
-        final item = _settingItems.where((i) => i.uuid == tab.id).firstOrNull;
-        if (state is OutlineEditorState && state.canSave && item != null) {
-          final content = state.serializeToText();
-          saveSettingItemContent(item, content);
+        if (chapterContent == null) {
+          _reportTabSaveBlocked(tab, '正文尚未就绪');
+          return false;
         }
+        // 标题改动同样要落盘：只写正文会让关闭后的标题退回旧值
+        if (!await _updateChapterTitle(chapter, tab.title)) {
+          _reportTabSaveBlocked(tab, '标题更新失败');
+          return false;
+        }
+        if (!await saveChapterContent(chapter, chapterContent)) {
+          _reportTabSaveBlocked(tab, '保存失败');
+          return false;
+        }
+        tab.isModified = false;
+        return true;
       }
+
+      if (tab.type == EditorTabType.settings) {
+        final item = _settingItems.where((i) => i.uuid == tab.id).firstOrNull;
+        if (item == null) {
+          _reportTabTargetMissing(tab, '设定项');
+          return false;
+        }
+        if (outlineState == null || settingContent == null) {
+          _reportTabSaveBlocked(tab, '编辑区尚未就绪');
+          return false;
+        }
+        if (!await renameSettingItem(itemUuid: item.uuid, newTitle: tab.title)) {
+          _reportTabSaveBlocked(tab, '标题更新失败');
+          return false;
+        }
+        if (!await saveSettingItemContent(item, settingContent)) {
+          _reportTabSaveBlocked(tab, '保存失败');
+          return false;
+        }
+        tab.isModified = false;
+        return true;
+      }
+
+      return true;
     } catch (e) {
       debugPrint('关闭标签页前保存失败: $e');
+      _reportTabSaveBlocked(tab, '保存异常');
+      return false;
     }
   }
 
@@ -2084,10 +2146,16 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
   ///
   /// 标签栏隐藏后，顶栏槽位图标承担关闭入口，没有独立的「保存并关闭」步骤，
   /// 直接调用 [closeTab] 会让正在编辑的内容丢失，故对外提供带落盘的关闭方法。
-  void closeTabWithFlush(String tabId) {
+  Future<void> closeTabWithFlush(String tabId) async {
     final tab = _openedTabs.where((t) => t.id == tabId).firstOrNull;
     if (tab == null) return;
-    _flushTabBeforeClosing(tab);
+
+    final saved = await _flushTabBeforeClosing(tab);
+    // 保存失败时不关闭：标签关掉后控制器被释放，未落盘的内容就再也找不回来
+    if (!saved) {
+      notifyListeners();
+      return;
+    }
     closeTab(tabId);
   }
 

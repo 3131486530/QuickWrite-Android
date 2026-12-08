@@ -9,6 +9,11 @@ import 'package:quick_write/core/services/cloud_sync/sync_state_store.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
 import 'package:quick_write/core/services/cloud_sync/workspace_indexer.dart';
 
+/// 续传辅助文件后缀：记录下载临时文件对应的远端版本
+///
+/// 必须同样以 [kSyncTempSuffix] 结尾，索引与远端列举才会把它当作临时文件跳过
+final String _kPartMetaSuffix = '.part-meta$kSyncTempSuffix';
+
 /// 云同步传输执行器
 ///
 /// 负责按同步计划执行单个逻辑文件的读取与写入，落实数据安全策略：
@@ -493,23 +498,35 @@ class SyncTransfer {
       await targetDir.create(recursive: true);
     }
 
-    // 上次中断留下的临时文件若仍小于远端大小且时间不远，保留下来续传，
-    // 避免弱网下每次重试都从头下载消耗流量；其余情况一律清理，防止残留被误用
+    // 上次中断留下的临时文件只有在确认属于「同一个远端版本」时才能续传：
+    // 远端可能已被其他设备改写，此时残留内容只是旧版本的前缀，用 Range 接着
+    // 下载会把新旧两段拼成一个字节数恰好吻合的坏文件（大小校验挡不住）。
+    // 因此把上次下载对应的远端标识记在辅助文件里，标识不一致就整份重下
     final tempFile = File('$targetPath$kSyncTempSuffix');
+    final partMetaFile = File('$targetPath$_kPartMetaSuffix');
     if (await tempFile.exists()) {
       final stat = await tempFile.stat();
       final recent =
           DateTime.now().difference(stat.modified) < const Duration(minutes: 10);
-      final resumable = recent && remote.size > 0 && stat.size < remote.size;
-      if (!resumable) await tempFile.delete();
+      final sameRemote = await _partMetaMatches(partMetaFile, remote);
+      final resumable =
+          recent && sameRemote && remote.size > 0 && stat.size < remote.size;
+      if (!resumable) {
+        await _deleteFileQuietly(tempFile);
+        await _deleteFileQuietly(partMetaFile);
+      }
     }
+
+    // 记录本次下载对应的远端版本，中断后下一轮同步据此判断能否续传
+    await _writePartMeta(partMetaFile, remote);
 
     await _storage.downloadFile(_storage.remotePathOf(remote.key), tempFile.path);
 
     // 校验下载结果的完整性，服务端未提供大小时跳过该校验
     final downloadedSize = await tempFile.length();
     if (remote.size > 0 && downloadedSize != remote.size) {
-      await tempFile.delete();
+      await _deleteFileQuietly(tempFile);
+      await _deleteFileQuietly(partMetaFile);
       throw StateError('下载内容不完整（期望 ${remote.size} 字节，实际 $downloadedSize 字节）');
     }
 
@@ -525,6 +542,8 @@ class SyncTransfer {
     String contentHash,
   ) async {
     await File('$targetPath$kSyncTempSuffix').rename(targetPath);
+    // 内容已落到正式路径，续传辅助文件不再有用
+    await _deleteFileQuietly(File('$targetPath$_kPartMetaSuffix'));
 
     final stat = await File(targetPath).stat();
     return _SyncedFile(
@@ -536,9 +555,42 @@ class SyncTransfer {
 
   /// 丢弃已下载到临时文件但不再需要的准备结果
   Future<void> _discardPrepared(String targetPath) async {
-    final tempFile = File('$targetPath$kSyncTempSuffix');
-    if (await tempFile.exists()) {
-      await tempFile.delete();
+    await _deleteFileQuietly(File('$targetPath$kSyncTempSuffix'));
+    await _deleteFileQuietly(File('$targetPath$_kPartMetaSuffix'));
+  }
+
+  /// 判断续传辅助文件是否对应当前要下载的远端版本
+  Future<bool> _partMetaMatches(File metaFile, RemoteSyncFile remote) async {
+    try {
+      if (!await metaFile.exists()) return false;
+      final List<String> lines = (await metaFile.readAsString()).split('\n');
+      if (lines.length < 2) return false;
+      return lines[0] == remote.contentId &&
+          int.tryParse(lines[1].trim()) == remote.size;
+    } catch (_) {
+      // 读不出来就当作不可续传，宁可重下也不拼接来源不明的内容
+      return false;
+    }
+  }
+
+  /// 记录临时文件对应的远端版本，写入失败只影响续传能力，不阻断本次下载
+  Future<void> _writePartMeta(File metaFile, RemoteSyncFile remote) async {
+    try {
+      await metaFile.writeAsString(
+        '${remote.contentId}\n${remote.size}',
+        flush: true,
+      );
+    } catch (_) {
+      debugPrint('写入续传标记失败: ${metaFile.path}');
+    }
+  }
+
+  /// 删除临时文件，失败不影响主流程
+  Future<void> _deleteFileQuietly(File file) async {
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      debugPrint('清理临时文件失败: ${file.path}');
     }
   }
 

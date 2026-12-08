@@ -455,6 +455,12 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 保存旧标题用于重命名备份目录
     final oldTitle = chapter.title;
 
+    // 重命名失败时必须把内存模型一起还原：只改内存不改磁盘会让章节停在
+    // 「标题新、文件仍在旧路径」的错位状态，后续保存按新路径写盘，
+    // 旧文件变成无人引用的孤儿正文
+    final String oldRelativePath = chapter.filePath;
+    final DateTime oldUpdatedAt = chapter.updatedAt;
+
     // 更新章节标题
     chapter.title = newTitle;
     chapter.updatedAt = DateTime.now();
@@ -499,6 +505,9 @@ mixin BookDataMixin on WorkspaceStateBase {
       }
     } catch (e) {
       debugPrint('重命名章节文件失败: $e');
+      chapter.title = oldTitle;
+      chapter.filePath = oldRelativePath;
+      chapter.updatedAt = oldUpdatedAt;
       return false;
     }
 
@@ -1988,6 +1997,10 @@ mixin BookDataMixin on WorkspaceStateBase {
     final oldTitle = item.title;
     final oldFilePath = getSettingItemFilePath(item);
 
+    // 与章节重命名同理：磁盘改名失败时把内存模型还原，避免标题与落盘路径错位
+    final String oldRelativePath = item.filePath;
+    final DateTime oldUpdatedAt = item.updatedAt;
+
     // 更新标题
     item.title = newTitle;
     item.updatedAt = DateTime.now();
@@ -2024,6 +2037,9 @@ mixin BookDataMixin on WorkspaceStateBase {
       }
     } catch (e) {
       debugPrint('重命名设定项文件失败: $e');
+      item.title = oldTitle;
+      item.filePath = oldRelativePath;
+      item.updatedAt = oldUpdatedAt;
       return false;
     }
 
