@@ -28,11 +28,11 @@ class OutlineNoteService {
   ///
   /// [nodes] 为节点路径到备注与图片数据的映射；
   /// 没有任何内容时清空对应字段，避免残留旧备注。
-  Future<bool> save({
+  Future<CompanionWriteResult> save({
     required String? settingItemFilePath,
     required Map<String, OutlineNoteData> nodes,
   }) {
-    return OutlineCompanionStore.instance.updateNotes(settingItemFilePath, nodes);
+    return OutlineCompanionStore.instance.updateNotesWithResult(settingItemFilePath, nodes);
   }
 
   /// 随设定项文件移动迁移节点附加图片
