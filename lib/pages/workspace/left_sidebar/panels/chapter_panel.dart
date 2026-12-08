@@ -1082,6 +1082,27 @@ class _ChapterPanelState extends State<ChapterPanel>
     }
   }
 
+  /// 通过右键菜单把章节移动到指定分卷
+  ///
+  /// 成功与失败都给一句反馈：菜单点击后弹窗立即关闭，没有提示的话
+  /// 用户无法判断是否移动成功，失败通常是目标分卷下已有同名章节
+  Future<void> _moveChapterToVolume({
+    required WorkspaceProvider provider,
+    required String chapterUuid,
+    required String targetVolumeUuid,
+    required String targetName,
+  }) async {
+    final moved = await provider.moveChapterToVolume(
+      chapterUuid: chapterUuid,
+      targetVolumeUuid: targetVolumeUuid,
+    );
+    if (!mounted) return;
+    SnackBarService.show(
+      context,
+      moved ? '已移动到「$targetName」' : '移动失败，目标分卷下可能存在同名章节',
+    );
+  }
+
   /// 构建分卷菜单项
   ///
   /// [includeAddChapter] 为 true 时在菜单顶部添加"新建章节"选项（右键菜单场景）
@@ -1317,7 +1338,12 @@ class _ChapterPanelState extends State<ChapterPanel>
           moveToChildren.add(
             ContextMenuItem(
               label: Row(children: [const SizedBox(width: 24), Text(volume.name), const SizedBox(width: 24)]),
-              onTap: () => provider.moveChapterToVolume(chapterUuid: chapter.uuid, targetVolumeUuid: volume.uuid),
+              onTap: () => _moveChapterToVolume(
+                provider: provider,
+                chapterUuid: chapter.uuid,
+                targetVolumeUuid: volume.uuid,
+                targetName: volume.name,
+              ),
             ),
           );
         }
@@ -1329,7 +1355,12 @@ class _ChapterPanelState extends State<ChapterPanel>
         moveToChildren.add(
           ContextMenuItem(
             label: Row(children: [const SizedBox(width: 24), Text('未分卷')]),
-            onTap: () => provider.moveChapterToVolume(chapterUuid: chapter.uuid, targetVolumeUuid: ''),
+            onTap: () => _moveChapterToVolume(
+                provider: provider,
+                chapterUuid: chapter.uuid,
+                targetVolumeUuid: '',
+                targetName: '未分卷',
+              ),
           ),
         );
       }

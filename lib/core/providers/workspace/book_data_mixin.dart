@@ -961,24 +961,45 @@ mixin BookDataMixin on WorkspaceStateBase {
     }
 
     // 删除所有章节记录、重算总字数、更新书籍
-    await _isar.writeTxn(() async {
-      for (final chapter in chaptersToDelete) {
-        await _isar.chapterModels.delete(chapter.id);
-      }
+    final int oldWordCount = bookAtStart.wordCount;
+    final DateTime oldBookUpdatedAt = bookAtStart.updatedAt;
+    try {
+      await _isar.writeTxn(() async {
+        for (final chapter in chaptersToDelete) {
+          await _isar.chapterModels.delete(chapter.id);
+        }
 
-      // 重新查询剩余章节并累计总字数
-      final remainingChapters = await _isar.chapterModels
-          .where()
-          .bookUuidEqualTo(bookAtStart.uuid)
-          .findAll();
-      final totalWordCount = remainingChapters.fold<int>(
-        0,
-        (sum, c) => sum + c.wordCount,
-      );
-      bookAtStart.wordCount = totalWordCount;
-      bookAtStart.updatedAt = DateTime.now();
-      await _isar.bookModels.put(bookAtStart);
-    });
+        // 重新查询剩余章节并累计总字数
+        final remainingChapters = await _isar.chapterModels
+            .where()
+            .bookUuidEqualTo(bookAtStart.uuid)
+            .findAll();
+        final totalWordCount = remainingChapters.fold<int>(
+          0,
+          (sum, c) => sum + c.wordCount,
+        );
+        bookAtStart.wordCount = totalWordCount;
+        bookAtStart.updatedAt = DateTime.now();
+        await _isar.bookModels.put(bookAtStart);
+      });
+    } catch (e) {
+      // 正文已经整批搬进回收站，记录却还在库里：逐条搬回来再把书籍统计还原，
+      // 否则这批章节打开都是空白，用户重试还会在回收站里留下重复条目
+      debugPrint('批量删除章节记录失败，正在撤销回收: $e');
+      for (final chapter in chaptersToDelete) {
+        await RecycleItemService.instance.undoRecycle(
+          itemUuid: chapter.uuid,
+          itemType: RecycleItemType.chapter.value,
+          originalFilePath: _bookFolderService.chapterFilePath(
+            bookAtStart,
+            chapter,
+          ),
+        );
+      }
+      bookAtStart.wordCount = oldWordCount;
+      bookAtStart.updatedAt = oldBookUpdatedAt;
+      return 0;
+    }
 
     // 章节记录删除成功后再清理历史备份，避免写库失败时历史已不可追
     final backupPath = await AppPaths.instance.getBackupPath();
@@ -1168,6 +1189,66 @@ mixin BookDataMixin on WorkspaceStateBase {
     );
   }
 
+  /// 写库失败时把已搬进新分卷的章节正文与备份目录搬回原分卷
+  ///
+  /// 只在「新路径存在且旧路径不存在」时搬回，避免覆盖原分卷里已有的同名文件；
+  /// 回滚过程中的异常只记录日志，不能掩盖原始写库错误。
+  Future<void> _rollbackMovedChapterAndBackup({
+    required ChapterModel chapter,
+    required String oldFilePath,
+    required String oldVolumeName,
+    required String newVolumeName,
+    required String bookUuid,
+  }) async {
+    try {
+      final String movedFilePath = getChapterFilePath(chapter);
+      if (movedFilePath.isNotEmpty && movedFilePath != oldFilePath) {
+        final File movedFile = File(movedFilePath);
+        final File oldFile = File(oldFilePath);
+        if (await movedFile.exists() && !await oldFile.exists()) {
+          if (!await oldFile.parent.exists()) {
+            await oldFile.parent.create(recursive: true);
+          }
+          await movedFile.rename(oldFilePath);
+        }
+      }
+    } catch (e) {
+      debugPrint('回滚章节正文失败: $e');
+    }
+
+    try {
+      final String backupPath = await AppPaths.instance.getBackupPath();
+      final String sanitizedChapter = _sanitizeFileName(chapter.title);
+      final String oldBackupPath = _chapterBackupPath(
+        backupPath: backupPath,
+        bookUuid: bookUuid,
+        volumeName: oldVolumeName,
+        sanitizedChapter: sanitizedChapter,
+      );
+      final String newBackupPath = _chapterBackupPath(
+        backupPath: backupPath,
+        bookUuid: bookUuid,
+        volumeName: newVolumeName,
+        sanitizedChapter: sanitizedChapter,
+      );
+      if (oldBackupPath != newBackupPath) {
+        final Directory newBackupDir = Directory(newBackupPath);
+        final Directory oldBackupDir = Directory(oldBackupPath);
+        if (await newBackupDir.exists() && !await oldBackupDir.exists()) {
+          if (!await oldBackupDir.parent.exists()) {
+            await oldBackupDir.parent.create(recursive: true);
+          }
+          await newBackupDir.rename(oldBackupPath);
+        }
+      }
+    } catch (e) {
+      debugPrint('回滚章节备份目录失败: $e');
+    }
+
+    // 备份计时器记的分卷名也跟着回到原分卷
+    _updateChapterBackupInfo(chapter, oldVolumeName);
+  }
+
   /// 批量移动章节到指定分卷
   /// [chapterUuids] 要移动的章节UUID列表
   /// [targetVolumeUuid] 目标分卷UUID，空字符串表示未分卷
@@ -1196,6 +1277,19 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     // 逐个移动文件和备份目录（文件系统操作无法批量）
     int movedCount = 0;
+    // 记录已落盘的章节，供写库失败时逐条搬回原分卷
+    final List<
+      ({
+        ChapterModel chapter,
+        String oldFilePath,
+        String oldVolumeName,
+        String oldVolumeUuid,
+        int oldVolumeOrderIndex,
+        String oldRelativePath,
+        DateTime oldUpdatedAt,
+      })
+    >
+    movedEntries = [];
     for (final chapter in chaptersToMove) {
       final oldVolumeName = getVolumeName(chapter.volumeUuid);
       final oldFilePath = getChapterFilePath(chapter);
@@ -1231,6 +1325,15 @@ mixin BookDataMixin on WorkspaceStateBase {
         bookUuid: bookUuid,
       );
       _updateChapterBackupInfo(chapter, targetVolumeName);
+      movedEntries.add((
+        chapter: chapter,
+        oldFilePath: oldFilePath,
+        oldVolumeName: oldVolumeName,
+        oldVolumeUuid: oldVolumeUuid,
+        oldVolumeOrderIndex: oldVolumeOrderIndex,
+        oldRelativePath: oldRelativePath,
+        oldUpdatedAt: oldUpdatedAt,
+      ));
       movedCount++;
     }
 
@@ -1238,11 +1341,33 @@ mixin BookDataMixin on WorkspaceStateBase {
     if (movedCount == 0) return 0;
 
     // 单事务批量更新所有章节记录和书籍修改时间
-    await _isar.writeTxn(() async {
-      await _isar.chapterModels.putAll(chaptersToMove);
-      _currentBook!.updatedAt = DateTime.now();
-      await _isar.bookModels.put(_currentBook!);
-    });
+    final DateTime previousBookUpdatedAt = _currentBook!.updatedAt;
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.chapterModels.putAll(chaptersToMove);
+        _currentBook!.updatedAt = DateTime.now();
+        await _isar.bookModels.put(_currentBook!);
+      });
+    } catch (e) {
+      // 文件都已经搬进目标分卷，记录却没写成：章节仍指向旧路径，正文读不出来。
+      // 逆序把每条章节的正文与备份目录搬回原分卷，再还原内存模型，整批不生效
+      debugPrint('批量更新章节记录失败: $e');
+      for (final entry in movedEntries.reversed) {
+        await _rollbackMovedChapterAndBackup(
+          chapter: entry.chapter,
+          oldFilePath: entry.oldFilePath,
+          oldVolumeName: entry.oldVolumeName,
+          newVolumeName: targetVolumeName,
+          bookUuid: bookUuid,
+        );
+        entry.chapter.volumeUuid = entry.oldVolumeUuid;
+        entry.chapter.volumeOrderIndex = entry.oldVolumeOrderIndex;
+        entry.chapter.filePath = entry.oldRelativePath;
+        entry.chapter.updatedAt = entry.oldUpdatedAt;
+      }
+      _currentBook!.updatedAt = previousBookUpdatedAt;
+      return 0;
+    }
 
     // 重建全局 orderIndex 并刷新章节列表
     await _rebuildGlobalOrderIndex();
@@ -1263,6 +1388,9 @@ mixin BookDataMixin on WorkspaceStateBase {
     required String targetVolumeUuid,
   }) async {
     if (_currentBook == null) return false;
+
+    // 固定书籍 UUID：后续 await 期间用户可能切换书籍，回滚仍要用原书籍的备份目录
+    final String bookUuid = _currentBook!.uuid;
 
     final chapter = _chapters.where((c) => c.uuid == chapterUuid).firstOrNull;
     if (chapter == null) return false;
@@ -1319,9 +1447,27 @@ mixin BookDataMixin on WorkspaceStateBase {
     _updateChapterBackupInfo(chapter, newVolumeName);
 
     // 更新数据库
-    await _isar.writeTxn(() async {
-      await _isar.chapterModels.put(chapter);
-    });
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.chapterModels.put(chapter);
+      });
+    } catch (e) {
+      // 正文与备份目录已搬进目标分卷，记录却没写成：章节仍指向旧路径，正文读不出来。
+      // 这里把正文与备份目录搬回原分卷，再还原内存模型，整体不生效
+      debugPrint('更新章节记录失败: $e');
+      await _rollbackMovedChapterAndBackup(
+        chapter: chapter,
+        oldFilePath: oldFilePath,
+        oldVolumeName: oldVolumeName,
+        newVolumeName: newVolumeName,
+        bookUuid: bookUuid,
+      );
+      chapter.volumeUuid = oldVolumeUuid;
+      chapter.volumeOrderIndex = oldVolumeOrderIndex;
+      chapter.filePath = oldRelativePath;
+      chapter.updatedAt = oldUpdatedAt;
+      return false;
+    }
 
     // 重建全局 orderIndex 并刷新章节列表
     await _rebuildGlobalOrderIndex();
@@ -1402,7 +1548,8 @@ mixin BookDataMixin on WorkspaceStateBase {
           debugPrint('清理未入库的分卷目录失败: $deleteError');
         }
       }
-      rethrow;
+      // 调用方按返回 null 提示「分卷创建失败」，不要抛出去打断弹窗流程
+      return null;
     }
 
     // 刷新分卷列表
@@ -2914,6 +3061,12 @@ mixin BookDataMixin on WorkspaceStateBase {
     final oldFilePath = getSettingItemFilePath(item);
     final newGroupName = getSettingGroupName(targetGroupUuid);
 
+    // 记录回滚所需的旧状态：磁盘或写库任一步失败都要让移动整体不生效
+    final String oldGroupUuid = item.groupUuid;
+    final int oldGroupOrderIndex = item.groupOrderIndex;
+    final String oldRelativePath = item.filePath;
+    final DateTime oldUpdatedAt = item.updatedAt;
+
     // 更新设定项的分组归属
     item.groupUuid = targetGroupUuid;
     item.updatedAt = DateTime.now();
@@ -2949,6 +3102,11 @@ mixin BookDataMixin on WorkspaceStateBase {
       }
     } catch (e) {
       debugPrint('移动设定项文件失败: $e');
+      // 文件没搬成功，内存里的分组与路径也要回到原样，否则列表显示已移动但正文打不开
+      item.groupUuid = oldGroupUuid;
+      item.groupOrderIndex = oldGroupOrderIndex;
+      item.filePath = oldRelativePath;
+      item.updatedAt = oldUpdatedAt;
       return false;
     }
 
@@ -2964,14 +3122,40 @@ mixin BookDataMixin on WorkspaceStateBase {
     item.groupOrderIndex = targetGroupItems.length;
 
     // 更新数据库
-    await _isar.writeTxn(() async {
-      await _isar.settingItemModels.put(item);
+    final BookModel bookAtStart = _currentBook!;
+    final DateTime previousBookUpdatedAt = bookAtStart.updatedAt;
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.settingItemModels.put(item);
 
-      if (_currentBook != null) {
-        _currentBook!.updatedAt = DateTime.now();
-        await _isar.bookModels.put(_currentBook!);
+        bookAtStart.updatedAt = DateTime.now();
+        await _isar.bookModels.put(bookAtStart);
+      });
+    } catch (e) {
+      // 正文已搬进目标分组，记录却没写成：设定项仍指向旧路径，正文读不出来。
+      // 把正文、伴生文件、折叠状态一并搬回旧位置，再还原内存模型
+      debugPrint('更新设定项记录失败: $e');
+      try {
+        final File movedFile = File(actualFilePath);
+        final File oldFile = File(oldFilePath);
+        if (await movedFile.exists() && !await oldFile.exists()) {
+          if (!await oldFile.parent.exists()) {
+            await oldFile.parent.create(recursive: true);
+          }
+          await movedFile.rename(oldFilePath);
+        }
+        await _moveSettingCompanionFile(actualFilePath, oldFilePath);
+        await _moveSettingFoldStateFile(actualFilePath, oldFilePath);
+      } catch (rollbackError) {
+        debugPrint('回滚设定项文件失败: $rollbackError');
       }
-    });
+      item.groupUuid = oldGroupUuid;
+      item.groupOrderIndex = oldGroupOrderIndex;
+      item.filePath = oldRelativePath;
+      item.updatedAt = oldUpdatedAt;
+      bookAtStart.updatedAt = previousBookUpdatedAt;
+      return false;
+    }
 
     // 重建全局 orderIndex 并刷新设定项列表
     await _rebuildGlobalSettingOrderIndex();
@@ -3032,14 +3216,33 @@ mixin BookDataMixin on WorkspaceStateBase {
     }
 
     // 删除所有设定项记录、更新书籍修改时间
-    await _isar.writeTxn(() async {
-      for (final item in itemsToDelete) {
-        await _isar.settingItemModels.delete(item.id);
-      }
+    final DateTime oldBookUpdatedAt = bookAtStart.updatedAt;
+    try {
+      await _isar.writeTxn(() async {
+        for (final item in itemsToDelete) {
+          await _isar.settingItemModels.delete(item.id);
+        }
 
-      bookAtStart.updatedAt = DateTime.now();
-      await _isar.bookModels.put(bookAtStart);
-    });
+        bookAtStart.updatedAt = DateTime.now();
+        await _isar.bookModels.put(bookAtStart);
+      });
+    } catch (e) {
+      // 正文已经整批搬进回收站、记录却还在库里：逐条搬回来再把书籍时间还原，
+      // 否则这批设定项打开都是空白，用户重试还会在回收站里留下重复条目
+      debugPrint('批量删除设定项记录失败，正在撤销回收: $e');
+      for (final item in itemsToDelete) {
+        await RecycleItemService.instance.undoRecycle(
+          itemUuid: item.uuid,
+          itemType: RecycleItemType.setting.value,
+          originalFilePath: _bookFolderService.settingItemFilePath(
+            bookAtStart,
+            item,
+          ),
+        );
+      }
+      bookAtStart.updatedAt = oldBookUpdatedAt;
+      return 0;
+    }
 
     // 记录删除成功后再清备份，避免写库失败时历史已不可追
     for (final item in itemsToDelete) {
