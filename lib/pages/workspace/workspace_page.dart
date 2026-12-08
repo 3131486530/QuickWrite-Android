@@ -742,20 +742,13 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
                                         onSwitchSetting: settingTab == null
                                             ? null
                                             : () => workspaceProvider.switchToTabById(settingTab.id),
-                                        // 关闭前先把未保存内容落盘，避免隐藏标签栏后关掉就丢稿
-                                        onCloseChapter: chapterTab == null
-                                            ? null
-                                            : () => workspaceProvider.closeTabWithFlush(chapterTab.id),
-                                        onCloseSetting: settingTab == null
-                                            ? null
-                                            : () => workspaceProvider.closeTabWithFlush(settingTab.id),
                                       );
                                     },
                                   ),
                           ),
                         ),
 
-                        // 编辑区占满剩余空间（移动端标签栏已隐藏，标签切换与关闭交由顶栏槽位图标）
+                        // 编辑区占满剩余空间（移动端标签栏已隐藏，标签切换交由顶栏槽位图标）
                         Expanded(child: _buildEditorCard(context, hideTabBar: true)),
 
                         // 键盘上方的快捷输入栏（键盘弹出时显示）
