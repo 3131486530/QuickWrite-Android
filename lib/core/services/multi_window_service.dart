@@ -27,7 +27,7 @@ class MultiWindowService {
   MultiWindowService._internal();
 
   // ================= 窗口类型常量 =================
-  
+
   /// 工作台窗口类型标识
   static const String workspaceWindowType = 'workspace';
 
@@ -67,7 +67,7 @@ class MultiWindowService {
   static const String _methodRequestSyncStatus = 'request_sync_status';
 
   // ================= 已打开窗口跟踪 =================
-  
+
   /// 已打开的工作台窗口 bookId 集合（仅在主窗口中维护）
   final Set<String> _openedBookIds = {};
 
@@ -76,6 +76,14 @@ class MultiWindowService {
 
   /// 等待关闭的工作台窗口（bookId -> Completer），收到窗口关闭通知时完成
   final Map<String, Completer<void>> _pendingCloseWaiters = {};
+
+  /// 正在创建中的工作台窗口（bookId -> 本次打开的 Future）
+  ///
+  /// 创建窗口是异步过程，在它返回前 bookId 已经进入 [_openedBookIds]，
+  /// 但控制器尚未登记。若此时用户又点一次同一本书，仅凭 [_openedBookIds]
+  /// 会判断为"窗口已存在"并静默返回 focused，第二次点击被吞掉且窗口还没出现。
+  /// 这里记住创建中的 Future，让后续点击等它建好后直接聚焦。
+  final Map<String, Future<WorkspaceOpenResult>> _creatingBookIds = {};
 
   /// 主窗口ID（在主窗口初始化时设置）
   String? _mainWindowId;
@@ -115,12 +123,12 @@ class MultiWindowService {
   // ================= 窗口创建方法 =================
 
   /// 初始化方法通道监听（主窗口调用）
-  /// 
+  ///
   /// [windowController] 主窗口的控制器
   Future<void> initMethodChannel(WindowController windowController) async {
     // 保存主窗口ID
     _mainWindowId = windowController.windowId;
-    
+
     await windowController.setWindowMethodHandler((call) async {
       if (call.method == _methodWindowClosed) {
         final bookId = call.arguments as String?;
@@ -149,9 +157,11 @@ class MultiWindowService {
   }
 
   /// 初始化子窗口的方法通道监听（子窗口调用）
-  /// 
+  ///
   /// [windowController] 子窗口的控制器
-  Future<void> initWorkspaceMethodChannel(WindowController windowController) async {
+  Future<void> initWorkspaceMethodChannel(
+    WindowController windowController,
+  ) async {
     await windowController.setWindowMethodHandler((call) async {
       if (call.method == _methodThemeChanged) {
         final themeMode = call.arguments as String?;
@@ -204,15 +214,42 @@ class MultiWindowService {
   ///
   /// [bookId] 要打开的书籍ID
   /// 返回本次打开的结果：若该书籍的窗口已存在则只聚焦已有窗口、不创建新窗口
-  Future<WorkspaceOpenResult> openWorkspaceWindow(String bookId) async {
+  Future<WorkspaceOpenResult> openWorkspaceWindow(String bookId) {
+    // 上一次创建还没结束：等它建好后再聚焦，避免连点同一本书时的第二次请求被吞
+    final creating = _creatingBookIds[bookId];
+    if (creating != null) {
+      return creating.then((result) async {
+        if (result != WorkspaceOpenResult.created) return result;
+        await _focusWorkspaceWindow(bookId);
+        return WorkspaceOpenResult.focused;
+      });
+    }
+
+    final future = _openWorkspaceWindowImpl(bookId);
+    _creatingBookIds[bookId] = future;
+    // 无论成败都清掉登记，失败时后续点击才能重新尝试创建
+    future.whenComplete(() => _creatingBookIds.remove(bookId));
+    return future;
+  }
+
+  /// 对已存在的窗口发送聚焦请求
+  Future<void> _focusWorkspaceWindow(String bookId) async {
+    final existingController = _workspaceWindowControllers[bookId];
+    if (existingController == null) return;
+    try {
+      await existingController.invokeMethod(_methodFocusWindow, null);
+    } catch (e) {
+      // 通道失效说明窗口已销毁，等关闭通知回收登记即可，不阻断调用方
+      debugPrint('聚焦工作台窗口失败，bookId: $bookId: $e');
+    }
+  }
+
+  Future<WorkspaceOpenResult> _openWorkspaceWindowImpl(String bookId) async {
     // 检查是否已经打开了该书籍的窗口
     if (_openedBookIds.contains(bookId)) {
       debugPrint('书籍 $bookId 的窗口已存在，发送聚焦请求');
       // 窗口已存在，发送聚焦消息让子窗口自己用 window_manager 聚焦
-      final existingController = _workspaceWindowControllers[bookId];
-      if (existingController != null) {
-        await existingController.invokeMethod(_methodFocusWindow, null);
-      }
+      await _focusWorkspaceWindow(bookId);
       return WorkspaceOpenResult.focused;
     }
 
@@ -224,7 +261,7 @@ class MultiWindowService {
     try {
       // 标记为已打开
       _openedBookIds.add(bookId);
-      
+
       // 创建新窗口（隐藏状态，避免闪烁）
       final windowController = await WindowController.create(
         WindowConfiguration(
@@ -236,10 +273,10 @@ class MultiWindowService {
           }),
         ),
       );
-      
+
       // 保存窗口控制器
       _workspaceWindowControllers[bookId] = windowController;
-      
+
       debugPrint('工作台窗口已创建，bookId: $bookId');
       return WorkspaceOpenResult.created;
     } catch (e) {
@@ -258,10 +295,7 @@ class MultiWindowService {
     try {
       // 向主窗口发送关闭事件
       final mainWindowController = WindowController.fromWindowId(mainWindowId);
-      await mainWindowController.invokeMethod(
-        _methodWindowClosed,
-        bookId,
-      );
+      await mainWindowController.invokeMethod(_methodWindowClosed, bookId);
       debugPrint('已发送窗口关闭事件，bookId: $bookId');
     } catch (e) {
       // 如果主窗口不存在或通信失败，记录错误但不抛出异常
@@ -293,7 +327,10 @@ class MultiWindowService {
     try {
       // 先把子窗口带到前台，确保它弹出的未保存提示能被用户看到
       await controller.invokeMethod(_methodFocusWindow, null);
-      final confirmed = await controller.invokeMethod(_methodRequestClose, null);
+      final confirmed = await controller.invokeMethod(
+        _methodRequestClose,
+        null,
+      );
       return confirmed == true;
     } on PlatformException catch (e) {
       // 通道异常说明子窗口所在引擎已销毁，视为已关闭
