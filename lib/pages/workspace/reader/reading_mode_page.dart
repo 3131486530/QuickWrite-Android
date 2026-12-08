@@ -164,6 +164,9 @@ class _ReadingModePageState extends State<ReadingModePage>
   /// 分页完成后是否停在最后一页正文（用于「上一章」回退）
   bool _pendingChapterEnd = false;
 
+  /// 换章请求序号：只有序号最新的一次加载允许落地，避免并发换章互相覆盖
+  int _loadRequestId = 0;
+
   /// 语音朗读服务
   final ReaderTtsService _tts = ReaderTtsService();
 
@@ -374,6 +377,10 @@ class _ReadingModePageState extends State<ReadingModePage>
   /// 加载指定章节的正文
   Future<void> _loadChapter(int index) async {
     final int target = index.clamp(0, widget.chapters.length - 1);
+    // 换章请求可能并发发生（目录跳转 + 听书自动续章 + 快速翻页）：
+    // 读文件是异步的，后发起的请求可能先返回，先发起的请求随后落地就会
+    // 把界面和朗读推进到用户已经离开的章节。这里用序号保证只有最新请求生效
+    final int requestId = ++_loadRequestId;
     // 换章后旧的朗读锚点与段落序号都失效，听书续读时由新章章首重新给锚点
     _speakingParagraph = null;
     _pendingRevealParagraph = null;
@@ -396,7 +403,8 @@ class _ReadingModePageState extends State<ReadingModePage>
       }
       _contentCache[target] = cached;
     }
-    if (!mounted) return;
+    // 已有更新的换章请求：本次结果作废，但仍保留上面的缓存写入
+    if (!mounted || requestId != _loadRequestId) return;
     setState(() {
       _chapterIndex = target;
       _content = cached;
@@ -1177,6 +1185,9 @@ class _ReadingModePageState extends State<ReadingModePage>
   Future<void> _replaceParagraph(int index, String text) async {
     final String? content = _content;
     if (content == null) return;
+    // 保存是异步的，期间用户可能已切到别的章节：缓存键与写盘目标都要用
+    // 发起编辑时的章节号，否则会把这一章的内容写进另一章或污染其缓存
+    final int chapter = _chapterIndex;
     final List<String> lines = content.split('\n');
     if (index >= lines.length || lines[index] == text) return;
     lines[index] = text;
@@ -1187,7 +1198,7 @@ class _ReadingModePageState extends State<ReadingModePage>
     final bool wasPlaying = _ttsPlaying;
     setState(() {
       _content = updated;
-      _contentCache[_chapterIndex] = updated;
+      _contentCache[chapter] = updated;
       _pages = const <ReaderPageSlice>[];
       _paginationSignature = '';
       _pendingRevealParagraph = index;
@@ -1199,7 +1210,7 @@ class _ReadingModePageState extends State<ReadingModePage>
     if (wasPlaying) await _tts.stop();
 
     final Future<bool> Function(String content)? save =
-        widget.chapters[_chapterIndex].saveContent;
+        widget.chapters[chapter].saveContent;
     if (save == null) {
       // 停止朗读是异步的，期间页面可能已被销毁，提示前需确认仍挂载
       if (mounted) SnackBarService.show(context, '段落已修改');
@@ -1212,6 +1223,12 @@ class _ReadingModePageState extends State<ReadingModePage>
       ok = false;
     }
     if (!mounted) return;
+    if (!ok) {
+      // 落盘失败：本页仍显示新文本供用户继续修改，但必须撤掉章节缓存，
+      // 否则切走再回来会命中这份"看起来已保存"的缓存、不再读文件，
+      // 用户会误以为修改已经生效
+      if (_contentCache[chapter] == updated) _contentCache.remove(chapter);
+    }
     SnackBarService.show(context, ok ? '段落已保存' : '段落已修改，但写入章节失败');
   }
 
@@ -1566,7 +1583,14 @@ class _ReadingModePageState extends State<ReadingModePage>
   /// 分页在下一帧的布局阶段完成，因此这里只置标记，由分页逻辑落位页码。
   Future<void> _loadChapterWithEnd(int index) async {
     _pendingChapterEnd = true;
+    // _loadChapter 会把自己的序号作为最新请求号，所以本次请求号是它的下一个
+    final int requestId = _loadRequestId + 1;
     await _loadChapter(index);
+    if (!mounted || requestId != _loadRequestId) {
+      // 这次回退已被新的换章请求取代：撤掉章末标记，
+      // 否则之后任何一次重新分页都会把页码错误地落到最后一页
+      _pendingChapterEnd = false;
+    }
   }
 }
 
