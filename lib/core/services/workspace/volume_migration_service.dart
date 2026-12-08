@@ -45,11 +45,17 @@ class VolumeMigrationService {
 
     if (dirNames.isEmpty) return false;
 
+    // 分卷顺序不能直接沿用目录枚举顺序：文件系统返回的目录项顺序与创建顺序
+    // 无关且各设备不同，直接当作 orderIndex 会让首次迁移后的分卷顺序随机。
+    // 这里以章节列表（已按 orderIndex 排序）中首次出现的先后为准，
+    // 目录内没有章节记录的分卷排在最后，并按名称排序保证结果稳定。
+    final List<String> orderedDirNames = _orderVolumeNames(dirNames, chapters);
+
     // 为每个分卷目录创建数据库记录
     final newVolumes = <VolumeModel>[];
     final volumeNameToUuid = <String, String>{};
-    for (int i = 0; i < dirNames.length; i++) {
-      final volumeName = dirNames[i];
+    for (int i = 0; i < orderedDirNames.length; i++) {
+      final volumeName = orderedDirNames[i];
       final volumeUuid = const Uuid().v4();
 
       final volume = VolumeModel()
@@ -67,12 +73,10 @@ class VolumeMigrationService {
     // 根据章节的 filePath 判断其所属分卷，设置 volumeUuid
     // filePath 格式："分卷名/章节名.txt" 或 "章节名.txt"
     for (final chapter in chapters) {
-      if (chapter.filePath.contains(kRelativePathSeparator)) {
-        final pathParts = chapter.filePath.split(kRelativePathSeparator);
-        final dirName = pathParts.first;
-        if (volumeNameToUuid.containsKey(dirName)) {
-          chapter.volumeUuid = volumeNameToUuid[dirName]!;
-        }
+      final String? dirName = _volumeDirNameOf(chapter.filePath);
+      if (dirName == null) continue;
+      if (volumeNameToUuid.containsKey(dirName)) {
+        chapter.volumeUuid = volumeNameToUuid[dirName]!;
       }
     }
 
@@ -90,5 +94,37 @@ class VolumeMigrationService {
 
     debugPrint('已从文件系统迁移 ${newVolumes.length} 个分卷到数据库');
     return true;
+  }
+
+  /// 计算分卷的展示顺序
+  ///
+  /// 先按章节列表中首次出现的先后排列，剩余（目录内没有章节记录的分卷）
+  /// 按名称排序后追加，保证同一份目录结构每次迁移得到相同顺序。
+  static List<String> _orderVolumeNames(
+    List<String> dirNames,
+    List<ChapterModel> chapters,
+  ) {
+    final Set<String> existing = dirNames.toSet();
+    final List<String> ordered = <String>[];
+    for (final ChapterModel chapter in chapters) {
+      final String? dirName = _volumeDirNameOf(chapter.filePath);
+      if (dirName == null || !existing.contains(dirName)) continue;
+      if (!ordered.contains(dirName)) ordered.add(dirName);
+    }
+    final List<String> rest =
+        dirNames.where((name) => !ordered.contains(name)).toList()..sort();
+    return <String>[...ordered, ...rest];
+  }
+
+  /// 取出章节文件路径中的分卷目录名
+  ///
+  /// filePath 形如「分卷名/章节名.md」；以分隔符开头时首个片段为空字符串，
+  /// 需要跳过空片段，否则章节会漏掉分卷归属。
+  static String? _volumeDirNameOf(String filePath) {
+    if (!filePath.contains(kRelativePathSeparator)) return null;
+    for (final String part in filePath.split(kRelativePathSeparator)) {
+      if (part.isNotEmpty) return part;
+    }
+    return null;
   }
 }
