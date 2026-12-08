@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -108,8 +109,16 @@ class ReaderTtsService {
       _engine.setErrorHandler((dynamic message) => onError?.call(message ?? '未知错误'));
       _ready = true;
       return true;
-    } catch (error) {
+    } on MissingPluginException catch (error) {
+      // 平台侧根本没有注册朗读插件，属于确定的“设备不支持”，不再重试
+      debugPrint('设备缺少语音朗读插件: $error');
       _unsupported = true;
+      return false;
+    } catch (error) {
+      // 其余异常多为引擎正在初始化或系统侧繁忙，属于临时失败。
+      // 若一并标记为不支持，本次会话内后续朗读请求都会被直接拒绝，
+      // 用户只能重启应用才能恢复；这里只让本次准备失败，下次点击重新尝试。
+      debugPrint('准备语音朗读引擎失败: $error');
       return false;
     }
   }
@@ -137,6 +146,8 @@ class ReaderTtsService {
     onComplete = null;
     onError = null;
     await stop();
+    // 引擎已停止，下次进入阅读模式需要重新准备（重设语速与回调）
+    _ready = false;
   }
 
   /// 取与给定语速最接近的档位
