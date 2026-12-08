@@ -110,6 +110,12 @@ class SettingsService extends ChangeNotifier {
   /// 防抖延迟时间（毫秒）
   static const int _saveDebounceDelay = 500;
 
+  /// 写盘失败时的回滚点
+  ///
+  /// 防抖保存只在一段连续操作结束后写入文件，这里记录该段操作开始前的设置，
+  /// 一旦最终写入失败即可整体回滚，避免界面长期显示一份从未落盘的配置
+  AppSettings? _pendingSaveRollback;
+
   // ================= 初始化方法 =================
 
   /// 初始化设置服务
@@ -344,6 +350,8 @@ class SettingsService extends ChangeNotifier {
     if (merged == _settings && stamp == _settingsSyncStamp) return;
 
     _cancelDebouncedSave();
+    // 云端设置整体覆盖本地内存态，此前挂起的回滚点已失效
+    _pendingSaveRollback = null;
     _settings = merged;
     _syncQuickInputSymbols();
     final success = await _saveSettings(stamp: stamp);
@@ -371,10 +379,15 @@ class SettingsService extends ChangeNotifier {
       return true;
     }
 
+    final AppSettings previous = _settings;
     _settings = newSettings;
     final success = await _saveSettings();
 
     if (success) {
+      notifyListeners();
+    } else if (_settings == newSettings) {
+      // 写入失败时回滚，避免界面主题与磁盘配置不一致
+      _settings = previous;
       notifyListeners();
     }
 
@@ -1886,11 +1899,14 @@ class SettingsService extends ChangeNotifier {
       return true;
     }
 
+    // 记录修改前的设置：写盘失败时用它回滚，保证内存与磁盘一致
+    final AppSettings previous = _settings;
     _settings = newSettings;
     _syncQuickInputSymbols();
 
     if (debounce) {
       // 防抖模式：立即通知监听器以更新 UI，延迟写入文件以避免频繁 IO
+      _pendingSaveRollback ??= previous;
       notifyListeners();
       _scheduleDebouncedSave();
       return true;
@@ -1901,12 +1917,31 @@ class SettingsService extends ChangeNotifier {
     final success = await _saveSettings();
 
     if (success) {
+      // 本次修改已落盘，此前挂起的回滚点不再需要
+      _pendingSaveRollback = null;
       notifyListeners();
       // 配置文件已更新，交由云同步服务安排一次同步
       CloudSyncService.instance.notifyLocalChange();
+    } else if (_settings == newSettings) {
+      // 写盘失败：回滚内存设置，避免界面显示的值与磁盘上的配置不一致
+      // 期间若已有新一次修改写入，则保留更新值不回滚
+      _rollbackUnsavedSettings(fallback: previous);
     }
 
     return success;
+  }
+
+  /// 写盘失败时把内存设置回滚到磁盘中仍然有效的那一份
+  ///
+  /// 设置项写入失败后若继续保留在内存里，界面会显示「已生效」，
+  /// 重启后又回到旧值；这里回滚并通知界面，让用户能立刻看出设置没保存上
+  void _rollbackUnsavedSettings({AppSettings? fallback}) {
+    final AppSettings? target = _pendingSaveRollback ?? fallback;
+    _pendingSaveRollback = null;
+    if (target == null || target == _settings) return;
+    _settings = target;
+    _syncQuickInputSymbols();
+    notifyListeners();
   }
 
   /// 调度防抖保存任务
@@ -1919,8 +1954,13 @@ class SettingsService extends ChangeNotifier {
         _saveDebounceTimer = null;
         final success = await _saveSettings();
         if (success) {
+          // 本轮连续修改已落盘，回滚点不再需要
+          _pendingSaveRollback = null;
           // 配置文件已更新，交由云同步服务安排一次同步
           CloudSyncService.instance.notifyLocalChange();
+        } else {
+          // 滑块等连续操作最终没能写进文件，整轮回滚，避免界面停在未保存的值上
+          _rollbackUnsavedSettings();
         }
       },
     );
