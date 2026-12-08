@@ -1358,6 +1358,11 @@ class RecycleItemService {
   /// 清空所有回收项
   ///
   /// 返回是否清空成功；失败时数据库记录仍在，调用方不应清空界面列表
+  ///
+  /// 逐个删除而不是整目录递归删除：`Directory.delete(recursive: true)`
+  /// 中途失败会留下「部分正文已删、数据库记录全在」的空壳回收站，
+  /// 用户既恢复不了也删不掉，也无从判断哪些内容真的丢了。
+  /// 逐项删除时正文删不掉就保留对应记录，用户可以重试。
   Future<bool> emptyItems() async {
     try {
       final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
@@ -1365,16 +1370,33 @@ class RecycleItemService {
         '$recycleBinPath${Platform.pathSeparator}items',
       );
 
-      // 删除整个 items 目录
-      if (itemsDir.existsSync()) {
-        await itemsDir.delete(recursive: true);
+      final List<RecycleItemModel> items = await loadAllItems();
+      if (items.isEmpty) {
+        // 没有记录却仍有文件，说明是历史遗留的孤儿文件，整目录清理即可
+        if (itemsDir.existsSync()) {
+          await itemsDir.delete(recursive: true);
+        }
+        return true;
       }
 
-      // 清空数据库记录
-      await _db.writeTxn(() async {
-        await _db.recycleItemModels.clear();
-      });
-      return true;
+      final List<String> deletedUuids =
+          await deleteItemsPermanentlyBatch(items);
+
+      // 正文与记录都清干净后才回收空目录，有残留文件就保留目录
+      try {
+        if (itemsDir.existsSync() && await itemsDir.list().isEmpty) {
+          await itemsDir.delete(recursive: true);
+        }
+      } catch (e) {
+        debugPrint('回收站空目录清理失败: $e');
+      }
+
+      if (deletedUuids.length == items.length) return true;
+
+      debugPrint(
+        '清空回收项未完成，成功 ${deletedUuids.length}/${items.length} 项',
+      );
+      return false;
     } catch (e) {
       debugPrint('清空回收项失败: $e');
       return false;
