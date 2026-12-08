@@ -620,12 +620,34 @@ class RecycleBinProvider extends ChangeNotifier {
     // 先复制一份待清理的回收项，数据库记录清空后仍可据此登记远端删除
     final itemsToClear = List<RecycleItemModel>.of(_allRecycledItems);
     final bool cleared = await RecycleItemService.instance.emptyItems();
-    // 清空失败时数据库记录仍在，不能把界面列表清掉
-    if (!cleared) return false;
-    await _enqueueRemoteDeletes(itemsToClear);
-    _allRecycledItems.clear();
-    notifyListeners();
-    return true;
+
+    // 清空可能部分成功：这时既不能整体清掉列表（失败项还在数据库里），
+    // 也不能整块跳过（已删项会一直留在界面上，点开都是空文件）。
+    // 统一按数据库实况回读一次，再据差集判定真正删掉的条目
+    bool refreshed = true;
+    try {
+      await refreshItems();
+    } catch (e) {
+      debugPrint('清空回收站后刷新回收站列表失败: $e');
+      refreshed = false;
+    }
+
+    final List<RecycleItemModel> removedItems;
+    if (refreshed) {
+      final remainingUuids = _allRecycledItems.map((i) => i.uuid).toSet();
+      removedItems = itemsToClear
+          .where((i) => !remainingUuids.contains(i.uuid))
+          .toList();
+    } else {
+      removedItems = cleared ? itemsToClear : const <RecycleItemModel>[];
+    }
+
+    // 只登记真正删掉的条目，避免本地删除失败却把云端文件一起清掉
+    if (removedItems.isNotEmpty) {
+      await _enqueueRemoteDeletes(removedItems);
+    }
+
+    return cleared;
   }
 
   /// 登记彻底删除的回收项对应的远端文件
