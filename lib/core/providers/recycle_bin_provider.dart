@@ -17,6 +17,7 @@ import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_state_store.dart';
 import 'package:quick_write/core/services/recycle_item_service.dart';
+import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:isar/isar.dart';
 import 'package:uuid/uuid.dart';
 
@@ -505,6 +506,30 @@ class RecycleBinProvider extends ChangeNotifier {
     return restoredItem;
   }
 
+  /// 诊断单个回收项恢复失败的可见原因
+  ///
+  /// 返回提示文案；返回 null 表示正文与书籍目录都在，失败属于写入异常，
+  /// 稍后重试才可能成功。用于把「永远失败」与「临时失败」区分开，
+  /// 避免对正文已丢失的条目反复提示用户重试。
+  Future<String?> describeRestoreBlocker({
+    required RecycleItemModel item,
+    required BookModel book,
+  }) async {
+    final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
+    final recycleFile = File(
+      '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}',
+    );
+    if (!recycleFile.existsSync()) {
+      return '「${item.title}」的正文文件已丢失，无法恢复；可彻底删除该条目';
+    }
+
+    final bookFolderPath = BookFolderService().bookFolderPath(book);
+    if (!Directory(bookFolderPath).existsSync()) {
+      return '书籍「${book.title}」的文件夹已丢失，请先恢复书籍文件后再试';
+    }
+    return null;
+  }
+
   /// 批量恢复章节
   ///
   /// [items] 要恢复的回收项列表
@@ -519,12 +544,16 @@ class RecycleBinProvider extends ChangeNotifier {
     required Map<String, List<ChapterModel>> existingChaptersByBook,
     required Map<String, List<VolumeModel>> existingVolumesByBook,
   }) async {
-    final worksPath = await AppPaths.instance.getBooksPath();
+    final folderService = BookFolderService();
 
     final result = await RecycleItemService.instance.restoreChaptersBatch(
       items: items,
-      bookFolderPathOf: (bookUuid) =>
-          '$worksPath${Platform.pathSeparator}${books[bookUuid]?.title ?? ''}',
+      // 书籍记录缺失时返回空串，由 service 判为失败：
+      // 若按空标题拼接会得到书库根目录（该目录真实存在），正文将被写到根目录
+      bookFolderPathOf: (bookUuid) {
+        final book = books[bookUuid];
+        return book == null ? '' : folderService.bookFolderPath(book);
+      },
       existingChaptersOf: (bookUuid) => existingChaptersByBook[bookUuid] ?? [],
       existingVolumesOf: (bookUuid) => existingVolumesByBook[bookUuid] ?? [],
     );
@@ -556,12 +585,15 @@ class RecycleBinProvider extends ChangeNotifier {
     required Map<String, List<SettingItemModel>> existingItemsByBook,
     required Map<String, List<SettingGroupModel>> existingGroupsByBook,
   }) async {
-    final worksPath = await AppPaths.instance.getBooksPath();
+    final folderService = BookFolderService();
 
     final result = await RecycleItemService.instance.restoreSettingItemsBatch(
       items: items,
-      bookFolderPathOf: (bookUuid) =>
-          '$worksPath${Platform.pathSeparator}${books[bookUuid]?.title ?? ''}',
+      // 同上：书籍记录缺失返回空串，避免正文落到书库根目录
+      bookFolderPathOf: (bookUuid) {
+        final book = books[bookUuid];
+        return book == null ? '' : folderService.bookFolderPath(book);
+      },
       existingItemsOf: (bookUuid) => existingItemsByBook[bookUuid] ?? [],
       existingGroupsOf: (bookUuid) => existingGroupsByBook[bookUuid] ?? [],
     );
