@@ -227,6 +227,14 @@ class _CustomHighlightGroupContentState
         kept,
       );
 
+      // 写盘失败时内存配置已被服务回滚，这里不能按「已保存」关闭弹窗
+      if (!widget.service.lastSaveSucceeded) {
+        if (!mounted) return;
+        setState(() => _saving = false);
+        SnackBarService.show(context, '保存分组失败，请重试');
+        return;
+      }
+
       if (!mounted) return;
       Navigator.of(context).pop(
         CustomHighlightGroupEditResult(
