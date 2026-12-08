@@ -91,12 +91,19 @@ class WorkspaceIndex {
   /// 章节正文哈希缓存，供调用方写回状态存储
   final Map<String, LocalHashCacheEntry> chapterHashCache;
 
+  /// 存在「不完整归档包」的书籍 UUID
+  ///
+  /// 任一章正文文件缺失时该分块不会登记为本地文件，但这并不代表章节被删减，
+  /// 同步计划据此跳过尾部归档包清理，避免把云端完好的章节包误删。
+  final Set<String> incompleteChunkBookUuids;
+
   const WorkspaceIndex({
     required this.files,
     required Map<String, String> plainPaths,
     required Map<String, List<ChapterArchiveMember>> archiveMembers,
     required Map<String, String> dirMappings,
     required this.chapterHashCache,
+    this.incompleteChunkBookUuids = const {},
   }) : _plainPaths = plainPaths,
        _archiveMembers = archiveMembers,
        _dirMappings = dirMappings;
@@ -180,6 +187,7 @@ class WorkspaceIndexer {
     final archiveMembers = <String, List<ChapterArchiveMember>>{};
     final dirMappings = <String, String>{};
     final collectedHashes = <String, LocalHashCacheEntry>{};
+    final incompleteChunkBooks = <String>{};
 
     await _collectBooks(
       isar: isar,
@@ -190,6 +198,7 @@ class WorkspaceIndexer {
       archiveMembers: archiveMembers,
       dirMappings: dirMappings,
       collectedHashes: collectedHashes,
+      incompleteChunkBooks: incompleteChunkBooks,
       packChapters: packChapters,
     );
 
@@ -238,6 +247,7 @@ class WorkspaceIndexer {
       archiveMembers: archiveMembers,
       dirMappings: dirMappings,
       chapterHashCache: collectedHashes,
+      incompleteChunkBookUuids: incompleteChunkBooks,
     );
   }
 
@@ -253,6 +263,7 @@ class WorkspaceIndexer {
     required Map<String, List<ChapterArchiveMember>> archiveMembers,
     required Map<String, String> dirMappings,
     required Map<String, LocalHashCacheEntry> collectedHashes,
+    required Set<String> incompleteChunkBooks,
     required bool packChapters,
   }) async {
     final books = await isar.bookModels.where().findAll();
@@ -284,6 +295,7 @@ class WorkspaceIndexer {
         plainPaths: plainPaths,
         archiveMembers: archiveMembers,
         collectedHashes: collectedHashes,
+        incompleteChunkBooks: incompleteChunkBooks,
         packChapters: packChapters,
       );
 
@@ -324,6 +336,7 @@ class WorkspaceIndexer {
     required Map<String, String> plainPaths,
     required Map<String, List<ChapterArchiveMember>> archiveMembers,
     required Map<String, LocalHashCacheEntry> collectedHashes,
+    required Set<String> incompleteChunkBooks,
     required bool packChapters,
   }) async {
     // 章节正文：坚果云等限制请求次数的平台按每 kChapterChunkSize 章合并为一个归档包，
@@ -338,6 +351,7 @@ class WorkspaceIndexer {
         files: files,
         archiveMembers: archiveMembers,
         collectedHashes: collectedHashes,
+        incompleteChunkBooks: incompleteChunkBooks,
       );
     } else {
       await _collectChapterFiles(
@@ -500,6 +514,7 @@ class WorkspaceIndexer {
     required List<LocalSyncFile> files,
     required Map<String, List<ChapterArchiveMember>> archiveMembers,
     required Map<String, LocalHashCacheEntry> collectedHashes,
+    required Set<String> incompleteChunkBooks,
   }) async {
     if (chapters.isEmpty) return;
 
@@ -534,7 +549,12 @@ class WorkspaceIndexer {
 
       // 仅在全部章节正文均存在时才把归档包视为本地文件；
       // 任一章缺失说明本地归档不完整，交由比对阶段按「本地不存在」处理
-      if (!chunkResult.allExist || chunkResult.members.isEmpty) continue;
+      if (!chunkResult.allExist || chunkResult.members.isEmpty) {
+        // 记录该书存在缺口：比对阶段据此区分「章节被删减」与「正文暂时缺失」，
+        // 避免把云端完好的归档包当作尾部残留清理掉
+        incompleteChunkBooks.add(bookUuid);
+        continue;
+      }
 
       final manifest = buildManifest([
         for (final member in chunkResult.members) member.toSource(),
