@@ -2097,7 +2097,9 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
           _reportTabSaveBlocked(tab, '保存失败');
           return false;
         }
-        tab.isModified = false;
+        // 写盘期间用户可能仍在输入：按「本次写入的内容是否仍是当前内容」
+        // 决定标记，避免把这段新输入当成已保存、随标签销毁一起丢失
+        _markTabSavedIfUnchanged(tab, chapterContent);
         return true;
       }
 
@@ -2119,7 +2121,13 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
           _reportTabSaveBlocked(tab, '保存失败');
           return false;
         }
-        tab.isModified = false;
+        // 关键词、关联、备注与图片等伴生数据不在正文文件里，批量保存会随
+        // 设定项内容一同落盘；关闭标签这条路径同样要写，否则仅改动备注或
+        // 关键词后直接关闭标签会随标签销毁一起丢失
+        await outlineState.saveCompanionData();
+        // 写盘期间用户可能仍在输入：按「本次写入的内容是否仍是当前内容」
+        // 决定标记，避免把这段新输入当成已保存、随标签销毁一起丢失
+        _markTabSavedIfUnchanged(tab, settingContent);
         return true;
       }
 
