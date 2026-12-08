@@ -355,7 +355,7 @@ class BookshelfProvider extends ChangeNotifier {
     // 内存里的序号不会跟着回滚：不记原始值的话，写盘失败后书架会停在
     // 拖动后的顺序、与磁盘内容不一致，重启后又变回旧顺序
     final originals =
-        <int, ({int orderIndex, DateTime orderUpdatedAt})>{};
+        <int, ({int orderIndex, DateTime? orderUpdatedAt})>{};
 
     // Isar 事务 (Transaction)：极速批量更新数据库
     // writeTxn 保证写入要么全部成功，要么全部回滚
