@@ -50,14 +50,24 @@ class WritingStatModel {
   factory WritingStatModel.fromJson(Map<String, dynamic> json) {
     return WritingStatModel()
       ..bookUuid = json['bookUuid'] as String? ?? ''
-      ..date = json['date'] != null
-          ? DateTime.parse(json['date'] as String)
-          : DateTime.now()
+      // 日期统一归一化为当天零点：跨设备同步/备份恢复的数据可能带时分秒或时区，
+      // 若原样入库，dateEqualTo(当天零点) 永远匹配不到，会为同一天反复插入新记录。
+      ..date = _normalizeDate(json['date'] as String?)
       ..wordsAdded = json['wordsAdded'] as int? ?? 0
       ..typedWords = json['typedWords'] as int? ?? 0
       ..durationSeconds = json['durationSeconds'] as int? ?? 0
       ..updatedAt = json['updatedAt'] != null
           ? DateTime.parse(json['updatedAt'] as String)
           : DateTime.now();
+  }
+
+  /// 将日期字符串归一化为当天零点，无法解析时退回今天
+  static DateTime _normalizeDate(String? raw) {
+    if (raw == null || raw.isEmpty) {
+      final now = DateTime.now();
+      return DateTime(now.year, now.month, now.day);
+    }
+    final parsed = DateTime.tryParse(raw)?.toLocal() ?? DateTime.now();
+    return DateTime(parsed.year, parsed.month, parsed.day);
   }
 }
