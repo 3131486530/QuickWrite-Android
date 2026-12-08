@@ -712,8 +712,24 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
       return const CloudSyncResult.success('已清空云端同步数据');
     } catch (e) {
+      // 清空是逐个删除的，中途失败意味着远端已经被删掉了一部分。
+      // 此时若保留旧基线，下次同步会认为那些文件「已同步、无变化」而不补传，
+      // 云端长期缺内容，本地却显示一切正常，用户无从发现。
+      // 基线一并失效，让下次同步按全新数据完整推送一遍
+      try {
+        _stateStore.clearSyncBaselines();
+        await _stateStore.save();
+        _config.lastSyncTime = null;
+        _config.lastSyncReport = null;
+        _config.syncHistory.clear();
+        await _config.saveConfig();
+        _setHasUnsyncedChanges(true);
+      } catch (resetError) {
+        debugPrint('清空云端数据失败后重置同步状态失败: $resetError');
+      }
       return CloudSyncResult.failure(
-        '清空云端数据失败：${describeRemoteError(e)}',
+        '清空云端数据失败：${describeRemoteError(e)}（已重置同步状态，'
+        '下次同步会重新完整上传本地内容）',
       );
     } finally {
       _setBusy(false);

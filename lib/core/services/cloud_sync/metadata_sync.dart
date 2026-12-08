@@ -4,6 +4,7 @@ import 'package:isar/isar.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/recycle_bin.dart';
+import 'package:quick_write/core/models/recycle_item.dart';
 import 'package:quick_write/core/models/setting_group.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
@@ -384,9 +385,22 @@ class MetadataSync {
         continue;
       }
 
-      await isar.writeTxn(() async {
-        await type.deleteByKeys(isar, keys);
-      });
+      try {
+        await isar.writeTxn(() async {
+          await type.deleteByKeys(isar, keys);
+        });
+      } catch (e) {
+        // 正文与文件夹已经安置进回收站，记录却没删掉：库里仍指向原路径，
+        // 用户点开章节就是空白；下一轮同步再搬一次也会因为源文件已不在而失败，
+        // 于是这些内容永远停在回收站里、书架上也看不到入口。
+        // 这里把本轮已安置的部分搬回原位，让整批删除失败时不生效。
+        debugPrint('[MetadataSync] ${type.name} 删除本地记录失败，正在撤销回收: $e');
+        await _undoDisposedContent(isar, type.name, [
+          for (final entity in entities)
+            if (keys.contains(type.keyOf(entity))) entity,
+        ]);
+        rethrow;
+      }
       removalCount += keys.length;
     }
 
@@ -550,6 +564,146 @@ class MetadataSync {
       }
     }
     return stranded;
+  }
+
+  // ================= 撤销安置 =================
+
+  /// 撤销 [_disposeRemovedContent] 已完成的安置
+  ///
+  /// 仅在随后的「删除本地记录」失败时调用：把刚移入回收站的正文或书籍文件夹
+  /// 搬回原位，使「安置正文 + 删除记录」这一组动作失败时整体不生效
+  Future<void> _undoDisposedContent(
+    Isar isar,
+    String collection,
+    List<Map<String, dynamic>> entities,
+  ) async {
+    if (entities.isEmpty) return;
+
+    switch (collection) {
+      case kChaptersCollection:
+        await _undoRecycledChapters(isar, entities);
+        return;
+      case kSettingItemsCollection:
+        await _undoRecycledSettingItems(isar, entities);
+        return;
+      case kBooksCollection:
+        await _undoRecycledBooks(isar, entities);
+        return;
+      default:
+        return;
+    }
+  }
+
+  /// 把已移入回收站的章节正文搬回原路径
+  Future<void> _undoRecycledChapters(
+    Isar isar,
+    List<Map<String, dynamic>> entities,
+  ) async {
+    final worksPath = await AppPaths.instance.getBooksPath();
+    final recycleService = RecycleItemService.instance..initialize(isar);
+    final titleByBookUuid = await _bookTitles(isar);
+    for (final json in entities) {
+      final chapter = ChapterModel.fromJson(json);
+      final bookTitle = titleByBookUuid[chapter.bookUuid];
+      if (bookTitle == null || chapter.filePath.isEmpty) continue;
+      try {
+        final restored = await recycleService.undoRecycle(
+          itemUuid: chapter.uuid,
+          itemType: RecycleItemType.chapter.value,
+          originalFilePath: _joinPath([
+            worksPath,
+            bookTitle,
+            'chapters',
+            relativePathToPlatform(chapter.filePath),
+          ]),
+        );
+        if (!restored) {
+          debugPrint('撤销章节回收未生效，正文仍留在回收站: ${chapter.uuid}');
+        }
+      } catch (e) {
+        debugPrint('撤销章节回收异常: ${chapter.uuid}，$e');
+      }
+    }
+  }
+
+  /// 把已移入回收站的设定项正文搬回原路径
+  Future<void> _undoRecycledSettingItems(
+    Isar isar,
+    List<Map<String, dynamic>> entities,
+  ) async {
+    final worksPath = await AppPaths.instance.getBooksPath();
+    final recycleService = RecycleItemService.instance..initialize(isar);
+    final titleByBookUuid = await _bookTitles(isar);
+    for (final json in entities) {
+      final item = SettingItemModel.fromJson(json);
+      final bookTitle = titleByBookUuid[item.bookUuid];
+      if (bookTitle == null || item.filePath.isEmpty) continue;
+      try {
+        final restored = await recycleService.undoRecycle(
+          itemUuid: item.uuid,
+          itemType: RecycleItemType.setting.value,
+          originalFilePath: _joinPath([
+            worksPath,
+            bookTitle,
+            'settings',
+            relativePathToPlatform(item.filePath),
+          ]),
+        );
+        if (!restored) {
+          debugPrint('撤销设定项回收未生效，正文仍留在回收站: ${item.uuid}');
+        }
+      } catch (e) {
+        debugPrint('撤销设定项回收异常: ${item.uuid}，$e');
+      }
+    }
+  }
+
+  /// 把已移入回收站的书籍文件夹搬回作品目录
+  ///
+  /// 先搬回文件夹再删除回收记录：顺序与正文一致，最坏只残留一条指向空目录的
+  /// 回收记录，不会出现「书架没有、回收站也没有」的彻底丢失
+  Future<void> _undoRecycledBooks(
+    Isar isar,
+    List<Map<String, dynamic>> entities,
+  ) async {
+    final worksPath = await AppPaths.instance.getBooksPath();
+    final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
+    for (final json in entities) {
+      final book = BookModel.fromJson(json);
+      if (book.title.isEmpty) continue;
+      try {
+        final records = await isar.recycleBinModels
+            .where()
+            .bookUuidEqualTo(book.uuid)
+            .findAll();
+        if (records.isEmpty) {
+          debugPrint('未找到书籍的回收记录，无法撤销: ${book.uuid}');
+          continue;
+        }
+        final record = records.reduce(
+          (a, b) => a.deletedAt.isAfter(b.deletedAt) ? a : b,
+        );
+        final source = Directory(
+          _joinPath([recycleBinPath, record.recycleFolderName]),
+        );
+        final target = Directory(_joinPath([worksPath, book.title]));
+        // 原位置又被占用时不覆盖，保留回收记录让用户自己选
+        if (!await source.exists()) {
+          debugPrint('书籍回收目录不存在，保留回收记录: ${book.uuid}');
+          continue;
+        }
+        if (await target.exists()) {
+          debugPrint('书籍原目录已被占用，保留回收记录: ${book.uuid}');
+          continue;
+        }
+        await source.rename(target.path);
+        await isar.writeTxn(() async {
+          await isar.recycleBinModels.delete(record.id);
+        });
+      } catch (e) {
+        debugPrint('撤销书籍回收失败: ${book.uuid}，$e');
+      }
+    }
   }
 
   // ================= 远端回写 =================
