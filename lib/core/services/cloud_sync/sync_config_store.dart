@@ -241,10 +241,12 @@ class SyncConfigStore {
     final previous = lastSyncReport;
     // 上一轮没收尾的冲突副本要接着记进本轮结果：报告是整份覆盖写的，
     // 直接换掉的话，那些还躺在磁盘上的副本就从设置页消失了，
-    // 用户只剩自己去文件管理器翻找这一条路
+    // 用户只剩自己去文件管理器翻找这一条路。
+    // 接手前先按磁盘实存情况收敛：副本被删掉或已替换回正式文件后，
+    // 路径若继续接力下去，份数会一轮轮只增不减
     lastSyncReport = previous == null
         ? report
-        : report.withCarriedConflicts(previous);
+        : report.withCarriedConflicts(previous.withExistingConflictCopies());
     // 历史仍存本轮同步的原始结果：那一栏要回答的是「当时发生了什么」，
     // 把上一轮遗留的副本算进来会把当时的数字与结论都搅浑
     syncHistory.insert(0, report);
