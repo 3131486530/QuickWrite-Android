@@ -83,10 +83,15 @@ class RecycleItemService {
 
       // 移动文件到回收站
       final sourceFile = File(chapterFilePath);
-      if (sourceFile.existsSync()) {
-        await sourceFile.rename(recycleFileFullPath);
-        moved = true;
+      if (!sourceFile.existsSync()) {
+        // 正文文件已不存在：回收站里没有可恢复的内容，
+        // 若仍写入回收项，会留下一条永远恢复失败的空壳记录，
+        // 这里视为无需回收，直接允许调用方删除章节记录
+        debugPrint('章节正文不存在，跳过回收项创建: $chapterFilePath');
+        return true;
       }
+      await sourceFile.rename(recycleFileFullPath);
+      moved = true;
 
       // 创建回收项记录
       final recycleItem = RecycleItemModel.fromChapter(
@@ -157,11 +162,15 @@ class RecycleItemService {
 
       // 移动文件到回收站
       final sourceFile = File(itemFilePath);
-      if (sourceFile.existsSync()) {
-        await sourceFile.rename(recycleFileFullPath);
-        moved = true;
-        rollbackFileFullPath = recycleFileFullPath;
+      if (!sourceFile.existsSync()) {
+        // 正文文件已不存在：既不搬伴生文件，也不建回收项，
+        // 否则会留下一条指向空文件的记录，恢复时必然失败
+        debugPrint('设定项正文不存在，跳过回收项创建: $itemFilePath');
+        return true;
       }
+      await sourceFile.rename(recycleFileFullPath);
+      moved = true;
+      rollbackFileFullPath = recycleFileFullPath;
 
       // 伴生文件随正文一同移入回收站，恢复时才能与正文重新配对
       rollbackRecycleBinPath = recycleBinPath;
@@ -257,13 +266,17 @@ class RecycleItemService {
             '$bookFolderPath${Platform.pathSeparator}chapters'
             '${Platform.pathSeparator}${relativePathToPlatform(chapter.filePath)}';
         final sourceFile = File(sourceFilePath);
-        if (sourceFile.existsSync()) {
-          await sourceFile.rename(recycleFileFullPath);
-          movedFiles.add((
-            sourceFilePath: sourceFilePath,
-            recycleFileFullPath: recycleFileFullPath,
-          ));
+        if (!sourceFile.existsSync()) {
+          // 正文缺失时不再生成回收项，避免留下恢复必然失败的空壳记录；
+          // 该章节仍按「已处理」计入返回数量，否则调用方会把整批删除当成失败
+          debugPrint('章节正文不存在，跳过回收项创建: $sourceFilePath');
+          continue;
         }
+        await sourceFile.rename(recycleFileFullPath);
+        movedFiles.add((
+          sourceFilePath: sourceFilePath,
+          recycleFileFullPath: recycleFileFullPath,
+        ));
 
         // 创建回收项记录
         recycleItems.add(
@@ -276,12 +289,16 @@ class RecycleItemService {
         );
       }
 
-      // 单事务批量写入所有回收项记录
-      await _db.writeTxn(() async {
-        await _db.recycleItemModels.putAll(recycleItems);
-      });
+      // 单事务批量写入所有回收项记录（正文全缺失时无可写入内容）
+      if (recycleItems.isNotEmpty) {
+        await _db.writeTxn(() async {
+          await _db.recycleItemModels.putAll(recycleItems);
+        });
+      }
 
-      return recycleItems.length;
+      // 正文缺失的章节不产生回收项，但删除本身已完成，按处理总数返回，
+      // 避免调用方用「返回数 < 总数」误判为整批失败而取消删除
+      return chapters.length;
     } catch (e) {
       debugPrint('批量章节移入回收站失败: $e');
       // 批量写入失败时逐项搬回，避免整批正文变成回收站里看不到的孤儿文件
@@ -352,9 +369,13 @@ class RecycleItemService {
             '$bookFolderPath${Platform.pathSeparator}settings'
             '${Platform.pathSeparator}${relativePathToPlatform(item.filePath)}';
         final sourceFile = File(sourceFilePath);
-        if (sourceFile.existsSync()) {
-          await sourceFile.rename(recycleFileFullPath);
+        if (!sourceFile.existsSync()) {
+          // 正文缺失时既不搬伴生文件也不建回收项，
+          // 否则会留下指向空文件的回收项，恢复必然失败
+          debugPrint('设定项正文不存在，跳过回收项创建: $sourceFilePath');
+          continue;
         }
+        await sourceFile.rename(recycleFileFullPath);
 
         // 伴生文件随正文一同移入回收站，恢复时才能与正文重新配对
         rollbackRecycleBinPath = recycleBinPath;
@@ -380,12 +401,16 @@ class RecycleItemService {
         );
       }
 
-      // 单事务批量写入所有回收项记录
-      await _db.writeTxn(() async {
-        await _db.recycleItemModels.putAll(recycleItems);
-      });
+      // 单事务批量写入所有回收项记录（正文全缺失时无可写入内容）
+      if (recycleItems.isNotEmpty) {
+        await _db.writeTxn(() async {
+          await _db.recycleItemModels.putAll(recycleItems);
+        });
+      }
 
-      return recycleItems.length;
+      // 正文缺失的设定项不产生回收项，但删除本身已完成，按处理总数返回，
+      // 避免调用方用「返回数 < 总数」误判为整批失败而取消删除
+      return items.length;
     } catch (e) {
       debugPrint('批量设定项移入回收站失败: $e');
       // 批量写入失败时逐项搬回正文与伴生文件，避免整批设定项变成孤儿数据
