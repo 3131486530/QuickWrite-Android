@@ -3,6 +3,7 @@ import 'package:quick_write/core/services/workspace/sensitive_word_service.dart'
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
+import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
 
 /// 显示敏感词词库编辑弹窗
@@ -83,8 +84,13 @@ class _SensitiveWordEditorContentState
   /// 保存词库
   Future<void> _handleSave() async {
     final words = _parseWords(_controller.text);
-    await widget.service.replaceAll(words);
+    final bool saved = await widget.service.replaceAll(words);
     if (!mounted) return;
+    // 写盘失败时词库已被服务回滚，不能按「已保存」关闭弹窗
+    if (!saved) {
+      SnackBarService.show(context, '保存词库失败，请重试');
+      return;
+    }
     Navigator.of(context).pop(true);
   }
 
