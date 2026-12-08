@@ -8,6 +8,7 @@ import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/services/book_import_source.dart';
+import 'package:quick_write/core/utils/android_native.dart';
 import 'package:quick_write/core/utils/relative_path_utils.dart';
 import 'package:quick_write/core/utils/text_parser.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
@@ -44,7 +45,10 @@ class ImportResult {
   
   /// 分卷列表
   final List<VolumeModel> volumes;
-  
+
+  /// 被跳过的文件（超出大小限制、读取失败或内容为空），用于导入后提示用户
+  final List<String> skippedFiles;
+
   ImportResult({
     required this.success,
     this.errorMessage,
@@ -55,6 +59,7 @@ class ImportResult {
     this.totalWordCount = 0,
     this.chapters = const [],
     this.volumes = const [],
+    this.skippedFiles = const [],
   });
 }
 
@@ -247,9 +252,9 @@ class BookImportService {
 
   /// 解码 txt 文件字节内容
   ///
-  /// 依次尝试 UTF-8、GBK、GB2312，检测到乱码时继续尝试下一种编码，
-  /// 全部失败时退回 UTF-8 容错解码
-  String _decodeTxtBytes(Uint8List bytes) {
+  /// 先尝试 UTF-8；出现乱码时交给系统字符集按 GB18030 解码（覆盖 GBK 与 GB2312），
+  /// 都不可用时退回 UTF-8 容错解码
+  Future<String> _decodeTxtBytes(Uint8List bytes) async {
     // 尝试 UTF-8
     try {
       final content = utf8.decode(bytes);
@@ -259,23 +264,16 @@ class BookImportService {
       }
     } catch (_) {}
     
-    // 尝试 GBK (简体中文)
-    try {
-      final content = _decodeGbk(bytes);
-      if (!_hasGarbledText(content)) {
-        return content;
-      }
-    } catch (_) {}
-    
-    // 尝试 GB2312
-    try {
-      final content = _decodeGb2312(bytes);
-      if (!_hasGarbledText(content)) {
-        return content;
-      }
-    } catch (_) {}
-    
-    // 默认使用 UTF-8，忽略错误
+    // 安卓端没有内置 GBK 码表，交给系统字符集解码（GB18030 覆盖 GBK 与 GB2312）
+    final String? nativeContent =
+        await AndroidNative.decodeTextBytes(bytes, 'GB18030');
+    if (nativeContent != null &&
+        nativeContent.isNotEmpty &&
+        !_hasGarbledText(nativeContent)) {
+      return nativeContent;
+    }
+
+    // 无可用的字符集解码能力时退回 UTF-8 容错解码，至少保留能识别的内容
     return utf8.decode(bytes, allowMalformed: true);
   }
   
@@ -392,6 +390,14 @@ class BookImportService {
     return candidate;
   }
 
+  /// 丢弃已落盘但未能写入书架的书籍目录
+  ///
+  /// 章节文件写完后若写库失败，目录会变成书架看不到的孤儿，调用方需主动回收
+  Future<void> discardImportedFolder(String bookFolderPath) async {
+    if (bookFolderPath.isEmpty) return;
+    await _cleanupFailedImport(bookFolderPath);
+  }
+
   /// 导入失败时清理本次新建的书籍目录
   ///
   /// 不清会留下书架看不到、又会被下次同名导入当成「已存在目录」复用的孤儿文件
@@ -410,9 +416,19 @@ class BookImportService {
   }
 
   /// 清理文件名中的非法字符
-  String _sanitizeFileName(String fileName) {
-    // 移除 Windows 文件名中不允许的字符: \ / : * ? " < > |
-    return fileName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+  String _sanitizeFileName(String fileName, {int maxLength = 60}) {
+    // 移除文件系统不允许的字符: \ / : * ? " < > | 以及换行等控制字符
+    var cleaned = fileName
+        .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
+        .replaceAll(RegExp(r'[\x00-\x1F]'), ' ')
+        .trim();
+    // 以点开头会变成隐藏文件，以点结尾在 Windows 上无法创建
+    cleaned = cleaned.replaceAll(RegExp(r'^\.+|\.+$'), '').trim();
+    if (cleaned.isEmpty) return '';
+    // 章节标题常取自章节首行，可能长达数百字；超过文件系统 255 字节上限会直接写入失败，
+    // 中文按 3 字节估算，截到 60 个字符，留足扩展名与去重后缀的余量
+    if (cleaned.runes.length <= maxLength) return cleaned;
+    return String.fromCharCodes(cleaned.runes.take(maxLength)).trim();
   }
   
   /// 计算字数
@@ -437,17 +453,7 @@ class BookImportService {
     return false;
   }
   
-  /// GBK 解码（简化实现）
-  String _decodeGbk(List<int> bytes) {
-    // 由于 Flutter 没有内置 GBK 编码支持，这里使用简化方案
-    // 实际项目中建议使用 gbk_codec 包
-    return String.fromCharCodes(bytes);
-  }
   
-  /// GB2312 解码（简化实现）
-  String _decodeGb2312(List<int> bytes) {
-    return String.fromCharCodes(bytes);
-  }
 
   /// 从文件夹导入书籍
   ///
@@ -496,13 +502,14 @@ class BookImportService {
       final volumes = <VolumeModel>[];
       final volumeInfo = _collectFolderVolumes(scanResult, volumes);
 
-      final totalWordCount = await _importFolderChapters(
+      final importStats = await _importFolderChapters(
         entries: scanResult,
         bookFolderPath: bookFolderPath,
         volumeUuidMap: volumeInfo.uuids,
         chapters: chapters,
         onProgress: onProgress,
       );
+      final totalWordCount = importStats.totalWordCount;
 
       if (chapters.isEmpty) {
         // 目录已建但没有任何章节落盘，撤掉避免留空目录
@@ -527,6 +534,7 @@ class BookImportService {
         totalWordCount: totalWordCount,
         chapters: chapters,
         volumes: volumes,
+        skippedFiles: importStats.skippedFiles,
       );
     } on FolderUnavailableException {
       return ImportResult(
@@ -696,7 +704,7 @@ class BookImportService {
   }
 
   /// 逐章导入文件夹条目并生成章节模型，返回全书总字数
-  Future<int> _importFolderChapters({
+  Future<({int totalWordCount, List<String> skippedFiles})> _importFolderChapters({
     required List<ImportFileEntry> entries,
     required String bookFolderPath,
     required Map<String, String> volumeUuidMap,
@@ -705,20 +713,42 @@ class BookImportService {
   }) async {
     int totalWordCount = 0;
     int orderIndex = 0;
+    final skippedFiles = <String>[];
     final totalFiles = entries.length;
     for (int i = 0; i < totalFiles; i++) {
       final fileInfo = entries[i];
       final progress = 15 + (i / totalFiles * 75).toInt();
       onProgress?.call(progress, 100, '正在导入: ${fileInfo.chapterTitle}');
       final expectedSize = await fileInfo.size();
-      if (expectedSize != null && expectedSize > maxImportFileBytes) continue;
+      // 跳过时记下文件名，导入完成后提示用户，避免章节无声丢失
+      if (expectedSize != null && expectedSize > maxImportFileBytes) {
+        skippedFiles.add('${fileInfo.chapterTitle}（文件过大）');
+        continue;
+      }
       final bytes = await fileInfo.readBytes();
-      if (bytes == null) continue;
-      if (bytes.length > maxImportFileBytes) continue;
-      final content = fileInfo.extension == 'docx'
-          ? _decodeDocxBytes(bytes)
-          : _decodeTxtBytes(bytes);
-      if (content.isEmpty) continue;
+      if (bytes == null) {
+        skippedFiles.add('${fileInfo.chapterTitle}（读取失败）');
+        continue;
+      }
+      if (bytes.length > maxImportFileBytes) {
+        skippedFiles.add('${fileInfo.chapterTitle}（文件过大）');
+        continue;
+      }
+      // 单个文件解析失败只跳过该文件，不能让整本导入中断
+      String content;
+      try {
+        content = fileInfo.extension == 'docx'
+            ? _decodeDocxBytes(bytes)
+            : await _decodeTxtBytes(bytes);
+      } catch (e) {
+        debugPrint('解析章节文件失败: ${fileInfo.chapterTitle}, 错误: $e');
+        skippedFiles.add('${fileInfo.chapterTitle}（解析失败）');
+        continue;
+      }
+      if (content.isEmpty) {
+        skippedFiles.add('${fileInfo.chapterTitle}（内容为空）');
+        continue;
+      }
       final wordCount = _countWords(content);
       totalWordCount += wordCount;
       final chapterFilePath = await _saveChapterFile(
@@ -741,7 +771,7 @@ class BookImportService {
         ..updatedAt = DateTime.now());
       orderIndex++;
     }
-    return totalWordCount;
+    return (totalWordCount: totalWordCount, skippedFiles: skippedFiles);
   }
 
   void _assignVolumeOrderIndex(List<ChapterModel> chapters) {
