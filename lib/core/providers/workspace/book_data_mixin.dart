@@ -528,9 +528,42 @@ mixin BookDataMixin on WorkspaceStateBase {
     );
 
     // 更新数据库中的章节标题和文件路径
-    await _isar.writeTxn(() async {
-      await _isar.chapterModels.put(chapter);
-    });
+    // 实际落盘的路径可能因重名追加了序号，回滚时按它搬回
+    final String actualFilePath = getChapterFilePath(chapter);
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.chapterModels.put(chapter);
+      });
+    } catch (e) {
+      // 正文已改名、记录没写成：章节仍指向旧路径，打开就读不到内容，
+      // 下次保存还会往旧路径写一份新正文。这里把正文与备份目录搬回旧名，
+      // 并还原内存模型，让本次改名整体失败
+      debugPrint('更新章节记录失败: $e');
+      try {
+        final File renamed = File(actualFilePath);
+        if (await renamed.exists() && !await File(oldFilePath).exists()) {
+          await renamed.rename(oldFilePath);
+        }
+        if (_currentBook != null) {
+          await BackupService.instance.renameChapterBackupDir(
+            bookUuid: _currentBook!.uuid,
+            oldChapterTitle: newTitle,
+            newChapterTitle: oldTitle,
+            volumeName: getVolumeName(chapter.volumeUuid),
+          );
+        }
+      } catch (rollbackError) {
+        debugPrint('回滚章节文件失败: $rollbackError');
+      }
+      BackupService.instance.updateTabBackupInfo(
+        tabId: chapter.uuid,
+        chapterTitle: oldTitle,
+      );
+      chapter.title = oldTitle;
+      chapter.filePath = oldRelativePath;
+      chapter.updatedAt = oldUpdatedAt;
+      return false;
+    }
 
     if (refreshUi) {
       // 刷新章节列表
@@ -1609,6 +1642,13 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 获取该分卷下的所有章节
     final volumeChapters = chaptersAtStart.where((c) => c.volumeUuid == volumeUuid).toList();
 
+    // 记下改动前的路径与时间，写库失败时据此还原内存状态
+    final previousChapterPaths = <String, (String, DateTime)>{
+      for (final chapter in volumeChapters)
+        chapter.uuid: (chapter.filePath, chapter.updatedAt),
+    };
+    final previousVolumeUpdatedAt = volume.updatedAt;
+
     // 更新所有章节的 filePath（volumeUuid 不变，只需更新路径中的分卷名部分）
     for (final chapter in volumeChapters) {
       chapter.updatedAt = DateTime.now();
@@ -1630,12 +1670,37 @@ mixin BookDataMixin on WorkspaceStateBase {
     volume.updatedAt = DateTime.now();
 
     // 批量更新数据库
-    await _isar.writeTxn(() async {
-      await _isar.volumeModels.put(volume);
-      for (final chapter in volumeChapters) {
-        await _isar.chapterModels.put(chapter);
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.volumeModels.put(volume);
+        for (final chapter in volumeChapters) {
+          await _isar.chapterModels.put(chapter);
+        }
+      });
+    } catch (e) {
+      // 目录已经改名，记录却没写成：章节 filePath 会指向不存在的文件，
+      // 分卷名也还停在旧值。这里把目录和内存状态一起还原，让本次改名整体失败
+      debugPrint('更新分卷名称失败: $e');
+      try {
+        if (await newDir.exists() && !await oldDir.exists()) {
+          await oldDir.rename(newDir.path);
+        }
+        if (await newBackupDir.exists() && !await oldBackupDir.exists()) {
+          await oldBackupDir.rename(newBackupDir.path);
+        }
+      } catch (rollbackError) {
+        debugPrint('回滚分卷目录失败: $rollbackError');
       }
-    });
+      for (final chapter in volumeChapters) {
+        final previous = previousChapterPaths[chapter.uuid];
+        if (previous == null) continue;
+        chapter.filePath = previous.$1;
+        chapter.updatedAt = previous.$2;
+      }
+      volume.name = oldName;
+      volume.updatedAt = previousVolumeUpdatedAt;
+      return false;
+    }
 
     // 刷新列表；若 await 期间已切换书籍则跳过，避免覆盖新书状态
     if (identical(_currentBook, bookAtStart)) {
@@ -2018,6 +2083,12 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 获取该分组下的所有设定项
     final groupItems = _settingItems.where((i) => i.groupUuid == groupUuid).toList();
 
+    // 记下改动前的路径与时间，写库失败时据此还原内存状态
+    final previousItemPaths = <String, (String, DateTime)>{
+      for (final item in groupItems) item.uuid: (item.filePath, item.updatedAt),
+    };
+    final previousGroupUpdatedAt = group.updatedAt;
+
     // 更新所有设定项的 filePath
     for (final item in groupItems) {
       item.updatedAt = DateTime.now();
@@ -2032,12 +2103,34 @@ mixin BookDataMixin on WorkspaceStateBase {
     group.updatedAt = DateTime.now();
 
     // 批量更新数据库
-    await _isar.writeTxn(() async {
-      await _isar.settingGroupModels.put(group);
-      for (final item in groupItems) {
-        await _isar.settingItemModels.put(item);
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.settingGroupModels.put(group);
+        for (final item in groupItems) {
+          await _isar.settingItemModels.put(item);
+        }
+      });
+    } catch (e) {
+      // 目录已改名、记录没写成：设定项 filePath 指向不存在的文件，
+      // 这里把目录与内存状态一起还原，让本次改名整体失败
+      debugPrint('更新设定分组失败: $e');
+      try {
+        if (await newDir.exists() && !await oldDir.exists()) {
+          await oldDir.rename(newDir.path);
+        }
+      } catch (rollbackError) {
+        debugPrint('回滚设定分组目录失败: $rollbackError');
       }
-    });
+      for (final item in groupItems) {
+        final previous = previousItemPaths[item.uuid];
+        if (previous == null) continue;
+        item.filePath = previous.$1;
+        item.updatedAt = previous.$2;
+      }
+      group.name = oldName;
+      group.updatedAt = previousGroupUpdatedAt;
+      return false;
+    }
 
     await _loadSettingGroups();
     await _loadSettingItems();
@@ -2133,12 +2226,34 @@ mixin BookDataMixin on WorkspaceStateBase {
     );
 
     // 更新数据库
-    await _isar.writeTxn(() async {
-      await _isar.settingItemModels.put(item);
+    final DateTime previousBookUpdatedAt = bookAtStart.updatedAt;
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.settingItemModels.put(item);
 
-      bookAtStart.updatedAt = DateTime.now();
-      await _isar.bookModels.put(bookAtStart);
-    });
+        bookAtStart.updatedAt = DateTime.now();
+        await _isar.bookModels.put(bookAtStart);
+      });
+    } catch (e) {
+      // 文件已经改名，记录却没写成：设定项仍指向旧路径，正文读不出来。
+      // 这里把正文、伴生文件、折叠状态一并搬回旧位置，再还原内存模型
+      debugPrint('更新设定项记录失败: $e');
+      try {
+        final File renamed = File(actualFilePath);
+        if (await renamed.exists() && !await File(oldFilePath).exists()) {
+          await renamed.rename(oldFilePath);
+        }
+        await _moveSettingCompanionFile(actualFilePath, oldFilePath);
+        await _moveSettingFoldStateFile(actualFilePath, oldFilePath);
+      } catch (rollbackError) {
+        debugPrint('回滚设定项文件失败: $rollbackError');
+      }
+      item.title = oldTitle;
+      item.filePath = oldRelativePath;
+      item.updatedAt = oldUpdatedAt;
+      bookAtStart.updatedAt = previousBookUpdatedAt;
+      return false;
+    }
 
     if (identical(_currentBook, bookAtStart)) {
       await _loadSettingItems();
