@@ -126,7 +126,7 @@ class WritingStatsService {
           .where()
           .bookUuidEqualTo(bookUuid)
           .filter()
-          .dateEqualTo(today)
+          .dateBetween(_dayStartOf(today), _dayEndOf(today))
           .findFirst();
 
       if (existing != null) {
@@ -160,7 +160,7 @@ class WritingStatsService {
           .where()
           .bookUuidEqualTo(bookUuid)
           .filter()
-          .dateEqualTo(today)
+          .dateBetween(_dayStartOf(today), _dayEndOf(today))
           .findFirst();
 
       if (existing != null) {
@@ -203,7 +203,7 @@ class WritingStatsService {
       // 全部书籍：汇总当日所有记录
       final stats = await isar.writingStatModels
           .where()
-          .dateEqualTo(normalized)
+          .dateBetween(_dayStartOf(normalized), _dayEndOf(normalized))
           .findAll();
       return DailyStat(
         date: normalized,
@@ -213,19 +213,26 @@ class WritingStatsService {
       );
     }
 
-    final stat = await isar.writingStatModels
+    final dayStart = normalized;
+    final dayEnd = normalized
+        .add(const Duration(days: 1))
+        .subtract(const Duration(microseconds: 1));
+
+    // 历史数据中可能存在未归一化的同日多条记录（如旧版本或跨设备同步写入），
+    // 此处统一按整天范围查询并累加，避免只取第一条导致与日历/总览数字不一致。
+    final stats = await isar.writingStatModels
         .where()
         .bookUuidEqualTo(bookUuid)
         .filter()
-        .dateEqualTo(normalized)
-        .findFirst();
+        .dateBetween(dayStart, dayEnd)
+        .findAll();
 
-    if (stat == null) return DailyStat.empty(normalized);
+    if (stats.isEmpty) return DailyStat.empty(normalized);
     return DailyStat(
       date: normalized,
-      wordsAdded: stat.wordsAdded,
-      typedWords: stat.typedWords,
-      durationSeconds: stat.durationSeconds,
+      wordsAdded: stats.fold(0, (s, e) => s + e.wordsAdded),
+      typedWords: stats.fold(0, (s, e) => s + e.typedWords),
+      durationSeconds: stats.fold(0, (s, e) => s + e.durationSeconds),
     );
   }
 
@@ -245,7 +252,7 @@ class WritingStatsService {
     // 拉取区间内的原始记录
     final rawStats = await isar.writingStatModels
         .where()
-        .dateBetween(normalizedStart, normalizedEnd)
+        .dateBetween(_dayStartOf(normalizedStart), _dayEndOf(normalizedEnd))
         .filter()
         .optional(bookUuid.isNotEmpty, (q) => q.bookUuidEqualTo(bookUuid))
         .findAll();
@@ -385,11 +392,12 @@ class WritingStatsService {
     final isar = await _getIsar();
     final today = _normalizeDate(DateTime.now());
 
-    // 一次性拉取最近 365 天的记录用于回溯，避免逐日查询
-    final start = today.subtract(const Duration(days: 365));
+    // 一次性拉取最近三年的记录用于回溯，避免逐日查询；
+    // 仅回溯 365 天会让连续写作满一年的用户被截断在 365。
+    final start = today.subtract(const Duration(days: 365 * 3));
     final stats = await isar.writingStatModels
         .where()
-        .dateBetween(start, today)
+        .dateBetween(_dayStartOf(start), _dayEndOf(today))
         .filter()
         .optional(bookUuid.isNotEmpty, (q) => q.bookUuidEqualTo(bookUuid))
         .findAll();
@@ -421,3 +429,14 @@ class WritingStatsService {
   /// 将日期归一化为当天零点
   DateTime _normalizeDate(DateTime date) => DateTime(date.year, date.month, date.day);
 }
+
+/// 当天起点（零点）
+///
+/// 统计查询统一使用「整天范围」而非零点精确匹配：
+/// 历史数据或跨设备同步的数据可能带时分秒，零点精确匹配会漏查或重复插入。
+DateTime _dayStartOf(DateTime date) => DateTime(date.year, date.month, date.day);
+
+/// 当天终点（次日零点前 1 微秒），用于闭区间查询
+DateTime _dayEndOf(DateTime date) => DateTime(date.year, date.month, date.day)
+    .add(const Duration(days: 1))
+    .subtract(const Duration(microseconds: 1));
