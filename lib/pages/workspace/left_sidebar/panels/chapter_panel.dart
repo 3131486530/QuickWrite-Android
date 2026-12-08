@@ -718,7 +718,12 @@ class _ChapterPanelState extends State<ChapterPanel>
         chapterUuid: chapterUuid,
         targetVolumeUuid: targetGroupUuid,
       );
-      if (!moved) return;
+      if (!moved) {
+        // 移动失败多为目标分卷已有同名章节，静默返回会让用户以为拖拽未生效
+        if (!context.mounted) return;
+        SnackBarService.show(context, '移动失败，目标分卷下可能存在同名章节');
+        return;
+      }
 
       // 移动后条目落在目标分卷数据顺序末尾，在显示顺序中位于首端或末端
       final displayIndexAfterMove = _isChapterReversed ? 0 : targetCount;

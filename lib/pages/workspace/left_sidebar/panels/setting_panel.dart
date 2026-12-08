@@ -729,7 +729,12 @@ class _SettingPanelState extends State<SettingPanel>
         itemUuid: itemUuid,
         targetGroupUuid: targetGroupUuid,
       );
-      if (!moved) return;
+      if (!moved) {
+        // 移动失败多为目标分组已有同名设定项，静默返回会让用户以为拖拽未生效
+        if (!context.mounted) return;
+        SnackBarService.show(context, '移动失败，目标分组下可能存在同名设定项');
+        return;
+      }
 
       // 移动后条目落在目标分组数据顺序末尾，在显示顺序中位于首端或末端
       final displayIndexAfterMove = _isReversed ? 0 : targetCount;
@@ -751,6 +756,27 @@ class _SettingPanelState extends State<SettingPanel>
         SnackBarService.show(context, '保存设定项排序失败，顺序已还原，请重试');
       }
     }();
+  }
+
+  /// 通过右键菜单把设定项移动到指定分组
+  ///
+  /// 成功与失败都给一句反馈：菜单点击后弹窗立即关闭，没有提示的话
+  /// 用户无法判断是否移动成功，失败通常是目标分组下已有同名设定项
+  Future<void> _moveSettingItemToGroup({
+    required WorkspaceProvider provider,
+    required String itemUuid,
+    required String targetGroupUuid,
+    required String targetName,
+  }) async {
+    final moved = await provider.moveSettingItemToGroup(
+      itemUuid: itemUuid,
+      targetGroupUuid: targetGroupUuid,
+    );
+    if (!mounted) return;
+    SnackBarService.show(
+      context,
+      moved ? '已移动到「$targetName」' : '移动失败，目标分组下可能存在同名设定项',
+    );
   }
 
   /// 按全局坐标命中设定项，返回命中设定项的UUID
@@ -1292,7 +1318,12 @@ class _SettingPanelState extends State<SettingPanel>
           moveToChildren.add(
             ContextMenuItem(
               label: Row(children: [const SizedBox(width: 24), Text(group.name), const SizedBox(width: 24)]),
-              onTap: () => provider.moveSettingItemToGroup(itemUuid: item.uuid, targetGroupUuid: group.uuid),
+              onTap: () => _moveSettingItemToGroup(
+                provider: provider,
+                itemUuid: item.uuid,
+                targetGroupUuid: group.uuid,
+                targetName: group.name,
+              ),
             ),
           );
         }
@@ -1304,7 +1335,12 @@ class _SettingPanelState extends State<SettingPanel>
         moveToChildren.add(
           ContextMenuItem(
             label: Row(children: [const SizedBox(width: 24), Text('未分组')]),
-            onTap: () => provider.moveSettingItemToGroup(itemUuid: item.uuid, targetGroupUuid: ''),
+            onTap: () => _moveSettingItemToGroup(
+              provider: provider,
+              itemUuid: item.uuid,
+              targetGroupUuid: '',
+              targetName: '未分组',
+            ),
           ),
         );
       }
