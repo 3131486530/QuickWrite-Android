@@ -21,6 +21,13 @@ class EditorFocusKeep {
   static final Map<FocusNode, TextEditingController> _titleInputs =
       <FocusNode, TextEditingController>{};
 
+  /// 标题类输入节点上挂载的监听，换绑控制器与注销时据此摘下
+  ///
+  /// 标题输入节点会被编辑区反复复用（切章时只换文本控制器、不换节点），
+  /// 只记控制器不记监听，旧闭包会一直挂在节点上累积。
+  static final Map<FocusNode, VoidCallback> _titleListeners =
+      <FocusNode, VoidCallback>{};
+
   /// 焦点记录序号：每次有输入节点获得焦点时递增，用于判断正文与标题的先后
   static int _focusSeq = 0;
   static int _editorSeq = 0;
@@ -81,25 +88,41 @@ class EditorFocusKeep {
   /// 标题输入框（章节标题、大纲标题）与正文一样会被工具面板夺走焦点，
   /// 登记后既能把光标还给标题，也能判断随机取名等操作应插入标题还是正文。
   static void trackTitleInput(FocusNode node, TextEditingController controller) {
-    if (_titleInputs.containsKey(node)) return;
+    // 同一节点会被反复登记：章节切换时编辑区复用自己的标题焦点节点，
+    // 只把文本控制器换成新的一份。直接按「节点已登记」早退，映射会一直
+    // 指向已随旧标签销毁的控制器，归还焦点时拿到的是废弃对象；
+    // 节点上也会越挂越多的监听闭包。这里按控制器判断是否需要换绑。
+    if (identical(_titleInputs[node], controller) &&
+        _titleListeners.containsKey(node)) {
+      return;
+    }
+    final VoidCallback? previousListener = _titleListeners.remove(node);
+    if (previousListener != null) node.removeListener(previousListener);
+
     _titleInputs[node] = controller;
-    node.addListener(() {
+    void listener() {
       if (node.hasFocus) {
         _lastTitleFocus = node;
         _titleSeq = ++_focusSeq;
         // 用户已真实回到标题输入，撤销时留下的正文落点偏好应当失效
         _editorLandingRequested = false;
       }
-    });
+    }
+
+    _titleListeners[node] = listener;
+    node.addListener(listener);
   }
 
   /// 注销标题类输入节点
   ///
   /// 编辑器销毁时调用，避免已卸载的节点残留在登记表与「最近聚焦」记录里。
+  /// 监听闭包同样要摘下：节点虽然会被销毁，但闭包在销毁前仍持有节点与控制器。
   static void untrackTitleInput(FocusNode node) {
     _titleInputs.remove(node);
     _suspended.remove(node);
     if (identical(_lastTitleFocus, node)) _lastTitleFocus = null;
+    final VoidCallback? listener = _titleListeners.remove(node);
+    if (listener != null) node.removeListener(listener);
   }
 
   /// 最近一次聚焦且仍挂在界面上的编辑器正文输入节点
