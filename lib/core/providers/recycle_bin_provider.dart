@@ -547,6 +547,52 @@ class RecycleBinProvider extends ChangeNotifier {
     return null;
   }
 
+  /// 诊断书籍彻底删除失败的可见原因
+  ///
+  /// 彻底删除分两步：先删回收站文件夹、再删数据库记录。失败后回读文件夹状态
+  /// 即可判定卡在哪一步——文件夹已消失说明卡在记录写入，文件夹仍在说明文件
+  /// 本身没删掉（被占用或无访问权限）。返回 null 表示无法判定，
+  /// 由界面回落成通用重试提示。
+  Future<String?> describeBookDeleteBlocker({
+    required RecycleBinModel recycledBook,
+  }) async {
+    try {
+      final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
+      final folder = Directory(
+        '$recycleBinPath${Platform.pathSeparator}${recycledBook.recycleFolderName}',
+      );
+      if (!folder.existsSync()) {
+        return '「${recycledBook.title}」的书籍文件已清除，但回收站记录未能删除，请稍后重试';
+      }
+      return '「${recycledBook.title}」的书籍文件被占用或无访问权限，无法删除；请关闭正在使用该书籍的页面后重试';
+    } catch (e) {
+      debugPrint('诊断书籍彻底删除失败原因出错: $e');
+      return null;
+    }
+  }
+
+  /// 诊断单个回收项彻底删除失败的可见原因
+  ///
+  /// 与书籍同理：正文文件已从回收站消失说明卡在记录写入，文件仍在说明
+  /// 删除动作本身失败。返回 null 表示无法判定。
+  Future<String?> describeItemDeleteBlocker({
+    required RecycleItemModel item,
+  }) async {
+    try {
+      final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
+      final recycleFile = File(
+        '$recycleBinPath${Platform.pathSeparator}${item.recycleFilePath}',
+      );
+      if (!recycleFile.existsSync()) {
+        return '「${item.title}」的正文已从回收站清除，但记录未能删除，请稍后重试';
+      }
+      return '「${item.title}」的回收站文件被占用或无访问权限，无法删除；请关闭正在使用该条目的页面后重试';
+    } catch (e) {
+      debugPrint('诊断回收项彻底删除失败原因出错: $e');
+      return null;
+    }
+  }
+
   /// 批量恢复章节
   ///
   /// [items] 要恢复的回收项列表
