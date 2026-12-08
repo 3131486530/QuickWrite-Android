@@ -836,6 +836,10 @@ class RecycleItemService {
         rethrow;
       }
     } catch (e) {
+      // 正文或伴生文件已搬出回收站、但后续步骤失败时同样要搬回原处。
+      // 内层写库失败分支已经回滚过一次，这里重复调用是安全的：
+      // 目标文件已被搬走时回滚会因源文件不存在直接跳过
+      await _rollbackMovedFiles(movedFiles);
       debugPrint('恢复设定项失败: $e');
       return null;
     }
