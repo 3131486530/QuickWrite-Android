@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/book.dart';
@@ -8,6 +10,7 @@ import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/core/providers/recycle_bin_provider.dart';
+import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
@@ -179,14 +182,23 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       }
     }
 
+    // 书籍记录还在但文件夹已被删除时恢复必定失败，提前从可恢复集合中剔除，
+    // 否则用户会白等一轮批量恢复再收到「N 个失败」
+    final folderService = BookFolderService();
+    final missingFolderBookUuids = existingBooks.values
+        .where((b) => !Directory(folderService.bookFolderPath(b)).existsSync())
+        .map((b) => b.uuid)
+        .toSet();
     final restorableCount = selectedItems
-        .where((i) => existingBooks.containsKey(i.bookUuid))
+        .where((i) =>
+            existingBooks.containsKey(i.bookUuid) &&
+            !missingFolderBookUuids.contains(i.bookUuid))
         .length;
     final unRestorableCount = selectedItems.length - restorableCount;
 
     String description = '确定要恢复选中的 ${selectedItems.length} 个项目吗？';
     if (unRestorableCount > 0) {
-      description += '\n其中 $unRestorableCount 个项目所属书籍已被删除，无法恢复。';
+      description += '\n其中 $unRestorableCount 个项目所属书籍已被删除或书籍文件夹缺失，无法恢复。';
     }
 
     showConfirmDialog(
@@ -203,9 +215,11 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
           message: '正在恢复 ${selectedItems.length} 个项目，请稍候...',
         );
         try {
-          // 过滤出可恢复的项（原书籍存在）
+          // 过滤出可恢复的项：原书籍存在且书籍文件夹真实存在
           final restorableItems = selectedItems
-              .where((i) => existingBooks.containsKey(i.bookUuid))
+              .where((i) =>
+                  existingBooks.containsKey(i.bookUuid) &&
+                  !missingFolderBookUuids.contains(i.bookUuid))
               .toList();
           final unRestorableCount = selectedItems.length - restorableItems.length;
 
@@ -578,9 +592,18 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
           success = restored != null;
         }
         if (!success) {
-          // 正文缺失或写入失败时回收项保持不变，明确提示便于用户重试或彻底删除
+          // 正文缺失或写入失败时回收项保持不变。
+          // 正文已丢失属于不可恢复，必须直说，否则提示「稍后重试」会误导用户反复操作
           if (!mounted) return;
-          SnackBarService.show(context, '「${item.title}」恢复失败，请稍后重试');
+          final blocker = await recycleBinProvider.describeRestoreBlocker(
+            item: item,
+            book: book,
+          );
+          if (!mounted) return;
+          SnackBarService.show(
+            context,
+            blocker ?? '「${item.title}」恢复失败，请稍后重试',
+          );
           return;
         }
         // 等待期间用户可能已离开回收站页面，销毁后再 setState 会抛异常
