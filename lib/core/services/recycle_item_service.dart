@@ -1455,16 +1455,38 @@ class RecycleItemService {
       if (targetPath == null) continue;
 
       final File targetFile = File(targetPath);
-      // 目标位置已有同名伴生文件时先移除，避免重命名失败
+      // 目标位置已有同名伴生文件时不能先删了事：删掉之后若改名失败，
+      // 原有内容就再也找不回来了。先把目标改名成备份，搬移成功后再清掉备份，
+      // 搬移失败则把备份改回原位，两个版本都不会凭空消失
       // 单个伴生文件恢复失败不影响正文已完成的恢复
+      File? backupFile;
       try {
         if (targetFile.existsSync()) {
-          await targetFile.delete();
+          backupFile = File(
+            '$targetPath${DateTime.now().microsecondsSinceEpoch}.restore.bak',
+          );
+          await targetFile.rename(backupFile.path);
         }
         final String sourcePath = sourceFile.path;
         await sourceFile.rename(targetPath);
         movedLog?.add((from: sourcePath, to: targetPath));
+        if (backupFile != null && backupFile.existsSync()) {
+          try {
+            await backupFile.delete();
+          } catch (e) {
+            debugPrint('清理设定项伴生文件备份失败: ${backupFile.path}，$e');
+          }
+        }
       } catch (e) {
+        if (backupFile != null && backupFile.existsSync()) {
+          try {
+            await backupFile.rename(targetPath);
+          } catch (rollbackError) {
+            debugPrint(
+              '设定项伴生文件备份回滚失败: ${backupFile.path}，$rollbackError',
+            );
+          }
+        }
         debugPrint('设定项伴生文件恢复失败: $targetPath，$e');
       }
     }
