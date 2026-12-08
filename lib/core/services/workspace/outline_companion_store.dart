@@ -59,6 +59,21 @@ class OutlineCompanionData {
   }
 }
 
+/// 大纲伴生文件的写入结果
+///
+/// 只有保存路径需要向用户提示失败时才需要区分：内容没变化不必提示，
+/// 写入失败则必须提示，否则用户会以为关键词/关联/备注已经存进磁盘
+enum CompanionWriteResult {
+  /// 路径无效或内容未变化，没有产生写入
+  unchanged,
+
+  /// 已成功写入磁盘
+  saved,
+
+  /// 写入失败，磁盘上仍是上一次的内容
+  failed,
+}
+
 /// 大纲伴生文件读写
 ///
 /// 所有读写操作在同一任务链中串行执行，避免关键词、关联、备注的保存
@@ -211,13 +226,29 @@ class OutlineCompanionStore {
 
   /// 更新伴生数据
   ///
-  /// [mutate] 在读取到的最新数据上执行修改，返回值表示文件内容是否发生变化。
+  /// [mutate] 在读取到的最新数据上执行修改，返回值表示文件内容发生变化且已写入磁盘。
   Future<bool> update(
+    String? settingItemFilePath,
+    void Function(OutlineCompanionData data) mutate,
+  ) async {
+    final CompanionWriteResult result = await updateWithResult(
+      settingItemFilePath,
+      mutate,
+    );
+    return result == CompanionWriteResult.saved;
+  }
+
+  /// 与 [update] 相同，但把「无需写入」与「写入失败」区分开
+  ///
+  /// [update] 的返回值只能表示「有没有变化」，写盘失败和内容未变化都映射成 false，
+  /// 调用方若据此认为「已保存」，内容其实只留在内存里。
+  /// 需要给用户失败提示的保存路径应当走这个入口
+  Future<CompanionWriteResult> updateWithResult(
     String? settingItemFilePath,
     void Function(OutlineCompanionData data) mutate,
   ) {
     final String? metaPath = BookFolderService.outlineMetaFilePath(settingItemFilePath);
-    if (metaPath == null) return Future.value(false);
+    if (metaPath == null) return Future.value(CompanionWriteResult.unchanged);
 
     return _enqueue(() async {
       try {
@@ -225,14 +256,14 @@ class OutlineCompanionStore {
         final String before = encode(data);
         mutate(data);
         final String after = encode(data);
-        if (before == after) return false;
+        if (before == after) return CompanionWriteResult.unchanged;
 
         await _writeOrDelete(metaPath, data);
         CloudSyncService.instance.notifyLocalChange();
-        return true;
+        return CompanionWriteResult.saved;
       } catch (e) {
         debugPrint('保存大纲伴生文件失败: $e');
-        return false;
+        return CompanionWriteResult.failed;
       }
     });
   }
@@ -243,6 +274,16 @@ class OutlineCompanionStore {
     Map<String, OutlineKeywordFileNode> nodes,
   ) {
     return update(settingItemFilePath, (data) {
+      data.keywords = Map<String, OutlineKeywordFileNode>.of(nodes);
+    });
+  }
+
+  /// 保存关键词数据（区分写入结果）
+  Future<CompanionWriteResult> updateKeywordsWithResult(
+    String? settingItemFilePath,
+    Map<String, OutlineKeywordFileNode> nodes,
+  ) {
+    return updateWithResult(settingItemFilePath, (data) {
       data.keywords = Map<String, OutlineKeywordFileNode>.of(nodes);
     });
   }
@@ -261,12 +302,36 @@ class OutlineCompanionStore {
     });
   }
 
+  /// 保存关联目标与关联文本范围（区分写入结果）
+  Future<CompanionWriteResult> updateLinksWithResult({
+    required String? settingItemFilePath,
+    required Map<String, OutlineLinkTarget> links,
+    required Map<String, List<OutlineLinkRange>> nodes,
+  }) {
+    return updateWithResult(settingItemFilePath, (data) {
+      data.links = Map<String, OutlineLinkTarget>.of(links);
+      data.linkNodes = {
+        for (final entry in nodes.entries) entry.key: List<OutlineLinkRange>.of(entry.value),
+      };
+    });
+  }
+
   /// 保存备注与图片数据
   Future<bool> updateNotes(
     String? settingItemFilePath,
     Map<String, OutlineNoteData> nodes,
   ) {
     return update(settingItemFilePath, (data) {
+      data.notes = Map<String, OutlineNoteData>.of(nodes);
+    });
+  }
+
+  /// 保存备注与图片数据（区分写入结果）
+  Future<CompanionWriteResult> updateNotesWithResult(
+    String? settingItemFilePath,
+    Map<String, OutlineNoteData> nodes,
+  ) {
+    return updateWithResult(settingItemFilePath, (data) {
       data.notes = Map<String, OutlineNoteData>.of(nodes);
     });
   }
