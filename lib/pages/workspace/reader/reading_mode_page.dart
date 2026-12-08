@@ -105,7 +105,8 @@ class ReadingModePage extends StatefulWidget {
   State<ReadingModePage> createState() => _ReadingModePageState();
 }
 
-class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingObserver {
+class _ReadingModePageState extends State<ReadingModePage>
+    with WidgetsBindingObserver {
   /// 正文左右留白
   static const double _horizontalPadding = 20;
 
@@ -220,7 +221,10 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
   void didUpdateWidget(covariant ReadingModePage oldWidget) {
     super.didUpdateWidget(oldWidget);
     // 切换书籍时关键词服务实例会变，需要重新绑定监听
-    if (!identical(oldWidget.outlineKeywordService, widget.outlineKeywordService)) {
+    if (!identical(
+      oldWidget.outlineKeywordService,
+      widget.outlineKeywordService,
+    )) {
       oldWidget.outlineKeywordService?.removeListener(_onKeywordIndexChanged);
       widget.outlineKeywordService?.addListener(_onKeywordIndexChanged);
     }
@@ -258,7 +262,9 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
 
   @override
   Widget build(BuildContext context) {
-    final Color background = ColorUtils.getEditorBackgroundColorForTheme(context);
+    final Color background = ColorUtils.getEditorBackgroundColorForTheme(
+      context,
+    );
     return Scaffold(
       backgroundColor: background,
       // 阅读页本身没有内联输入框，弹窗/输入法的安全区由弹窗自己处理；
@@ -273,55 +279,59 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
           autofocus: true,
           onKeyEvent: _handleKeyEvent,
           child: Stack(
-          key: _rootKey,
-          children: <Widget>[
-            SafeArea(
-              child: LayoutBuilder(
-                builder: (BuildContext context, BoxConstraints constraints) {
-                  final double contentWidth =
-                      math.max(80.0, constraints.maxWidth - _horizontalPadding * 2);
-                  final double contentHeight = math.max(
-                    80.0,
-                    constraints.maxHeight - _topPadding - _bottomPadding,
-                  );
-                  _ensurePaginated(context, contentWidth, contentHeight);
+            key: _rootKey,
+            children: <Widget>[
+              SafeArea(
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    final double contentWidth = math.max(
+                      80.0,
+                      constraints.maxWidth - _horizontalPadding * 2,
+                    );
+                    final double contentHeight = math.max(
+                      80.0,
+                      constraints.maxHeight - _topPadding - _bottomPadding,
+                    );
+                    _ensurePaginated(context, contentWidth, contentHeight);
 
-                  return Stack(
-                    children: <Widget>[
-                      Positioned.fill(
-                        child: _loading
-                            ? const Center(child: CircularProgressIndicator())
-                            : _buildPages(context),
-                      ),
-                      // 页码固定在页面右侧的底部不可见区域内，正文不越过该区域，页码不参与点击
-                      // 听书控制条占据同一块底部区域时页码改由控制条显示，避免被盖住
-                      if (!_ttsBarVisible)
-                      Positioned(
-                        bottom: _pageNumberBottomOffset,
-                        right: _horizontalPadding,
-                        child: IgnorePointer(
-                          child: Text(
-                            '${_pageIndex + 1}/${_pages.isEmpty ? 1 : _pages.length}',
-                            style: TextStyle(
-                              fontFamily: SettingsService.instance.fontFamily,
-                              fontSize: _pageNumberFontSize,
-                              fontWeight: FontWeight.w500,
-                              height: 1.1,
-                              color: ColorUtils.getFontColorForTheme(context)
-                                  .withValues(alpha: 0.7),
+                    return Stack(
+                      children: <Widget>[
+                        Positioned.fill(
+                          child: _loading
+                              ? const Center(child: CircularProgressIndicator())
+                              : _buildPages(context),
+                        ),
+                        // 页码固定在页面右侧的底部不可见区域内，正文不越过该区域，页码不参与点击
+                        // 听书控制条占据同一块底部区域时页码改由控制条显示，避免被盖住
+                        if (!_ttsBarVisible)
+                          Positioned(
+                            bottom: _pageNumberBottomOffset,
+                            right: _horizontalPadding,
+                            child: IgnorePointer(
+                              child: Text(
+                                '${_pageIndex + 1}/${_pages.isEmpty ? 1 : _pages.length}',
+                                style: TextStyle(
+                                  fontFamily:
+                                      SettingsService.instance.fontFamily,
+                                  fontSize: _pageNumberFontSize,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.1,
+                                  color: ColorUtils.getFontColorForTheme(
+                                    context,
+                                  ).withValues(alpha: 0.7),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                    ],
-                  );
-                },
+                      ],
+                    );
+                  },
+                ),
               ),
-            ),
-            _buildTopBar(context, background),
-            _buildTtsBar(context, background),
-            _buildSelectionBar(context, background),
-          ],
+              _buildTopBar(context, background),
+              _buildTtsBar(context, background),
+              _buildSelectionBar(context, background),
+            ],
           ),
         ),
       ),
@@ -443,7 +453,13 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
       return;
     }
     final bool ready = await _tts.ensureReady();
-    if (!mounted || !ready) return;
+    if (!mounted) return;
+    if (!ready) {
+      // 引擎重新准备失败（系统繁忙等临时故障）：必须给出反馈，
+      // 否则点播放毫无反应，用户会误以为按钮失灵
+      SnackBarService.show(context, '语音朗读引擎暂不可用，请稍后重试');
+      return;
+    }
     _tts.onComplete = _onParagraphSpoken;
     _tts.onError = _onTtsError;
     _speakFrom(_speakingParagraph ?? _firstParagraphOfPage(_pageIndex));
@@ -525,8 +541,15 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
       _onChapterSpokenOut();
       return;
     }
+    if (paragraphIndex >= _paragraphs.length) {
+      // 读到本章最后一段之后：若继续 clamp 回最后一段，会反复朗读同一段而
+      // 永远进不了章节结束分支，这里直接交给章节结束处理
+      _ttsCursor = _paragraphs.length;
+      _onChapterSpokenOut();
+      return;
+    }
     final int? target = _nextSpeakable(
-      paragraphIndex.clamp(0, _paragraphs.length - 1),
+      paragraphIndex < 0 ? 0 : paragraphIndex,
       direction,
     );
     if (target == null) {
@@ -618,7 +641,11 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
   ///
   /// 分页为纯计算，在 build 阶段同步完成，保证第一帧就能拿到正确的页数；
   /// 页码变化后于帧末把 PageView 定位到目标页。
-  void _ensurePaginated(BuildContext context, double contentWidth, double contentHeight) {
+  void _ensurePaginated(
+    BuildContext context,
+    double contentWidth,
+    double contentHeight,
+  ) {
     final String? content = _content;
     if (content == null) return;
 
@@ -697,11 +724,13 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
     final List<HighlightRange> ranges = <HighlightRange>[];
 
     if (settings.dialogueHighlightEnabled) {
-      ranges.addAll(HighlightRangeResolver.parseDialogueRanges(
-        text,
-        ColorUtils.getDialogueHighlightColorForTheme(context),
-        fontWeight: settings.highlightBoldEnabled ? FontWeight.bold : null,
-      ));
+      ranges.addAll(
+        HighlightRangeResolver.parseDialogueRanges(
+          text,
+          ColorUtils.getDialogueHighlightColorForTheme(context),
+          fontWeight: settings.highlightBoldEnabled ? FontWeight.bold : null,
+        ),
+      );
     }
 
     final CustomHighlightService? service = widget.customHighlightService;
@@ -709,7 +738,10 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
       // 字面量词条合并成一次前缀树扫描，避免词库大时把整章文本反复扫多遍
       final List<CustomHighlightItem> items = service.items;
       final List<List<HighlightRange>> perItem =
-          List<List<HighlightRange>>.generate(items.length, (_) => <HighlightRange>[]);
+          List<List<HighlightRange>>.generate(
+            items.length,
+            (_) => <HighlightRange>[],
+          );
       final List<String> keywords = <String>[];
       final List<int> slots = <int>[];
       final List<Color> colors = <Color>[];
@@ -719,7 +751,11 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
         if (item.isRegex) {
           final RegExp? regex = CustomHighlightRegex.tryCompile(item.keyword);
           if (regex == null) continue;
-          perItem[i] = HighlightRangeResolver.parseRegexRanges(text, regex, color);
+          perItem[i] = HighlightRangeResolver.parseRegexRanges(
+            text,
+            regex,
+            color,
+          );
         } else if (item.keyword.isNotEmpty) {
           keywords.add(item.keyword);
           slots.add(i);
@@ -730,13 +766,17 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
         final KeywordMultiMatcher matcher = KeywordMultiMatcher(keywords);
         for (final KeywordHit hit in matcher.findMatches(text)) {
           final int index = hit.pattern;
-          perItem[slots[index]].add(HighlightRange(
-            hit.start,
-            hit.end,
-            colors[index],
-            HighlightRangeResolver.customKeywordPriority,
-            fontWeight: settings.highlightBoldEnabled ? FontWeight.bold : null,
-          ));
+          perItem[slots[index]].add(
+            HighlightRange(
+              hit.start,
+              hit.end,
+              colors[index],
+              HighlightRangeResolver.customKeywordPriority,
+              fontWeight: settings.highlightBoldEnabled
+                  ? FontWeight.bold
+                  : null,
+            ),
+          );
         }
       }
       for (final List<HighlightRange> itemRanges in perItem) {
@@ -771,12 +811,13 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
       }
       if (binding == null) continue;
 
-      final List<HighlightRange> matches = HighlightRangeResolver.parseKeywordRanges(
-        text,
-        keyword,
-        binding.color,
-        priority: HighlightRangeResolver.outlineKeywordPriority,
-      );
+      final List<HighlightRange> matches =
+          HighlightRangeResolver.parseKeywordRanges(
+            text,
+            keyword,
+            binding.color,
+            priority: HighlightRangeResolver.outlineKeywordPriority,
+          );
       for (final match in matches) {
         final bool overlapped = accepted.any(
           (segment) => match.start < segment.end && match.end > segment.start,
@@ -786,12 +827,14 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
         // 阅读模式只做底色高亮，不叠加字重：分页按基础样式测量行宽，
         // 若渲染时加粗会让关键词所在行更宽、多折一行，页面高度超过可容纳区域，
         // 导致末行被页面底部裁掉（表现为正文被遮挡）
-        ranges.add(HighlightRange(
-          match.start,
-          match.end,
-          binding.color,
-          HighlightRangeResolver.outlineKeywordPriority,
-        ));
+        ranges.add(
+          HighlightRange(
+            match.start,
+            match.end,
+            binding.color,
+            HighlightRangeResolver.outlineKeywordPriority,
+          ),
+        );
       }
     }
   }
@@ -820,7 +863,9 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
       color: color,
       fontWeight: settings.isBold ? FontWeight.bold : FontWeight.normal,
       fontStyle: settings.isItalic ? FontStyle.italic : FontStyle.normal,
-      decoration: settings.isUnderline ? TextDecoration.underline : TextDecoration.none,
+      decoration: settings.isUnderline
+          ? TextDecoration.underline
+          : TextDecoration.none,
       decorationColor: color,
     );
   }
@@ -863,7 +908,8 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
         physics: const NeverScrollableScrollPhysics(),
         itemCount: _pages.length,
         onPageChanged: (int index) => setState(() => _pageIndex = index),
-        itemBuilder: (BuildContext context, int index) => _buildPage(context, index),
+        itemBuilder: (BuildContext context, int index) =>
+            _buildPage(context, index),
       ),
     );
   }
@@ -875,8 +921,9 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
     final SettingsService settings = SettingsService.instance;
     final TextStyle bodyStyle = _bodyStyle(context);
     final TextStyle titleStyle = _titleStyle(context);
-    final TextAlign titleAlign =
-        settings.isChapterTitleLeftAligned ? TextAlign.left : TextAlign.center;
+    final TextAlign titleAlign = settings.isChapterTitleLeftAligned
+        ? TextAlign.left
+        : TextAlign.center;
 
     return SingleChildScrollView(
       physics: const NeverScrollableScrollPhysics(),
@@ -898,24 +945,32 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                 textAlign: titleAlign,
               ),
             ),
-          for (final ReaderBlock block in page.blocks) _buildBlock(context, block, bodyStyle),
+          for (final ReaderBlock block in page.blocks)
+            _buildBlock(context, block, bodyStyle),
         ],
       ),
     );
   }
 
   /// 单个文本块
-  Widget _buildBlock(BuildContext context, ReaderBlock block, TextStyle bodyStyle) {
+  Widget _buildBlock(
+    BuildContext context,
+    ReaderBlock block,
+    TextStyle bodyStyle,
+  ) {
     final SettingsService settings = SettingsService.instance;
-    final String paragraph =
-        block.paragraphIndex < _paragraphs.length ? _paragraphs[block.paragraphIndex] : '';
+    final String paragraph = block.paragraphIndex < _paragraphs.length
+        ? _paragraphs[block.paragraphIndex]
+        : '';
     final int start = block.start.clamp(0, paragraph.length);
     final int end = block.end.clamp(start, paragraph.length);
     String text = paragraph.substring(start, end);
     if (text.isEmpty) text = ReaderPaginator.blankLine;
     final int startOffset =
-        (block.paragraphIndex < _paragraphStarts.length ? _paragraphStarts[block.paragraphIndex] : 0) +
-            start;
+        (block.paragraphIndex < _paragraphStarts.length
+            ? _paragraphStarts[block.paragraphIndex]
+            : 0) +
+        start;
 
     final Widget textWidget = Text.rich(
       TextSpan(
@@ -928,15 +983,19 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
           // 只有段落首块带首行缩进
           indentPrefix: block.start == 0 ? _firstLineIndent : '',
           // 块首紧跟在句读标点之后时，首字符依然是句首
-          leadAtStart: start == 0 ||
-              SentenceLeadStyle.isBreakCodeUnit(paragraph.codeUnitAt(start - 1)),
+          leadAtStart:
+              start == 0 ||
+              SentenceLeadStyle.isBreakCodeUnit(
+                paragraph.codeUnitAt(start - 1),
+              ),
         ),
       ),
     );
 
     // 听书时当前朗读段落铺一层底色作为选中态；长按选中的段落同样铺底色。
     // 只画背景、不加内外边距与描边，分页测量不受影响，多行段落也是一整条连续底。
-    final bool speaking = _ttsEnabled && block.paragraphIndex == _speakingParagraph;
+    final bool speaking =
+        _ttsEnabled && block.paragraphIndex == _speakingParagraph;
     final bool selected = block.paragraphIndex == _selectedParagraph;
     final Color accent = Theme.of(context).colorScheme.primary;
     Widget bodyWidget = textWidget;
@@ -961,20 +1020,19 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
 
     // 分隔线属于段落之间的元素：段落被分页切开时，续块不再画分隔线，
     // 否则页内实际高度会比分页测量多出一条线，累积后把末行顶出页面。
-    if (!settings.showLineSeparator || block.end < paragraph.length) return bodyWidget;
+    if (!settings.showLineSeparator || block.end < paragraph.length)
+      return bodyWidget;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        bodyWidget,
-        _buildLineSeparator(context, settings),
-      ],
+      children: <Widget>[bodyWidget, _buildLineSeparator(context, settings)],
     );
   }
 
   /// 行分隔线：与编辑器一样支持实线与虚线，透明度沿用设置
   Widget _buildLineSeparator(BuildContext context, SettingsService settings) {
-    final Color color =
-        ColorUtils.getFontColorForTheme(context).withValues(alpha: settings.lineSeparatorOpacity);
+    final Color color = ColorUtils.getFontColorForTheme(
+      context,
+    ).withValues(alpha: settings.lineSeparatorOpacity);
     final Widget line = settings.lineSeparatorStyle == 'dashed'
         ? CustomPaint(painter: _DashedLinePainter(color: color))
         : ColoredBox(color: color);
@@ -983,8 +1041,11 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
 
   /// 长按段落：选中该段并在长按位置弹出浮动栏
   void _showSelectionBar(int paragraphIndex, Offset globalPosition) {
-    final RenderBox? box = _rootKey.currentContext?.findRenderObject() as RenderBox?;
-    final Offset local = box == null ? globalPosition : box.globalToLocal(globalPosition);
+    final RenderBox? box =
+        _rootKey.currentContext?.findRenderObject() as RenderBox?;
+    final Offset local = box == null
+        ? globalPosition
+        : box.globalToLocal(globalPosition);
     setState(() {
       _selectedParagraph = paragraphIndex;
       _selectionAnchor = local;
@@ -1009,8 +1070,10 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
     const double barWidth = 200;
     const double barHeight = 48;
     final Size size = MediaQuery.sizeOf(context);
-    final double left = (_selectionAnchor.dx - barWidth / 2)
-        .clamp(8.0, math.max(8.0, size.width - barWidth - 8));
+    final double left = (_selectionAnchor.dx - barWidth / 2).clamp(
+      8.0,
+      math.max(8.0, size.width - barWidth - 8),
+    );
     final double top = _selectionAnchor.dy - barHeight - 10 >= 8
         ? _selectionAnchor.dy - barHeight - 10
         : _selectionAnchor.dy + 22;
@@ -1261,7 +1324,9 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                       icon: Icon(
                         Icons.repeat_one_rounded,
                         size: 32,
-                        color: _tts.loopChapter ? accent : color.withValues(alpha: 0.55),
+                        color: _tts.loopChapter
+                            ? accent
+                            : color.withValues(alpha: 0.55),
                       ),
                       visualDensity: VisualDensity.compact,
                       tooltip: _tts.loopChapter ? '单章循环：开' : '单章循环：关',
@@ -1338,9 +1403,13 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                       iconSize: 28,
                       onPressed: _toggleTts,
                       icon: Icon(
-                        _ttsEnabled ? Icons.headphones_rounded : Icons.headphones_outlined,
+                        _ttsEnabled
+                            ? Icons.headphones_rounded
+                            : Icons.headphones_outlined,
                       ),
-                      color: _ttsEnabled ? Theme.of(context).colorScheme.primary : color,
+                      color: _ttsEnabled
+                          ? Theme.of(context).colorScheme.primary
+                          : color,
                       tooltip: _ttsEnabled ? '关闭听书' : '听书',
                     ),
                     IconButton(
@@ -1363,7 +1432,9 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
   /// 目录：快速切换章节
   void _openCatalog() {
     _hideSelectionBar();
-    final Color background = ColorUtils.getEditorBackgroundColorForTheme(context);
+    final Color background = ColorUtils.getEditorBackgroundColorForTheme(
+      context,
+    );
     final Color color = ColorUtils.getFontColorForTheme(context);
     showModalBottomSheet<void>(
       sheetAnimationStyle: AnimationStyle.noAnimation,
@@ -1380,7 +1451,10 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   child: Row(
                     children: <Widget>[
                       Text(
@@ -1414,7 +1488,10 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                           _loadChapter(index);
                         },
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
                           child: Text(
                             widget.chapters[index].title,
                             softWrap: true,
@@ -1422,8 +1499,12 @@ class _ReadingModePageState extends State<ReadingModePage> with WidgetsBindingOb
                               height: 1.4,
                               fontFamily: SettingsService.instance.fontFamily,
                               fontSize: 15.5,
-                              color: current ? Theme.of(context).colorScheme.primary : color,
-                              fontWeight: current ? FontWeight.w600 : FontWeight.normal,
+                              color: current
+                                  ? Theme.of(context).colorScheme.primary
+                                  : color,
+                              fontWeight: current
+                                  ? FontWeight.w600
+                                  : FontWeight.normal,
                             ),
                           ),
                         ),
@@ -1518,6 +1599,6 @@ class _DashedLinePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _DashedLinePainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(covariant _DashedLinePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
-
