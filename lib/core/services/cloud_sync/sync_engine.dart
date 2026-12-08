@@ -307,6 +307,7 @@ class SyncEngine {
       localFiles: index.files,
       remoteFiles: locatableFiles,
       baselines: _stateStore.baselines,
+      incompleteChunkBookUuids: index.incompleteChunkBookUuids,
     );
   }
 
