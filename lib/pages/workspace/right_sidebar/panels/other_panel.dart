@@ -230,8 +230,13 @@ class _OtherPanelState extends State<OtherPanel> {
           value: autoBackupEnabled,
           onChanged: (value) {
             SettingsService.instance.updateAutoBackupEnabled(value);
-            if (!value) {
-              BackupService.instance.stopAllBackupTimers();
+            if (value) {
+              // 重新开启时必须补回计时器：关闭期间计时器已被取消且不会自行重建，
+              // 不在此恢复则本次会话内自动备份将不再触发
+              BackupService.instance.restartAllBackupTimers();
+            } else {
+              // 暂停而非停止：保留各标签页登记信息，供重新开启时恢复
+              BackupService.instance.pauseAllBackupTimers();
             }
             setState(() {});
           },

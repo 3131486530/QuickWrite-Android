@@ -135,7 +135,6 @@ class BackupService {
     String Function()? companionGetter,
   }) {
     if (_backupTimers.containsKey(tabId)) return;
-    if (!SettingsService.instance.autoBackupEnabled) return;
 
     final interval = Duration(minutes: SettingsService.instance.backupInterval);
 
@@ -147,6 +146,11 @@ class BackupService {
       isSetting: isSetting,
       companionGetter: companionGetter,
     );
+
+    // 自动备份关闭时只登记信息、不建计时器：
+    // 这样重新打开总开关时能据此恢复该标签页的备份，
+    // 而不是等到用户下一次切换章节才重新登记。
+    if (!SettingsService.instance.autoBackupEnabled) return;
 
     _backupTimers[tabId] = Timer.periodic(interval, (_) async {
       if (!SettingsService.instance.autoBackupEnabled) return;
@@ -195,6 +199,17 @@ class BackupService {
     _tabInfos.clear();
     _lastBackupSignature.clear();
     _backingUpTabs.clear();
+  }
+
+  /// 暂停所有备份计时器（保留各标签页的备份登记信息）
+  ///
+  /// 与 [stopAllBackupTimers] 的区别：只取消计时器，不清空登记信息，
+  /// 供「自动备份」总开关临时关闭时使用，重新开启后可直接恢复备份。
+  void pauseAllBackupTimers() {
+    for (final timer in _backupTimers.values) {
+      timer.cancel();
+    }
+    _backupTimers.clear();
   }
 
   /// 重启所有备份计时器（用于备份间隔设置变更后刷新计时器周期）
