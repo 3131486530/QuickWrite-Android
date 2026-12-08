@@ -1,4 +1,5 @@
 import 'package:isar/isar.dart';
+import 'package:quick_write/core/utils/safe_time.dart';
 
 // 这行代码表示 Isar 会自动生成一个叫 writing_stat.g.dart 的文件
 part 'writing_stat.g.dart';
@@ -56,9 +57,7 @@ class WritingStatModel {
       ..wordsAdded = json['wordsAdded'] as int? ?? 0
       ..typedWords = json['typedWords'] as int? ?? 0
       ..durationSeconds = json['durationSeconds'] as int? ?? 0
-      ..updatedAt = json['updatedAt'] != null
-          ? DateTime.parse(json['updatedAt'] as String)
-          : DateTime.now();
+      ..updatedAt = safeTime(json['updatedAt']);
   }
 
   /// 将日期字符串归一化为当天零点，无法解析时退回今天

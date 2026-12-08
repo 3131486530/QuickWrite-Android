@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'chapter.dart';
 import 'setting_item.dart';
+import 'package:quick_write/core/utils/safe_time.dart';
 
 // 这行代码表示 Isar 会自动生成一个叫 recycle_item.g.dart 的文件
 part 'recycle_item.g.dart';
@@ -289,15 +290,9 @@ class RecycleItemModel {
       ..containerName = json['containerName'] as String? ?? ''
       ..containerUuid = json['containerUuid'] as String? ?? ''
       ..wordCount = json['wordCount'] as int? ?? 0
-      ..createdAt = json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
-          : DateTime.now()
-      ..updatedAt = json['updatedAt'] != null
-          ? DateTime.parse(json['updatedAt'] as String)
-          : DateTime.now()
+      ..createdAt = safeTime(json['createdAt'])
+      ..updatedAt = safeTime(json['updatedAt'])
       ..recycleFilePath = json['recycleFilePath'] as String? ?? ''
-      ..deletedAt = json['deletedAt'] != null
-          ? DateTime.parse(json['deletedAt'] as String)
-          : DateTime.now();
+      ..deletedAt = safeTime(json['deletedAt']);
   }
 }

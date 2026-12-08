@@ -1,3 +1,5 @@
+import 'package:quick_write/core/utils/safe_time.dart';
+
 /// 章节光标位置缓存数据模型
 ///
 /// 用于存储每本书每个章节最后一次编辑或关闭时的光标位置
@@ -159,9 +161,7 @@ class ChapterCursorPosition {
   factory ChapterCursorPosition.fromJson(Map<String, dynamic> json) {
     return ChapterCursorPosition(
       offset: json['offset'] as int? ?? 0,
-      updatedAt: json['updatedAt'] != null
-          ? DateTime.parse(json['updatedAt'] as String)
-          : DateTime.now(),
+      updatedAt: safeTime(json['updatedAt']),
     );
   }
 

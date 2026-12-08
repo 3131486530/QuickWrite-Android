@@ -2,6 +2,7 @@ import 'package:isar/isar.dart';
 import 'package:uuid/uuid.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'book.dart';
+import 'package:quick_write/core/utils/safe_time.dart';
 
 // 这行代码表示 Isar 会自动生成一个叫 recycle_bin_model.g.dart 的文件
 part 'recycle_bin.g.dart';
@@ -148,12 +149,12 @@ class RecycleBinModel {
       ..synopsis = json['synopsis'] as String? ?? ''
       ..wordCount = json['wordCount'] as int? ?? 0
       ..latestChapter = json['latestChapter'] as String? ?? '暂无章节'
-      ..updatedAt = json['updatedAt'] != null ? DateTime.parse(json['updatedAt'] as String) : DateTime.now()
-      ..createdAt = json['createdAt'] != null ? DateTime.parse(json['createdAt'] as String) : DateTime.now()
+      ..updatedAt = safeTime(json['updatedAt'])
+      ..createdAt = safeTime(json['createdAt'])
       ..orderIndex = json['orderIndex'] as int? ?? 0
       ..groupId = json['groupId'] as String? ?? ''
       ..recycleFolderName = json['recycleFolderName'] as String? ?? ''
       ..originalFolderName = json['originalFolderName'] as String? ?? ''
-      ..deletedAt = json['deletedAt'] != null ? DateTime.parse(json['deletedAt'] as String) : DateTime.now();
+      ..deletedAt = safeTime(json['deletedAt']);
   }
 }

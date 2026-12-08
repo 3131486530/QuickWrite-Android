@@ -1,3 +1,5 @@
+import 'package:quick_write/core/utils/safe_time.dart';
+
 /// 大纲上次编辑节点缓存数据模型
 ///
 /// 用于存储每本书每个设定项最后一次编辑的节点位置，
@@ -156,9 +158,7 @@ class OutlineLastEditPosition {
     return OutlineLastEditPosition(
       nodeId: json['nodeId'] as String? ?? '',
       path: json['path'] as String? ?? '',
-      updatedAt: json['updatedAt'] != null
-          ? DateTime.parse(json['updatedAt'] as String)
-          : DateTime.now(),
+      updatedAt: safeTime(json['updatedAt']),
     );
   }
 

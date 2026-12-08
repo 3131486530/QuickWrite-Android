@@ -1,4 +1,5 @@
 import 'package:isar/isar.dart';
+import 'package:quick_write/core/utils/safe_time.dart';
 
 part 'group.g.dart';
 
@@ -61,11 +62,7 @@ class GroupModel {
       ..uuid = json['uuid'] as String? ?? ''
       ..name = json['name'] as String? ?? ''
       ..orderIndex = json['orderIndex'] as int? ?? 0
-      ..createdAt = json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
-          : DateTime.now()
-      ..updatedAt = json['updatedAt'] != null
-          ? DateTime.parse(json['updatedAt'] as String)
-          : DateTime.now();
+      ..createdAt = safeTime(json['createdAt'])
+      ..updatedAt = safeTime(json['updatedAt']);
   }
 }

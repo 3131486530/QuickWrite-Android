@@ -1,4 +1,5 @@
 import 'package:isar/isar.dart';
+import 'package:quick_write/core/utils/safe_time.dart';
 
 // 这行代码表示 Isar 会自动生成一个叫 setting_group.g.dart 的文件
 part 'setting_group.g.dart';
@@ -79,11 +80,7 @@ class SettingGroupModel {
       ..name = json['name'] as String? ?? ''
       ..orderIndex = json['orderIndex'] as int? ?? 0
       ..isExpanded = json['isExpanded'] as bool? ?? true
-      ..createdAt = json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
-          : DateTime.now()
-      ..updatedAt = json['updatedAt'] != null
-          ? DateTime.parse(json['updatedAt'] as String)
-          : DateTime.now();
+      ..createdAt = safeTime(json['createdAt'])
+      ..updatedAt = safeTime(json['updatedAt']);
   }
 }

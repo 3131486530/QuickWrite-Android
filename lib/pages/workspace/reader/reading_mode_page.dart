@@ -388,6 +388,7 @@ class _ReadingModePageState extends State<ReadingModePage>
   /// 加载指定章节的正文
   Future<void> _loadChapter(int index) async {
     final int target = index.clamp(0, widget.chapters.length - 1);
+    final bool chapterChanged = target != _chapterIndex;
     // 换章请求可能并发发生（目录跳转 + 听书自动续章 + 快速翻页）：
     // 读文件是异步的，后发起的请求可能先返回，先发起的请求随后落地就会
     // 把界面和朗读推进到用户已经离开的章节。这里用序号保证只有最新请求生效
@@ -416,6 +417,18 @@ class _ReadingModePageState extends State<ReadingModePage>
     }
     // 已有更新的换章请求：本次结果作废，但仍保留上面的缓存写入
     if (!mounted || requestId != _loadRequestId) return;
+    if (chapterChanged) {
+      // 换章后段落序号全部作废：不重置的话，朗读会拿着旧章的段落下标
+      // 去新章里续读，越界后直接跳章，甚至误报「全书已朗读完毕」
+      _ttsCursor = 0;
+      if (_ttsPlaying) {
+        // 用户手动跳章时旧章的朗读必须立刻停下，否则新章页面上还在播
+        // 上一章的内容；读完继续朗读由用户点播放或自动续章流程重新发起
+        await _tts.stop();
+        if (!mounted || requestId != _loadRequestId) return;
+        _ttsPlaying = false;
+      }
+    }
     setState(() {
       _chapterIndex = target;
       _content = cached;
@@ -491,6 +504,12 @@ class _ReadingModePageState extends State<ReadingModePage>
     if (!mounted) return;
     final int base = _speakingParagraph ?? _ttsCursor;
     final int target = (base + delta).clamp(0, _paragraphs.length - 1);
+    if (delta < 0 && target == base) {
+      // 已经在章首：再往前没有内容，停留在原段落重读。
+      // 否则会走到章节结束逻辑，按「上一段」反而跳去下一章开头朗读
+      _speakFrom(target);
+      return;
+    }
     _speakFrom(target, direction: delta < 0 ? -1 : 1);
   }
 

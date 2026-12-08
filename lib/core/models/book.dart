@@ -1,5 +1,6 @@
 import 'package:isar/isar.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
+import 'package:quick_write/core/utils/safe_time.dart';
 
 // 这行代码表示 Isar 会自动生成一个叫 book_model.g.dart 的文件
 // 即使这个文件现在还不存在（会报错），也必须要先写上
@@ -128,8 +129,8 @@ class BookModel {
       ..synopsis = json['synopsis'] as String? ?? ''
       ..wordCount = json['wordCount'] as int? ?? 0
       ..latestChapter = json['latestChapter'] as String? ?? '暂无章节'
-      ..updatedAt = json['updatedAt'] != null ? DateTime.parse(json['updatedAt'] as String) : DateTime.now()
-      ..createdAt = json['createdAt'] != null ? DateTime.parse(json['createdAt'] as String) : DateTime.now()
+      ..updatedAt = safeTime(json['updatedAt'])
+      ..createdAt = safeTime(json['createdAt'])
       ..orderIndex = json['orderIndex'] as int? ?? 0
       ..orderUpdatedAt = json['orderUpdatedAt'] != null
           ? DateTime.tryParse(json['orderUpdatedAt'] as String)
