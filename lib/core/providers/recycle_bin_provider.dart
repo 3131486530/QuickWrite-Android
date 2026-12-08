@@ -146,17 +146,32 @@ class RecycleBinProvider extends ChangeNotifier {
       
       // 移动文件夹到回收站
       final bookDirectory = Directory(bookFolderPath);
+      bool moved = false;
       if (bookDirectory.existsSync()) {
         await bookDirectory.rename(recycleFolderPath);
+        moved = true;
       }
       
       // 创建回收站记录
       final recycleBinItem = RecycleBinModel.fromBookModel(book, recycleFolderName);
       
       // 存入数据库
-      await _db.writeTxn(() async {
-        await _db.recycleBinModels.put(recycleBinItem);
-      });
+      try {
+        await _db.writeTxn(() async {
+          await _db.recycleBinModels.put(recycleBinItem);
+        });
+      } catch (_) {
+        // 文件夹已搬进回收站但回收项没写成：书架上还有记录、回收站里没有入口，
+        // 内容会彻底不可见。这里搬回原位，让调用方按失败处理
+        if (moved) {
+          try {
+            await Directory(recycleFolderPath).rename(bookFolderPath);
+          } catch (moveBackError) {
+            debugPrint('移入回收站失败后搬回书籍目录失败: $moveBackError');
+          }
+        }
+        rethrow;
+      }
       
       // 更新内存数据
       _allRecycledBooks.add(recycleBinItem);
@@ -186,31 +201,28 @@ class RecycleBinProvider extends ChangeNotifier {
       // 恢复后的文件夹名称（使用新标题或原标题）
       final restoredFolderName = newTitle ?? recycledBook.title;
       final restoredFolderPath = '$worksPath${Platform.pathSeparator}$restoredFolderName';
-      
-      // 检查目标路径是否已存在
-      if (Directory(restoredFolderPath).existsSync()) {
-        // 如果存在，添加后缀
-        int suffix = 1;
-        String finalPath = restoredFolderPath;
-        while (Directory(finalPath).existsSync()) {
-          finalPath = '$restoredFolderPath ($suffix)';
-          suffix++;
-        }
-        // 移动文件夹
-        final recycleDir = Directory(recycleFolderPath);
-        if (recycleDir.existsSync()) {
-          await recycleDir.rename(finalPath);
-        }
-        // 更新书名
-        newTitle = '$restoredFolderName (${suffix - 1})';
-      } else {
-        // 直接移动
-        final recycleDir = Directory(recycleFolderPath);
-        if (recycleDir.existsSync()) {
-          await recycleDir.rename(restoredFolderPath);
-        }
+
+      // 回收站里的目录必须真实存在，否则恢复出来只是一本空书，
+      // 回收项却已被清掉，等于把「还有机会找回」变成「永久丢失」
+      final recycleDir = Directory(recycleFolderPath);
+      if (!recycleDir.existsSync()) {
+        debugPrint('恢复书籍失败：回收站中缺少书籍目录 $recycleFolderPath');
+        return null;
       }
-      
+
+      // 目标路径被占用时追加后缀，避免与书库中已有目录同名冲突
+      var targetPath = restoredFolderPath;
+      var suffix = 1;
+      while (Directory(targetPath).existsSync()) {
+        targetPath = '$restoredFolderPath ($suffix)';
+        suffix++;
+      }
+      if (suffix > 1) {
+        newTitle = '$restoredFolderName (${suffix - 1})';
+      }
+
+      await recycleDir.rename(targetPath);
+
       // 创建恢复后的 BookModel
       final restoredBook = recycledBook.toBookModel(
         newTitle: newTitle,
@@ -218,9 +230,21 @@ class RecycleBinProvider extends ChangeNotifier {
       );
       
       // 从回收站数据库中删除记录
-      await _db.writeTxn(() async {
-        await _db.recycleBinModels.delete(recycledBook.id);
-      });
+      try {
+        await _db.writeTxn(() async {
+          await _db.recycleBinModels.delete(recycledBook.id);
+        });
+      } catch (_) {
+        // 目录已搬出回收站但回收项没删掉：列表里还留着这条记录，
+        // 再点一次恢复会重复建书并把同一目录再搬一次。
+        // 这里把目录搬回回收站，保持记录与文件一致
+        try {
+          await Directory(targetPath).rename(recycleFolderPath);
+        } catch (moveBackError) {
+          debugPrint('恢复失败后搬回回收站目录失败: $moveBackError');
+        }
+        rethrow;
+      }
       
       // 更新内存数据
       _allRecycledBooks.removeWhere((b) => b.uuid == recycledBook.uuid);

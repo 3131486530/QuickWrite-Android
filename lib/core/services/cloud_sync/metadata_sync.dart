@@ -515,16 +515,33 @@ class MetadataSync {
       final recycleFolderName = const Uuid().v4();
       try {
         final directory = Directory(_joinPath([worksPath, book.title]));
+        final recycleFolderPath = _joinPath([recycleBinPath, recycleFolderName]);
+        bool moved = false;
         if (await directory.exists()) {
-          await directory.rename(
-            _joinPath([recycleBinPath, recycleFolderName]),
-          );
+          await directory.rename(recycleFolderPath);
+          moved = true;
         }
-        await isar.writeTxn(() async {
-          await isar.recycleBinModels.put(
-            RecycleBinModel.fromBookModel(book, recycleFolderName),
-          );
-        });
+        try {
+          await isar.writeTxn(() async {
+            await isar.recycleBinModels.put(
+              RecycleBinModel.fromBookModel(book, recycleFolderName),
+            );
+          });
+        } catch (_) {
+          // 目录已搬进回收站但回收项没写成：书架上还留着这本书的记录，
+          // 内容却已经离开作品目录，回收站里又没有入口，等于彻底不可见。
+          // 这里把目录搬回原位，让本轮同步维持原状、下轮重试
+          if (moved) {
+            try {
+              await Directory(recycleFolderPath).rename(
+                _joinPath([worksPath, book.title]),
+              );
+            } catch (moveBackError) {
+              debugPrint('回收项写入失败后搬回书籍目录失败: $moveBackError');
+            }
+          }
+          rethrow;
+        }
       } catch (e) {
         // 文件夹或回收站记录没能建好：保留书籍元数据，否则书会从书架消失、
         // 内容却留在磁盘上，既没有回收站记录也找不回来
