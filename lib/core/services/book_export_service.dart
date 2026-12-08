@@ -281,7 +281,12 @@ class BookExportService {
       chapters,
       volumes.map((v) => v.uuid).toList(),
     );
-    final chapterFileName = _sanitizeFileName(book.title) + extension;
+    // 与按目录导出保持一致：目标目录里已有同名文件时追加「 (n)」，
+    // 不覆盖用户此前导出的同名书稿
+    final chapterFileName = _resolveUniqueFileNameSync(
+      exportDir,
+      _sanitizeFileName(book.title) + extension,
+    );
     final chapterFilePath = p.join(exportDir, chapterFileName);
 
     if (format == ExportFormat.txt) {
@@ -408,7 +413,10 @@ class BookExportService {
       groupMap.keys.toList(),
     );
     final settingBaseName = _sanitizeFileName('${book.title}（设定）');
-    final settingFileName = settingBaseName + extension;
+    final settingFileName = _resolveUniqueFileNameSync(
+      exportDir,
+      settingBaseName + extension,
+    );
     final settingFilePath = p.join(exportDir, settingFileName);
 
     if (format == ExportFormat.txt) {
@@ -903,8 +911,11 @@ class BookExportService {
     // 读取章节内容
     final content = await _readChapterContent(bookFolderPath, chapter.filePath);
 
-    // 文件名使用章节名
-    final fileName = _sanitizeFileName(chapter.title) + extension;
+    // 文件名使用章节名，重名时追加「 (n)」，不覆盖此前导出的同名文件
+    final fileName = _resolveUniqueFileNameSync(
+      exportDir,
+      _sanitizeFileName(chapter.title) + extension,
+    );
     final filePath = p.join(exportDir, fileName);
 
     if (format == ExportFormat.txt) {
@@ -945,8 +956,11 @@ class BookExportService {
 
     final sortedChapters = _sortChaptersForMerged(chapters, volumeMap.keys.toList());
 
-    // 确定导出文件名
-    final fileName = _sanitizeFileName(volumeName ?? bookTitle) + extension;
+    // 确定导出文件名，重名时追加「 (n)」，不覆盖此前导出的同名文件
+    final fileName = _resolveUniqueFileNameSync(
+      exportDir,
+      _sanitizeFileName(volumeName ?? bookTitle) + extension,
+    );
     final filePath = p.join(exportDir, fileName);
 
     if (format == ExportFormat.txt) {
@@ -1236,7 +1250,10 @@ class BookExportService {
 
     final content = await _readSettingContent(bookFolderPath, settingItem.filePath);
 
-    final fileName = _sanitizeFileName(settingItem.title) + extension;
+    final fileName = _resolveUniqueFileNameSync(
+      exportDir,
+      _sanitizeFileName(settingItem.title) + extension,
+    );
     final filePath = p.join(exportDir, fileName);
 
     if (format == ExportFormat.txt) {
@@ -1286,8 +1303,13 @@ class BookExportService {
 
     final sortedSettings = _sortSettingsForMerged(settingItems, groupMap.keys.toList());
 
-    final mergedBaseName = _sanitizeFileName(groupName != null ? '$groupName（设定）' : '$bookTitle（设定）');
-    final filePath = p.join(exportDir, mergedBaseName + extension);
+    final mergedBaseName = _sanitizeFileName(
+      groupName != null ? '$groupName（设定）' : '$bookTitle（设定）',
+    );
+    final filePath = p.join(
+      exportDir,
+      _resolveUniqueFileNameSync(exportDir, mergedBaseName + extension),
+    );
 
     if (format == ExportFormat.txt) {
       final buffer = StringBuffer();
