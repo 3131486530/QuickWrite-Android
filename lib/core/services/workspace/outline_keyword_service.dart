@@ -95,14 +95,15 @@ class OutlineKeywordService extends ChangeNotifier {
     };
 
     final bool hadEntries = _entries.any((entry) => entry.settingItemUuid == settingItemUuid);
-    final bool changed = await OutlineCompanionStore.instance.updateKeywords(
-      settingItemFilePath,
-      serialized,
-    );
+    final CompanionWriteResult result = await OutlineCompanionStore.instance
+        .updateKeywordsWithResult(settingItemFilePath, serialized);
 
     // 关键词内容未变化时跳过索引重建；
-    // 关键词已清空但索引仍留有该设定项条目时，需要刷新索引将其移除
-    if (changed || (serialized.isEmpty && hadEntries)) {
+    // 关键词已清空但索引仍留有该设定项条目时，需要刷新索引将其移除。
+    // 写盘失败时同样刷新：索引代表编辑器里的当前状态，不刷新会让
+    // 「关键词全局唯一」的冲突校验继续拿旧数据比对
+    if (result != CompanionWriteResult.unchanged ||
+        (serialized.isEmpty && hadEntries)) {
       applySettingKeywords(
         settingItemUuid: settingItemUuid,
         settingItemTitle: settingItemTitle,
@@ -110,7 +111,8 @@ class OutlineKeywordService extends ChangeNotifier {
         nodes: serialized,
       );
     }
-    return true;
+    // 写盘失败必须让调用方知道：关键词只在内存里，重启后就没了
+    return result != CompanionWriteResult.failed;
   }
 
   /// 用最新的节点关键词替换指定设定项在索引中的条目（不写盘）
