@@ -38,7 +38,17 @@ class CustomHighlightService extends ChangeNotifier {
   /// 渲染层据此判断高亮配置是否需要重新解析，无需每次遍历全部词条。
   int _revision = 0;
 
+  /// 最近一次写操作的落盘结果
+  ///
+  /// [_save] 内部吞掉异常并返回 false，界面无法从其它途径得知写入是否成功，
+  /// 这里保留结果供界面在提交后判断是否需要提示失败，避免出现
+  /// 「界面显示已保存、重启后配置丢失」的情况。
+  bool _lastSaveSucceeded = true;
+
   int get revision => _revision;
+
+  /// 最近一次写操作是否已成功落盘
+  bool get lastSaveSucceeded => _lastSaveSucceeded;
 
   /// 获取当前配置（只读）
   CustomHighlightConfig get config => _config;
@@ -136,12 +146,26 @@ class CustomHighlightService extends ChangeNotifier {
     }
   }
 
+  /// 应用一份新配置并落盘
+  ///
+  /// 写入失败时把内存配置还原为改动前的状态：否则界面会按未持久化的配置
+  /// 渲染高亮，用户以为已经生效，重启后却全部丢失。
+  Future<bool> _commit(CustomHighlightConfig next) async {
+    final previous = _config;
+    _config = next;
+    final saved = await _save();
+    if (!saved) {
+      _config = previous;
+    }
+    _lastSaveSucceeded = saved;
+    notifyListeners();
+    return saved;
+  }
+
   /// 更新启用状态
   Future<void> setEnabled(bool value) async {
     if (_config.enabled == value) return;
-    _config = _config.copyWith(enabled: value);
-    await _save();
-    notifyListeners();
+    await _commit(_config.copyWith(enabled: value));
   }
 
   /// 按 id 查找分组，不存在时返回 null
@@ -155,6 +179,7 @@ class CustomHighlightService extends ChangeNotifier {
   /// 新增分组，返回新分组的 id
   ///
   /// [items] 中非法的正则表达式会被丢弃，不写入配置。
+  /// 写入失败时返回空字符串：此时分组并未真正落地，调用方不应继续进入编辑页。
   Future<String> addGroup({
     String name = '',
     String colorHex = CustomHighlightGroup.defaultColorHex,
@@ -165,12 +190,12 @@ class CustomHighlightService extends ChangeNotifier {
       colorHex: colorHex,
       items: _sanitizeItems(items),
     );
-    _config = _config.copyWith(
-      groups: <CustomHighlightGroup>[..._config.groups, group],
+    final saved = await _commit(
+      _config.copyWith(
+        groups: <CustomHighlightGroup>[..._config.groups, group],
+      ),
     );
-    await _save();
-    notifyListeners();
-    return group.id;
+    return saved ? group.id : '';
   }
 
   /// 修改分组名称与颜色
@@ -190,18 +215,14 @@ class CustomHighlightService extends ChangeNotifier {
 
     final newGroups = List<CustomHighlightGroup>.from(_config.groups);
     newGroups[index] = current.copyWith(name: name, colorHex: colorHex);
-    _config = _config.copyWith(groups: newGroups);
-    await _save();
-    notifyListeners();
+    await _commit(_config.copyWith(groups: newGroups));
   }
 
   /// 删除分组（组内词条一并删除）
   Future<void> removeGroup(String id) async {
     final newGroups = _config.groups.where((g) => g.id != id).toList();
     if (newGroups.length == _config.groups.length) return;
-    _config = _config.copyWith(groups: newGroups);
-    await _save();
-    notifyListeners();
+    await _commit(_config.copyWith(groups: newGroups));
   }
 
   /// 调整分组顺序，[delta] 为 -1 上移、1 下移
@@ -213,9 +234,7 @@ class CustomHighlightService extends ChangeNotifier {
     final newGroups = List<CustomHighlightGroup>.from(_config.groups);
     final group = newGroups.removeAt(index);
     newGroups.insert(target, group);
-    _config = _config.copyWith(groups: newGroups);
-    await _save();
-    notifyListeners();
+    await _commit(_config.copyWith(groups: newGroups));
   }
 
   /// 覆盖某个分组的词库
@@ -252,9 +271,7 @@ class CustomHighlightService extends ChangeNotifier {
 
     final newGroups = List<CustomHighlightGroup>.from(_config.groups);
     newGroups[index] = current.copyWith(items: filtered);
-    _config = _config.copyWith(groups: newGroups);
-    await _save();
-    notifyListeners();
+    await _commit(_config.copyWith(groups: newGroups));
     return invalidCount;
   }
 
@@ -274,9 +291,7 @@ class CustomHighlightService extends ChangeNotifier {
       ));
     }
 
-    _config = _config.copyWith(groups: cleaned);
-    await _save();
-    notifyListeners();
+    await _commit(_config.copyWith(groups: cleaned));
   }
 
   /// 过滤空词条、同组重名与非法正则
