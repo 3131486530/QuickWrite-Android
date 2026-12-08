@@ -8577,10 +8577,12 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 将局部偏移量转换为全局偏移量
     final nodesWithOffsets = _flattenAllWithOffsets();
-    final nodeEntry = nodesWithOffsets.firstWhere(
-      (e) => e.node.id == focusedId,
-      orElse: () => (node: _roots.first, startOffset: 0),
-    );
+    // 焦点节点可能刚被删除或折叠而暂时不在扁平列表中，此时按偏移 0 处理：
+    // 不能退回 _roots.first——空大纲时它会抛 StateError，非空时会把选区算到别处
+    final int entryIndex =
+        nodesWithOffsets.indexWhere((e) => e.node.id == focusedId);
+    if (entryIndex < 0) return const TextSelection.collapsed(offset: 0);
+    final nodeEntry = nodesWithOffsets.elementAt(entryIndex);
     return TextSelection(
       baseOffset: nodeEntry.startOffset + localSelection.baseOffset,
       extentOffset: nodeEntry.startOffset + localSelection.extentOffset,

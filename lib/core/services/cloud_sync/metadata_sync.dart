@@ -113,10 +113,15 @@ class MetadataSync {
       _snapshotCache.clear();
     }
 
+    // 本地书库整体丢失（数据库被重建、初始化未完成）时不能推导删除：
+    // 此时本地「没有实体」不是用户删除，推上去就会清空云端全部书籍与章节
+    final bool libraryLooksLost = await _libraryLooksLost(isar);
+
     final outcome = await _merger.merge(
       isar: isar,
       remote: remote.combined,
       baselineKeys: _effectiveBaselineKeys(),
+      allowBaselineDeletions: !libraryLooksLost,
     );
 
     // 先安置被移除实体的正文文件，再删除实体本身
@@ -174,6 +179,40 @@ class MetadataSync {
     keepOnlyLanded(kDictsCollection, dictSyncKeyOf);
     keepOnlyLanded(kThemesCollection, themeSyncKeyOf);
     return baselines;
+  }
+
+  /// 判断本地书库是否整体丢失
+  ///
+  /// 判断依据是「本地书籍表为空，但书库目录下仍有书籍文件夹」：
+  /// - 数据库被重建、迁移或初始化未完成时，表里读不到任何书，磁盘上的稿件却还在；
+  /// - 用户真的把书删光时，删除流程会把书籍文件夹移入回收站，目录下不会留下文件夹。
+  ///
+  /// 只有前者需要跳过删除判定，后者必须照常把删除记录推到云端，否则云端数据
+  /// 会在下一轮同步被还原回本地。
+  Future<bool> _libraryLooksLost(Isar isar) async {
+    final int bookCount = await isar.bookModels.count();
+    if (bookCount > 0) return false;
+
+    final String booksPath = await AppPaths.instance.getBooksPath();
+    final Directory booksDir = Directory(booksPath);
+    if (!await booksDir.exists()) return false;
+
+    try {
+      await for (final entity in booksDir.list(followLinks: false)) {
+        if (entity is! Directory) continue;
+        final String name = entity.path.split(Platform.pathSeparator).last;
+        // 隐藏目录与临时目录不代表书库内容
+        if (name.isEmpty || name.startsWith('.')) continue;
+        debugPrint('[MetadataSync] 书籍表为空但书库目录仍有书籍文件夹: $name，'
+            '本轮跳过删除判定');
+        return true;
+      }
+    } on FileSystemException catch (e) {
+      // 目录无法读取时无法判断，按正常删除处理，避免删除记录永远推不上去
+      debugPrint('[MetadataSync] 检查书库目录失败: $e');
+      return false;
+    }
+    return false;
   }
 
   // ================= 远端读取 =================
@@ -317,13 +356,26 @@ class MetadataSync {
       final entities = outcome.localRemovals[type.name];
       if (entities == null || entities.isEmpty) continue;
 
-      await _disposeRemovedContent(isar, type.name, entities);
+      // 正文或书籍文件夹没能安置到回收站的实体不能删：删掉元数据只会留下
+      // 无主文件，书架上又看不到，用户既找不回也没法清理。
+      // 这类实体保留在本地，下一轮同步会再尝试安置一次。
+      final Set<String> strandedKeys =
+          await _disposeRemovedContent(isar, type.name, entities);
 
-      final keys = {for (final entity in entities) type.keyOf(entity)};
+      final keys = {
+        for (final entity in entities)
+          if (!strandedKeys.contains(type.keyOf(entity))) type.keyOf(entity),
+      };
+      if (keys.isEmpty) {
+        debugPrint('[MetadataSync] ${type.name} 有 ${entities.length} 个实体'
+            '未能移入回收站，本轮保留本地数据');
+        continue;
+      }
+
       await isar.writeTxn(() async {
         await type.deleteByKeys(isar, keys);
       });
-      removalCount += entities.length;
+      removalCount += keys.length;
     }
 
     return removalCount;
@@ -332,38 +384,40 @@ class MetadataSync {
   // ================= 正文安置 =================
 
   /// 在删除实体前安置其正文文件
-  Future<void> _disposeRemovedContent(
+  ///
+  /// 返回未能成功安置的实体标识，返回空集合表示全部安置完成。
+  Future<Set<String>> _disposeRemovedContent(
     Isar isar,
     String collection,
     List<Map<String, dynamic>> entities,
   ) async {
     switch (collection) {
       case kChaptersCollection:
-        await _recycleChapters(isar, entities);
+        return _recycleChapters(isar, entities);
       case kSettingItemsCollection:
-        await _recycleSettingItems(isar, entities);
+        return _recycleSettingItems(isar, entities);
       case kBooksCollection:
-        await _recycleBooks(isar, entities);
+        return _recycleBooks(isar, entities);
+      default:
+        return const <String>{};
     }
   }
 
   /// 将章节正文移入回收站
-  Future<void> _recycleChapters(
+  Future<Set<String>> _recycleChapters(
     Isar isar,
     List<Map<String, dynamic>> entities,
   ) async {
     final worksPath = await AppPaths.instance.getBooksPath();
     final recycleService = RecycleItemService.instance..initialize(isar);
-
-    // 书籍标题与分卷名称仅用于回收站展示，缺失时留空
     final titleByBookUuid = await _bookTitles(isar);
     final nameByVolumeUuid = await _volumeNames(isar);
-
+    final stranded = <String>{};
     for (final json in entities) {
       final chapter = ChapterModel.fromJson(json);
       final bookTitle = titleByBookUuid[chapter.bookUuid];
+      // 书本轮也在删除时，整个文件夹已随书移入回收站，正文无需单独安置
       if (bookTitle == null || chapter.filePath.isEmpty) continue;
-
       final bool moved = await recycleService.moveChapterToRecycleBin(
         chapter: chapter,
         bookTitle: bookTitle,
@@ -375,33 +429,36 @@ class MetadataSync {
           relativePathToPlatform(chapter.filePath),
         ]),
       );
-
       // 章节已移入回收站，其光标位置缓存不再有意义
       if (moved) {
         await ChapterCursorCacheService.instance.removeChapter(
           bookUuid: chapter.bookUuid,
           chapterUuid: chapter.uuid,
         );
+      } else {
+        // 正文没能移入回收站：保留章节元数据，避免正文变成无主文件
+        debugPrint('章节正文移入回收站失败，保留章节元数据: ${chapter.uuid}');
+        stranded.add(chapter.uuid);
       }
     }
+    return stranded;
   }
 
   /// 将设定项正文移入回收站
-  Future<void> _recycleSettingItems(
+  Future<Set<String>> _recycleSettingItems(
     Isar isar,
     List<Map<String, dynamic>> entities,
   ) async {
     final worksPath = await AppPaths.instance.getBooksPath();
     final recycleService = RecycleItemService.instance..initialize(isar);
-
     final titleByBookUuid = await _bookTitles(isar);
     final nameByGroupUuid = await _settingGroupNames(isar);
-
+    final stranded = <String>{};
     for (final json in entities) {
       final item = SettingItemModel.fromJson(json);
       final bookTitle = titleByBookUuid[item.bookUuid];
+      // 书本轮也在删除时，整个文件夹已随书移入回收站，设定文件无需单独安置
       if (bookTitle == null || item.filePath.isEmpty) continue;
-
       final bool moved = await recycleService.moveSettingItemToRecycleBin(
         item: item,
         bookTitle: bookTitle,
@@ -413,32 +470,36 @@ class MetadataSync {
           relativePathToPlatform(item.filePath),
         ]),
       );
-
       // 设定项已移入回收站，其上次编辑节点缓存不再有意义
       if (moved) {
         await OutlineLastEditCacheService.instance.removeSettingItem(
           bookUuid: item.bookUuid,
           settingItemUuid: item.uuid,
         );
+      } else {
+        // 设定文件没能移入回收站：保留设定项元数据，避免文件变成无主内容
+        debugPrint('设定文件移入回收站失败，保留设定项元数据: ${item.uuid}');
+        stranded.add(item.uuid);
       }
     }
+    return stranded;
   }
 
   /// 将书籍文件夹移入回收站
   ///
   /// 与本地删除书籍的做法保持一致：建立回收站记录并移动整个文件夹。
-  /// 文件夹移动失败时不做任何删除，只记录提示，避免稿件内容被抹掉
-  Future<void> _recycleBooks(
+  /// 文件夹移动失败时返回该书标识，调用方据此保留书籍元数据，
+  /// 避免书从书架消失、内容却留在磁盘上而无从恢复
+  Future<Set<String>> _recycleBooks(
     Isar isar,
     List<Map<String, dynamic>> entities,
   ) async {
     final worksPath = await AppPaths.instance.getBooksPath();
     final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-
+    final stranded = <String>{};
     for (final json in entities) {
       final book = BookModel.fromJson(json);
       if (book.title.isEmpty) continue;
-
       final recycleFolderName = const Uuid().v4();
       try {
         final directory = Directory(_joinPath([worksPath, book.title]));
@@ -447,16 +508,19 @@ class MetadataSync {
             _joinPath([recycleBinPath, recycleFolderName]),
           );
         }
-
         await isar.writeTxn(() async {
           await isar.recycleBinModels.put(
             RecycleBinModel.fromBookModel(book, recycleFolderName),
           );
         });
       } catch (e) {
-        debugPrint('书籍文件夹移入回收站失败，已保留原文件夹: $e');
+        // 文件夹或回收站记录没能建好：保留书籍元数据，否则书会从书架消失、
+        // 内容却留在磁盘上，既没有回收站记录也找不回来
+        debugPrint('书籍文件夹移入回收站失败，本轮保留书籍元数据: $e');
+        stranded.add(book.uuid);
       }
     }
+    return stranded;
   }
 
   // ================= 远端回写 =================

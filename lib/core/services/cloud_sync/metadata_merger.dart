@@ -55,10 +55,14 @@ class MetadataMerger {
   /// [isar] 应用数据库实例
   /// [remote] 远端快照
   /// [baselineKeys] 上次同步完成时各集合的存活实体标识
+  /// [allowBaselineDeletions] 为 false 时不推导任何本地删除，只做
+  /// 「远端 → 本地」的补齐。调用方在判定本地数据库疑似重建（或整体丢失）时
+  /// 传入 false，避免把「本地没有实体」当成用户删除而清空云端数据。
   Future<MetadataMergeOutcome> merge({
     required Isar isar,
     required MetadataSnapshot remote,
     required Map<String, Set<String>> baselineKeys,
+    bool allowBaselineDeletions = true,
   }) async {
     final now = DateTime.now();
     final upserts = <String, List<Map<String, dynamic>>>{};
@@ -88,30 +92,17 @@ class MetadataMerger {
       localByType[type.name] = entities;
     }
 
-    // 第二阶段：判断本地数据库是否整体异常（重建、尚未完成初始化）。
+    // 第二阶段：删除判定只在两种情况下降级为「仅远端 → 本地补齐」，
+    // 其余情况一律照常推导删除：
+    // 1. 调用方判定本地书库整体丢失（数据库被重建/初始化未完成）；
+    // 2. 该集合本轮读取或标识解析失败。
     //
-    // 只把「所有集合都读不出实体」或「多个原本非空的集合同时整体为空」视为异常；
-    // 单个集合被用户删光、或一个集合里超过一半条目被批量删除，都是正常的删除
-    // 行为，必须照常推送删除记录——否则云端数据会在下一轮同步被还原回来，
-    // 出现「删掉的主题/分组自己复活」。
-    final bool allLocalEmpty = kMetadataEntityTypes.every(
-      (type) =>
-          (localByType[type.name] ?? const <Map<String, dynamic>>[]).isEmpty,
-    );
-    var emptyBaselineCollections = 0;
-    for (final type in kMetadataEntityTypes) {
-      final baseline = baselineKeys[type.name] ?? const <String>{};
-      if (baseline.isEmpty) continue;
-      if (loadFailedTypes.contains(type.name)) continue;
-      if ((localByType[type.name] ?? const <Map<String, dynamic>>[]).isEmpty) {
-        emptyBaselineCollections++;
-      }
-    }
-    final bool databaseLooksReset = allLocalEmpty || emptyBaselineCollections >= 2;
-    if (databaseLooksReset) {
+    // 不再用「多个集合同时为空」这类数量启发式：用户删光所有书、清空所有卷章时
+    // 同样会出现多个集合同时为空，一旦降级跳过，删除记录就永远推不上去，
+    // 云端数据会在下一轮同步被还原回本地，表现为「删掉的书/卷/章自己复活」。
+    if (!allowBaselineDeletions) {
       debugPrint(
-        '[MetadataMerger] 本地数据库疑似重建（基线非空却整体为空的集合 '
-        '$emptyBaselineCollections 个），本轮跳过删除判定，仅按远端结果补齐',
+        '[MetadataMerger] 调用方判定本地书库整体丢失，本轮跳过删除判定，仅按远端结果补齐',
       );
     }
 
@@ -120,7 +111,7 @@ class MetadataMerger {
       final localEntities =
           localByType[type.name] ?? const <Map<String, dynamic>>[];
       final bool skipBaselineDeletions =
-          databaseLooksReset || loadFailedTypes.contains(type.name);
+          !allowBaselineDeletions || loadFailedTypes.contains(type.name);
 
       final result = mergeCollection(
         type: type,
