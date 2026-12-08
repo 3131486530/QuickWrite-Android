@@ -2817,9 +2817,16 @@ class OutlineEditorState extends State<OutlineEditor>
     final OutlineNode? node = _findNode(nodeId);
     if (node == null || node.imageFileName.isEmpty) return;
 
+    // 删除图片必须进入撤销栈：伴生数据保存后 [_cleanupImages] 会物理删除
+    // 不再被引用的图片文件，且删除随云同步推送到其它设备，误触后无法找回。
+    // 进入撤销栈后节点状态可整体回滚，撤销恢复的引用会让清理逻辑放行该文件。
+    _undoManager.beginBatch();
     _discardedImageFileNames.add(node.imageFileName);
     setState(() => node.imageFileName = '');
+    _undoManager.endBatch(description: '删除图片');
     _notifyContentChanged();
+    // 图片移除后焦点无处安放，交还编辑器，保证可以立即撤销
+    _restoreEditorFocusIfIdle();
   }
 
   /// 清理不再被引用的图片文件

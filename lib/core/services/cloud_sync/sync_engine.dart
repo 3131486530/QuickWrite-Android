@@ -141,70 +141,84 @@ class SyncEngine {
 
     // 确认通过后再执行不可逆的远端清理。
     // 先按回收站记录清理具体文件，再删除整本书的正文目录
-    final removedRemoteKeys = await _deleteRecycledRemoteFiles(
-      isar: isar,
-      remoteFiles: {for (final file in remoteFiles) file.key: file},
-    );
-    // 计划建立在清理前的远端清单上：刚被删掉的残留文件仍留在计划里，
-    // 继续按计划下载只会拿到 404 并把本次同步标成失败，故剔除后重建计划
-    final SyncPlan effectivePlan = removedRemoteKeys.isEmpty
-        ? plan
-        : _planFrom(
-            index,
-            [
-              for (final file in remoteFiles)
-                if (!removedRemoteKeys.contains(file.key)) file,
-            ],
-          );
-    final deletedBookDirCount = await _metadataSync.deleteBookDirs(
-      deletableBookDirs,
-    );
+    try {
+      final removedRemoteKeys = await _deleteRecycledRemoteFiles(
+        isar: isar,
+        remoteFiles: {for (final file in remoteFiles) file.key: file},
+      );
+      // 计划建立在清理前的远端清单上：刚被删掉的残留文件仍留在计划里，
+      // 继续按计划下载只会拿到 404 并把本次同步标成失败，故剔除后重建计划
+      final SyncPlan effectivePlan = removedRemoteKeys.isEmpty
+          ? plan
+          : _planFrom(
+              index,
+              [
+                for (final file in remoteFiles)
+                  if (!removedRemoteKeys.contains(file.key)) file,
+              ],
+            );
+      final deletedBookDirCount = await _metadataSync.deleteBookDirs(
+        deletableBookDirs,
+      );
 
-    // 服务端开始限流时置位，用于提前停止派发新任务
-    var rateLimited = false;
-    final tasks = <Future<SyncOutcome> Function()>[];
-    for (final item in effectivePlan.items) {
-      tasks.add(() async {
-        final outcome = await _runItem(item, index);
-        if (!outcome.success && outcome.rateLimited) rateLimited = true;
-        return outcome;
-      });
+      // 服务端开始限流时置位，用于提前停止派发新任务
+      var rateLimited = false;
+      final tasks = <Future<SyncOutcome> Function()>[];
+      for (final item in effectivePlan.items) {
+        tasks.add(() async {
+          final outcome = await _runItem(item, index);
+          if (!outcome.success && outcome.rateLimited) rateLimited = true;
+          return outcome;
+        });
+      }
+
+      final outcomes = await _runWithLimit(
+        tasks,
+        _maxConcurrency,
+        // 限流后不再派发新任务，已在传输的文件照常传完，
+        // 没轮到的项走下面的 abortedKeys 记录，下次同步自动重新纳入
+        () => rateLimited,
+        onProgress: onProgress,
+      );
+      // 限流后不再派发新任务，计划里没轮到的那批要记下键：
+      // 只报「还剩 N 个」时用户无法判断是不是某个重要文件被跳过了
+      final doneKeys = {for (final outcome in outcomes) outcome.key};
+      final abortedKeys = [
+        for (final item in effectivePlan.items)
+          if (!doneKeys.contains(item.key)) item.key,
+      ];
+      final integrityMissingKeys = await _applyUploadBaselines(
+        effectivePlan,
+        outcomes,
+      );
+      // 扫描阶段可能更新了章节正文的哈希缓存，统一落盘以便下次同步直接复用
+      await _stateStore.save();
+
+      return SyncSummary(
+        outcomes: outcomes,
+        abortedCount: effectivePlan.items.length - outcomes.length,
+        abortedKeys: abortedKeys,
+        metadataUpsertCount: metadataResult.upsertCount,
+        metadataRemovalCount: metadataResult.removalCount,
+        metadataRemoteFileCount: metadataResult.remoteFileCount,
+        deletedBookDirCount: deletedBookDirCount,
+        risk: risk,
+        integrityIssueCount: integrityMissingKeys.length,
+        integrityMissingKeys: integrityMissingKeys,
+      );
+    } catch (_) {
+      // 执行阶段中途失败（远端清理、传输、基线写回任一步抛异常）时，
+      // 本次已上传的文件基线与扫描得到的章节哈希缓存只存在内存里。
+      // 直接抛出会让这些记录全部丢失，下次同步把已经传完的文件重新上传一遍，
+      // 在坚果云这种按请求数限流的平台上很容易再次触发限流。
+      // 这里先落盘再抛出，保留错误语义的同时不丢掉已完成的进度。
+      try {
+        await _stateStore.save();
+      } catch (saveError) {
+        debugPrint('同步失败后保存同步状态失败: $saveError');
+      }
+      rethrow;
     }
-
-    final outcomes = await _runWithLimit(
-      tasks,
-      _maxConcurrency,
-      // 限流后不再派发新任务，已在传输的文件照常传完，
-      // 没轮到的项走下面的 abortedKeys 记录，下次同步自动重新纳入
-      () => rateLimited,
-      onProgress: onProgress,
-    );
-    // 限流后不再派发新任务，计划里没轮到的那批要记下键：
-    // 只报「还剩 N 个」时用户无法判断是不是某个重要文件被跳过了
-    final doneKeys = {for (final outcome in outcomes) outcome.key};
-    final abortedKeys = [
-      for (final item in effectivePlan.items)
-        if (!doneKeys.contains(item.key)) item.key,
-    ];
-    final integrityMissingKeys = await _applyUploadBaselines(
-      effectivePlan,
-      outcomes,
-    );
-    // 扫描阶段可能更新了章节正文的哈希缓存，统一落盘以便下次同步直接复用
-    await _stateStore.save();
-
-    return SyncSummary(
-      outcomes: outcomes,
-      abortedCount: effectivePlan.items.length - outcomes.length,
-      abortedKeys: abortedKeys,
-      metadataUpsertCount: metadataResult.upsertCount,
-      metadataRemovalCount: metadataResult.removalCount,
-      metadataRemoteFileCount: metadataResult.remoteFileCount,
-      deletedBookDirCount: deletedBookDirCount,
-      risk: risk,
-      integrityIssueCount: integrityMissingKeys.length,
-      integrityMissingKeys: integrityMissingKeys,
-    );
   }
 
   // ================= 内部实现 =================

@@ -2685,7 +2685,7 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       final success = await saveChapterContent(chapter, content);
 
       if (success) {
-        tab.isModified = false;
+        _markTabSavedIfUnchanged(tab, content);
         notifyListeners();
       }
 
@@ -2723,7 +2723,7 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       if (success) {
         // 关键词、关联、备注与图片等伴生数据随设定文件一同落盘
         await outlineState.saveCompanionData();
-        tab.isModified = false;
+        _markTabSavedIfUnchanged(tab, content);
         notifyListeners();
       }
 
@@ -2779,7 +2779,7 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
 
           if (success) {
             chaptersSaved = true;
-            tab.isModified = false;
+            _markTabSavedIfUnchanged(tab, content);
             savedCount++;
           } else {
             // 写盘失败不能静默跳过：批量保存后界面不会再提示，
@@ -2826,7 +2826,7 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
           if (success) {
             // 关键词、关联、备注与图片等伴生数据随设定文件一同落盘
             await outlineState.saveCompanionData();
-            tab.isModified = false;
+            _markTabSavedIfUnchanged(tab, content);
             savedCount++;
           } else {
             _reportTabSaveBlocked(tab, '保存失败');
@@ -2847,6 +2847,34 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     }
 
     return savedCount;
+  }
+
+  /// 保存成功后回写「未修改」标记
+  ///
+  /// 写盘是异步的，期间用户可能继续输入。若无条件清掉 isModified，
+  /// 这段在写盘过程中新输入的内容就会被当成已保存：既不会触发下一次
+  /// 自动保存，关闭时也不会提示，进程被杀即丢失。这里按「本次写入的内容
+  /// 是否仍是当前内容」决定标记，发现已经变了就保留已修改状态并重新安排保存。
+  void _markTabSavedIfUnchanged(EditorTab tab, String savedContent) {
+    String? current;
+    try {
+      if (tab.type == EditorTabType.chapter) {
+        current = tab.textController?.text;
+      } else {
+        final state = tab.editorKey.currentState;
+        if (state is OutlineEditorState) current = state.serializeToText();
+      }
+    } catch (_) {
+      // 控制器已释放等情况无法比对，按原行为视为已保存
+      current = null;
+    }
+    if (current == null || current == savedContent) {
+      tab.isModified = false;
+      return;
+    }
+    // 写盘期间又有新输入：保留已修改标记，并重新安排一次自动保存
+    tab.isModified = true;
+    triggerAutoSave(recordActivity: false);
   }
 
   // ================= 自动保存方法 =================
@@ -2910,7 +2938,7 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
             reloadChapters: false,
           );
           if (success) {
-            tab.isModified = false;
+            _markTabSavedIfUnchanged(tab, content);
           }
         } catch (e) {
           debugPrint('自动保存失败: ${tab.title}, 错误: $e');
@@ -2948,7 +2976,7 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
           if (success) {
             // 关键词、关联、备注与图片等伴生数据随设定文件一同落盘
             await outlineState.saveCompanionData();
-            tab.isModified = false;
+            _markTabSavedIfUnchanged(tab, content);
           }
         } catch (e) {
           debugPrint('自动保存大纲失败: ${tab.title}, 错误: $e');
