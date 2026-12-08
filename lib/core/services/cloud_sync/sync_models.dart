@@ -5,6 +5,8 @@
 /// 例如 `books/{书籍UUID}/chapters/{章节UUID}.txt`，与本地书名无关
 library;
 
+import 'dart:io';
+
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 
@@ -811,6 +813,46 @@ class SyncReport {
           ? const <SyncConflictCopy>[]
           : remainingCopies,
       failures: failures,
+    );
+  }
+
+  /// 只保留磁盘上确实还存在的冲突副本
+  ///
+  /// 副本会被跨轮接手：用户把副本删掉、或已经用它替换回正式文件之后，路径若继续
+  /// 留在报告里，份数就会一轮轮只增不减，设置页长期挂着点开也找不到的条目。
+  /// 因此接手前先按文件实存情况收敛一次，避免报告与实际磁盘脱节
+  SyncReport withExistingConflictCopies() {
+    if (conflictCopies.isEmpty && conflictCopyPaths.isEmpty) return this;
+    bool alive(String path) {
+      try {
+        return File(path).existsSync();
+      } catch (_) {
+        // 路径非法或所在卷暂不可读时按不存在处理：
+        // 宁可少报一条副本，也不要长期虚报一份处理不了的文件
+        return false;
+      }
+    }
+
+    final keptCopies = [
+      for (final copy in conflictCopies)
+        if (alive(copy.copyPath)) copy,
+    ];
+    final keptPaths = <String>{
+      for (final path in conflictCopyPaths)
+        if (alive(path)) path,
+      for (final copy in keptCopies) copy.copyPath,
+    }.toList(growable: false);
+    if (keptCopies.length == conflictCopies.length &&
+        keptPaths.length == conflictCopyPaths.length) {
+      return this;
+    }
+    return _copyWith(
+      // 份数按收敛后的实际条数算，路径列表与成对明细保持同一批副本
+      conflictCount: keptCopies.isNotEmpty
+          ? keptCopies.length
+          : keptPaths.length,
+      conflictCopyPaths: keptPaths,
+      conflictCopies: keptCopies,
     );
   }
 
