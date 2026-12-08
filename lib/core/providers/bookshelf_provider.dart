@@ -435,6 +435,9 @@ class BookshelfProvider extends ChangeNotifier {
     final originalOrderIndexes = <String, int>{
       for (final book in _allBooks) book.uuid: book.orderIndex,
     };
+    final originalOrderUpdatedAts = <String, DateTime?>{
+      for (final book in _allBooks) book.uuid: book.orderUpdatedAt,
+    };
     for (var book in _allBooks) {
       book.orderIndex++;
       book.orderUpdatedAt = now;
@@ -454,12 +457,24 @@ class BookshelfProvider extends ChangeNotifier {
       ..orderIndex = 0; // 新书放在网格的最前面
 
     // 存入 Isar 数据库（新书 + 更新后的旧书序号）
-    await _isar.writeTxn(() async {
-      await _isar.bookModels.put(newBook);
-      if (_allBooks.isNotEmpty) {
-        await _isar.bookModels.putAll(_allBooks);
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.bookModels.put(newBook);
+        if (_allBooks.isNotEmpty) {
+          await _isar.bookModels.putAll(_allBooks);
+        }
+      });
+    } catch (e) {
+      // 写库失败：把内存里改过的序号与排序时间还原，否则书架顺序留在
+      // 已整体 +1 的状态，后面任何一次成功写库都会把这个错误顺序固化下来
+      for (final book in _allBooks) {
+        final int? originalIndex = originalOrderIndexes[book.uuid];
+        if (originalIndex != null) book.orderIndex = originalIndex;
+        book.orderUpdatedAt = originalOrderUpdatedAts[book.uuid];
       }
-    });
+      debugPrint('新建书籍写入数据库失败: $e');
+      rethrow;
+    }
 
     // 更新内存数据并通知 UI 重绘
     _allBooks.insert(0, newBook);
@@ -487,8 +502,10 @@ class BookshelfProvider extends ChangeNotifier {
     
     // 先把所有现有书的 orderIndex +1，腾出第一个位置，并记录原始序号用于失败回滚
     final originalOrderIndexes = <String, int>{};
+    final originalOrderUpdatedAts = <String, DateTime?>{};
     for (var book in _allBooks) {
       originalOrderIndexes[book.uuid] = book.orderIndex;
+      originalOrderUpdatedAts[book.uuid] = book.orderUpdatedAt;
       book.orderIndex++;
       book.orderUpdatedAt = now;
     }
@@ -544,6 +561,7 @@ class BookshelfProvider extends ChangeNotifier {
       for (var book in _allBooks) {
         final original = originalOrderIndexes[book.uuid];
         if (original != null) book.orderIndex = original;
+        book.orderUpdatedAt = originalOrderUpdatedAts[book.uuid];
       }
       debugPrint('导入书籍写入数据库失败: $e');
       rethrow;

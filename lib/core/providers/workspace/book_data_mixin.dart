@@ -627,9 +627,19 @@ mixin BookDataMixin on WorkspaceStateBase {
       ..updatedAt = DateTime.now();
 
     // 创建章节文件
+    String? createdFilePath;
     try {
       final fullPath = getChapterFilePath(chapter);
-      final file = File(fullPath);
+      // 目录里可能已经有一个同名文件（上次写库失败留下的孤儿，或导入、同步
+      // 残留的正文），直接 writeAsString 会把那份内容清空，这里另取不冲突的名字
+      final ({String path, int suffix}) target = _resolveUniqueTargetPath(
+        desiredPath: fullPath,
+        currentPath: '',
+      );
+      if (target.suffix > 1) {
+        chapter.filePath = _withNameSuffix(chapter.filePath, target.suffix);
+      }
+      final file = File(target.path);
       final parentDir = file.parent;
       if (!await parentDir.exists()) {
         await parentDir.create(recursive: true);
@@ -639,21 +649,43 @@ mixin BookDataMixin on WorkspaceStateBase {
           SettingsService.instance.isFullWidthSpaceIndentEnabled;
       final initialContent = useCharIndent ? '\u{3000}\u{3000}' : '';
       await file.writeAsString(initialContent);
+      createdFilePath = target.path;
     } catch (e) {
       debugPrint('创建章节文件失败: $e');
       return null;
     }
 
-    // 写入数据库
-    await _isar.writeTxn(() async {
-      await _isar.chapterModels.put(chapter);
+    // 写入数据库：写不进去就把刚建的文件删掉，否则目录里会多一个列表里
+    // 查不到的孤儿正文，下次新建同标题章节还得绕开它
+    final DateTime? oldBookUpdatedAt = _currentBook?.updatedAt;
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.chapterModels.put(chapter);
 
-      // 更新书籍修改时间
-      if (_currentBook != null) {
-        _currentBook!.updatedAt = DateTime.now();
-        await _isar.bookModels.put(_currentBook!);
+        // 更新书籍修改时间
+        if (_currentBook != null) {
+          _currentBook!.updatedAt = DateTime.now();
+          await _isar.bookModels.put(_currentBook!);
+        }
+      });
+    } catch (e) {
+      debugPrint('写入章节记录失败: $e');
+      final String? path = createdFilePath;
+      try {
+        if (path != null) {
+          final File file = File(path);
+          if (await file.exists()) {
+            await file.delete();
+          }
+        }
+      } catch (deleteError) {
+        debugPrint('清理未入库的章节文件失败: $deleteError');
       }
-    });
+      if (_currentBook != null && oldBookUpdatedAt != null) {
+        _currentBook!.updatedAt = oldBookUpdatedAt;
+      }
+      return null;
+    }
 
     // 刷新章节列表
     await _loadChapters();
@@ -1327,19 +1359,35 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 创建分卷目录
     final chaptersDir = '$bookFolderPath${Platform.pathSeparator}chapters';
     final volumeDir = Directory('$chaptersDir${Platform.pathSeparator}${_sanitizeFileName(volumeName)}');
+    bool createdDir = false;
     try {
       if (!await volumeDir.exists()) {
         await volumeDir.create(recursive: true);
+        createdDir = true;
       }
     } catch (e) {
       debugPrint('创建分卷目录失败: $e');
       return null;
     }
 
-    // 写入数据库
-    await _isar.writeTxn(() async {
-      await _isar.volumeModels.put(volume);
-    });
+    // 写入数据库：写不进去就把刚建的空目录清掉，避免留下没有记录的空分卷目录
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.volumeModels.put(volume);
+      });
+    } catch (e) {
+      debugPrint('写入分卷记录失败: $e');
+      if (createdDir) {
+        try {
+          if (await volumeDir.exists()) {
+            await volumeDir.delete(recursive: true);
+          }
+        } catch (deleteError) {
+          debugPrint('清理未入库的分卷目录失败: $deleteError');
+        }
+      }
+      rethrow;
+    }
 
     // 刷新分卷列表
     await _loadVolumes();
@@ -2010,29 +2058,59 @@ mixin BookDataMixin on WorkspaceStateBase {
       ..updatedAt = DateTime.now();
 
     // 创建设定项文件
+    String? createdFilePath;
     try {
       final fullPath = getSettingItemFilePath(item);
-      final file = File(fullPath);
+      // 同名文件可能来自上次写库失败的残留或导入遗留，直接覆盖会清空那份正文
+      final ({String path, int suffix}) target = _resolveUniqueTargetPath(
+        desiredPath: fullPath,
+        currentPath: '',
+      );
+      if (target.suffix > 1) {
+        item.filePath = _withNameSuffix(item.filePath, target.suffix);
+      }
+      final file = File(target.path);
       final parentDir = file.parent;
       if (!await parentDir.exists()) {
         await parentDir.create(recursive: true);
       }
       await file.writeAsString('');
+      createdFilePath = target.path;
     } catch (e) {
       debugPrint('创建设定项文件失败: $e');
       return null;
     }
 
-    // 写入数据库
-    await _isar.writeTxn(() async {
-      await _isar.settingItemModels.put(item);
+    // 写入数据库：失败时删掉刚建的空文件，避免留下列表里查不到的孤儿正文
+    final DateTime? oldBookUpdatedAt = _currentBook?.updatedAt;
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.settingItemModels.put(item);
 
-      // 更新书籍修改时间
-      if (_currentBook != null) {
-        _currentBook!.updatedAt = DateTime.now();
-        await _isar.bookModels.put(_currentBook!);
+        // 更新书籍修改时间
+        if (_currentBook != null) {
+          _currentBook!.updatedAt = DateTime.now();
+          await _isar.bookModels.put(_currentBook!);
+        }
+      });
+    } catch (e) {
+      debugPrint('写入设定项记录失败: $e');
+      final String? path = createdFilePath;
+      try {
+        if (path != null) {
+          final File file = File(path);
+          if (await file.exists()) {
+            await file.delete();
+          }
+        }
+      } catch (deleteError) {
+        debugPrint('清理未入库的设定项文件失败: $deleteError');
       }
-    });
+      if (_currentBook != null && oldBookUpdatedAt != null) {
+        _currentBook!.updatedAt = oldBookUpdatedAt;
+      }
+      return null;
+    }
 
     await _loadSettingItems();
     notifyListeners();
