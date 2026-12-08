@@ -69,6 +69,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   /// 保存失败提示只弹一次，避免重试期间反复打扰
   bool _saveFailureNotified = false;
 
+  /// 页面销毁后仍允许补做的重试次数
+  int _orphanRetry = 0;
+
   /// 是否正在拖动节点（拖动期间关闭画布平移，避免手势冲突）
   bool _dragging = false;
 
@@ -160,10 +163,19 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
     if (ok) {
       _dirty = false;
       _saveFailureNotified = false;
+      _orphanRetry = 0;
       return;
     }
     // 保存失败时保留脏标记并延迟重试；否则一次瞬时 IO 失败后改动会长期不落盘
-    if (!mounted) return;
+    if (!mounted) {
+      // 已经销毁（例如保存途中被返回关闭）：dispose 的兜底写入此时已执行过，
+      // 若就此返回，这次改动就彻底丢失。这里在不打扰用户的前提下补做有限次重试。
+      if (_orphanRetry < 3) {
+        _orphanRetry++;
+        _saveTimer = Timer(const Duration(seconds: 2), _saveNow);
+      }
+      return;
+    }
     if (!_saveFailureNotified) {
       _saveFailureNotified = true;
       _toast('白板保存失败，稍后自动重试');
