@@ -827,8 +827,16 @@ class BackupService {
   }
 
   /// 清理文件名中的非法字符
+  ///
+  /// 除替换非法字符外，还要兜底「只剩下点」的名字：标题为 `.` 或 `..` 时
+  /// 该名字会被当成当前目录与上级目录，备份文件会写到书籍目录之外；
+  /// 标题全为空白时清理后为空，同样无法作为目录名。
   String _sanitizeFileName(String fileName) {
-    return fileName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+    final sanitized = fileName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+    if (sanitized.isEmpty || RegExp(r'^\.+$').hasMatch(sanitized)) {
+      return '_';
+    }
+    return sanitized;
   }
 
   /// 将时间戳文件名解析为 DateTime
