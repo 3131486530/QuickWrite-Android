@@ -236,7 +236,14 @@ class TrayService with TrayListener {
     if (!await _closeWorkspacesBeforeExit()) return;
 
     _exitRequested = true;
-    await windowManager.close();
+    try {
+      await windowManager.close();
+    } finally {
+      // 正常情况下关闭拦截会读取并复位该标记；若 close 抛异常或系统未触发拦截，
+      // 标记就会残留，导致用户下一次普通关闭窗口被当成"托盘发起退出"而直接结束进程，
+      // 跳过子窗口未保存内容的确认。这里统一兜底复位。
+      _exitRequested = false;
+    }
   }
 
   // ================= 关闭拦截 =================
