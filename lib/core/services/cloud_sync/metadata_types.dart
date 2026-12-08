@@ -464,6 +464,24 @@ String _statKeyOf(Map<String, dynamic> json) {
   return '$bookUuid@$date';
 }
 
+/// 生成码字统计用于本地匹配的归一化标识
+///
+/// 云端 key 必须保持 [statKeyOf] 的原始形态以兼容既有同步文件；
+/// 但匹配本地记录时若直接比较原始日期字符串，同日不同表示
+/// （本地零点与带时区/带时分秒的远端数据）会被当成两条记录，
+/// 从而为同一天重复插入一份统计，导致总览与日历数字翻倍。
+String _statIdentityOf(Map<String, dynamic> json) {
+  final bookUuid = json['bookUuid'] as String? ?? '';
+  final rawDate = json['date'] as String? ?? '';
+  final parsed = DateTime.tryParse(rawDate);
+  if (parsed == null) return '$bookUuid@$rawDate';
+  final day = parsed.toLocal();
+  return '$bookUuid@'
+      '${day.year.toString().padLeft(4, '0')}-'
+      '${day.month.toString().padLeft(2, '0')}-'
+      '${day.day.toString().padLeft(2, '0')}';
+}
+
 final MetadataEntityType _statsType = MetadataEntityType(
   name: kStatsCollection,
   perBook: false,
@@ -477,16 +495,18 @@ final MetadataEntityType _statsType = MetadataEntityType(
     final existing = await isar.writingStatModels.where().findAll();
     final idMap = <String, Id>{};
     for (final stat in existing) {
-      idMap[_statKeyOf(stat.toJson())] = stat.id;
+      idMap[_statIdentityOf(stat.toJson())] = stat.id;
     }
 
-    final models = <WritingStatModel>[];
+    // 同一天可能以不同日期表示出现多条实体，归一化后 ID 相同，
+    // 这里按 ID 去重（保留最后一条），避免 putAll 写入重复主键。
+    final models = <Id, WritingStatModel>{};
     for (final json in entities) {
       final model = WritingStatModel.fromJson(json);
-      model.id = _resolveId(_statKeyOf(json), idMap);
-      models.add(model);
+      model.id = _resolveId(_statIdentityOf(json), idMap);
+      models[model.id] = model;
     }
-    await isar.writingStatModels.putAll(models);
+    await isar.writingStatModels.putAll(models.values.toList());
   },
   deleteByKeys: (isar, keys) async {
     if (keys.isEmpty) return;
