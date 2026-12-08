@@ -472,12 +472,6 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 大纲备注服务（读写备注伴生文件与附加图片）
   final OutlineNoteService _noteService = OutlineNoteService();
 
-  /// 待清理的图片文件名
-  ///
-  /// 替换或删除节点图片时先行记录，待伴生数据随设定文件落盘后再删除文件，
-  /// 避免用户未保存就离开时图片已被删除、伴生文件仍指向它。
-  final Set<String> _discardedImageFileNames = {};
-
   /// 本次编辑中新插入的图片文件名
   ///
   /// 保存时若已不再被任何节点引用，则一并删除，避免取消编辑后残留文件。
@@ -2770,7 +2764,7 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 选择图片并插入到指定节点
   ///
   /// 选中的图片会被复制到设定项文件所在目录的 image 文件夹，
-  /// 节点只记录文件名；替换已有图片时暂存原文件名，待伴生数据保存时再清理。
+  /// 节点只记录文件名；替换已有图片时先落盘新引用，再立即删除不再被引用的旧图。
   Future<void> _pickImageForNode(String nodeId) async {
     if (widget.readOnly) return;
     if (widget.filePath == null || widget.filePath!.isEmpty) return;
@@ -2802,40 +2796,56 @@ class OutlineEditorState extends State<OutlineEditor>
     final String oldImageFileName = node.imageFileName;
     setState(() => node.imageFileName = imageFileName);
     _importedImageFileNames.add(imageFileName);
-    // 旧图片暂不删除，待伴生数据保存后统一清理
-    if (oldImageFileName.isNotEmpty) {
-      _discardedImageFileNames.add(oldImageFileName);
-    }
     _notifyContentChanged();
+    // 旧图片不再延迟清理：先落盘新引用再立即删除，避免撤销回滚出裂图
+    await _discardRemovedImage(oldImageFileName);
   }
 
   /// 删除指定节点的图片
   ///
-  /// 图片文件在伴生数据保存后统一清理，避免用户未保存就离开时文件已被删除。
+  /// 图片删除不进入撤销栈：撤销栈保存整树快照，而图片文件一旦物理删除就无法
+  /// 恢复，回滚只会得到「有引用、无文件」的裂图。改为清空引用后立即落盘并
+  /// 删除文件，撤销时由 [_replaceTreeWithSnapshot] 按节点 id 用当前值覆盖。
   Future<void> _deleteNodeImage(String nodeId) async {
     if (widget.readOnly) return;
     final OutlineNode? node = _findNode(nodeId);
     if (node == null || node.imageFileName.isEmpty) return;
 
-    // 删除图片必须进入撤销栈：伴生数据保存后 [_cleanupImages] 会物理删除
-    // 不再被引用的图片文件，且删除随云同步推送到其它设备，误触后无法找回。
-    // 进入撤销栈后节点状态可整体回滚，撤销恢复的引用会让清理逻辑放行该文件。
-    _undoManager.beginBatch();
-    _discardedImageFileNames.add(node.imageFileName);
+    final String imageFileName = node.imageFileName;
     setState(() => node.imageFileName = '');
-    _undoManager.endBatch(description: '删除图片');
     _notifyContentChanged();
-    // 图片移除后焦点无处安放，交还编辑器，保证可以立即撤销
+    // 图片移除后焦点无处安放，交还编辑器
     _restoreEditorFocusIfIdle();
+    await _discardRemovedImage(imageFileName);
   }
 
-  /// 清理不再被引用的图片文件
+  /// 立即删除刚从当前设定项移除的图片文件
   ///
-  /// 在伴生数据落盘后调用：删除编辑过程中被替换或移除的图片，
-  /// 以及导入后又被撤销、已不被任何节点引用的图片；
+  /// 先把「移除后」的引用关系写入伴生文件，再交给
+  /// [OutlineNoteService.deleteImage] 判断：此时磁盘上当前设定项已不再引用该
+  /// 图片，若其它设定项仍共用则保留文件。落盘失败时保留文件，宁可残留孤儿文件
+  /// 也不误删。
+  Future<void> _discardRemovedImage(String imageFileName) async {
+    if (imageFileName.isEmpty) return;
+    try {
+      await _saveNotes();
+    } catch (error) {
+      debugPrint('图片引用落盘失败，保留图片文件 $imageFileName: $error');
+      return;
+    }
+    await _noteService.deleteImage(
+      settingItemFilePath: widget.filePath,
+      imageFileName: imageFileName,
+    );
+  }
+
+  /// 清理导入后又被撤销的图片文件
+  ///
+  /// 被替换或移除的图片在移除当下已由 [_discardRemovedImage] 处理，
+  /// 此处只删除导入后又被撤销、已不被任何节点引用的图片；
   /// 仍被其它节点引用的文件保持不动。
   Future<void> _cleanupImages() async {
-    if (_discardedImageFileNames.isEmpty && _importedImageFileNames.isEmpty) return;
+    if (_importedImageFileNames.isEmpty) return;
 
     final Set<String> referenced = {};
     void walk(OutlineNode node) {
@@ -2850,10 +2860,8 @@ class OutlineEditorState extends State<OutlineEditor>
     }
 
     final Set<String> candidates = {
-      ..._discardedImageFileNames,
       ..._importedImageFileNames,
     }..removeWhere(referenced.contains);
-    _discardedImageFileNames.clear();
     _importedImageFileNames.clear();
 
     for (final fileName in candidates) {
@@ -2877,7 +2885,6 @@ class OutlineEditorState extends State<OutlineEditor>
       ));
     }
     _importedImageFileNames.clear();
-    _discardedImageFileNames.clear();
   }
 
   /// 为指定节点插入表格
@@ -3301,12 +3308,44 @@ class OutlineEditorState extends State<OutlineEditor>
 
   /// 用快照中的树替换当前树，并同步控制器、焦点节点与全局键
   void _replaceTreeWithSnapshot(OutlineTreeSnapshot snapshot) {
+    // 图片删除不进撤销栈，快照里的图片引用可能指向已被物理删除的文件。
+    // 恢复到快照时必须用当前树同 id 节点的图片字段覆盖，
+    // 否则撤销会得到「有引用、无文件」的裂图。
+    // OutlineNode.clone() 显式复制 id，同一节点跨快照 id 恒定，不会错配。
+    final Map<String, String> currentImageByNodeId = <String, String>{};
+    void collectCurrentImages(OutlineNode node) {
+      currentImageByNodeId[node.id] = node.imageFileName;
+      for (final child in node.children) {
+        collectCurrentImages(child);
+      }
+    }
+
+    for (final root in _roots) {
+      collectCurrentImages(root);
+    }
+
     // 深拷贝快照中的树，避免后续修改污染原快照
     // （applyUndoSnapshot 后，_roots 会持有节点引用，onChanged 等回调会直接修改节点，
     //   若不深拷贝，这些修改会污染撤销栈中已保存的快照，导致循环撤销时状态错乱）
     _roots
       ..clear()
       ..addAll(snapshot.roots.map((r) => r.clone()));
+
+    // 按 id 回填图片字段：当前树存在该节点时以当前值为准（空值即表示已删除）
+    void applyCurrentImages(OutlineNode node) {
+      final String? currentImageFileName = currentImageByNodeId[node.id];
+      if (currentImageFileName != null &&
+          currentImageFileName != node.imageFileName) {
+        node.imageFileName = currentImageFileName;
+      }
+      for (final child in node.children) {
+        applyCurrentImages(child);
+      }
+    }
+
+    for (final root in _roots) {
+      applyCurrentImages(root);
+    }
 
     // 整棵树已替换为新克隆出的节点对象，扁平缓存中的旧引用必须作废
     _invalidateFlatCache();
