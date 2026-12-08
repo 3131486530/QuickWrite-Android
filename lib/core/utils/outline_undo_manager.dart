@@ -237,6 +237,38 @@ class OutlineUndoManager {
   /// 是否可以重做
   bool get canRedo => _redoStack.isNotEmpty;
 
+  /// 收集撤销栈与重做栈中所有快照仍引用的图片文件名
+  ///
+  /// 撤销与重做都是整棵恢复快照中的树，快照里的图片引用会随恢复重新生效。
+  /// 清理不再被当前树引用的图片时必须避开这些文件名，否则用户先撤销、
+  /// 再重做就会得到「有引用、无文件」的裂图。
+  Set<String> referencedImageFileNames() {
+    final referenced = <String>{};
+
+    void walk(OutlineNode node) {
+      if (node.imageFileName.isNotEmpty) referenced.add(node.imageFileName);
+      for (final child in node.children) {
+        walk(child);
+      }
+    }
+
+    void scan(OutlineTreeSnapshot snapshot) {
+      for (final root in snapshot.roots) {
+        walk(root);
+      }
+    }
+
+    for (final action in _undoStack) {
+      scan(action.before);
+      scan(action.after);
+    }
+    for (final action in _redoStack) {
+      scan(action.before);
+      scan(action.after);
+    }
+    return referenced;
+  }
+
   /// 是否正在批量操作中
   bool get isBatching => _isBatching;
 

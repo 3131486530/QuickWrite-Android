@@ -2862,13 +2862,41 @@ class OutlineEditorState extends State<OutlineEditor>
     final Set<String> candidates = {
       ..._importedImageFileNames,
     }..removeWhere(referenced.contains);
-    _importedImageFileNames.clear();
+
+    // 撤销栈与重做栈里的快照同样会引用图片：撤销把节点删掉后当前树已无引用，
+    // 但用户按重做会把节点连同图片引用一起恢复回来。此时若先把文件删了，
+    // 重做得到的就是一张裂图。仍被历史快照引用的文件先留在集合里，
+    // 等这些历史被淘汰或清空后，由下一次保存再清理。
+    // 快照遍历开销随撤销深度增长，没有候选文件时不做这次遍历
+    final Set<String> historyReferenced = {};
+    var historyScanned = false;
+    final Set<String> retained = {};
+    for (final fileName in candidates.toList()) {
+      if (!historyScanned) {
+        historyReferenced.addAll(_undoManager.referencedImageFileNames());
+        historyScanned = true;
+      }
+      if (historyReferenced.contains(fileName)) {
+        candidates.remove(fileName);
+        retained.add(fileName);
+      }
+    }
+
+    _importedImageFileNames
+      ..clear()
+      ..addAll(retained);
 
     for (final fileName in candidates) {
-      await _noteService.deleteImage(
-        settingItemFilePath: widget.filePath,
-        imageFileName: fileName,
-      );
+      try {
+        await _noteService.deleteImage(
+          settingItemFilePath: widget.filePath,
+          imageFileName: fileName,
+        );
+      } catch (error) {
+        // 删除失败时留在集合里，下次保存重试，避免孤儿文件彻底失去记录
+        debugPrint('清理图片失败，保留待重试 $fileName: $error');
+        _importedImageFileNames.add(fileName);
+      }
     }
   }
 
@@ -4560,6 +4588,11 @@ class OutlineEditorState extends State<OutlineEditor>
     _nodeTileKeys.remove(nodeToDelete.id);
     _selectedNodeIds.remove(nodeToDelete.id);
 
+    // 备注编辑态跟随节点一起失效，避免悬挂 ID 仍指向已删除的节点
+    if (_noteEditingNodeId == nodeToDelete.id) {
+      _noteEditingNodeId = null;
+    }
+
     setState(() {});
 
     // 聚焦到扁平列表中的上一节点；无上一节点时聚焦到删除后的第一个节点
@@ -4604,6 +4637,19 @@ class OutlineEditorState extends State<OutlineEditor>
     // 只允许两个没有子节点的节点合并，避免把节点合并进有子节点的节点
     if (previousNode.children.isNotEmpty || currentNode.children.isNotEmpty) return;
 
+    // 被合并掉的节点会整体消失，它携带的备注、图片与表格不能随文字一起被静默丢掉：
+    // 上一节点对应槽位为空时由上一节点承接，两边都有内容时放弃本次合并，
+    // 让用户先把附件处理掉再合并，避免无声覆盖已有的备注或图片
+    if (currentNode.imageFileName.isNotEmpty &&
+        previousNode.imageFileName.isNotEmpty) {
+      return;
+    }
+    if (currentNode.note.trim().isNotEmpty &&
+        previousNode.note.trim().isNotEmpty) {
+      return;
+    }
+    if (currentNode.table != null && previousNode.table != null) return;
+
     // 开启批量操作，在操作完成后记录撤销项
     _undoManager.beginBatch();
 
@@ -4628,6 +4674,33 @@ class OutlineEditorState extends State<OutlineEditor>
     previousNode.styleRanges = mergedStyleRanges;
     previousNode.text = mergedText;
 
+    // 承接被合并节点的伴生数据：前面已保证图片/备注/表格不会互相覆盖，
+    // 这里只在上一节点对应槽位为空时搬过来，图片文件因此仍被引用、不会被清理
+    if (currentNode.imageFileName.isNotEmpty) {
+      previousNode.imageFileName = currentNode.imageFileName;
+    }
+    if (currentNode.note.isNotEmpty) {
+      previousNode.note = currentNode.note;
+    }
+    if (currentNode.table != null) {
+      previousNode.table = currentNode.table;
+    }
+    if (previousNode.foregroundColor == null) {
+      previousNode.foregroundColor = currentNode.foregroundColor;
+    }
+    if (currentNode.keywords.isNotEmpty) {
+      // 关键词在全书中唯一，按关键词文本去重后再并入上一节点
+      final Set<String> existingKeywords = {
+        for (final keyword in previousNode.keywords) keyword.keyword,
+      };
+      previousNode.keywords = [
+        ...previousNode.keywords,
+        ...currentNode.keywords.where(
+          (keyword) => !existingKeywords.contains(keyword.keyword),
+        ),
+      ];
+    }
+
     // 删除当前节点，子节点提升到当前位置
     siblings.removeAt(currentLocation.index);
     for (int i = 0; i < currentNode.children.length; i++) {
@@ -4647,6 +4720,11 @@ class OutlineEditorState extends State<OutlineEditor>
     _focusNodes.remove(currentNode.id);
     _nodeTileKeys.remove(currentNode.id);
     _selectedNodeIds.remove(currentNode.id);
+
+    // 备注编辑态跟随节点一起失效，避免悬挂 ID 仍指向已被合并掉的节点
+    if (_noteEditingNodeId == currentNode.id) {
+      _noteEditingNodeId = null;
+    }
 
     setState(() {});
 
