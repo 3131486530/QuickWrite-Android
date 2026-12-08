@@ -110,9 +110,16 @@ class SensitiveWordService extends ChangeNotifier {
   ///
   /// 词条会自动去除首尾空白并去重；保存后通知编辑器按新词库重绘高亮。
   Future<bool> replaceAll(List<String> words) async {
+    final previous = _words;
     _words = _normalizeWords(words);
-    _revision++;
     final bool saved = await _save();
+    if (saved) {
+      _revision++;
+    } else {
+      // 落盘失败时回滚词库：否则编辑器会按未持久化的词库标红，
+      // 用户以为已生效，重启后词条全部丢失
+      _words = previous;
+    }
     notifyListeners();
     return saved;
   }
