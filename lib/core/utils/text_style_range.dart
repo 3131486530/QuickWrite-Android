@@ -59,14 +59,14 @@ class TextStyleFlags {
   ///
   /// 布尔标记位取或运算；颜色与关联标识以 [other] 优先（后覆盖前）。
   TextStyleFlags merge(TextStyleFlags other) => TextStyleFlags(
-        bold: bold || other.bold,
-        italic: italic || other.italic,
-        underline: underline || other.underline,
-        strikethrough: strikethrough || other.strikethrough,
-        foregroundColor: other.foregroundColor ?? foregroundColor,
-        backgroundColor: other.backgroundColor ?? backgroundColor,
-        linkId: other.linkId ?? linkId,
-      );
+    bold: bold || other.bold,
+    italic: italic || other.italic,
+    underline: underline || other.underline,
+    strikethrough: strikethrough || other.strikethrough,
+    foregroundColor: other.foregroundColor ?? foregroundColor,
+    backgroundColor: other.backgroundColor ?? backgroundColor,
+    linkId: other.linkId ?? linkId,
+  );
 
   /// 切换指定标记位
   ///
@@ -76,16 +76,15 @@ class TextStyleFlags {
     bool? italic,
     bool? underline,
     bool? strikethrough,
-  }) =>
-      TextStyleFlags(
-        bold: bold ?? this.bold,
-        italic: italic ?? this.italic,
-        underline: underline ?? this.underline,
-        strikethrough: strikethrough ?? this.strikethrough,
-        foregroundColor: foregroundColor,
-        backgroundColor: backgroundColor,
-        linkId: linkId,
-      );
+  }) => TextStyleFlags(
+    bold: bold ?? this.bold,
+    italic: italic ?? this.italic,
+    underline: underline ?? this.underline,
+    strikethrough: strikethrough ?? this.strikethrough,
+    foregroundColor: foregroundColor,
+    backgroundColor: backgroundColor,
+    linkId: linkId,
+  );
 
   /// 复制并修改属性
   ///
@@ -104,18 +103,19 @@ class TextStyleFlags {
     bool clearBackgroundColor = false,
     String? linkId,
     bool clearLink = false,
-  }) =>
-      TextStyleFlags(
-        bold: bold ?? this.bold,
-        italic: italic ?? this.italic,
-        underline: underline ?? this.underline,
-        strikethrough: strikethrough ?? this.strikethrough,
-        foregroundColor:
-            clearForegroundColor ? null : (foregroundColor ?? this.foregroundColor),
-        backgroundColor:
-            clearBackgroundColor ? null : (backgroundColor ?? this.backgroundColor),
-        linkId: clearLink ? null : (linkId ?? this.linkId),
-      );
+  }) => TextStyleFlags(
+    bold: bold ?? this.bold,
+    italic: italic ?? this.italic,
+    underline: underline ?? this.underline,
+    strikethrough: strikethrough ?? this.strikethrough,
+    foregroundColor: clearForegroundColor
+        ? null
+        : (foregroundColor ?? this.foregroundColor),
+    backgroundColor: clearBackgroundColor
+        ? null
+        : (backgroundColor ?? this.backgroundColor),
+    linkId: clearLink ? null : (linkId ?? this.linkId),
+  );
 
   /// 切换加粗标记位的函数（用于 [TextStyleRangeUtils.applyToggle]）
   static TextStyleFlags toggleBold(TextStyleFlags current) =>
@@ -147,7 +147,14 @@ class TextStyleFlags {
 
   @override
   int get hashCode => Object.hash(
-      bold, italic, underline, strikethrough, foregroundColor, backgroundColor, linkId);
+    bold,
+    italic,
+    underline,
+    strikethrough,
+    foregroundColor,
+    backgroundColor,
+    linkId,
+  );
 
   @override
   String toString() =>
@@ -175,11 +182,7 @@ class TextStyleRange {
     required this.flags,
   });
 
-  TextStyleRange copyWith({
-    int? start,
-    int? end,
-    TextStyleFlags? flags,
-  }) =>
+  TextStyleRange copyWith({int? start, int? end, TextStyleFlags? flags}) =>
       TextStyleRange(
         start: start ?? this.start,
         end: end ?? this.end,
@@ -234,30 +237,24 @@ class TextStyleRangeUtils {
       }
       // 前段：在 start 之前的部分
       if (atom.start < start && !atom.flags.isEmpty) {
-        result.add(TextStyleRange(
-          start: atom.start,
-          end: start,
-          flags: atom.flags,
-        ));
+        result.add(
+          TextStyleRange(start: atom.start, end: start, flags: atom.flags),
+        );
       }
       // 中段：与 [start, end] 重叠的部分，应用样式切换
       final midStart = math.max(atom.start, start);
       final midEnd = math.min(atom.end, end);
       final newFlags = toggleFn(atom.flags);
       if (!newFlags.isEmpty) {
-        result.add(TextStyleRange(
-          start: midStart,
-          end: midEnd,
-          flags: newFlags,
-        ));
+        result.add(
+          TextStyleRange(start: midStart, end: midEnd, flags: newFlags),
+        );
       }
       // 后段：在 end 之后的部分
       if (atom.end > end && !atom.flags.isEmpty) {
-        result.add(TextStyleRange(
-          start: end,
-          end: atom.end,
-          flags: atom.flags,
-        ));
+        result.add(
+          TextStyleRange(start: end, end: atom.end, flags: atom.flags),
+        );
       }
     }
 
@@ -283,10 +280,9 @@ class TextStyleRangeUtils {
         result.add(r);
       } else if (r.start >= insertPos) {
         // 区间完全在插入点之后，整体后移
-        result.add(r.copyWith(
-          start: r.start + insertLength,
-          end: r.end + insertLength,
-        ));
+        result.add(
+          r.copyWith(start: r.start + insertLength, end: r.end + insertLength),
+        );
       } else {
         // 区间跨越或紧邻插入点（r.end == insertPos），
         // 延伸 end 以包含新文本，使新键入文字继承前一段样式；
@@ -319,10 +315,12 @@ class TextStyleRangeUtils {
         result.add(r);
       } else if (r.start >= deleteEnd) {
         // 区间完全在删除区之后，整体前移
-        result.add(r.copyWith(
-          start: r.start - deletedLength,
-          end: r.end - deletedLength,
-        ));
+        result.add(
+          r.copyWith(
+            start: r.start - deletedLength,
+            end: r.end - deletedLength,
+          ),
+        );
       } else if (r.start >= deleteStart && r.end <= deleteEnd) {
         // 区间完全在删除区内，丢弃
         continue;
@@ -331,11 +329,9 @@ class TextStyleRangeUtils {
         final newStart = r.start < deleteStart ? r.start : deleteStart;
         final newEnd = r.end > deleteEnd ? r.end - deletedLength : deleteStart;
         if (newStart < newEnd && !r.flags.isEmpty) {
-          result.add(TextStyleRange(
-            start: newStart,
-            end: newEnd,
-            flags: r.flags,
-          ));
+          result.add(
+            TextStyleRange(start: newStart, end: newEnd, flags: r.flags),
+          );
         }
       }
     }
@@ -354,11 +350,9 @@ class TextStyleRangeUtils {
       final newStart = r.start.clamp(0, textLength);
       final newEnd = r.end.clamp(0, textLength);
       if (newStart < newEnd && !r.flags.isEmpty) {
-        result.add(TextStyleRange(
-          start: newStart,
-          end: newEnd,
-          flags: r.flags,
-        ));
+        result.add(
+          TextStyleRange(start: newStart, end: newEnd, flags: r.flags),
+        );
       }
     }
     return _mergeAdjacent(result);
@@ -378,11 +372,9 @@ class TextStyleRangeUtils {
       final s = math.max(r.start, start);
       final e = math.min(r.end, end);
       if (s < e && !r.flags.isEmpty) {
-        result.add(TextStyleRange(
-          start: s - start,
-          end: e - start,
-          flags: r.flags,
-        ));
+        result.add(
+          TextStyleRange(start: s - start, end: e - start, flags: r.flags),
+        );
       }
     }
     return _mergeAdjacent(result);
@@ -391,10 +383,7 @@ class TextStyleRangeUtils {
   /// 将区间整体平移 [offset]
   ///
   /// 用于把一段文本的样式拼接到目标文本的指定位置。
-  static List<TextStyleRange> shift(
-    List<TextStyleRange> ranges,
-    int offset,
-  ) {
+  static List<TextStyleRange> shift(List<TextStyleRange> ranges, int offset) {
     if (offset == 0 || ranges.isEmpty) return List.of(ranges);
     return ranges
         .map((r) => r.copyWith(start: r.start + offset, end: r.end + offset))
@@ -427,9 +416,24 @@ class TextStyleRangeUtils {
     final newLen = newText.length;
     if (oldText == newText) return ranges;
 
-    // 纯删除：被删除区间紧邻光标，退格与向前删除后光标都落在该区间的起始位置
-    if (oldLen > newLen && caretOffset != null && caretOffset >= 0 && caretOffset <= newLen) {
-      return adjustForDeletion(ranges, caretOffset, caretOffset + (oldLen - newLen));
+    // 纯删除：被删除区间紧邻光标，退格与向前删除后光标都落在该区间的起始位置。
+    // 注意 oldLen > newLen 并不等于纯删除——把选区替换成更短的文本同样会变短，
+    // 那种情况下光标停在替换文本末尾，直接按光标推算会把删区之后仍然存活的
+    // 样式区间一起移除。因此必须校验「oldText 删掉 [caret, caret+deleted) 后
+    // 恰好等于 newText」，确认无插入才用光标精确定位（重复字符时前后缀推断
+    // 会退化，仍需靠光标）。
+    if (oldLen > newLen && caretOffset != null && caretOffset >= 0) {
+      final int deletedLength = oldLen - newLen;
+      if (caretOffset + deletedLength <= oldLen &&
+          newText ==
+              oldText.substring(0, caretOffset) +
+                  oldText.substring(caretOffset + deletedLength)) {
+        return adjustForDeletion(
+          ranges,
+          caretOffset,
+          caretOffset + deletedLength,
+        );
+      }
     }
 
     // 找公共前缀长度
@@ -470,7 +474,13 @@ class TextStyleRangeUtils {
   ) {
     if (ranges.isEmpty) {
       return textLength > 0
-          ? [TextStyleRange(start: 0, end: textLength, flags: TextStyleFlags.none)]
+          ? [
+              TextStyleRange(
+                start: 0,
+                end: textLength,
+                flags: TextStyleFlags.none,
+              ),
+            ]
           : [];
     }
 
@@ -529,11 +539,13 @@ class TextStyleRangeUtils {
     return _mergeAdjacent(
       ranges
           .where((r) => !r.flags.isEmpty && r.start < r.end)
-          .map((r) => TextStyleRange(
-                start: r.start.clamp(0, textLength),
-                end: r.end.clamp(0, textLength),
-                flags: r.flags,
-              ))
+          .map(
+            (r) => TextStyleRange(
+              start: r.start.clamp(0, textLength),
+              end: r.end.clamp(0, textLength),
+              flags: r.flags,
+            ),
+          )
           .where((r) => r.start < r.end)
           .toList(),
     );
