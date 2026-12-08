@@ -106,6 +106,25 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
     });
   }
 
+  /// 按回收站当前实况清理选中状态（只移除已不在列表中的项）
+  ///
+  /// 批量删除可能部分失败，失败项仍留在列表里等待重试。这里不清空整个选中集合，
+  /// 只裁掉已真正删除的 UUID，否则失败项会失去选中状态，用户得重新逐条勾选。
+  void _pruneSelection() {
+    // 批量操作 await 返回后页面可能已销毁，这里兜底避免 setState 抛异常
+    if (!mounted) return;
+    final provider = context.read<RecycleBinProvider>();
+    setState(() {
+      if (_currentTab == 0) {
+        final existingUuids = provider.recycledBooks.map((b) => b.uuid).toSet();
+        _selectedBookUuids.retainWhere(existingUuids.contains);
+      } else {
+        final existingUuids = provider.recycledItems.map((i) => i.uuid).toSet();
+        _selectedItemUuids.retainWhere(existingUuids.contains);
+      }
+    });
+  }
+
   /// 切换单个选中状态
   void _toggleSelection(String uuid) {
     setState(() {
@@ -165,7 +184,8 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         } finally {
           dismissLoading();
         }
-        _deselectAll();
+        // 只裁掉已恢复成功的项：恢复失败的项还在列表里，选中状态要保留才能直接重试
+        _pruneSelection();
         if (!mounted) return;
         final failCount = selectedBooks.length - successCount;
         if (successCount == 0) {
@@ -297,7 +317,8 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
           }
 
           await recycleBinProvider.refreshItems();
-          _deselectAll();
+          // 只裁掉已恢复成功的项：失败的项仍在列表里，保留选中便于重试
+          _pruneSelection();
           if (mounted) {
             String message = '已恢复 $successCount 个项目';
             if (failCount > 0) {
@@ -345,15 +366,24 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         } finally {
           dismissLoading();
         }
-        _deselectAll();
+        // 只裁掉真正删除成功的项：失败项仍需保持选中，用户可直接重试
+        _pruneSelection();
         if (!mounted) return;
         if (deletedCount == 0) {
-          SnackBarService.show(context, '彻底删除失败，请稍后重试');
+          // 全部失败时按磁盘实况说明原因，避免用户对「被占用」的文件反复重试
+          String? blocker;
+          if (selectedBooks.isNotEmpty) {
+            blocker = await recycleBinProvider.describeBookDeleteBlocker(
+              recycledBook: selectedBooks.first,
+            );
+            if (!mounted) return;
+          }
+          SnackBarService.show(context, blocker ?? '彻底删除失败，请稍后重试');
         } else if (deletedCount < selectedBooks.length) {
           final failCount = selectedBooks.length - deletedCount;
           SnackBarService.show(
             context,
-            '已彻底删除 $deletedCount 本作品，$failCount 本删除失败',
+            '已彻底删除 $deletedCount 本作品，$failCount 本删除失败，失败项仍保留在列表中可重试',
           );
         } else {
           SnackBarService.show(context, '已彻底删除 $deletedCount 本作品');
@@ -389,15 +419,24 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         } finally {
           dismissLoading();
         }
-        _deselectAll();
+        // 只裁掉真正删除成功的项：失败项仍需保持选中，用户可直接重试
+        _pruneSelection();
         if (!mounted) return;
         if (deletedCount == 0) {
-          SnackBarService.show(context, '彻底删除失败，请稍后重试');
+          // 全部失败时按磁盘实况说明原因，避免用户对「被占用」的文件反复重试
+          String? blocker;
+          if (selectedItems.isNotEmpty) {
+            blocker = await recycleBinProvider.describeItemDeleteBlocker(
+              item: selectedItems.first,
+            );
+            if (!mounted) return;
+          }
+          SnackBarService.show(context, blocker ?? '彻底删除失败，请稍后重试');
         } else if (deletedCount < selectedItems.length) {
           final failCount = selectedItems.length - deletedCount;
           SnackBarService.show(
             context,
-            '已彻底删除 $deletedCount 个项目，$failCount 个删除失败',
+            '已彻底删除 $deletedCount 个项目，$failCount 个删除失败，失败项仍保留在列表中可重试',
           );
         } else {
           SnackBarService.show(context, '已彻底删除 $deletedCount 个项目');
@@ -443,10 +482,19 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         } finally {
           dismissLoading();
         }
-        _deselectAll();
+        // 清空可能部分失败，失败项仍在列表里，只清掉已删除项的选中
+        _pruneSelection();
         if (!mounted) return;
         if (deletedCount == 0) {
-          SnackBarService.show(context, '清空失败，请稍后重试');
+          // 一本都没删掉时说明是共性阻塞（文件被占用/无权限），按实况给出原因
+          String? blocker;
+          if (provider.recycledBooks.isNotEmpty) {
+            blocker = await provider.describeBookDeleteBlocker(
+              recycledBook: provider.recycledBooks.first,
+            );
+            if (!mounted) return;
+          }
+          SnackBarService.show(context, blocker ?? '清空失败，请稍后重试');
         } else if (deletedCount < count) {
           final failCount = count - deletedCount;
           SnackBarService.show(
@@ -478,7 +526,8 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         } finally {
           dismissLoading();
         }
-        _deselectAll();
+        // 清空可能部分失败，失败项仍在列表里，只清掉已删除项的选中
+        _pruneSelection();
         if (!mounted) return;
         if (cleared) {
           SnackBarService.show(context, '已清空章节回收站，共删除 $count 个项目');
@@ -486,12 +535,22 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
           // 清空可能只删掉一部分：给出真实删除数量，避免用户以为一项都没删
           final remaining = provider.recycledItemsCount;
           final removed = count - remaining;
-          SnackBarService.show(
-            context,
-            removed > 0
-                ? '已删除 $removed 个项目，剩余 $remaining 个未能删除，请重试'
-                : '清空失败，请稍后重试',
-          );
+          if (removed > 0) {
+            SnackBarService.show(
+              context,
+              '已删除 $removed 个项目，剩余 $remaining 个未能删除，请重试',
+            );
+          } else {
+            // 一个都没删掉时说明是共性阻塞，按磁盘实况给出原因
+            String? blocker;
+            if (provider.recycledItems.isNotEmpty) {
+              blocker = await provider.describeItemDeleteBlocker(
+                item: provider.recycledItems.first,
+              );
+              if (!mounted) return;
+            }
+            SnackBarService.show(context, blocker ?? '清空失败，请稍后重试');
+          }
         }
       },
     );
@@ -560,7 +619,16 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         // 等待期间页面可能已销毁，销毁后再 setState 会抛异常
         if (!mounted) return;
         if (!success) {
-          SnackBarService.show(context, '「${book.title}」删除失败，请稍后重试');
+          // 失败要么卡在文件删除、要么卡在记录写入，按磁盘实况区分：
+          // 笼统的「稍后重试」会让文件被占用的用户反复白试
+          final blocker = await recycleBinProvider.describeBookDeleteBlocker(
+            recycledBook: book,
+          );
+          if (!mounted) return;
+          SnackBarService.show(
+            context,
+            blocker ?? '「${book.title}」删除失败，请稍后重试',
+          );
           return;
         }
         // 从选中集合中移除已删除的项目，同步全选复选框和选中计数
@@ -665,7 +733,16 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         // 等待期间页面可能已销毁，销毁后再 setState 会抛异常
         if (!mounted) return;
         if (!deleted) {
-          SnackBarService.show(context, '「${item.title}」删除失败，请稍后重试');
+          // 正文已从回收站清掉但记录没删掉，与文件删不掉是两种不同处境，
+          // 提示必须区分，否则用户无法判断该重试还是该结束进程
+          final blocker = await recycleBinProvider.describeItemDeleteBlocker(
+            item: item,
+          );
+          if (!mounted) return;
+          SnackBarService.show(
+            context,
+            blocker ?? '「${item.title}」删除失败，请稍后重试',
+          );
           return;
         }
         // 从选中集合中移除已删除的项目，同步全选复选框和选中计数
