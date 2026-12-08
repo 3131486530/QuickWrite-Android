@@ -214,8 +214,13 @@ class ToolsDisplaySettings extends StatelessWidget {
               physics: const NeverScrollableScrollPhysics(),
               buildDefaultDragHandles: false,
               itemCount: visibleSections.length,
-              onReorder: (oldIndex, newIndex) =>
-                  _reorderVisible(oldIndex, newIndex, order, onChanged),
+              onReorder: (oldIndex, newIndex) => _reorderVisible(
+                oldIndex,
+                newIndex,
+                order,
+                onChanged,
+                visibleIds: visibleSections.map((s) => s.id).toList(),
+              ),
               proxyDecorator: (child, index, animation) {
                 // 拖拽中的项目抬升并添加圆角底色
                 return AnimatedBuilder(
@@ -318,19 +323,37 @@ class ToolsDisplaySettings extends StatelessWidget {
 
   /// 处理分组内的拖拽排序
   ///
-  /// 只在 [order]（当前分组的可见项顺序）内部调整位置，
-  /// 拖拽项不会进入其他分组，隐藏项也不参与排序
+  /// [visibleIds] 为本分组可见项的 ID（顺序即列表渲染顺序），
+  /// [order] 是包含全部分组可见项的全局顺序。拖拽回调给出的索引只对
+  /// [visibleIds] 有效，因此必须先换算成 ID 再到 [order] 中定位，
+  /// 否则在存在隐藏项或其他分组项时会把无关的工具挪位。
+  /// 拖拽项不会进入其他分组，隐藏项也不参与排序。
   void _reorderVisible(
     int oldIndex,
     int newIndex,
     List<String> order,
-    ValueChanged<List<String>> onChanged,
-  ) {
+    ValueChanged<List<String>> onChanged, {
+    required List<String> visibleIds,
+  }) {
+    if (oldIndex < 0 || oldIndex >= visibleIds.length) return;
     // onReorder 的 newIndex 表示"插入到该位置之前"，向下拖动时需先补偿一位
     if (oldIndex < newIndex) newIndex -= 1;
+    if (newIndex < 0) newIndex = 0;
+    if (newIndex >= visibleIds.length) newIndex = visibleIds.length - 1;
+    if (newIndex == oldIndex) return;
+
+    final movedId = visibleIds[oldIndex];
+    final targetId = visibleIds[newIndex];
     final newOrder = List<String>.from(order);
-    final id = newOrder.removeAt(oldIndex);
-    newOrder.insert(newIndex, id);
+    final from = newOrder.indexOf(movedId);
+    if (from < 0) return;
+    newOrder.removeAt(from);
+
+    // 先移除再定位目标项，保证插入点相对目标项的位置正确
+    var to = newOrder.indexOf(targetId);
+    if (to < 0) return;
+    if (newIndex > oldIndex) to += 1;
+    newOrder.insert(to, movedId);
     onChanged(newOrder);
   }
 
