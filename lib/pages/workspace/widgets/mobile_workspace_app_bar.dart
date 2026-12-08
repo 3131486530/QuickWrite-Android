@@ -9,7 +9,7 @@ import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_tools_card.da
 /// 顶栏槽位图标需要展示的标签状态
 ///
 /// 标签栏在移动端隐藏后，当前停留在哪个槽位、该槽位是否还有未保存的修改，
-/// 都由顶栏图标承担表达；[title] 用于长按菜单里指明要关闭的是哪个标签。
+/// 都由顶栏图标承担表达；[title] 仅用于读屏时指明该槽位当前承载的标签。
 typedef SlotTabInfo = ({String title, bool isActive, bool isModified});
 
 /// 移动端工作台顶部操作栏
@@ -20,8 +20,8 @@ typedef SlotTabInfo = ({String title, bool isActive, bool isModified});
 /// 入口对应的卡片或抽屉处于打开状态时，该入口以主色高亮显示。
 /// 格式设置与工具入口会分别在顶部操作栏下方弹出对应卡片。
 ///
-/// 移动端不显示标签栏，标签切换与关闭改由顶栏的章节、设定两个槽位图标承担：
-/// 选中的槽位高亮，有未保存修改时图标带圆点，长按弹出菜单可关闭该标签。
+/// 移动端不显示标签栏，标签切换改由顶栏的章节、设定两个槽位图标承担：
+/// 选中的槽位高亮，有未保存修改时图标带圆点；与其余图标一致，长按只弹出图标名称。
 class MobileWorkspaceAppBar extends StatefulWidget {
   /// 内容区高度（不含顶部状态栏安全区）
   static const double contentHeight = 52;
@@ -77,12 +77,6 @@ class MobileWorkspaceAppBar extends StatefulWidget {
   /// 切到设定槽位的标签
   final VoidCallback? onSwitchSetting;
 
-  /// 关闭章节槽位的标签（长按菜单确认后调用）
-  final VoidCallback? onCloseChapter;
-
-  /// 关闭设定槽位的标签（长按菜单确认后调用）
-  final VoidCallback? onCloseSetting;
-
   const MobileWorkspaceAppBar({
     super.key,
     required this.onBack,
@@ -96,8 +90,6 @@ class MobileWorkspaceAppBar extends StatefulWidget {
     this.settingSlot,
     this.onSwitchChapter,
     this.onSwitchSetting,
-    this.onCloseChapter,
-    this.onCloseSetting,
   });
 
   @override
@@ -196,10 +188,6 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
                       width: buttonWidth,
                       slot: widget.chapterSlot,
                       onTap: widget.onSwitchChapter,
-                      onLongPress: () => _showSlotMenu(
-                        title: widget.chapterSlot?.title ?? '',
-                        onClose: widget.onCloseChapter,
-                      ),
                     ),
                     // 设定槽位：图标沿用大纲编辑器入口，历史备份预览按来源归入所在槽位
                     _SlotIconButton(
@@ -208,10 +196,6 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
                       width: buttonWidth,
                       slot: widget.settingSlot,
                       onTap: widget.onSwitchSetting,
-                      onLongPress: () => _showSlotMenu(
-                        title: widget.settingSlot?.title ?? '',
-                        onClose: widget.onCloseSetting,
-                      ),
                     ),
                     _BarIconButton(
                       icon: Icons.dashboard_rounded,
@@ -237,48 +221,6 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
   void _restoreEditorFocus() {
     if (!mounted) return;
     context.read<WorkspaceProvider>().restoreEditorFocus();
-  }
-
-  /// 长按槽位图标弹出的小菜单
-  ///
-  /// 标签栏隐藏后关闭入口不能跟着消失：点击图标只负责切换，长按才给出关闭。
-  /// 槽位为空或没有关闭回调时不需要菜单，直接返回。
-  Future<void> _showSlotMenu({required String title, required VoidCallback? onClose}) async {
-    if (title.isEmpty || onClose == null) return;
-
-    final colorScheme = Theme.of(context).colorScheme;
-    final bool? confirmed = await showModalBottomSheet<bool>(
-      sheetAnimationStyle: AnimationStyle.noAnimation,
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // 先点明要关的是哪个标签，避免误关刚切换过来的另一个槽位
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  sheetContext,
-                ).textTheme.titleSmall?.copyWith(color: colorScheme.onSurfaceVariant),
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.close),
-              title: const Text('关闭标签'),
-              onTap: () => Navigator.of(sheetContext).pop(true),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (confirmed == true && mounted) onClose();
   }
 
   /// 计算卡片在顶部操作栏下方的弹出位置与可用高度
@@ -466,8 +408,7 @@ class _BarIconButton extends StatelessWidget {
 ///
 /// 与 [_BarIconButton] 共用热区与配色规则，但语义不同：它代表一个可切换的内容槽位，
 /// 因此额外承担三项反馈 —— 停留在该槽位时高亮、有未保存修改时带圆点、空槽灰显不可点。
-/// 这里用 [InkWell] 而不是 [IconButton]：后者的 tooltip 会吞掉移动端长按，
-/// 而长按正是打开关闭菜单的手势。
+/// 长按行为与顶栏其余图标保持一致：只由 [Tooltip] 浮出图标名称，不再弹出关闭标签的面板。
 class _SlotIconButton extends StatelessWidget {
   final IconData icon;
 
@@ -481,7 +422,6 @@ class _SlotIconButton extends StatelessWidget {
   final SlotTabInfo? slot;
 
   final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
 
   const _SlotIconButton({
     required this.icon,
@@ -489,7 +429,6 @@ class _SlotIconButton extends StatelessWidget {
     required this.width,
     required this.slot,
     this.onTap,
-    this.onLongPress,
   });
 
   @override
@@ -505,46 +444,49 @@ class _SlotIconButton extends StatelessWidget {
           )
         : (info.isActive ? colorScheme.primary : colorScheme.onSurfaceVariant);
 
-    return SizedBox(
-      width: width,
-      height: MobileWorkspaceAppBar._buttonSize,
-      child: Semantics(
-        label: info == null ? label : '$label：${info.title}',
-        button: true,
-        enabled: enabled,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            InkWell(
-              onTap: enabled ? onTap : null,
-              // 空槽没有可关闭的标签，长按也不响应
-              onLongPress: enabled ? onLongPress : null,
-              splashFactory: NoSplash.splashFactory,
-              highlightColor: Colors.transparent,
-              hoverColor: Colors.transparent,
-              child: SizedBox.expand(
-                child: Icon(
-                  icon,
-                  size: MobileWorkspaceAppBar._iconSize,
-                  color: color,
-                ),
-              ),
-            ),
-            // 未保存圆点：标签栏隐藏后，这是唯一还能表达「有改动没保存」的位置
-            if (info?.isModified ?? false)
-              Positioned(
-                top: 8,
-                right: 8,
-                child: Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary,
-                    shape: BoxShape.circle,
+    return Tooltip(
+      // 与顶栏其余图标一致：长按只浮出图标名称，不承载任何关闭动作
+      message: label,
+      excludeFromSemantics: true,
+      child: SizedBox(
+        width: width,
+        height: MobileWorkspaceAppBar._buttonSize,
+        child: Semantics(
+          label: info == null ? label : '$label：${info.title}',
+          button: true,
+          enabled: enabled,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              InkWell(
+                onTap: enabled ? onTap : null,
+                splashFactory: NoSplash.splashFactory,
+                highlightColor: Colors.transparent,
+                hoverColor: Colors.transparent,
+                child: SizedBox.expand(
+                  child: Icon(
+                    icon,
+                    size: MobileWorkspaceAppBar._iconSize,
+                    color: color,
                   ),
                 ),
               ),
-          ],
+              // 未保存圆点：标签栏隐藏后，这是唯一还能表达「有改动没保存」的位置
+              if (info?.isModified ?? false)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: colorScheme.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
