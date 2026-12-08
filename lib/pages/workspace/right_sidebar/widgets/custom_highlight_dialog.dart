@@ -201,6 +201,18 @@ class _CustomHighlightDialogContentState
     if (mounted) setState(() {});
   }
 
+  /// 切换启用状态
+  ///
+  /// 写盘失败时服务会回滚开关值，这里补充提示，避免开关「弹回」却没有任何说明。
+  Future<void> _toggleEnabled(bool value) async {
+    await widget.service.setEnabled(value);
+    if (!mounted) return;
+    if (!widget.service.lastSaveSucceeded) {
+      SnackBarService.show(context, '保存高亮开关失败，请重试');
+    }
+    setState(() {});
+  }
+
   /// 新建分组：先落库拿到 id，再进入编辑
   Future<void> _createGroup() async {
     final String colorHex = _lastColorHex.isEmpty
@@ -208,14 +220,18 @@ class _CustomHighlightDialogContentState
         : _lastColorHex;
     final String groupId = await widget.service.addGroup(colorHex: colorHex);
     if (!mounted) return;
+    // 落盘失败时服务返回空 id：此时分组并不存在，进入编辑页只会得到空壳
+    if (groupId.isEmpty) {
+      SnackBarService.show(context, '新建分组失败，请重试');
+      return;
+    }
     await _openGroup(groupId, isNewGroup: true);
   }
 
   /// 删除分组（含二次确认）
   Future<void> _deleteGroup(CustomHighlightGroup group) async {
     if (group.items.isEmpty) {
-      await widget.service.removeGroup(group.id);
-      if (mounted) setState(() {});
+      await _removeGroup(group);
       return;
     }
     final bool confirmed = await showConfirmDialog(
@@ -228,8 +244,19 @@ class _CustomHighlightDialogContentState
       icon: Icons.delete_outline,
     );
     if (!confirmed || !mounted) return;
+    await _removeGroup(group);
+  }
+
+  /// 删除分组并刷新列表
+  ///
+  /// 写盘失败时服务已回滚分组，这里提示失败原因，避免删除「静默不生效」。
+  Future<void> _removeGroup(CustomHighlightGroup group) async {
     await widget.service.removeGroup(group.id);
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    if (!widget.service.lastSaveSucceeded) {
+      SnackBarService.show(context, '删除分组失败，请重试');
+    }
+    setState(() {});
   }
 
   @override
@@ -269,7 +296,7 @@ class _CustomHighlightDialogContentState
         children: [
           QwSwitch(
             value: widget.service.enabled,
-            onChanged: (value) => widget.service.setEnabled(value),
+            onChanged: _toggleEnabled,
           ),
           const SizedBox(width: 10),
           Text('启用自定义高亮', style: context.titleSmall),
