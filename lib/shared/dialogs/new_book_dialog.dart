@@ -277,6 +277,11 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
     final oldTitle = widget.book!.title;
     final worksPath = await AppPaths.instance.getBooksPath();
 
+    // 目录改名后若写库失败，必须把目录改回去，否则记录里的书名与磁盘目录对不上，
+    // 后续读写章节都会按新书名去找一个不存在的目录，整本书看起来像是丢了
+    String? renamedFromPath;
+    String? renamedToPath;
+
     try {
       // 保存后的作品目录（书名变化时文件夹会先重命名到该目录）
       final bookFolderPath = '$worksPath${Platform.pathSeparator}$title';
@@ -302,6 +307,8 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
           }
           // 重命名文件夹
           await oldDir.rename(newPath);
+          renamedFromPath = oldPath;
+          renamedToPath = newPath;
         }
       }
 
@@ -310,16 +317,20 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
       final bool coverCleared =
           !_coverReplaced && _coverPath == null && _originalCoverFileName.isNotEmpty;
 
-      // 更换或清空封面时，先删除作品目录下的旧封面文件
-      if (_coverReplaced || coverCleared) {
-        _deleteCoverFile(bookFolderPath, _originalCoverFileName);
-      }
-
+      // 更换封面时先复制新封面，成功后再删旧文件；否则复制失败会让封面直接丢失
       String finalCoverFileName = _originalCoverFileName;
       if (_coverReplaced) {
-        // 复制新封面到作品目录
-        finalCoverFileName = await _copyCoverToBookDirectory(bookFolderPath) ?? '';
+        final newCoverFileName =
+            await _copyCoverToBookDirectory(bookFolderPath);
+        if (newCoverFileName != null) {
+          // 新旧文件名相同说明新封面已就地覆盖旧文件，此时再删会把新封面删掉
+          if (newCoverFileName != _originalCoverFileName) {
+            _deleteCoverFile(bookFolderPath, _originalCoverFileName);
+          }
+          finalCoverFileName = newCoverFileName;
+        }
       } else if (coverCleared) {
+        _deleteCoverFile(bookFolderPath, _originalCoverFileName);
         finalCoverFileName = '';
       }
 
@@ -332,16 +343,35 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
       );
 
       if (mounted) {
-        Navigator.of(context).pop();
+        // 先弹提示再关闭弹窗：关闭后本页 context 已失效，取 Overlay 会异常
         SnackBarService.show(context, '修改成功');
+        Navigator.of(context).pop();
       }
     } catch (e) {
+      debugPrint('更新作品信息失败: $e');
+      // 目录已改名但写库失败时回滚目录名，保持记录与磁盘一致
+      await _rollbackFolderRename(renamedFromPath, renamedToPath);
       if (mounted) {
         setState(() {
           _errorMessage = '修改失败，请重试';
           _isLoading = false;
         });
       }
+    }
+  }
+
+  /// 写库失败时把已改名的作品目录改回原书名
+  Future<void> _rollbackFolderRename(String? fromPath, String? toPath) async {
+    if (fromPath == null || toPath == null) return;
+    try {
+      final toDir = Directory(toPath);
+      // 目标目录不存在说明改名本就没落地，无需处理
+      if (!toDir.existsSync()) return;
+      // 原路径已被别的目录占用时不强行覆盖
+      if (Directory(fromPath).existsSync()) return;
+      await toDir.rename(fromPath);
+    } catch (e) {
+      debugPrint('回滚作品目录名失败: $fromPath <- $toPath，$e');
     }
   }
 
