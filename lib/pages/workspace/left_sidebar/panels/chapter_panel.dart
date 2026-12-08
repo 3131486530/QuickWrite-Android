@@ -226,6 +226,15 @@ class _ChapterPanelState extends State<ChapterPanel>
       } else {
         _isUnassignedCollapsed = false;
       }
+      // 换书后必须清掉上一本书的勾选并退出批量模式。选中集合里存的是旧书的
+      // 章节 UUID，留在里面会让批量栏继续显示旧书的选中数量，批量删除/移动
+      // 到当前书一个都匹配不到，只得到一句"删除失败/移动失败"的提示。
+      // 此处已在 build 前，直接改字段即可由随后的构建生效。
+      if (_isBatchMode || _selectedChapterIds.isNotEmpty) {
+        _isBatchMode = false;
+        _selectedChapterIds.clear();
+        _selectionController.reset();
+      }
     }
 
     // 检测标签页切换，自动定位到对应章节

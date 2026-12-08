@@ -249,6 +249,14 @@ class _SettingPanelState extends State<SettingPanel>
       } else {
         _isUnassignedCollapsed = false;
       }
+      // 换书后必须清掉上一本书的勾选并退出批量模式，否则批量栏会继续显示
+      // 旧书的选中数量，批量删除/移动在当前书里匹配不到任何设定项。
+      // 此处已在 build 前，直接改字段即可由随后的构建生效。
+      if (_isBatchMode || _selectedItemIds.isNotEmpty) {
+        _isBatchMode = false;
+        _selectedItemIds.clear();
+        _selectionController.reset();
+      }
     }
 
     // 检测标签页切换，自动定位到对应设定项
