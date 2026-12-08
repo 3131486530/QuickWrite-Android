@@ -1926,11 +1926,24 @@ class OutlineEditorState extends State<OutlineEditor>
   Future<void> saveCompanionData() async {
     if (widget.readOnly) return;
     // 关键词与节点树同在保存流程中落盘，保证正文编辑器索引同步更新
-    await _saveKeywords();
+    final bool keywordSaved = await _saveKeywords();
     // 关联文本位置随内容变化，与节点树一同落盘
-    await _saveLinks();
+    final CompanionWriteResult linkResult = await _saveLinks();
     // 节点备注与附加图片随内容变化，与节点树一同落盘
-    await _saveNotes();
+    final CompanionWriteResult noteResult = await _saveNotes();
+
+    final bool companionFailed = !keywordSaved ||
+        linkResult == CompanionWriteResult.failed ||
+        noteResult == CompanionWriteResult.failed;
+    if (companionFailed) {
+      // 伴生数据没落盘时绝不能清理图片：磁盘上的旧记录仍引用着这些文件，
+      // 删掉之后重启就会变成裂图，且文件已无法找回。
+      // 同时明确告知保存失败，避免用户以为关键词、关联、备注已经存好
+      if (mounted) {
+        SnackBarService.show(context, '关键词、关联或备注保存失败，请重试');
+      }
+      return;
+    }
     // 伴生数据落盘后清理不再被引用的图片文件
     await _cleanupImages();
   }
@@ -2104,12 +2117,16 @@ class OutlineEditorState extends State<OutlineEditor>
   }
 
   /// 将当前树中带关键词的节点写入伴生文件
-  Future<void> _saveKeywords() async {
+  ///
+  /// 返回关键词是否真的落盘，由 [saveCompanionData] 汇总后统一提示。
+  Future<bool> _saveKeywords() async {
     final OutlineKeywordService? service = widget.keywordService;
     final String? filePath = widget.filePath;
     final String? itemUuid = widget.settingItemUuid;
-    if (service == null || filePath == null || itemUuid == null || itemUuid.isEmpty) return;
-    await service.saveSettingKeywords(
+    if (service == null || filePath == null || itemUuid == null || itemUuid.isEmpty) {
+      return true;
+    }
+    return service.saveSettingKeywords(
       settingItemFilePath: filePath,
       settingItemUuid: itemUuid,
       settingItemTitle: widget.title,
@@ -2331,8 +2348,8 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 将当前树中的关联目标与关联文本范围写入伴生文件
   ///
   /// 仅保存仍被文本引用的关联目标，文本删除后残留的目标不再写盘。
-  Future<bool> _saveLinks() async {
-    if (widget.readOnly) return false;
+  Future<CompanionWriteResult> _saveLinks() async {
+    if (widget.readOnly) return CompanionWriteResult.unchanged;
     final Map<String, List<OutlineLinkRange>> nodes = _collectLinkRanges();
     final Set<String> usedIds = {
       for (final ranges in nodes.values)
@@ -2673,9 +2690,9 @@ class OutlineEditorState extends State<OutlineEditor>
   }
 
   /// 将当前树中的备注、图片与表格写入伴生文件
-  Future<void> _saveNotes() async {
-    if (widget.readOnly) return;
-    await _noteService.save(
+  Future<CompanionWriteResult> _saveNotes() async {
+    if (widget.readOnly) return CompanionWriteResult.unchanged;
+    return _noteService.save(
       settingItemFilePath: widget.filePath,
       nodes: _collectNoteNodes(),
     );
@@ -2828,7 +2845,13 @@ class OutlineEditorState extends State<OutlineEditor>
   Future<void> _discardRemovedImage(String imageFileName) async {
     if (imageFileName.isEmpty) return;
     try {
-      await _saveNotes();
+      final CompanionWriteResult result = await _saveNotes();
+      // 伴生文件写入失败时磁盘上仍记着这条引用，删掉图片后重启就是裂图，
+      // 因此必须显式检查结果。写入接口内部已吞掉异常，只靠捕获拿不到失败
+      if (result == CompanionWriteResult.failed) {
+        debugPrint('图片引用落盘失败，保留图片文件 $imageFileName');
+        return;
+      }
     } catch (error) {
       debugPrint('图片引用落盘失败，保留图片文件 $imageFileName: $error');
       return;
