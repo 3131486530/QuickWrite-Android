@@ -130,16 +130,24 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
     }
   }
 
+  /// 本次创建流程是否真的新建了作品目录
+  ///
+  /// 书名重复时目录可能本来就属于另一本同名作品，失败清理只能删自己新建的那份，
+  /// 否则会把已存在作品的章节、设定、封面一并删掉
+  bool _createdNewDirectory = false;
+
   /// 创建作品目录结构
   Future<String> _createBookDirectory(String bookTitle) async {
     final worksPath = await AppPaths.instance.getBooksPath();
     final bookFolderPath = '$worksPath${Platform.pathSeparator}$bookTitle';
 
     final bookDirectory = Directory(bookFolderPath);
+    _createdNewDirectory = false;
     if (!bookDirectory.existsSync()) {
       bookDirectory.createSync(recursive: true);
       // 创建 chapters 文件夹用于存放章节文件
       Directory('$bookFolderPath${Platform.pathSeparator}chapters').createSync();
+      _createdNewDirectory = true;
     }
 
     return bookFolderPath;
@@ -190,13 +198,36 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
     }
   }
 
+  /// 校验书名能否用作作品目录名，返回错误提示，合法时返回 null
+  ///
+  /// 书名会被直接当成作品目录名：章节、设定、封面都存在该目录下，
+  /// 书架的删除、移入回收站、云同步也都按这个目录名定位整本书。
+  /// 一旦书名里带上路径分隔符，目录就会变成多级路径，甚至与另一本书的
+  /// 目录嵌套在一起，删除或移动其中一本时会连带搬走别的作品；只由点组成
+  /// 的书名则会指向当前目录或上级目录。这类名字必须在入口就拦下。
+  String? _validateTitle(String title) {
+    if (title.isEmpty) return '请输入书名';
+    if (title.contains('/') || title.contains('\\')) {
+      return '书名不能包含 / 或 \\';
+    }
+    if (title == '.' || title == '..') {
+      return '书名不能为 . 或 ..';
+    }
+    // 控制字符会在路径拼接与日志里造成异常显示
+    if (RegExp(r'[\x00-\x1F]').hasMatch(title)) {
+      return '书名包含不可见字符，请重新输入';
+    }
+    return null;
+  }
+
   /// 处理创建作品
   Future<void> _handleCreate() async {
     final title = _titleController.text.trim();
 
-    // 书名必填校验
-    if (title.isEmpty) {
-      setState(() => _errorMessage = '请输入书名');
+    // 书名必填与合法性校验
+    final titleError = _validateTitle(title);
+    if (titleError != null) {
+      setState(() => _errorMessage = titleError);
       return;
     }
 
@@ -212,6 +243,16 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
     // 在 async gap 之前获取 Provider 引用
     final bookshelfProvider = context.read<BookshelfProvider>();
     final synopsis = _synopsisController.text.trim();
+
+    // 书名重复预检：作品目录以书名为名，重名时后续会复用已存在作品的目录，
+    // 若等到 addBook 返回重名再清理，就会把那本作品的文件一起删掉
+    if (bookshelfProvider.books.any((book) => book.title == title)) {
+      setState(() {
+        _errorMessage = '书名已存在';
+        _isLoading = false;
+      });
+      return;
+    }
 
     try {
       // 1. 创建作品目录结构
@@ -230,8 +271,15 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
 
       if (mounted) {
         if (result == 1) {
-          // 书名已存在，删除刚创建的目录
-          Directory(bookFolderPath).deleteSync(recursive: true);
+          // 书名已存在：只删本次新建的目录
+          // 目录原本就存在时它属于另一本同名作品，绝不能递归删除
+          if (_createdNewDirectory) {
+            try {
+              Directory(bookFolderPath).deleteSync(recursive: true);
+            } catch (e) {
+              debugPrint('清理临时作品目录失败: $e');
+            }
+          }
           setState(() {
             _errorMessage = '书名已存在';
             _isLoading = false;
@@ -256,9 +304,11 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
   Future<void> _handleUpdate() async {
     final title = _titleController.text.trim();
 
-    // 书名必填校验
-    if (title.isEmpty) {
-      setState(() => _errorMessage = '请输入书名');
+    // 书名必填与合法性校验
+    // 改名会触发作品目录重命名，含路径分隔符的书名会把目录搬到别的位置
+    final titleError = _validateTitle(title);
+    if (titleError != null) {
+      setState(() => _errorMessage = titleError);
       return;
     }
 
@@ -286,6 +336,18 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
       // 保存后的作品目录（书名变化时文件夹会先重命名到该目录）
       final bookFolderPath = '$worksPath${Platform.pathSeparator}$title';
       final titleChanged = title != oldTitle;
+
+      // 书名唯一性：重名会让两本作品指向同一个目录，
+      // 之后删除或移动其中一本会连带破坏另一本的章节文件
+      if (titleChanged &&
+          bookshelfProvider.books.any(
+              (book) => book.uuid != widget.book!.uuid && book.title == title)) {
+        setState(() {
+          _errorMessage = '书名已存在';
+          _isLoading = false;
+        });
+        return;
+      }
 
       // 1. 如果书名变化，先重命名文件夹（作品目录下的封面等文件随之移动）
       if (titleChanged) {
