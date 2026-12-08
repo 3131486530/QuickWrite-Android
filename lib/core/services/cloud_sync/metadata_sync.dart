@@ -672,10 +672,11 @@ class MetadataSync {
       final book = BookModel.fromJson(json);
       if (book.title.isEmpty) continue;
       try {
-        final records = await isar.recycleBinModels
-            .where()
-            .bookUuidEqualTo(book.uuid)
-            .findAll();
+        // bookUuid 没有索引，无法用 where 过滤；回收站条目规模有限，
+        // 全量取回后在内存中筛选即可
+        final records = (await isar.recycleBinModels.where().findAll())
+            .where((record) => record.bookUuid == book.uuid)
+            .toList();
         if (records.isEmpty) {
           debugPrint('未找到书籍的回收记录，无法撤销: ${book.uuid}');
           continue;
