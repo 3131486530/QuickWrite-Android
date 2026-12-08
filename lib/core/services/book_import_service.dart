@@ -82,6 +82,9 @@ class BookImportService {
   ///
   /// 章节解析需要完整文本，超出该上限时直接拒绝，避免整文件读入内存导致 OOM。
   static const int maxImportFileBytes = 64 * 1024 * 1024;
+
+  /// 章节文件名去重序号缓存，键为「目录|基名|扩展名」
+  final Map<String, int> _fileNameCounters = <String, int>{};
   
   /// 导入单本书籍
   /// 
@@ -381,12 +384,18 @@ class BookImportService {
   ///
   /// 从「标题.扩展名」开始，冲突时依次尝试「标题 (2).扩展名」「标题 (3).扩展名」
   String _resolveUniqueFileName(String dirPath, String baseName, String extension) {
-    var candidate = '$baseName$extension';
-    var index = 2;
-    while (File('$dirPath${Platform.pathSeparator}$candidate').existsSync()) {
-      candidate = '$baseName ($index)$extension';
+    final String separator = Platform.pathSeparator;
+    final String cacheKey = '$dirPath$separator$baseName$extension';
+    // 同名章节（重复标题、清洗后撞名、空标题兜底）会很多，逐个从 1 探测是平方级开销，
+    // 记下每个基名下个可用序号，只在导入任务开始时重置
+    int index = _fileNameCounters[cacheKey] ?? 1;
+    var candidate =
+        index <= 1 ? '$baseName$extension' : '$baseName ($index)$extension';
+    while (File('$dirPath$separator$candidate').existsSync()) {
       index++;
+      candidate = '$baseName ($index)$extension';
     }
+    _fileNameCounters[cacheKey] = index + 1;
     return candidate;
   }
 
@@ -649,12 +658,18 @@ class BookImportService {
     required List<ChapterModel> chapters,
     ProgressCallback? onProgress,
   }) async {
+    _fileNameCounters.clear();
     int totalWordCount = 0;
     final totalChapters = parsedChapters.length;
+    // 上千章的书逐章回调会让弹窗每章重建一次，进度整数重复时不再重复通知
+    int lastProgress = -1;
     for (int i = 0; i < totalChapters; i++) {
       final parsedChapter = parsedChapters[i];
       final progress = 25 + (i / totalChapters * 65).toInt();
-      onProgress?.call(progress, 100, '正在导入: ${parsedChapter.title}');
+      if (progress != lastProgress) {
+        lastProgress = progress;
+        onProgress?.call(progress, 100, '正在导入: ${parsedChapter.title}');
+      }
       final wordCount = _countWords(parsedChapter.content);
       totalWordCount += wordCount;
       final chapterFilePath = await _saveChapterFile(
@@ -711,14 +726,20 @@ class BookImportService {
     required List<ChapterModel> chapters,
     ProgressCallback? onProgress,
   }) async {
+    _fileNameCounters.clear();
     int totalWordCount = 0;
     int orderIndex = 0;
     final skippedFiles = <String>[];
     final totalFiles = entries.length;
+    // 上千章的书逐章回调会让弹窗每章重建一次，进度整数重复时不再重复通知
+    int lastProgress = -1;
     for (int i = 0; i < totalFiles; i++) {
       final fileInfo = entries[i];
       final progress = 15 + (i / totalFiles * 75).toInt();
-      onProgress?.call(progress, 100, '正在导入: ${fileInfo.chapterTitle}');
+      if (progress != lastProgress) {
+        lastProgress = progress;
+        onProgress?.call(progress, 100, '正在导入: ${fileInfo.chapterTitle}');
+      }
       final expectedSize = await fileInfo.size();
       // 跳过时记下文件名，导入完成后提示用户，避免章节无声丢失
       if (expectedSize != null && expectedSize > maxImportFileBytes) {
