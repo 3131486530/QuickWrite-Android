@@ -109,6 +109,19 @@ class AndroidNative {
     return files;
   }
 
+  /// 用系统字符集解码字节（如 GB18030），失败返回 null
+  ///
+  /// Flutter 内置只有 UTF-8，GBK/GB2312 编码的小说文本无法在 Dart 侧正确解码，
+  /// 因此交给安卓系统自带的字符集表处理。桌面端返回 null，调用方自行兜底。
+  static Future<String?> decodeTextBytes(Uint8List bytes, String charset) async {
+    if (!PlatformCapabilities.isAndroid) return null;
+    if (bytes.isEmpty) return null;
+    return _invoke<String>('decodeTextBytes', {
+      'bytes': bytes,
+      'charset': charset,
+    });
+  }
+
   /// 读取授权文件的全部字节，读取失败返回 null
   static Future<Uint8List?> readFileBytes(String uri) async {
     if (!PlatformCapabilities.isAndroid) return null;
