@@ -460,8 +460,10 @@ class BookshelfProvider extends ChangeNotifier {
     final now = DateTime.now();
     final bookUuid = const Uuid().v4();
     
-    // 先把所有现有书的 orderIndex +1，腾出第一个位置，并记录本次顺序调整
+    // 先把所有现有书的 orderIndex +1，腾出第一个位置，并记录原始序号用于失败回滚
+    final originalOrderIndexes = <String, int>{};
     for (var book in _allBooks) {
+      originalOrderIndexes[book.uuid] = book.orderIndex;
       book.orderIndex++;
       book.orderUpdatedAt = now;
     }
