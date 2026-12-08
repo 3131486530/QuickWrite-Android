@@ -66,7 +66,9 @@ class OutlineTreeSnapshot {
       selectionAnchorIndex: selectionAnchorIndex,
       noteEditingNodeId: noteEditingNodeId,
       titleText: titleText ?? this.titleText,
-      titleSelection: clearTitleSelection ? null : (titleSelection ?? this.titleSelection),
+      titleSelection: clearTitleSelection
+          ? null
+          : (titleSelection ?? this.titleSelection),
     );
   }
 }
@@ -203,7 +205,8 @@ class OutlineUndoManager {
     TextSelection? focusSelection,
     Map<String, String>? nodeTextOverrides,
     Map<String, int>? nodeCaretOffsets,
-  }) _captureSnapshot;
+  })
+  _captureSnapshot;
 
   /// 应用快照的回调（由编辑器状态提供）
   ///
@@ -213,7 +216,8 @@ class OutlineUndoManager {
     OutlineTreeSnapshot snapshot, {
     OutlineUndoChange? change,
     bool restoreTitle,
-  }) _applySnapshot;
+  })
+  _applySnapshot;
 
   OutlineUndoManager({
     required OutlineTreeSnapshot Function({
@@ -221,15 +225,17 @@ class OutlineUndoManager {
       TextSelection? focusSelection,
       Map<String, String>? nodeTextOverrides,
       Map<String, int>? nodeCaretOffsets,
-    }) captureSnapshot,
+    })
+    captureSnapshot,
     required void Function(
       OutlineTreeSnapshot snapshot, {
       OutlineUndoChange? change,
       bool restoreTitle,
-    }) applySnapshot,
+    })
+    applySnapshot,
     this.maxLevels = 100,
-  })  : _captureSnapshot = captureSnapshot,
-        _applySnapshot = applySnapshot;
+  }) : _captureSnapshot = captureSnapshot,
+       _applySnapshot = applySnapshot;
 
   /// 是否可以撤销
   bool get canUndo => _undoStack.isNotEmpty;
@@ -337,13 +343,18 @@ class OutlineUndoManager {
 
     if (before == null) return;
 
-    final after = _captureSnapshot(focusNodeId: focusNodeId, focusSelection: focusSelection);
-    _undoStack.add(OutlineUndoAction(
-      before: before,
-      after: after,
-      description: description,
-      timestamp: DateTime.now(),
-    ));
+    final after = _captureSnapshot(
+      focusNodeId: focusNodeId,
+      focusSelection: focusSelection,
+    );
+    _undoStack.add(
+      OutlineUndoAction(
+        before: before,
+        after: after,
+        description: description,
+        timestamp: DateTime.now(),
+      ),
+    );
     _redoStack.clear();
     if (_undoStack.length > maxLevels) {
       _undoStack.removeAt(0);
@@ -392,6 +403,39 @@ class OutlineUndoManager {
     node.text = text;
   }
 
+  /// 在快照树上原地改写某个节点的备注文本
+  ///
+  /// 备注文本不在快照的正文/样式区间内，必须独立改写：若复用
+  /// [_updateSnapshotNodeText]，会把备注文本写进节点正文，撤销/重做该动作时
+  /// 正文被备注覆盖，并随自动保存落盘。
+  void _updateSnapshotNodeNote(
+    OutlineTreeSnapshot snapshot,
+    String nodeId,
+    String note,
+  ) {
+    OutlineNode? target;
+    void visit(OutlineNode node) {
+      if (target != null) return;
+      if (node.id == nodeId) {
+        target = node;
+        return;
+      }
+      for (final child in node.children) {
+        visit(child);
+        if (target != null) return;
+      }
+    }
+
+    for (final root in snapshot.roots) {
+      visit(root);
+      if (target != null) break;
+    }
+
+    final node = target;
+    if (node == null || node.note == note) return;
+    node.note = note;
+  }
+
   /// 记录一次备注编辑（惰性快照版）
   ///
   /// 与 [recordNoteEdit] 语义一致，但快照由回调按需创建：
@@ -412,7 +456,8 @@ class OutlineUndoManager {
         lastAction.editedNoteNodeId == nodeId &&
         now.difference(lastAction.timestamp).inMilliseconds < 1000) {
       apply();
-      _updateSnapshotNodeText(lastAction.after, nodeId, note, null);
+      // 备注文本独立于正文，合并时只改写 after 快照里的备注字段
+      _updateSnapshotNodeNote(lastAction.after, nodeId, note);
       lastAction.timestamp = now;
       _redoStack.clear();
       return;
@@ -421,13 +466,15 @@ class OutlineUndoManager {
     final before = captureSnapshot();
     apply();
     final after = captureSnapshot();
-    _undoStack.add(OutlineUndoAction(
-      before: before,
-      after: after,
-      description: '编辑备注',
-      timestamp: now,
-      editedNoteNodeId: nodeId,
-    ));
+    _undoStack.add(
+      OutlineUndoAction(
+        before: before,
+        after: after,
+        description: '编辑备注',
+        timestamp: now,
+        editedNoteNodeId: nodeId,
+      ),
+    );
     if (_undoStack.length > maxLevels) {
       _undoStack.removeAt(0);
     }
@@ -463,13 +510,15 @@ class OutlineUndoManager {
       titleText: previousTitle,
       titleSelection: TextSelection.collapsed(offset: previousTitle.length),
     );
-    _undoStack.add(OutlineUndoAction(
-      before: before,
-      after: after,
-      description: '编辑标题',
-      timestamp: now,
-      editedTitle: true,
-    ));
+    _undoStack.add(
+      OutlineUndoAction(
+        before: before,
+        after: after,
+        description: '编辑标题',
+        timestamp: now,
+        editedTitle: true,
+      ),
+    );
     if (_undoStack.length > maxLevels) {
       _undoStack.removeAt(0);
     }
@@ -494,13 +543,15 @@ class OutlineUndoManager {
       lastAction.after = after;
       lastAction.timestamp = now;
     } else {
-      _undoStack.add(OutlineUndoAction(
-        before: before,
-        after: after,
-        description: '编辑备注',
-        timestamp: now,
-        editedNoteNodeId: nodeId,
-      ));
+      _undoStack.add(
+        OutlineUndoAction(
+          before: before,
+          after: after,
+          description: '编辑备注',
+          timestamp: now,
+          editedNoteNodeId: nodeId,
+        ),
+      );
       if (_undoStack.length > maxLevels) {
         _undoStack.removeAt(0);
       }
@@ -525,13 +576,15 @@ class OutlineUndoManager {
       lastAction.after = after;
       lastAction.timestamp = now;
     } else {
-      _undoStack.add(OutlineUndoAction(
-        before: before,
-        after: after,
-        description: '编辑标题',
-        timestamp: now,
-        editedTitle: true,
-      ));
+      _undoStack.add(
+        OutlineUndoAction(
+          before: before,
+          after: after,
+          description: '编辑标题',
+          timestamp: now,
+          editedTitle: true,
+        ),
+      );
       if (_undoStack.length > maxLevels) {
         _undoStack.removeAt(0);
       }
@@ -547,17 +600,28 @@ class OutlineUndoManager {
 
     _isUndoRedoing = true;
     final action = _undoStack.removeLast();
+    try {
+      // 撤销 = 应用 before 快照，并把改动区间交给编辑器定位光标
+      // 只有标题编辑动作才回写标题：整树快照里也存着标题，若正文/结构动作
+      // 一并回写，会把标题退回该动作发生前的旧值并抢走焦点
+      _applySnapshot(
+        action.before,
+        change: _changeOf(action, undo: true),
+        restoreTitle: action.editedTitle,
+      );
+      _refreshLastValues();
+    } catch (_) {
+      // 应用快照失败时动作退回撤销栈：否则该动作既没生效、又已从撤销栈消失，
+      // 撤销栈与文档就此失步，而它却躺在重做栈里等待被重做
+      _undoStack.add(action);
+      rethrow;
+    } finally {
+      // 必须复位：一旦卡在 true，后续所有文本输入都不再进撤销栈，
+      // 撤销/重做对整篇文档永久失效，直到重开编辑器
+      _isUndoRedoing = false;
+    }
+    // 快照已成功落地，再把动作移入重做栈
     _redoStack.add(action);
-    // 撤销 = 应用 before 快照，并把改动区间交给编辑器定位光标
-    // 只有标题编辑动作才回写标题：整树快照里也存着标题，若正文/结构动作
-    // 一并回写，会把标题退回该动作发生前的旧值并抢走焦点
-    _applySnapshot(
-      action.before,
-      change: _changeOf(action, undo: true),
-      restoreTitle: action.editedTitle,
-    );
-    _refreshLastValues();
-    _isUndoRedoing = false;
     return true;
   }
 
@@ -569,17 +633,28 @@ class OutlineUndoManager {
 
     _isUndoRedoing = true;
     final action = _redoStack.removeLast();
+    try {
+      // 重做 = 应用 after 快照
+      // 修正光标位置：中文输入法 composing 结束时光标可能停在新增文字前面，这里将其推到新增文字末尾
+      final correctedAfter = _correctRedoCursorPosition(
+        action.before,
+        action.after,
+      );
+      _applySnapshot(
+        correctedAfter,
+        change: _changeOf(action, undo: false),
+        restoreTitle: action.editedTitle,
+      );
+      _refreshLastValues();
+    } catch (_) {
+      // 同撤销：应用失败时把动作退回重做栈，避免重做栈与文档失步
+      _redoStack.add(action);
+      rethrow;
+    } finally {
+      _isUndoRedoing = false;
+    }
+    // 快照已成功落地，再把动作移入撤销栈
     _undoStack.add(action);
-    // 重做 = 应用 after 快照
-    // 修正光标位置：中文输入法 composing 结束时光标可能停在新增文字前面，这里将其推到新增文字末尾
-    final correctedAfter = _correctRedoCursorPosition(action.before, action.after);
-    _applySnapshot(
-      correctedAfter,
-      change: _changeOf(action, undo: false),
-      restoreTitle: action.editedTitle,
-    );
-    _refreshLastValues();
-    _isUndoRedoing = false;
     return true;
   }
 
@@ -594,7 +669,9 @@ class OutlineUndoManager {
     if (action.editedTitle) {
       final String? beforeTitle = action.before.titleText;
       final String? afterTitle = action.after.titleText;
-      if (beforeTitle != null && afterTitle != null && beforeTitle != afterTitle) {
+      if (beforeTitle != null &&
+          afterTitle != null &&
+          beforeTitle != afterTitle) {
         final String target = undo ? beforeTitle : afterTitle;
         final String other = undo ? afterTitle : beforeTitle;
         final _TextChangeRange range = _diffRange(target, other);
@@ -629,20 +706,27 @@ class OutlineUndoManager {
   /// 去掉公共前后缀后剩下的部分即本次真正变化的位置；
   /// 纯删除时区间退化为折叠光标，落在删除点上。
   _TextChangeRange _diffRange(String target, String other) {
-    final int minLength = target.length < other.length ? target.length : other.length;
+    final int minLength = target.length < other.length
+        ? target.length
+        : other.length;
 
     int prefixLength = 0;
-    while (prefixLength < minLength && target[prefixLength] == other[prefixLength]) {
+    while (prefixLength < minLength &&
+        target[prefixLength] == other[prefixLength]) {
       prefixLength++;
     }
     int suffixLength = 0;
     while (suffixLength < minLength - prefixLength &&
-        target[target.length - 1 - suffixLength] == other[other.length - 1 - suffixLength]) {
+        target[target.length - 1 - suffixLength] ==
+            other[other.length - 1 - suffixLength]) {
       suffixLength++;
     }
 
     final int end = target.length - suffixLength;
-    return _TextChangeRange(prefixLength, end < prefixLength ? prefixLength : end);
+    return _TextChangeRange(
+      prefixLength,
+      end < prefixLength ? prefixLength : end,
+    );
   }
 
   /// 修正重做时的光标位置
@@ -696,8 +780,10 @@ class OutlineUndoManager {
     }
 
     final int changeEndIndex = afterText.length - commonSuffixLength;
-    final String insertedText =
-        afterText.substring(commonPrefixLength, changeEndIndex);
+    final String insertedText = afterText.substring(
+      commonPrefixLength,
+      changeEndIndex,
+    );
 
     // 纯删除操作（没有新增文本），不修正光标
     if (insertedText.isEmpty) {
@@ -705,7 +791,8 @@ class OutlineUndoManager {
     }
 
     // 纯空白字符插入（回车、空格等），保持系统原本的光标逻辑
-    final bool isPureWhitespaceInsert = insertedText.trim().isEmpty &&
+    final bool isPureWhitespaceInsert =
+        insertedText.trim().isEmpty &&
         afterText.length == beforeText.length + insertedText.length;
     if (isPureWhitespaceInsert) {
       return after;
@@ -776,7 +863,8 @@ class OutlineUndoManager {
               // 只允许同向操作合并（同为连续输入，或同为连续删除）
               final lastBeforeText = _getNodeText(lastAction.before, nodeId);
               final lastAfterText = _getNodeText(lastAction.after, nodeId);
-              final int lastDelta = lastAfterText.length - lastBeforeText.length;
+              final int lastDelta =
+                  lastAfterText.length - lastBeforeText.length;
               final int currentDelta =
                   currentValue.text.length - lastValue.text.length;
 
@@ -805,22 +893,24 @@ class OutlineUndoManager {
         // 新增一条撤销记录：before 为上次值对应的快照，after 为当前快照
         // 传入 nodeTextOverrides 确保快照中的节点文本与控制器的文本一致，
         // 而不是尚未通过 onChanged 同步的旧 node.text
-        _undoStack.add(OutlineUndoAction(
-          before: _captureSnapshot(
-            focusNodeId: nodeId,
-            focusSelection: lastValue.selection,
-            nodeTextOverrides: {nodeId: lastValue.text},
+        _undoStack.add(
+          OutlineUndoAction(
+            before: _captureSnapshot(
+              focusNodeId: nodeId,
+              focusSelection: lastValue.selection,
+              nodeTextOverrides: {nodeId: lastValue.text},
+            ),
+            after: _captureSnapshot(
+              focusNodeId: nodeId,
+              focusSelection: currentValue.selection,
+              nodeTextOverrides: {nodeId: currentValue.text},
+              nodeCaretOffsets: _caretOffsetsFor(nodeId, currentValue),
+            ),
+            description: '编辑文本',
+            timestamp: now,
+            editedNodeId: nodeId,
           ),
-          after: _captureSnapshot(
-            focusNodeId: nodeId,
-            focusSelection: currentValue.selection,
-            nodeTextOverrides: {nodeId: currentValue.text},
-            nodeCaretOffsets: _caretOffsetsFor(nodeId, currentValue),
-          ),
-          description: '编辑文本',
-          timestamp: now,
-          editedNodeId: nodeId,
-        ));
+        );
         if (_undoStack.length > maxLevels) {
           _undoStack.removeAt(0);
         }
@@ -841,7 +931,8 @@ class OutlineUndoManager {
   /// 选区非折叠或无效时返回空表，由文本差异推断变化区间。
   Map<String, int> _caretOffsetsFor(String nodeId, TextEditingValue value) {
     final selection = value.selection;
-    if (!selection.isValid || !selection.isCollapsed) return const <String, int>{};
+    if (!selection.isValid || !selection.isCollapsed)
+      return const <String, int>{};
     return {nodeId: selection.start};
   }
 
