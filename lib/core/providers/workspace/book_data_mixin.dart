@@ -833,19 +833,35 @@ mixin BookDataMixin on WorkspaceStateBase {
     }
 
     // 从数据库中删除章节记录
-    await _isar.writeTxn(() async {
-      await _isar.chapterModels.delete(chapter.id);
+    final int oldWordCount = bookAtStart.wordCount;
+    final DateTime oldUpdatedAt = bookAtStart.updatedAt;
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.chapterModels.delete(chapter.id);
 
-      // 更新书籍总字数
-      final allChapters = await _isar.chapterModels
-          .where()
-          .bookUuidEqualTo(bookAtStart.uuid)
-          .findAll();
-      final totalWordCount = allChapters.fold<int>(0, (sum, c) => sum + c.wordCount);
-      bookAtStart.wordCount = totalWordCount;
-      bookAtStart.updatedAt = DateTime.now();
-      await _isar.bookModels.put(bookAtStart);
-    });
+        // 更新书籍总字数
+        final allChapters = await _isar.chapterModels
+            .where()
+            .bookUuidEqualTo(bookAtStart.uuid)
+            .findAll();
+        final totalWordCount = allChapters.fold<int>(0, (sum, c) => sum + c.wordCount);
+        bookAtStart.wordCount = totalWordCount;
+        bookAtStart.updatedAt = DateTime.now();
+        await _isar.bookModels.put(bookAtStart);
+      });
+    } catch (e) {
+      // 正文已经搬进回收站，记录却还在库里：不搬回来就会变成「记录在、
+      // 正文空白」的状态，用户下次保存还会按原路径写出一份空正文
+      debugPrint('删除章节记录失败，正在撤销回收: $e');
+      await RecycleItemService.instance.undoRecycle(
+        itemUuid: chapterUuid,
+        itemType: RecycleItemType.chapter.value,
+        originalFilePath: getChapterFilePath(chapter),
+      );
+      bookAtStart.wordCount = oldWordCount;
+      bookAtStart.updatedAt = oldUpdatedAt;
+      return false;
+    }
 
     // 章节记录删除成功后再清理历史备份：
     // 顺序反过来的话，写库失败会留下一条指向不存在文件的章节记录，且历史版本已丢
@@ -1817,7 +1833,48 @@ mixin BookDataMixin on WorkspaceStateBase {
         return false;
       }
 
-      // 集中删除章节备份目录（同分卷下的章节共享分卷备份子目录）
+      // 删除所有章节记录、重算总字数、更新书籍
+      final int oldWordCount = bookAtStart.wordCount;
+      final DateTime oldUpdatedAt = bookAtStart.updatedAt;
+      try {
+        await _isar.writeTxn(() async {
+          for (final chapter in volumeChapters) {
+            await _isar.chapterModels.delete(chapter.id);
+          }
+
+          // 重新查询剩余章节并累计总字数
+          final remainingChapters = await _isar.chapterModels
+              .where()
+              .bookUuidEqualTo(bookAtStart.uuid)
+              .findAll();
+          final totalWordCount = remainingChapters.fold<int>(
+            0,
+            (sum, c) => sum + c.wordCount,
+          );
+          bookAtStart.wordCount = totalWordCount;
+          bookAtStart.updatedAt = DateTime.now();
+          await _isar.bookModels.put(bookAtStart);
+        });
+      } catch (e) {
+        // 整卷正文已经在回收站、章节记录还在库里：逐条搬回来再把书籍统计还原，
+        // 否则整卷章节打开都是空白
+        debugPrint('删除分卷内章节记录失败，正在撤销回收: $e');
+        for (final chapter in volumeChapters) {
+          await RecycleItemService.instance.undoRecycle(
+            itemUuid: chapter.uuid,
+            itemType: RecycleItemType.chapter.value,
+            originalFilePath:
+                '$bookFolderAtStart${Platform.pathSeparator}chapters'
+                '${Platform.pathSeparator}${relativePathToPlatform(chapter.filePath)}',
+          );
+        }
+        bookAtStart.wordCount = oldWordCount;
+        bookAtStart.updatedAt = oldUpdatedAt;
+        return false;
+      }
+
+      // 记录删掉之后才清历史备份：反过来写库失败时备份已经没了，
+      // 撤销回收也只能拿回正文，历史版本无法恢复
       final backupPath = await AppPaths.instance.getBackupPath();
       final sanitizedVolume = _sanitizeFileName(volumeName);
       for (final chapter in volumeChapters) {
@@ -1834,26 +1891,6 @@ mixin BookDataMixin on WorkspaceStateBase {
         }
       }
 
-      // 删除所有章节记录、重算总字数、更新书籍
-      await _isar.writeTxn(() async {
-        for (final chapter in volumeChapters) {
-          await _isar.chapterModels.delete(chapter.id);
-        }
-
-        // 重新查询剩余章节并累计总字数
-        final remainingChapters = await _isar.chapterModels
-            .where()
-            .bookUuidEqualTo(bookAtStart.uuid)
-            .findAll();
-        final totalWordCount = remainingChapters.fold<int>(
-          0,
-          (sum, c) => sum + c.wordCount,
-        );
-        bookAtStart.wordCount = totalWordCount;
-        bookAtStart.updatedAt = DateTime.now();
-        await _isar.bookModels.put(bookAtStart);
-      });
-
       // 集中清理章节光标位置缓存
       for (final chapter in volumeChapters) {
         await ChapterCursorCacheService.instance.removeChapter(
@@ -1861,6 +1898,18 @@ mixin BookDataMixin on WorkspaceStateBase {
           chapterUuid: chapter.uuid,
         );
       }
+    }
+
+    // 从数据库中删除分卷记录
+    // 先删记录再删目录：目录删掉后写库失败会留下「分卷还在、正文目录已空」
+    // 的不可恢复状态，反过来最坏只是残留一个空目录
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.volumeModels.delete(volume.id);
+      });
+    } catch (e) {
+      debugPrint('删除分卷记录失败: $e');
+      return false;
     }
 
     // 删除分卷目录（如果还有残留）
@@ -1884,11 +1933,6 @@ mixin BookDataMixin on WorkspaceStateBase {
     } catch (e) {
       debugPrint('删除分卷备份目录失败: $e');
     }
-
-    // 从数据库中删除分卷记录
-    await _isar.writeTxn(() async {
-      await _isar.volumeModels.delete(volume.id);
-    });
 
     // 一次性刷新章节和分卷列表；若已切换书籍则跳过
     if (identical(_currentBook, bookAtStart)) {
@@ -2391,14 +2435,29 @@ mixin BookDataMixin on WorkspaceStateBase {
       }
 
       // 删除所有设定项记录、更新书籍修改时间
-      await _isar.writeTxn(() async {
-        for (final item in groupItems) {
-          await _isar.settingItemModels.delete(item.id);
-        }
+      final DateTime oldUpdatedAt = bookAtStart.updatedAt;
+      try {
+        await _isar.writeTxn(() async {
+          for (final item in groupItems) {
+            await _isar.settingItemModels.delete(item.id);
+          }
 
-        bookAtStart.updatedAt = DateTime.now();
-        await _isar.bookModels.put(bookAtStart);
-      });
+          bookAtStart.updatedAt = DateTime.now();
+          await _isar.bookModels.put(bookAtStart);
+        });
+      } catch (e) {
+        // 组内正文已整批进回收站、记录还在库里，逐条搬回来
+        debugPrint('删除分组内设定项记录失败，正在撤销回收: $e');
+        for (final item in groupItems) {
+          await RecycleItemService.instance.undoRecycle(
+            itemUuid: item.uuid,
+            itemType: RecycleItemType.setting.value,
+            originalFilePath: getSettingItemFilePath(item),
+          );
+        }
+        bookAtStart.updatedAt = oldUpdatedAt;
+        return false;
+      }
 
       // 记录删除成功后再清备份，避免写库失败时历史已不可追
       for (final item in groupItems) {
@@ -2421,6 +2480,18 @@ mixin BookDataMixin on WorkspaceStateBase {
       purgeSettingItemKeywords(groupItems.map((SettingItemModel item) => item.uuid));
     }
 
+    // 从数据库中删除分组记录
+    // 先删记录再删目录：目录删掉后写库失败会留下「分组还在、目录已空」
+    // 的不可恢复状态，反过来最坏只残留一个空目录
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.settingGroupModels.delete(group.id);
+      });
+    } catch (e) {
+      debugPrint('删除设定分组记录失败: $e');
+      return false;
+    }
+
     // 删除分组目录
     final settingsDir = '$bookFolderAtStart${Platform.pathSeparator}settings';
     final groupDir = Directory('$settingsDir${Platform.pathSeparator}${_sanitizeFileName(groupName)}');
@@ -2431,11 +2502,6 @@ mixin BookDataMixin on WorkspaceStateBase {
     } catch (e) {
       debugPrint('删除设定分组目录失败: $e');
     }
-
-    // 从数据库中删除分组记录
-    await _isar.writeTxn(() async {
-      await _isar.settingGroupModels.delete(group.id);
-    });
 
     // 一次性刷新设定项和分组列表
     if (identical(_currentBook, bookAtStart)) {
@@ -2486,22 +2552,34 @@ mixin BookDataMixin on WorkspaceStateBase {
       return false;
     }
 
-    // 删除设定项的折叠状态文件
-    await _deleteSettingFoldStateFile(item);
+    // 从数据库中删除设定项记录
+    final DateTime oldUpdatedAt = bookAtStart.updatedAt;
+    try {
+      await _isar.writeTxn(() async {
+        await _isar.settingItemModels.delete(item.id);
 
-    // 清理设定项的上次编辑节点缓存
+        bookAtStart.updatedAt = DateTime.now();
+        await _isar.bookModels.put(bookAtStart);
+      });
+    } catch (e) {
+      // 正文已经搬进回收站、记录还在库里，必须搬回来，否则设定项打开是空白
+      debugPrint('删除设定项记录失败，正在撤销回收: $e');
+      await RecycleItemService.instance.undoRecycle(
+        itemUuid: itemUuid,
+        itemType: RecycleItemType.setting.value,
+        originalFilePath: itemFilePath,
+      );
+      bookAtStart.updatedAt = oldUpdatedAt;
+      return false;
+    }
+
+    // 记录删掉之后才清理折叠状态与编辑缓存：写库失败时它们要跟着正文一起留下，
+    // 早删会让撤销后的设定项丢失大纲折叠状态
+    await _deleteSettingFoldStateFile(item);
     await OutlineLastEditCacheService.instance.removeSettingItem(
       bookUuid: bookAtStart.uuid,
       settingItemUuid: itemUuid,
     );
-
-    // 从数据库中删除设定项记录
-    await _isar.writeTxn(() async {
-      await _isar.settingItemModels.delete(item.id);
-
-      bookAtStart.updatedAt = DateTime.now();
-      await _isar.bookModels.put(bookAtStart);
-    });
 
     // 记录删除成功后再清备份，避免写库失败时历史已不可追
     await BackupService.instance.deleteSettingBackups(bookAtStart.uuid, itemTitle);

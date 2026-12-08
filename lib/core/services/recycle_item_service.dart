@@ -124,6 +124,66 @@ class RecycleItemService {
     }
   }
 
+  /// 撤销刚刚完成的「移入回收站」
+  ///
+  /// 删除流程是「先把正文搬进回收站、再删 Isar 记录」，写库那一步失败时，
+  /// 库里章节/设定项记录还在、正文却已经躺在回收站，用户打开只剩空白，
+  /// 而且下一次保存会按原路径重新写出一份空正文。调用方据此补偿：把正文搬回
+  /// 原路径，并删掉刚刚建出来的回收项记录。
+  ///
+  /// [itemUuid] 章节或设定项 UUID
+  /// [itemType] 见 [RecycleItemType]
+  /// [originalFilePath] 正文原本的完整路径
+  /// 返回是否找到并撤销了回收项
+  Future<bool> undoRecycle({
+    required String itemUuid,
+    required String itemType,
+    required String originalFilePath,
+  }) async {
+    try {
+      // 回收站条目规模有限，全量取回后在内存中按 UUID 与类型筛选，
+      // 不依赖 itemUuid 建索引（该字段没有 @Index）
+      final List<RecycleItemModel> candidates = (await _db.recycleItemModels
+              .where()
+              .findAll())
+          .where((r) => r.itemUuid == itemUuid && r.itemType == itemType)
+          .toList();
+      if (candidates.isEmpty) return false;
+      candidates.sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
+      final RecycleItemModel record = candidates.first;
+
+      final String recycleBinPath = await AppPaths.instance.getRecycleBinPath();
+      final File recycled = File(
+        '$recycleBinPath${Platform.pathSeparator}${record.recycleFilePath}',
+      );
+      if (!await recycled.exists()) {
+        // 正文已不在回收站，删掉记录只会让正文更无处可寻，保留记录便于诊断
+        debugPrint('撤销回收时正文不在回收站: ${record.recycleFilePath}');
+        return false;
+      }
+      final File target = File(originalFilePath);
+      // 原路径可能已被占用（删除后又新建了同名条目），占用时不覆盖，
+      // 宁可留下一份可在回收站恢复的正文，也不要把别人的内容冲掉
+      if (await target.exists()) {
+        debugPrint('撤销回收时原路径已被占用，保留回收站正文: $originalFilePath');
+        return false;
+      }
+      final Directory parent = target.parent;
+      if (!await parent.exists()) {
+        await parent.create(recursive: true);
+      }
+      await recycled.rename(originalFilePath);
+
+      await _db.writeTxn(() async {
+        await _db.recycleItemModels.delete(record.id);
+      });
+      return true;
+    } catch (e) {
+      debugPrint('撤销回收项失败: $e');
+      return false;
+    }
+  }
+
   /// 将设定项移入回收站
   ///
   /// [item] 要移入回收站的设定项
