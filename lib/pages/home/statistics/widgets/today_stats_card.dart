@@ -87,6 +87,11 @@ class TodayStatsCard extends StatelessWidget {
     if (stat.wordsAdded == 0) {
       return isTodaySelected ? '今天还没有码字记录' : '这一天没有码字记录';
     }
+    // 净增字数为负：当天删减多于新增，此前的"全部为键盘输入"提示会误导
+    if (stat.wordsAdded < 0) {
+      final deleted = WordCountUtils.formatWordCountShort(-stat.wordsAdded, wanThreshold: 100000);
+      return isTodaySelected ? '今日删减多于新增，净减 $deleted 字' : '这一天删减多于新增，净减 $deleted 字';
+    }
     if (!includePasteWords) {
       return '已排除粘贴字数，仅统计键盘输入';
     }
