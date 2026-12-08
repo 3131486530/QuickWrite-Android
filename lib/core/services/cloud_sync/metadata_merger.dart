@@ -116,6 +116,7 @@ class MetadataMerger {
     }
 
     for (final type in kMetadataEntityTypes) {
+      final baseline = baselineKeys[type.name] ?? const <String>{};
       final localEntities =
           localByType[type.name] ?? const <Map<String, dynamic>>[];
       final bool skipBaselineDeletions =
