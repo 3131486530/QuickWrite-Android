@@ -1999,14 +1999,19 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     if (slot != EditorTabType.chapter && slot != EditorTabType.settings) {
       return;
     }
-    final siblingIndex = _openedTabs.indexWhere(
-      (t) => t.id != tab.id && _slotOfTab(t) == slot,
-    );
-    if (siblingIndex == -1) return;
+    final siblings = <EditorTab>[
+      for (final t in _openedTabs)
+        if (t.id != tab.id && _slotOfTab(t) == slot) t,
+    ];
+    if (siblings.isEmpty) return;
 
-    // 关闭前把未保存的修改落盘，避免切换同类文档时丢失内容
-    final sibling = _openedTabs[siblingIndex];
-    unawaited(_flushAndCloseSibling(sibling));
+    // 关闭前把未保存的修改落盘，避免切换同类文档时丢失内容。
+    // 同槽位只应留一个标签，但保存失败时旧标签会被保留、新标签追加到列表末尾，
+    // 残留标签不会自行消失：只关掉第一个会让其余旧标签一直占着槽位，
+    // 顶栏取到的章节/设定可能仍是早已被顶替的那一份，故一次收齐全部兄弟逐个关闭
+    for (final sibling in siblings) {
+      unawaited(_flushAndCloseSibling(sibling));
+    }
   }
 
 
@@ -2190,8 +2195,9 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
 
   /// 关闭标签页，关闭前把未保存的修改写回文件
   ///
-  /// 标签栏隐藏后，顶栏槽位图标承担关闭入口，没有独立的「保存并关闭」步骤，
-  /// 直接调用 [closeTab] 会让正在编辑的内容丢失，故对外提供带落盘的关闭方法。
+  /// 标签栏隐藏后顶栏槽位图标只做标签切换，界面上没有独立的「保存并关闭」入口；
+  /// 直接调用 [closeTab] 会释放控制器，未落盘的内容再也找不回来，
+  /// 因此需要显式关闭标签的流程（含后续新增的入口）一律走这里。
   Future<void> closeTabWithFlush(String tabId) async {
     final tab = _openedTabs.where((t) => t.id == tabId).firstOrNull;
     if (tab == null) return;
