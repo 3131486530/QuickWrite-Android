@@ -148,16 +148,35 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       cancelText: '取消',
       icon: Icons.restore,
       onConfirm: () async {
+        // 恢复多本书要逐个搬目录，耗时明显，必须有遮罩避免重复点击
+        final dismissLoading = showLoadingDialog(
+          context: context,
+          message: '正在恢复 ${selectedBooks.length} 本作品，请稍候...',
+        );
         int successCount = 0;
-        for (final book in selectedBooks) {
-          final success = await bookshelfProvider.restoreFromRecycleBin(book);
-          if (success) {
-            successCount++;
+        try {
+          for (final book in selectedBooks) {
+            final success = await bookshelfProvider.restoreFromRecycleBin(book);
+            if (success) {
+              successCount++;
+            }
           }
+          await recycleBinProvider.refresh();
+        } finally {
+          dismissLoading();
         }
-        await recycleBinProvider.refresh();
         _deselectAll();
-        if (mounted) {
+        if (!mounted) return;
+        final failCount = selectedBooks.length - successCount;
+        if (successCount == 0) {
+          // 全失败时不能只说「已恢复 0 本作品」，要说明失败并给出可操作方向
+          SnackBarService.show(
+            context,
+            '恢复失败，$failCount 本作品未能恢复；若提示文件已丢失，可彻底删除对应记录',
+          );
+        } else if (failCount > 0) {
+          SnackBarService.show(context, '已恢复 $successCount 本作品，$failCount 本恢复失败');
+        } else {
           SnackBarService.show(context, '已恢复 $successCount 本作品');
         }
       },
@@ -500,7 +519,15 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         if (!success) {
           // 回收站文件夹缺失或写入失败时保持回收项不变，明确告知便于用户重试
           if (!mounted) return;
-          SnackBarService.show(context, '「${book.title}」恢复失败，请稍后重试');
+          // 回收站书籍文件夹丢失属于不可恢复，不能笼统提示「稍后重试」
+          final blocker = await recycleBinProvider.describeBookRestoreBlocker(
+            recycledBook: book,
+          );
+          if (!mounted) return;
+          SnackBarService.show(
+            context,
+            blocker ?? '「${book.title}」恢复失败，请稍后重试',
+          );
           return;
         }
         await recycleBinProvider.refresh();
