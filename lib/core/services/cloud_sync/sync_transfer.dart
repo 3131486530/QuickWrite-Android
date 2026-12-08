@@ -178,14 +178,22 @@ class SyncTransfer {
     // 先下载并校验远端内容，确认可以安全落地后再处理本地版本
     final preparedHash = await _prepareDownload(targetPath, remote);
 
-    // 内容一致说明并非真正的冲突，直接以远端内容作为本地状态
-    if (preparedHash == local.contentHash) {
+    // 内容一致说明并非真正的冲突，直接以远端内容作为本地状态。
+    // 但索引里的哈希可能已经过期：下载耗时较长，本地文件可能在此期间刚被保存过，
+    // 只按索引判断「一致」会把用户最新写下的内容当成已同步状态记入基线，
+    // 下一次同步便以本地为准覆盖远端，另一端在这次冲突中的版本再也无从找回。
+    // 因此以磁盘上的实际内容为准，与归档包章节写入的判定保持一致
+    final currentHash = await _hashOfFile(targetPath) ?? local.contentHash;
+    if (preparedHash == currentHash) {
+      final currentFile = File(targetPath);
+      final currentStat =
+          await currentFile.exists() ? await currentFile.stat() : null;
       await _discardPrepared(targetPath);
       _stateStore.recordSynced(
         key: item.key,
-        localHash: local.contentHash,
-        localSize: local.size,
-        localModifiedAt: local.modifiedAt,
+        localHash: currentHash,
+        localSize: currentStat?.size ?? local.size,
+        localModifiedAt: currentStat?.modified ?? local.modifiedAt,
         remoteContentId: remote.contentId,
       );
       return const [];
@@ -639,9 +647,19 @@ class SyncTransfer {
         : targetPath;
     final extension = hasExtension ? targetPath.substring(dotIndex) : '';
 
+    final device = _stateStore.deviceName;
+    final stamp = _timeStampOf(DateTime.now());
+    // 时间戳只精确到秒：同一秒内对同一文件再产生一份副本时，直接写入会覆盖
+    // 前一份，用户还没处理过的本地版本就此静默消失，因此遇到同名就改用递增序号
+    var copyPath = '$basePath(冲突-$device-$stamp)$extension';
+    var sequence = 2;
+    while (File(copyPath).existsSync()) {
+      copyPath = '$basePath(冲突-$device-$stamp-$sequence)$extension';
+      sequence++;
+    }
+
     return SyncConflictCopy(
-      copyPath:
-          '$basePath(冲突-${_stateStore.deviceName}-${_timeStampOf(DateTime.now())})$extension',
+      copyPath: copyPath,
       originalPath: targetPath,
     );
   }
