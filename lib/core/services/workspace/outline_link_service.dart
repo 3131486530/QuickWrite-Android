@@ -18,12 +18,13 @@ class OutlineLinkService {
   ///
   /// [links] 为关联标识到关联目标的映射，[nodes] 为节点路径到关联文本范围的映射；
   /// 两者均无内容时清空对应字段，避免残留旧关联。
-  Future<bool> save({
+  /// 返回 [CompanionWriteResult]：调用方需区分「无需写入」与「写入失败」
+  Future<CompanionWriteResult> save({
     required String? settingItemFilePath,
     required Map<String, OutlineLinkTarget> links,
     required Map<String, List<OutlineLinkRange>> nodes,
   }) {
-    return OutlineCompanionStore.instance.updateLinks(
+    return OutlineCompanionStore.instance.updateLinksWithResult(
       settingItemFilePath: settingItemFilePath,
       links: links,
       nodes: nodes,
