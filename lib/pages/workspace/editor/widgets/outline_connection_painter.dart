@@ -74,6 +74,12 @@ class OutlineConnectionPainter extends CustomPainter {
   /// 展开态且未悬停时取 0，轮廓收进圆点内部不可见
   final double dotOutlineRadius;
 
+  /// 是否在圆点所在列继续向下绘制连接线
+  ///
+  /// 有展开子节点时置为 true：该列是子节点行连接线的同列位置，
+  /// 从圆点底部一直画到节点行底部，使换行导致行高变高后该列不出现空白
+  final bool extendDotColumnBelow;
+
   OutlineConnectionPainter({
     required this.depth,
     this.columnOffset = 0,
@@ -84,6 +90,7 @@ class OutlineConnectionPainter extends CustomPainter {
     this.dotVerticalOffset = OutlineConnectionMetrics.dotVerticalOffset,
     required this.dotOutlineColor,
     required this.dotOutlineRadius,
+    this.extendDotColumnBelow = false,
   });
 
   @override
@@ -93,25 +100,35 @@ class OutlineConnectionPainter extends CustomPainter {
 
     // 绘制连接线
     // 对于 depth > 0 的节点，从列 1 到列 depth 依次绘制
+    final linePaint = Paint()
+      ..color = lineColor
+      ..style = PaintingStyle.fill;
     for (int i = 1; i <= depth; i++) {
       // 连接线 x 坐标（列中心）
       final x = (i + columnOffset) * indentWidth + indentWidth / 2;
       final lineLeft = x - OutlineConnectionMetrics.lineWidth / 2;
 
       // 连接线贯穿整个节点行高度
-      final linePaint = Paint()
-        ..color = lineColor
-        ..style = PaintingStyle.fill;
       canvas.drawRect(
         Rect.fromLTRB(lineLeft, 0, lineLeft + OutlineConnectionMetrics.lineWidth, size.height),
         linePaint,
       );
     }
 
-    // 绘制圆点
     // 圆点位于列 (depth + 1) 的中心
     final dotCenterX = (depth + 1 + columnOffset) * indentWidth + indentWidth / 2;
     final dotCenter = Offset(dotCenterX, dotCenterY);
+
+    // 圆点所在列向下延伸：有展开子节点时，该列正是子节点行连接线所在的列，
+    // 从圆点底部画到行底部，使节点内容换行变高后该列不会出现空白
+    final double extendStartY = dotCenterY + OutlineConnectionMetrics.dotRadius;
+    if (extendDotColumnBelow && size.height > extendStartY) {
+      final double lineLeft = dotCenterX - OutlineConnectionMetrics.lineWidth / 2;
+      canvas.drawRect(
+        Rect.fromLTRB(lineLeft, extendStartY, lineLeft + OutlineConnectionMetrics.lineWidth, size.height),
+        linePaint,
+      );
+    }
 
     // 圆点外轮廓：折叠态常显，悬停时由外部动画放大；半径收进圆点内部时不绘制
     if (dotOutlineColor != null && dotOutlineRadius > OutlineConnectionMetrics.dotRadius) {
@@ -141,6 +158,7 @@ class OutlineConnectionPainter extends CustomPainter {
         oldDelegate.dotColor != dotColor ||
         oldDelegate.dotVerticalOffset != dotVerticalOffset ||
         oldDelegate.dotOutlineColor != dotOutlineColor ||
-        oldDelegate.dotOutlineRadius != dotOutlineRadius;
+        oldDelegate.dotOutlineRadius != dotOutlineRadius ||
+        oldDelegate.extendDotColumnBelow != extendDotColumnBelow;
   }
 }

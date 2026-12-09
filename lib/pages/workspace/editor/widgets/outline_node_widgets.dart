@@ -664,6 +664,9 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
                         // 折叠态与悬停态共用同一圈轮廓，只改变半径大小
                         dotOutlineColor: collapsedDotBackground,
                         dotOutlineRadius: outlineRadius,
+                        // 有展开子节点时，圆点所在列向下延伸到行底，
+                        // 与子节点行的连接线接续，避免内容换行后该列出现空白
+                        extendDotColumnBelow: hasChildren && node.isExpanded,
                       ),
                     );
                   }
