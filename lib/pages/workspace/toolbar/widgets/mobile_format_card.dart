@@ -909,7 +909,9 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
       return null;
     }
 
-    final path = result?.files.single.path;
+    // 选择器可能返回空列表，此时取 single 会抛 StateError，按「未选择」处理
+    final path =
+        (result == null || result.files.isEmpty) ? null : result.files.first.path;
     if (path == null) return null; // 用户取消了选择
 
     final info = await FontService().importFontFile(path);

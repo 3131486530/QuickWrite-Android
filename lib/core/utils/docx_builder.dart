@@ -203,7 +203,16 @@ class DocxBuilder {
 
   /// XML 特殊字符转义
   String _escapeXml(String text) {
-    return text
+    // document.xml 必须满足 XML 1.0 的字符合法性：除 \t、\n、\r 之外，
+    // 0x00-0x1F 区间的控制字符一律非法。导入的 txt（尤其是老式 GBK 小说）
+    // 常带分页符 0x0C 或其它裸控制字符，一旦写进 XML，Word/WPS 打开会直接
+    // 判定「文件已损坏」打不开。这里统一剔除这些字符，并把裸回车按换行处理，
+    // 避免 CRLF 文本在段内残留多余的 \r
+    final cleaned = text
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '');
+    return cleaned
         .replaceAll('&', '&amp;')
         .replaceAll('<', '&lt;')
         .replaceAll('>', '&gt;')

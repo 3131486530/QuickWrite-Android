@@ -116,9 +116,12 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
         allowMultiple: false,
       );
 
-      if (result != null && result.files.single.path != null && mounted) {
+      // 选择器可能返回空列表，取 single 会抛 StateError，这里显式判空
+      final pickedPath =
+          (result == null || result.files.isEmpty) ? null : result.files.first.path;
+      if (pickedPath != null && mounted) {
         setState(() {
-          _coverPath = result.files.single.path;
+          _coverPath = pickedPath;
           _coverReplaced = true;
         });
       }

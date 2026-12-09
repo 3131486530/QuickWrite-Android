@@ -1203,7 +1203,16 @@ class BookExportService {
 
   /// 清理文件名中的非法字符
   String _sanitizeFileName(String fileName) {
-    return fileName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+    var cleaned = fileName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+    // 以点开头会变成隐藏文件，以点结尾在 Windows 上无法创建
+    cleaned = cleaned.replaceAll(RegExp(r'^\.+|\.+$'), '').trim();
+    if (cleaned.isEmpty) return '未命名';
+    // 章节标题常取自首行、可能长达数百字，超过文件系统 255 字节上限会直接写入失败，
+    // 一本里只要有一章如此整本导出就会失败；中文按 3 字节估算，
+    // 截到 60 个字符，留足扩展名与「 (n)」去重后缀的余量
+    if (cleaned.runes.length <= 60) return cleaned;
+    final truncated = String.fromCharCodes(cleaned.runes.take(60)).trim();
+    return truncated.isEmpty ? '未命名' : truncated;
   }
 
   /// 导出设定项列表（分组/设定项导出）

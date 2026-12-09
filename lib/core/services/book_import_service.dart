@@ -328,6 +328,9 @@ class BookImportService {
   }) async {
     final chaptersPath = '$bookFolderPath${Platform.pathSeparator}chapters';
 
+    // 落盘前清掉裸控制字符（分页符等），避免写进正文后导出 DOCX 变成非法 XML
+    final String safeContent = _sanitizeControlChars(content);
+
     // 标题可能为空或整串都是非法字符，兜底一个可读名字，避免生成隐藏文件
     final String sanitizedTitle = _sanitizeFileName(chapterTitle);
     final String safeChapterTitle = sanitizedTitle.isEmpty ? '未命名章节' : sanitizedTitle;
@@ -344,7 +347,7 @@ class BookImportService {
         GlobalConstants.chapterFileExtension,
       );
       final chapterFile = File('$targetPath${Platform.pathSeparator}$fileName');
-      await _writeChapterFileAtomically(chapterFile, content);
+      await _writeChapterFileAtomically(chapterFile, safeContent);
       return joinRelativePath([safeVolumeName, fileName]);
     }
 
@@ -355,7 +358,7 @@ class BookImportService {
       GlobalConstants.chapterFileExtension,
     );
     final chapterFile = File('$chaptersPath${Platform.pathSeparator}$fileName');
-    await _writeChapterFileAtomically(chapterFile, content);
+    await _writeChapterFileAtomically(chapterFile, safeContent);
     return fileName;
   }
 
@@ -447,11 +450,14 @@ class BookImportService {
   
   /// 检查是否有乱码
   bool _hasGarbledText(String text) {
-    // 检查常见的乱码模式
+    // 只把替换字符、BOM 乱码与典型乱码串视为乱码，不要把 \x0B、\x0C 这类
+    // 控制字符算进来：老式 txt 常用分页符分隔章节，UTF-8 解码成功后若因
+    // 控制字符被判成乱码，就会转用 GB18030 重新解码 UTF-8 字节，
+    // 把整章正常正文变成真乱码。控制字符改由落盘前统一剔除
     final garbledPatterns = [
-      RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), // 控制字符
       RegExp(r'锘'), // BOM 乱码
       RegExp(r'[\ufffd]{2,}'), // 替换字符
+      RegExp(r'锟斤拷|烫烫烫|屯屯屯'), // 典型错误解码串
     ];
     
     for (final pattern in garbledPatterns) {
@@ -461,8 +467,16 @@ class BookImportService {
     }
     return false;
   }
-  
-  
+
+  /// 剔除正文中的裸控制字符，只保留换行、回车与制表符
+  ///
+  /// 导入的 txt 常带分页符（\x0C）与其它控制字符，这些字符既不可见，
+  /// 又会让后续导出的 DOCX 变成非法 XML（Word 打开即报文件损坏），
+  /// 因此统一在落盘前清掉
+  String _sanitizeControlChars(String text) {
+    if (text.isEmpty) return text;
+    return text.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '');
+  }
 
   /// 从文件夹导入书籍
   ///
