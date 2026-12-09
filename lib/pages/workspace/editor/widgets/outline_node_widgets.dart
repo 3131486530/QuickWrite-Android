@@ -699,7 +699,7 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
               color: widget.isSelected ? colorScheme.primary.withValues(alpha: 0.12) : Colors.transparent,
               child: isMobile
                   // 行尾竖条叠加在内容区之上并贴到编辑区右边缘，不随左右边距设置移动
-                  ? Stack(children: [content, _buildTrailingBar(node, colorScheme)])
+                  ? Stack(children: [content, _buildTrailingBar()])
                   : content,
             ),
           ),
@@ -1079,26 +1079,11 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
     );
   }
 
-  /// 构建行尾竖条（仅移动端）
+  /// 构建行尾竖条热区（仅移动端）
   ///
-  /// 竖条铺满节点行的高度并贴到编辑区右边缘，仅作为行尾装饰与批量选择热区：
-  /// 长按竖条选中该节点及其子节点并进入批量选择模式，
-  /// 批量选择模式下点击竖条切换节点选中状态，按住滑动则连续选中或取消途经节点
-  Widget _buildTrailingBar(OutlineNode node, ColorScheme colorScheme) {
-    // 所在节点行的实际背景色：选中时为 primary 半透明叠加编辑区背景色，否则为编辑区背景色
-    final Color rowBackgroundColor = widget.isSelected
-        ? Color.alphaBlend(colorScheme.primary.withValues(alpha: 0.12), widget.editorBackgroundColor)
-        : widget.editorBackgroundColor;
-
-    // 竖条底色：先与节点行背景合成再填色，避免相邻竖条的半透明色相互叠加产生接缝；
-    // 批量选择模式下未选中节点用更明显的弱化底色，让整条竖带连续可见，便于按住滑动选择
-    final Color barColor = widget.isSelected
-        ? Color.alphaBlend(colorScheme.primary.withValues(alpha: 0.5), rowBackgroundColor)
-        : Color.alphaBlend(
-            colorScheme.onSurfaceVariant.withValues(alpha: widget.isBatchMode ? 0.05 : 0.03),
-            rowBackgroundColor,
-          );
-
+  /// 该区域不做任何绘制，只保留交互能力：长按选中该节点及其子节点并进入批量选择模式，
+  /// 批量选择模式下点按切换节点选中状态，按住滑动则连续选中或取消途经节点
+  Widget _buildTrailingBar() {
     return Positioned(
       right: 0,
       top: 0,
@@ -1114,8 +1099,8 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
         onVerticalDragStart: widget.isBatchMode ? (_) => widget.onTrailingBarDragStart() : null,
         onVerticalDragEnd: widget.isBatchMode ? (_) => widget.onTrailingBarDragEnd() : null,
         onVerticalDragCancel: widget.isBatchMode ? widget.onTrailingBarDragEnd : null,
-        // 竖条本体，贴在最右侧边缘
-        child: ColoredBox(color: barColor),
+        // 纯热区，不绘制任何底色
+        child: const SizedBox.expand(),
       ),
     );
   }
