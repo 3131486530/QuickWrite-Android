@@ -56,8 +56,9 @@ class OutlineEditorSettingsCard extends StatelessWidget {
     final double left =
         (editorLeft + editorGap).clamp(0.0, math.max(0.0, screenSize.width - cardWidth));
     final double top = anchorRect.bottom + anchorGap;
-    // 可用高度取锚点下方到屏幕底部之间的空间，超出时卡片内容自行滚动
-    final double maxHeight = screenSize.height - top - screenMargin;
+    // 可用高度取锚点下方到屏幕底部之间的空间，超出时卡片内容自行滚动；
+    // 窗口被压到很矮时该差值会为负，BoxConstraints 不接受负上限，这里兜底为 0
+    final double maxHeight = math.max(0.0, screenSize.height - top - screenMargin);
 
     return showGeneralDialog<void>(
       transitionDuration: Duration.zero,
@@ -288,6 +289,9 @@ class OutlineEditorSettingsCard extends StatelessWidget {
     required ValueChanged<double> onChanged,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
+    // 历史配置或手工改过的配置文件可能落在区间外，Slider 对越界值直接断言失败，
+    // 这里先钳制到合法区间，保证设置卡片能正常打开
+    final double safeValue = value.isNaN ? min : value.clamp(min, max);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -311,7 +315,7 @@ class OutlineEditorSettingsCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
-                '${value.toStringAsFixed(1)}$unit',
+                '${safeValue.toStringAsFixed(1)}$unit',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: colorScheme.primary,
                       fontWeight: FontWeight.w500,
@@ -332,7 +336,7 @@ class OutlineEditorSettingsCard extends StatelessWidget {
             overlayColor: colorScheme.primary.withValues(alpha: 0.12),
           ),
           child: Slider(
-            value: value,
+            value: safeValue,
             min: min,
             max: max,
             divisions: divisions,

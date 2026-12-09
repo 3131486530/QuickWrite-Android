@@ -1477,7 +1477,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
     // Alt+数字：设置标题级别
     if (isAlt && !isCommand) {
-      final int? level = OutlineShortcutKeys.headingLevelFromKey(event.logicalKey);
+      final int? level = OutlineShortcutKeys.headingLevelFromEvent(event);
       if (level != null) {
         _applyCellStyles((cell) => cell.headingLevel = level);
         return KeyEventResult.handled;

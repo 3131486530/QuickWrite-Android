@@ -29,6 +29,31 @@ class OutlineShortcutKeys {
     }
   }
 
+  /// 标题级别键位到标题级别的映射（按物理键位）
+  ///
+  /// 同时覆盖主键盘数字与小键盘数字：按下 Shift 时数字键的逻辑键会变成 `!@#$`，
+  /// 小键盘数字的逻辑键也与主键盘不同，只有按物理键位才能稳定识别。
+  static final Map<PhysicalKeyboardKey, int> _headingLevelByPhysicalKey = {
+    PhysicalKeyboardKey.digit1: 1,
+    PhysicalKeyboardKey.digit2: 2,
+    PhysicalKeyboardKey.digit3: 3,
+    PhysicalKeyboardKey.digit4: 0,
+    PhysicalKeyboardKey.numpad1: 1,
+    PhysicalKeyboardKey.numpad2: 2,
+    PhysicalKeyboardKey.numpad3: 3,
+    PhysicalKeyboardKey.numpad4: 0,
+  };
+
+  /// 从按键事件解析标题级别
+  ///
+  /// 优先按物理键位识别，物理键位未命中时回退到逻辑键位，
+  /// 保证 Shift+Alt+数字（作用到全部同级节点）与小键盘数字同样生效。
+  static int? headingLevelFromEvent(KeyEvent event) {
+    final int? byPhysicalKey = _headingLevelByPhysicalKey[event.physicalKey];
+    if (byPhysicalKey != null) return byPhysicalKey;
+    return headingLevelFromKey(event.logicalKey);
+  }
+
   /// 判断按键是否为绑定关键词快捷键（Ctrl/Cmd+K）
   static bool isKeywordKey(LogicalKeyboardKey key) => key == LogicalKeyboardKey.keyK;
 

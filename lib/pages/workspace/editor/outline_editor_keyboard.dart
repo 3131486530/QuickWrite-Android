@@ -88,6 +88,9 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
     KeyEvent event,
     String nodeId,
   ) {
+    // 只读模式（如大纲备份预览）下不允许通过键盘修改内容
+    if (widget.readOnly) return _handleOutlineReadOnlyKey(event, nodeId);
+
     final repeatResult = _handleOutlineRepeatEvents(event);
     if (repeatResult != null) return repeatResult;
 
@@ -118,6 +121,43 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
 
     final editResult = _handleOutlineEditShortcuts(event, nodeId);
     if (editResult != null) return editResult;
+
+    return KeyEventResult.ignored;
+  }
+
+  /// 只读模式下的节点级按键处理
+  ///
+  /// 只读节点仍可获得焦点，若不加拦截，Enter/Tab/Backspace/粘贴以及样式、
+  /// 标题级别等快捷键会直接改动内容（大纲备份预览会被改得与备份不一致）。
+  /// 这里只保留光标导航、全局快捷键（查找/保存/退出）与复制，其余按键一律放行给输入框。
+  KeyEventResult _handleOutlineReadOnlyKey(KeyEvent event, String nodeId) {
+    final arrowResult = _handleOutlineArrowNavigation(event, nodeId);
+    if (arrowResult != null) return arrowResult;
+
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+
+    final isCommand =
+        HardwareKeyboard.instance.isControlPressed ||
+        HardwareKeyboard.instance.isMetaPressed;
+    final isAlt = HardwareKeyboard.instance.isAltPressed;
+
+    final globalResult = _handleEditorGlobalShortcuts(
+      event,
+      isCommand: isCommand,
+      isAlt: isAlt,
+    );
+    if (globalResult != null) return globalResult;
+
+    final escapeFindResult = _handleOutlineEscapeFindBar(event);
+    if (escapeFindResult != null) return escapeFindResult;
+
+    // 只读下仍允许复制节点内选中的文字
+    if (isCommand &&
+        !isAlt &&
+        event.logicalKey == LogicalKeyboardKey.keyC &&
+        copyNodeTextSelection(nodeId)) {
+      return KeyEventResult.handled;
+    }
 
     return KeyEventResult.ignored;
   }
@@ -327,7 +367,7 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
     // Alt+数字：设置标题级别
     // Shift 时作用于当前节点的所有同级节点，否则仅作用于当前节点
     if (isAlt && !isCommand) {
-      final level = OutlineShortcutKeys.headingLevelFromKey(event.logicalKey);
+      final level = OutlineShortcutKeys.headingLevelFromEvent(event);
       if (level != null) {
         final targetIds = isShift ? getSiblingNodeIds(nodeId) : [nodeId];
         setNodeHeadingLevel(targetIds, level);
@@ -805,7 +845,7 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
 
     // Alt+数字：设置标题级别
     if (isAlt && !isCommand) {
-      final level = OutlineShortcutKeys.headingLevelFromKey(event.logicalKey);
+      final level = OutlineShortcutKeys.headingLevelFromEvent(event);
       if (level != null) {
         setNodeHeadingLevel(targetIds, level);
         return KeyEventResult.handled;
