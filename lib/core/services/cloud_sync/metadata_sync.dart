@@ -52,6 +52,15 @@ class MetadataSyncResult {
   /// 存在删除记录、等待清理远端文件的自定义主题标识
   final Set<String> deletedThemeIds;
 
+  /// 本次同步命中快照缓存、因此省下的元数据下载次数
+  ///
+  /// 按请求计费的网盘上这个数字直接对应用户少付的请求数，
+  /// 命中为 0 而未命中很高时说明缓存一直没生效，值得排查
+  final int cacheHitCount;
+
+  /// 本次同步未命中快照缓存、仍需下载的元数据文件数量
+  final int cacheMissCount;
+
   const MetadataSyncResult({
     this.upsertCount = 0,
     this.removalCount = 0,
@@ -60,6 +69,8 @@ class MetadataSyncResult {
     this.deletedBookUuids = const {},
     this.deletedDictIds = const {},
     this.deletedThemeIds = const {},
+    this.cacheHitCount = 0,
+    this.cacheMissCount = 0,
   });
 
   /// 是否存在需要上报的变化
@@ -103,6 +114,9 @@ class MetadataSync {
   /// 执行一次元数据同步
   Future<MetadataSyncResult> run({required Isar isar}) async {
     await _snapshotCache.load();
+    // 缓存计数是跨次累计的，这里先记下起点，结束时用差值体现本次省下的请求
+    final hitBefore = _snapshotCache.hitCount;
+    final missBefore = _snapshotCache.missCount;
     final remote = await _loadRemote();
 
     // 远端元数据整体缺失但本地留有同步基线，说明远端数据已被清空，
@@ -146,6 +160,8 @@ class MetadataSync {
       deletedBookUuids: deletedBookUuidsOf(outcome.merged),
       deletedDictIds: deletedDictIdsOf(outcome.merged),
       deletedThemeIds: deletedThemeIdsOf(outcome.merged),
+      cacheHitCount: _snapshotCache.hitCount - hitBefore,
+      cacheMissCount: _snapshotCache.missCount - missBefore,
     );
   }
 

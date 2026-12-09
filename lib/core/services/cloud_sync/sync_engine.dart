@@ -136,6 +136,8 @@ class SyncEngine {
         metadataUpsertCount: metadataResult.upsertCount,
         metadataRemovalCount: metadataResult.removalCount,
         metadataRemoteFileCount: metadataResult.remoteFileCount,
+        metadataCacheHitCount: metadataResult.cacheHitCount,
+        metadataCacheMissCount: metadataResult.cacheMissCount,
       );
     }
 
@@ -201,6 +203,8 @@ class SyncEngine {
         metadataUpsertCount: metadataResult.upsertCount,
         metadataRemovalCount: metadataResult.removalCount,
         metadataRemoteFileCount: metadataResult.remoteFileCount,
+        metadataCacheHitCount: metadataResult.cacheHitCount,
+        metadataCacheMissCount: metadataResult.cacheMissCount,
         deletedBookDirCount: deletedBookDirCount,
         risk: risk,
         integrityIssueCount: integrityMissingKeys.length,

@@ -1298,11 +1298,17 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     if (!summary.hasChanges) {
-      return '同步完成：本地与云端内容一致';
+      // 没有内容变化时也把复用的快照数带出来，
+      // 用户才能确认「没上传也没下载」是缓存生效，而不是同步根本没跑
+      final reused = summary.metadataCacheHitCount;
+      return reused > 0
+          ? '同步完成：本地与云端内容一致（复用 $reused 份元数据快照）'
+          : '同步完成：本地与云端内容一致';
     }
 
     final parts = <String>[];
     _addCountPart(parts, '远端元数据文件', summary.metadataRemoteFileCount);
+    _addCountPart(parts, '缓存命中', summary.metadataCacheHitCount);
     _addCountPart(parts, '元数据更新', summary.metadataUpsertCount);
     _addCountPart(parts, '元数据删除', summary.metadataRemovalCount);
     _addCountPart(parts, '上传', summary.countOf(SyncAction.upload));

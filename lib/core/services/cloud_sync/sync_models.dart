@@ -520,6 +520,12 @@ class SyncSummary {
   /// 从远端读取到的元数据文件数量
   final int metadataRemoteFileCount;
 
+  /// 元数据快照缓存命中次数（本次同步省下的下载请求数）
+  final int metadataCacheHitCount;
+
+  /// 元数据快照缓存未命中次数（本次仍需下载的元数据文件数）
+  final int metadataCacheMissCount;
+
   /// 清理掉的已删除书籍正文目录数量
   final int deletedBookDirCount;
 
@@ -546,6 +552,8 @@ class SyncSummary {
     this.metadataUpsertCount = 0,
     this.metadataRemovalCount = 0,
     this.metadataRemoteFileCount = 0,
+    this.metadataCacheHitCount = 0,
+    this.metadataCacheMissCount = 0,
     this.deletedBookDirCount = 0,
     this.cancelled = false,
     this.risk,
