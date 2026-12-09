@@ -1729,13 +1729,19 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
 
     final String oldText = controller.text;
     final TextSelection selection = controller.selection;
-    final int start = selection.isValid ? selection.start : oldText.length;
-    final int end = selection.isValid ? selection.end : oldText.length;
-    final String newText = oldText.replaceRange(start, end, text);
+    // isValid 只校验偏移非负，不保证落在当前文本范围内；标题可能被外部
+    // 程序化改写而选区仍是旧值，越界会让 replaceRange 抛 RangeError
+    final int rawStart = selection.isValid ? selection.start : oldText.length;
+    final int rawEnd = selection.isValid ? selection.end : oldText.length;
+    final int start = rawStart.clamp(0, oldText.length);
+    final int end = rawEnd.clamp(0, oldText.length);
+    final int from = start <= end ? start : end;
+    final int to = start <= end ? end : start;
+    final String newText = oldText.replaceRange(from, to, text);
 
     controller.value = TextEditingValue(
       text: newText,
-      selection: TextSelection.collapsed(offset: start + text.length),
+      selection: TextSelection.collapsed(offset: from + text.length),
     );
     widget.onChapterTitleChanged?.call(newText);
     if (!_titleFocusNode.hasFocus) _titleFocusNode.requestFocus();
