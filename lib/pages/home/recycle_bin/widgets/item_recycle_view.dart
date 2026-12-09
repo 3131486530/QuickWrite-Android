@@ -162,7 +162,7 @@ class _ItemRecycleCard extends StatelessWidget {
                         const SizedBox(width: 8),
                         // 类型徽标：章节回收站与设定项共用同一套条目渲染，
                         // 只靠左侧图标区分时扫列表要辨认图标，补一枚文字徽标更直接
-                        _buildTypeBadge(colorScheme),
+                        _buildTypeBadge(context, colorScheme),
                         // 原书籍不可恢复时的警告标记
                         if (!isRestorable)
                           Tooltip(
@@ -243,7 +243,7 @@ class _ItemRecycleCard extends StatelessWidget {
   ///
   /// 类型判定统一走 [RecycleItemModel.typeEnum]，与左侧图标同源，
   /// 避免在这里再按 itemType 字符串比较一次
-  Widget _buildTypeBadge(ColorScheme colorScheme) {
+  Widget _buildTypeBadge(BuildContext context, ColorScheme colorScheme) {
     final bool isSetting = item.typeEnum == RecycleItemType.setting;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
