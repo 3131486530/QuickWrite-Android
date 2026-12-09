@@ -11,7 +11,7 @@ class OutlineConnectionMetrics {
   static const double lineWidth = 1.5;
 
   /// 圆点半径
-  static const double dotRadius = 3.0;
+  static const double dotRadius = 6.0;
 
   /// 圆点中心相对于第一行文字中线的垂直偏移
   static const double dotVerticalOffset = 5.0;
@@ -19,12 +19,12 @@ class OutlineConnectionMetrics {
   /// 圆点外轮廓的基础半径
   ///
   /// 比圆点半径大，折叠态常显一圈轮廓，用于提示该节点存在被折叠的子节点
-  static const double collapsedDotBackgroundRadius = 8.0;
+  static const double collapsedDotBackgroundRadius = 11.0;
 
   /// 圆点外轮廓在鼠标悬停时放大到的半径
   ///
   /// 比基础半径更大，悬停时轮廓从基础半径（或圆点内部）向外扩大，提示该圆点可拖拽
-  static const double hoverDotBackgroundRadius = 10.0;
+  static const double hoverDotBackgroundRadius = 15.0;
 }
 
 /// 大纲节点连接线绘制器
