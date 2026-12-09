@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:archive/archive_io.dart';
+import 'package:flutter/foundation.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 
@@ -149,16 +150,30 @@ class ExportSaverService {
     );
   }
 
-  /// 尝试通过系统文档保存选择器落盘，非安卓或通道不可用时返回 null
+  /// 尝试通过系统文档保存选择器落盘
+  ///
+  /// 用户在系统保存框取消时抛 [ExportCancelledException]，让调用方按取消
+  /// 结束；只有保存通道不可用（定制系统上偶发）才返回 null 交给文件选择器
+  /// 兜底。此前取消与不可用都映射成 null，用户取消后会被再弹一次保存框，
+  /// 几十兆的导出包还要整包读进内存。
   Future<String?> _tryNativeSave(File file, String fileName) async {
     if (!PlatformCapabilities.isAndroid) return null;
     final isZip = fileName.toLowerCase().endsWith('.zip');
     final mime = isZip ? 'application/zip' : 'application/octet-stream';
-    return AndroidNative.saveFileToDocument(
-      path: file.path,
-      fileName: fileName,
-      mimeType: mime,
-    );
+    try {
+      final String? saved = await AndroidNative.saveFileToDocumentStrict(
+        path: file.path,
+        fileName: fileName,
+        mimeType: mime,
+      );
+      if (saved == null) throw const ExportCancelledException();
+      return saved;
+    } on ExportCancelledException {
+      rethrow;
+    } catch (e) {
+      debugPrint('系统保存框不可用，退回文件选择器: $e');
+      return null;
+    }
   }
 
   /// 展开目录（含子文件夹）中的全部文件
@@ -191,8 +206,16 @@ class ExportSaverService {
   ///
   /// 标题可能以空格或非法字符为主，清洗后为空会导致保存框拿不到文件名，
   /// 因此统一兜底为 export
+  ///
+  /// 与 BookExportService 对齐：去掉首尾点（点开头会变成隐藏文件，
+  /// 点结尾在 Windows 上无法创建）、按字符上限截断。书名由用户自由输入，
+  /// 超长时打包出来的 zip 名会超出文件系统限制，直接保存失败。
   String _sanitizeFileName(String fileName) {
-    final cleaned = fileName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
-    return cleaned.isEmpty ? 'export' : cleaned;
+    var cleaned = fileName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+    cleaned = cleaned.replaceAll(RegExp(r'^\.+|\.+$'), '').trim();
+    if (cleaned.isEmpty) return 'export';
+    if (cleaned.runes.length <= 60) return cleaned;
+    final truncated = String.fromCharCodes(cleaned.runes.take(60)).trim();
+    return truncated.isEmpty ? 'export' : truncated;
   }
 }

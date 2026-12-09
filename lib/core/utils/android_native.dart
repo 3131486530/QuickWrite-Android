@@ -66,6 +66,24 @@ class AndroidNative {
     });
   }
 
+  /// 与 [saveFileToDocument] 相同，但区分「用户取消」与「调用失败」
+  ///
+  /// 返回 null 只表示用户在系统保存框里取消；通道不可用、参数非法、
+  /// 写入失败都会抛出异常。[_invoke] 会把通道异常统一吞成 null，
+  /// 调用方因此无法区分取消与失败，会把已取消的导出再弹一次保存框。
+  static Future<String?> saveFileToDocumentStrict({
+    required String path,
+    String? fileName,
+    String? mimeType,
+  }) async {
+    if (!PlatformCapabilities.isAndroid) return null;
+    return _channel.invokeMethod<String>('saveFileToDocument', {
+      'path': path,
+      'fileName': fileName,
+      'mimeType': mimeType,
+    });
+  }
+
   /// 拉起系统文件夹选择器，返回授权目录；用户取消时返回 null
   static Future<SafFolderPick?> pickBookFolder() async {
     if (!PlatformCapabilities.isAndroid) return null;

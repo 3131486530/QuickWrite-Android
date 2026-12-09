@@ -239,33 +239,42 @@ class BookExportService {
       groupMap[g.uuid] = g.name;
     }
 
-    // ========== 导出正文合并文件 ==========
-    if (chapters.isNotEmpty) {
-      await _writeMergedChapterFile(
-        book: book,
-        chapters: chapters,
-        volumes: volumes,
-        volumeMap: volumeMap,
-        bookFolderPath: bookFolderPath,
-        exportDir: exportDir,
-        extension: extension,
-        format: format,
-        tracker: tracker,
-      );
-    }
+    // 合并导出先写正文、再写设定：后一步失败时前一步的成品已经落盘，
+    // 而移动端会把整个中转目录打包成 zip，残缺书稿会一并交给用户。
+    // 因此先记录目录快照，失败时只回滚本次新写出的文件。
+    final Set<String> entriesBefore = _listEntryNamesSync(exportDir);
+    try {
+      // ========== 导出正文合并文件 ==========
+      if (chapters.isNotEmpty) {
+        await _writeMergedChapterFile(
+          book: book,
+          chapters: chapters,
+          volumes: volumes,
+          volumeMap: volumeMap,
+          bookFolderPath: bookFolderPath,
+          exportDir: exportDir,
+          extension: extension,
+          format: format,
+          tracker: tracker,
+        );
+      }
 
-    // ========== 导出设定合并文件 ==========
-    if (settingItems.isNotEmpty) {
-      await _writeMergedSettingFile(
-        book: book,
-        settingItems: settingItems,
-        groupMap: groupMap,
-        bookFolderPath: bookFolderPath,
-        exportDir: exportDir,
-        extension: extension,
-        format: format,
-        tracker: tracker,
-      );
+      // ========== 导出设定合并文件 ==========
+      if (settingItems.isNotEmpty) {
+        await _writeMergedSettingFile(
+          book: book,
+          settingItems: settingItems,
+          groupMap: groupMap,
+          bookFolderPath: bookFolderPath,
+          exportDir: exportDir,
+          extension: extension,
+          format: format,
+          tracker: tracker,
+        );
+      }
+    } catch (e) {
+      _removeEntriesAddedAfter(exportDir, entriesBefore);
+      rethrow;
     }
 
     return ExportResult(
@@ -317,6 +326,39 @@ class BookExportService {
         chapterFilePath: chapterFilePath,
         tracker: tracker,
       );
+    }
+  }
+
+  /// 列出目录下直接子项的名称，目录不存在或不可读时返回空集合
+  Set<String> _listEntryNamesSync(String dirPath) {
+    try {
+      final Directory dir = Directory(dirPath);
+      if (!dir.existsSync()) return <String>{};
+      return dir.listSync().map((e) => p.basename(e.path)).toSet();
+    } catch (e) {
+      debugPrint('读取导出目录快照失败: $e');
+      return <String>{};
+    }
+  }
+
+  /// 删除 [dirPath] 下在 [before] 之后新出现的条目
+  ///
+  /// 只删本次新写出的内容，用户此前导出的同名或其它书稿不受影响
+  void _removeEntriesAddedAfter(String dirPath, Set<String> before) {
+    try {
+      final Directory dir = Directory(dirPath);
+      if (!dir.existsSync()) return;
+      for (final entity in dir.listSync()) {
+        final String name = p.basename(entity.path);
+        if (before.contains(name)) continue;
+        try {
+          entity.deleteSync(recursive: true);
+        } catch (e) {
+          debugPrint('回滚导出残留失败: $name, 错误: $e');
+        }
+      }
+    } catch (e) {
+      debugPrint('回滚导出残留失败: $e');
     }
   }
 

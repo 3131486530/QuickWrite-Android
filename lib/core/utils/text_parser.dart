@@ -60,6 +60,17 @@ class TextParser {
         : _numericChapterPattern.firstMatch(line);
     if (chapterMatch == null && numericMatch == null) return false;
 
+    // 「1、章节名」这类纯数字标题与正文里的「3 个月后，他终于……」
+    // 在正则层面无法区分，只有短且不带句读标点的行才按标题处理，
+    // 否则正文会被拦腰切成多章
+    final bool isPureNumericHeader = numericMatch != null ||
+        (chapterMatch != null &&
+            chapterMatch.group(3) == null &&
+            chapterMatch.group(4) == null);
+    if (isPureNumericHeader && !_looksLikeNumericChapterLine(line)) {
+      return false;
+    }
+
     // 提取章节信息
     final chapterInfo = chapterMatch != null
         ? _extractChapterInfo(chapterMatch, line)
@@ -86,6 +97,24 @@ class TextParser {
     );
     state.currentContent = StringBuffer();
     return true;
+  }
+
+  /// 句读标点（不含顿号：顿号是「1、章节名」这类编号的常用分隔符）
+  static final RegExp _sentencePunctuation = RegExp(r'[。！？；，,;!?]');
+
+  /// 数字后紧跟量词时更像正文（「2024 年 3 月 5 日」「3 个月后」「5 年后」）
+  static final RegExp _numericUnitPattern = RegExp(
+    r'^\s*\d{1,5}\s*(年|月|日|号|时|分|秒|点|岁|天|周|个|次|人|元|块|米|公里|%|％)',
+  );
+
+  /// 纯数字开头的行是否更像章节标题
+  ///
+  /// 标题的经验特征：偏短、不带句读标点、数字后不接量词。
+  /// 据此把「3 个月后，……」「2024 年 3 月 5 日」这类正文留在正文里。
+  bool _looksLikeNumericChapterLine(String line) {
+    if (line.length > 40) return false;
+    if (_numericUnitPattern.hasMatch(line)) return false;
+    return !_sentencePunctuation.hasMatch(line);
   }
 
   /// 未识别到任何章节时，将整篇文本作为第一章
