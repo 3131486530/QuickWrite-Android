@@ -2546,6 +2546,59 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     );
   }
 
+  /// 按设置恢复上次退出时打开的标签页
+  ///
+  /// 在书籍数据加载完成后调用：读取缓存中的标签页会话，
+  /// 过滤掉已被删除的章节/设定后重建标签页，并恢复退出时选中的标签页，
+  /// 同时带入每个标签页退出时的光标位置；大纲标签页标记为恢复上次编辑节点，
+  /// 使其内容加载后回到关闭前的编辑位置。
+  /// 由 [WorkspaceProvider.initialize] 在初始化末尾调用。
+  void _restoreTabSessionIfEnabled() {
+    if (!SettingsService.instance.restoreTabsOnOpenWork) return;
+    if (_currentBook == null) return;
+
+    final session =
+        WorkspaceSessionCacheService.instance.getSession(_currentBook!.uuid);
+    if (session == null || session.tabs.isEmpty) return;
+
+    // 记录退出时选中的标签页标识，过滤失效标签页后据此重新定位
+    final savedCurrentId =
+        session.currentIndex >= 0 && session.currentIndex < session.tabs.length
+            ? session.tabs[session.currentIndex].id
+            : null;
+
+    for (final entry in session.tabs) {
+      final type = _parseEditorTabType(entry.type);
+      if (type == EditorTabType.chapter) {
+        final chapter = _chapters.where((c) => c.uuid == entry.id).firstOrNull;
+        if (chapter == null) continue;
+        _openedTabs.add(EditorTab(
+          id: chapter.uuid,
+          title: chapter.title,
+          type: EditorTabType.chapter,
+          cursorPosition: _restoredCursorPosition(entry),
+        ));
+      } else if (type == EditorTabType.settings) {
+        final item = _settingItems.where((i) => i.uuid == entry.id).firstOrNull;
+        if (item == null) continue;
+        _openedTabs.add(EditorTab(
+          id: item.uuid,
+          title: item.title,
+          type: EditorTabType.settings,
+          // 恢复出的设定标签页回到关闭前的编辑节点
+          restoreLastEditPosition: true,
+        ));
+      }
+    }
+
+    if (_openedTabs.isEmpty) return;
+
+    _currentTabIndex = savedCurrentId == null
+        ? 0
+        : _openedTabs.indexWhere((t) => t.id == savedCurrentId);
+    if (_currentTabIndex < 0) _currentTabIndex = 0;
+  }
+
   /// 计算恢复标签页时应带入的光标位置
   ///
   /// 优先取会话条目中记录的光标偏移量；旧版本缓存未记录该字段时，
@@ -2961,6 +3014,20 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
   /// 这里只是统计数据变化，正文并未改动，因此不触发云同步
   void _onSessionFlushed() {
     _notifyBookshelfRefresh(contentChanged: false);
+  }
+
+  /// 初始化码字会话追踪器
+  ///
+  /// 由 [WorkspaceProvider.initialize] 在书籍加载完成后调用，
+  /// 加载今日码字数据并注册跨天与持久化回调。
+  Future<void> _initSessionTracker() async {
+    if (_currentBook == null) return;
+
+    _sessionTracker = WritingSessionTracker();
+    await _sessionTracker!.init(_currentBook!.uuid);
+    // 注册跨天与持久化回调
+    _sessionTracker!.onDayChanged = _onSessionDayChanged;
+    _sessionTracker!.onFlushed = _onSessionFlushed;
   }
 
   // ================= 备份恢复方法 =================

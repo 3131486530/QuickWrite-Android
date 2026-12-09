@@ -1,5 +1,11 @@
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 
+/// 查找替换快捷键文案
+///
+/// macOS 使用系统标准的 Command+Option+F，其他平台沿用 Ctrl+H
+String get findReplaceShortcutKeys =>
+    PlatformCapabilities.isMacOS ? '⌘⌥F' : 'Ctrl+H';
+
 /// 将快捷键文案中的修饰键转换为当前平台的书写方式
 ///
 /// macOS 使用 ⌘ / ⌥ / ⇧ 符号，其他平台沿用 Ctrl / Alt / Shift 文字。
@@ -11,6 +17,12 @@ String formatShortcutKeys(String keys) {
       .replaceAll('Alt', '⌥')
       .replaceAll('Shift', '⇧');
 }
+
+/// 编辑区全屏快捷键文案
+///
+/// macOS 键盘上的 F11 通常被系统占用，改用系统习惯的 Command+Shift+F
+String get editorFullscreenShortcutKeys =>
+    PlatformCapabilities.isMacOS ? '⌘⇧F' : 'F11';
 
 /// 快捷键说明条目
 ///
