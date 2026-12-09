@@ -214,11 +214,6 @@ Future<ChapterArchiveManifest> packArchiveToFile(
   }
 }
 
-/// 将章节打包为归档字节
-///
-/// 内部先落盘再整体读回，章节较多时内存占用仍与包体积相关；
-/// 上传/下载场景优先使用 [packArchiveToFile] 走文件流
-@Deprecated('优先使用 packArchiveToFile，避免整包读入内存')
 /// 归档包的解包结果
 class ChapterArchiveContent {
   /// 归档清单
@@ -228,6 +223,18 @@ class ChapterArchiveContent {
   final Map<String, Uint8List> chapters;
 
   const ChapterArchiveContent({required this.manifest, required this.chapters});
+}
+
+/// 解包归档文件
+///
+/// 以文件流方式读取归档，避免整包字节与解包结果同时驻留内存
+ChapterArchiveContent unpackArchiveFile(File file) {
+  final input = InputFileStream(file.path);
+  try {
+    return _contentFromArchive(ZipDecoder().decodeBuffer(input));
+  } finally {
+    input.close();
+  }
 }
 
 /// 从已解析的归档中提取清单与章节正文
