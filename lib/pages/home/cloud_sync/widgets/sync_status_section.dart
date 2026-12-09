@@ -786,16 +786,38 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
     final result = await provider.previewPlan();
     if (!context.mounted) return;
 
+    // 明细里的同步入口与底部按钮同一口径：预演这轮列举期间可能刚好
+    // 撞上限流冷却、后台自动同步或别的入口发起的同步，此时不该再摆出
+    // 一个能点的「立即同步」
     final goSync = await showSyncPreviewDialog(
       context,
       result,
-      canSync: provider.isConnected && !provider.isBusy,
+      canSync: provider.isConnected &&
+          !provider.isBusy &&
+          !provider.isSyncing &&
+          provider.syncCooldownRemaining == null,
     );
     if (!goSync || !context.mounted) return;
     if (!provider.isConnected ||
         provider.isBusy ||
         provider.isSyncing ||
         provider.syncCooldownRemaining != null) {
+      // 条件在弹窗开着的时候变了：按钮已经点下，静默返回会让用户以为
+      // 程序没收到这次点击，这里按实际原因说明为什么没有开始同步
+      final cooldown = provider.syncCooldownRemaining;
+      final String blockedReason;
+      if (!provider.isConnected) {
+        blockedReason = '云端连接已断开，请先在「服务连接」中检查配置';
+      } else if (provider.isSyncing) {
+        blockedReason = '同步已在进行中，请等待当前这轮完成';
+      } else if (provider.isBusy) {
+        blockedReason = '正在读取云端清单，完成后再操作';
+      } else if (cooldown != null) {
+        blockedReason = '云端限流中，${_formatDuration(cooldown)} 后自动恢复';
+      } else {
+        blockedReason = '当前状态无法发起同步，请稍后再试';
+      }
+      SnackBarService.show(context, blockedReason);
       return;
     }
     await _syncNow(context);
