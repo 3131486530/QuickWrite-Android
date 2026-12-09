@@ -239,3 +239,4 @@ jobs:
 # trigger-refresh: 光标改为像素风勇者之剑 5.3.9900047+193，修正压字与像素密度
 # trigger-refresh: 云同步与保存链路五处缺陷修复重跑构建 5.3.9900120+275（上轮 Build release APK 触达 job 10 分钟上限被取消）
 # ci-retrigger: 20261209T183520Z 上一轮 NDK 28.2.13676358 下载损坏导致 InstallFailedException，重跑一次
+# android build retrigger 2026-12-10：重新触发构建
