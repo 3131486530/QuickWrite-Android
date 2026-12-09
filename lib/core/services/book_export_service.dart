@@ -494,11 +494,15 @@ class BookExportService {
       );
     }
 
-    // 合并导出没有单个正文文件，伴生文件统一归档到附件目录
+    // 合并导出没有单个正文文件，伴生文件统一归档到附件目录。
+    // 附件目录名必须跟着去重后的文件名走：同一本书重复导出到同一目录时，
+    // 正文会变成「书名（设定） (2).txt」，附件目录若仍用「书名（设定）附件」，
+    // 新旧两次的附件就会挤进同一个目录，同名附件互相覆盖
     await _exportMergedSettingCompanions(
       settingItems: settingItems,
       bookFolderPath: bookFolderPath,
-      attachmentRoot: p.join(exportDir, '$settingBaseName附件'),
+      attachmentRoot:
+          p.join(exportDir, '${p.basenameWithoutExtension(settingFileName)}附件'),
     );
   }
 

@@ -272,8 +272,14 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
 
       if (!mounted) return;
 
-      // 批量导出被用户中断：已完成的部分保留，不再进入打包/保存阶段
-      if (summary.cancelled) {
+      // 批量导出被用户中断：桌面端内容已直接写进导出目录，可以就此停下
+      //
+      // 移动端不行：内容还在中转目录里，跳过保存阶段后中转目录会在 finally
+      // 整份删除，已完成的部分彻底丢失，界面却还提示「文件已保留」。
+      // 因此移动端只要已有成功导出内容，仍要走打包保存，让用户自己决定存不存
+      final bool keepCancelledContentOnMobile =
+          _isMobile && summary.successCount > 0;
+      if (summary.cancelled && !keepCancelledContentOnMobile) {
         setState(() {
           _isExporting = false;
           _progress = 0;
@@ -290,7 +296,10 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       if (_isMobile && summary.successCount > 0) {
         setState(() {
           _progress = 0;
-          _statusText = '正在打包...';
+          // 中途停止后仍要保存已完成的部分，状态文案要说明在存什么
+          _statusText = summary.cancelled
+              ? '正在保存已完成的 ${summary.successCount} ${summary.unit}...'
+              : '正在打包...';
           _cancelRequested = false;
           _canCancelSave = true;
         });
@@ -510,10 +519,14 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
     widget.interactiveNotifier.value = true;
 
     final missingHint = _missingContentHint(summary.missingContentTitles);
+    // 用户中途停止时只保存了已完成的部分，不能笼统提示「导出完成」
+    final stoppedHint = summary.cancelled
+        ? '（已停止，仅保存已完成 ${summary.successCount} ${summary.unit}）'
+        : '';
 
     if (summary.failCount == 0) {
       Navigator.of(context).pop();
-      SnackBarService.show(context, '导出完成$missingHint');
+      SnackBarService.show(context, '导出完成$stoppedHint$missingHint');
     } else if (summary.successCount == 0) {
       setState(() {
         _errorMessage = summary.lastError ?? '导出失败';
@@ -522,7 +535,7 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       Navigator.of(context).pop();
       SnackBarService.show(
         context,
-        '导出完成：成功 ${summary.successCount} ${summary.unit}，失败 ${summary.failCount} ${summary.unit}$missingHint',
+        '导出完成$stoppedHint：失败 ${summary.failCount} ${summary.unit}$missingHint',
       );
     }
   }

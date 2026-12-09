@@ -242,11 +242,16 @@ class BookImportService {
         streamError = e.toString();
         debugPrint('流式读取 txt 失败，回退整读: $e');
       }
-      if (streamError == null) {
-        final String content = buffer.toString();
-        if (!_hasGarbledText(content)) {
-          return content;
-        }
+      if (streamError != null) {
+        // 头部是合法 UTF-8，说明这本书本来就是 UTF-8，只是中途夹了少量坏字节。
+        // 交给 _decodeTxtBytes 会先用 GB18030 把整份 UTF-8 字节重解一遍，
+        // 得到的通篇乱码又能骗过乱码检测，结果是整本书报废。这里直接容错解码，
+        // 只把解不出来的坏字节替换掉，其余正文照常保留
+        return utf8.decode(await file.readAsBytes(), allowMalformed: true);
+      }
+      final String content = buffer.toString();
+      if (!_hasGarbledText(content)) {
+        return content;
       }
     }
 
