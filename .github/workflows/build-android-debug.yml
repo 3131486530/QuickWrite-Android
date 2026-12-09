@@ -133,6 +133,11 @@ jobs:
       - name: Run unit tests
         run: flutter test --reporter expanded
 
+      # 静态检查只做信息输出，不阻断打包：用于快速暴露编译期错误位置
+      - name: Analyze (informational)
+        continue-on-error: true
+        run: flutter analyze --no-pub lib 2>&1 | tail -120
+
       - name: Build release APK (debug signed)
         # 只打 arm64，与正式包保持一致；versionCode 用 pubspec 基数 + 运行号，
         # 保证每次递增，能直接覆盖安装上一次的测试包。
@@ -160,6 +165,10 @@ jobs:
               echo "::endgroup::"
               exit 0
             fi
+            echo "::endgroup::"
+            # 失败时把编译日志尾部直接打到当前步骤，避免只能靠下载日志定位
+            echo "::group::构建日志尾部"
+            tail -100 /tmp/build.log || true
             echo "::endgroup::"
             if [ "$attempt" -eq 3 ]; then
               echo "::error::连续 3 次构建失败"
@@ -240,3 +249,4 @@ jobs:
 # trigger-refresh: 云同步与保存链路五处缺陷修复重跑构建 5.3.9900120+275（上轮 Build release APK 触达 job 10 分钟上限被取消）
 # ci-retrigger: 20261209T183520Z 上一轮 NDK 28.2.13676358 下载损坏导致 InstallFailedException，重跑一次
 # android build retrigger 2026-12-10：重新触发构建
+# ci-retrigger: 20261210T1955Z 第二批桌面代码删除后重跑，并加静态检查与失败日志尾部输出
