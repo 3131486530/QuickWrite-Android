@@ -57,25 +57,13 @@ jobs:
           echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
-  build-deb:
-    needs: validate
-    uses: ./.github/workflows/build-linux-deb.yml
-
-  build-macos:
-    needs: validate
-    uses: ./.github/workflows/build-macos.yml
-
-  build-windows:
-    needs: validate
-    uses: ./.github/workflows/build-windows.yml
-
   build-android:
     needs: validate
     uses: ./.github/workflows/build-android.yml
     secrets: inherit
 
   publish:
-    needs: [validate, build-deb, build-macos, build-windows, build-android]
+    needs: [validate, build-android]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -124,21 +112,17 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Verify every platform has an installable asset
+      - name: Verify the android asset is installable
         env:
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
           set -euo pipefail
-          for name in \
-            "quick-write-${VERSION}-linux-amd64.deb" \
-            "quick-write-${VERSION}-macos-universal.dmg" \
-            "quick-write-${VERSION}-windows-x64.exe" \
-            "quick-write-${VERSION}-android.apk"; do
-            if [ ! -s "release-assets/${name}" ]; then
-              echo "::error::缺少发布资产 ${name}"
-              exit 1
-            fi
-          done
+          # 仓库只保留安卓端，发版只需要一个可安装的 APK
+          name="quick-write-${VERSION}-android.apk"
+          if [ ! -s "release-assets/${name}" ]; then
+            echo "::error::缺少发布资产 ${name}"
+            exit 1
+          fi
           echo "=== 发布资产 ==="
           ls -lh release-assets
 
