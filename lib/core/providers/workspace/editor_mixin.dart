@@ -1801,7 +1801,6 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     final tab = currentTab;
     if (tab == null) return false;
     final editorState = tab.editorKey.currentState;
-    if (editorState is OutlineEditorState) return editorState.canUndo;
     if (editorState is NovelEditorState) return editorState.canUndo;
     return false;
   }
@@ -1813,40 +1812,37 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     final tab = currentTab;
     if (tab == null) return false;
     final editorState = tab.editorKey.currentState;
-    if (editorState is OutlineEditorState) return editorState.canRedo;
     if (editorState is NovelEditorState) return editorState.canRedo;
     return false;
   }
 
   /// 撤销当前标签页的编辑
   ///
-  /// 按当前标签页的编辑器类型分派：大纲编辑器标签页调用大纲编辑器的撤销，
-  /// 小说编辑器标签页调用小说编辑器的撤销。供顶部工具栏等外部入口调用。
+  /// 按当前标签页的编辑器类型分派到小说编辑器的撤销。大纲编辑器不提供撤销，
+  /// 因此切到大纲标签页时不做任何处理。供顶部工具栏等外部入口调用。
   void undo() {
     final tab = currentTab;
     if (tab == null) return;
+    if (tab.usesOutlineEditor) return;
     final editorState = tab.editorKey.currentState;
-    if (tab.usesOutlineEditor) {
-      if (editorState is OutlineEditorState) editorState.undo();
-    } else if (editorState is NovelEditorState) {
+    if (editorState is NovelEditorState) {
       editorState.undo();
+      notifyEditHistoryChanged();
     }
-    notifyEditHistoryChanged();
   }
 
   /// 重做当前标签页的编辑
   ///
-  /// 与 [undo] 同理，按当前标签页的编辑器类型分派到对应编辑器的重做。
+  /// 与 [undo] 同理，按当前标签页的编辑器类型分派到小说编辑器的重做。
   void redo() {
     final tab = currentTab;
     if (tab == null) return;
+    if (tab.usesOutlineEditor) return;
     final editorState = tab.editorKey.currentState;
-    if (tab.usesOutlineEditor) {
-      if (editorState is OutlineEditorState) editorState.redo();
-    } else if (editorState is NovelEditorState) {
+    if (editorState is NovelEditorState) {
       editorState.redo();
+      notifyEditHistoryChanged();
     }
-    notifyEditHistoryChanged();
   }
 
   // ================= 标签页管理 =================

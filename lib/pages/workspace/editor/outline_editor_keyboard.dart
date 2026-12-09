@@ -69,10 +69,6 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
 
   void outdentSelectedNodes();
 
-  bool undo();
-
-  bool redo();
-
   /// 判断按键是否为方向键
   static bool _isArrowKey(LogicalKeyboardKey key) =>
       key == LogicalKeyboardKey.arrowUp ||
@@ -162,30 +158,12 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
     return KeyEventResult.ignored;
   }
 
-  /// 拦截 Enter 与撤销/恢复的重复事件
+  /// 拦截 Enter 的重复事件
   KeyEventResult? _handleOutlineRepeatEvents(KeyEvent event) {
     // 拦截 Enter 键的重复事件，防止 TextField 插入换行符
     if (event is KeyRepeatEvent &&
         event.logicalKey == LogicalKeyboardKey.enter) {
       return KeyEventResult.handled;
-    }
-
-    // 拦截撤销/恢复的重复事件（长按 Ctrl/Cmd+Z、Ctrl+Y），避免触发 TextField 内置撤销机制
-    if (event is KeyRepeatEvent &&
-        (HardwareKeyboard.instance.isControlPressed ||
-            HardwareKeyboard.instance.isMetaPressed)) {
-      if (event.logicalKey == LogicalKeyboardKey.keyZ) {
-        if (HardwareKeyboard.instance.isShiftPressed) {
-          redo();
-        } else {
-          undo();
-        }
-        return KeyEventResult.handled;
-      }
-      if (event.logicalKey == LogicalKeyboardKey.keyY) {
-        redo();
-        return KeyEventResult.handled;
-      }
     }
     return null;
   }
@@ -239,7 +217,7 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
     return null;
   }
 
-  /// 节点编辑类快捷键总调度（复制剪切、撤销重做、样式、Enter、Tab、退格、全选、粘贴、清除选区）
+  /// 节点编辑类快捷键总调度（复制剪切、样式、Enter、Tab、退格、全选、粘贴、清除选区）
   KeyEventResult? _handleOutlineEditShortcuts(KeyEvent event, String nodeId) {
     final isShift = HardwareKeyboard.instance.isShiftPressed;
     final isCommand =
@@ -254,13 +232,6 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
       isAlt: isAlt,
     );
     if (clipboardResult != null) return clipboardResult;
-
-    final historyResult = _handleEditorHistoryShortcuts(
-      event,
-      isCommand: isCommand,
-      isShift: isShift,
-    );
-    if (historyResult != null) return historyResult;
 
     final styleResult = _handleOutlineTextStyleShortcuts(
       event,
@@ -608,9 +579,6 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
 
   /// 编辑器级键盘事件处理（节点选区激活时接收键盘事件）
   KeyEventResult onEditorKeyEvent(FocusNode node, KeyEvent event) {
-    final repeatResult = _handleEditorRepeatUndoRedo(event);
-    if (repeatResult != null) return repeatResult;
-
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final isShift = HardwareKeyboard.instance.isShiftPressed;
     // 主修饰键：Windows 使用 Ctrl，macOS 使用 Command，两者均视为快捷键前缀
@@ -647,13 +615,6 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
         _handleEditorInsertShortcuts(event, isCommand: isCommand, isAlt: isAlt);
     if (insertResult != null) return insertResult;
 
-    final historyResult = _handleEditorHistoryShortcuts(
-      event,
-      isCommand: isCommand,
-      isShift: isShift,
-    );
-    if (historyResult != null) return historyResult;
-
     final styleResult = _handleEditorTextStyleShortcuts(
       event,
       isCommand: isCommand,
@@ -681,27 +642,6 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
     if (clipboardResult != null) return clipboardResult;
 
     return KeyEventResult.ignored;
-  }
-
-  /// 拦截撤销/恢复的重复事件（长按 Ctrl/Cmd+Z、Ctrl+Y）
-  KeyEventResult? _handleEditorRepeatUndoRedo(KeyEvent event) {
-    if (event is KeyRepeatEvent &&
-        (HardwareKeyboard.instance.isControlPressed ||
-            HardwareKeyboard.instance.isMetaPressed)) {
-      if (event.logicalKey == LogicalKeyboardKey.keyZ) {
-        if (HardwareKeyboard.instance.isShiftPressed) {
-          redo();
-        } else {
-          undo();
-        }
-        return KeyEventResult.handled;
-      }
-      if (event.logicalKey == LogicalKeyboardKey.keyY) {
-        redo();
-        return KeyEventResult.handled;
-      }
-    }
-    return null;
   }
 
   /// 保存与查找替换类全局快捷键
@@ -790,29 +730,6 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
         insertTableForNode(activeNodeId);
         return KeyEventResult.handled;
       }
-    }
-    return null;
-  }
-
-  /// 撤销/重做快捷键
-  KeyEventResult? _handleEditorHistoryShortcuts(
-    KeyEvent event, {
-    required bool isCommand,
-    required bool isShift,
-  }) {
-    // Ctrl/Cmd+Z：撤销；Ctrl/Cmd+Shift+Z：重做（macOS 习惯）；Ctrl+Y：重做（Windows 习惯）
-    if (isCommand && event.logicalKey == LogicalKeyboardKey.keyZ) {
-      if (isShift) {
-        redo();
-      } else {
-        undo();
-      }
-      return KeyEventResult.handled;
-    }
-    if (HardwareKeyboard.instance.isControlPressed &&
-        event.logicalKey == LogicalKeyboardKey.keyY) {
-      redo();
-      return KeyEventResult.handled;
     }
     return null;
   }
