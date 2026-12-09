@@ -521,7 +521,7 @@ class BookExportService {
     for (final item in sortedSettings) {
       if (item.groupUuid.isNotEmpty && item.groupUuid != currentGroupUuid) {
         currentGroupUuid = item.groupUuid;
-        final groupName = groupMap[item.groupUuid] ?? '';
+        final groupName = _resolveGroupTitle(groupMap[item.groupUuid]);
         if (groupName.isNotEmpty) {
           buffer.writeln();
           buffer.writeln('【$groupName】');
@@ -567,7 +567,7 @@ class BookExportService {
     for (final item in sortedSettings) {
       if (item.groupUuid.isNotEmpty && item.groupUuid != currentGroupUuid) {
         currentGroupUuid = item.groupUuid;
-        final groupName = groupMap[item.groupUuid] ?? '';
+        final groupName = _resolveGroupTitle(groupMap[item.groupUuid]);
         if (groupName.isNotEmpty) {
           docx.addHeading(groupName, level: 2);
         }
@@ -1295,6 +1295,16 @@ class BookExportService {
     return truncated.isEmpty ? '未命名' : truncated;
   }
 
+  /// 合并导出使用的分组标题
+  ///
+  /// 与卷标题同理：设定项的 groupUuid 在分组表里查不到（分组被删后的同步
+  /// 竞态、历史迁移数据）或分组名为空时，写空串会让该设定项静默并进
+  /// 「未分组」段落，导出件看不出原本归属。统一回落到结构化导出的兜底分组名
+  String _resolveGroupTitle(String? name) {
+    final trimmed = name?.trim() ?? '';
+    return trimmed.isEmpty ? '未命名分组' : trimmed;
+  }
+
   /// 合并导出使用的卷标题
   ///
   /// 章节的 volumeUuid 在卷表里查不到（分卷被删后的同步竞态、历史迁移数据）
@@ -1535,7 +1545,7 @@ class BookExportService {
         // 分组切换时插入分组标题
         if (groupName == null && item.groupUuid.isNotEmpty && item.groupUuid != currentGroupUuid) {
           currentGroupUuid = item.groupUuid;
-          final gName = groupMap[item.groupUuid] ?? '';
+          final gName = _resolveGroupTitle(groupMap[item.groupUuid]);
           if (gName.isNotEmpty) {
             buffer.writeln();
             buffer.writeln('【$gName】');
@@ -1576,7 +1586,7 @@ class BookExportService {
 
         if (groupName == null && item.groupUuid.isNotEmpty && item.groupUuid != currentGroupUuid) {
           currentGroupUuid = item.groupUuid;
-          final gName = groupMap[item.groupUuid] ?? '';
+          final gName = _resolveGroupTitle(groupMap[item.groupUuid]);
           if (gName.isNotEmpty) {
             docx.addHeading(gName, level: 2);
           }
