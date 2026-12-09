@@ -126,6 +126,10 @@ class BookshelfProvider extends ChangeNotifier {
         final newEntityPath = p.join(targetPath, relativePath);
 
         if (entity is File) {
+          // 递归列出的顺序不保证父目录先出现，跨分区或权限受限走到复制分支时
+          // 目录可能还没建出来，直接 copy 会抛 FileSystemException，
+          // 整次移动失败后只能回滚，作品目录始终搬不过去
+          await File(newEntityPath).parent.create(recursive: true);
           await File(entity.path).copy(newEntityPath);
         } else if (entity is Directory) {
           await Directory(newEntityPath).create(recursive: true);
