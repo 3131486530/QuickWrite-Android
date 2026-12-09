@@ -419,9 +419,7 @@ class WindowProvider extends ChangeNotifier with WindowListener {
 
     // Windows 需同步恢复最大化；GTK 会自行还原 unfullscreen 前的状态
     if (restoreMaximized && PlatformCapabilities.isWindows) {
-      if (!native) {
-        await windowManager.maximize();
-      }
+      await windowManager.maximize();
       // 同步最大化不一定发出 SIZE_MAXIMIZED 事件，以系统真实状态为准
       _isMaximized = await windowManager.isMaximized();
       notifyListeners();
