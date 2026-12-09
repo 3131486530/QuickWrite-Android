@@ -24,13 +24,12 @@ import 'package:uuid/uuid.dart';
 /// 回收站状态管理 Provider
 ///
 /// 管理回收站中的书籍和章节/设定项数据
-/// - 移入回收站（从书架删除时调用）
 /// - 彻底删除书籍
 /// - 批量彻底删除
 /// - 清空回收站
 ///
-/// 恢复书籍到书架由 BookshelfProvider.restoreFromRecycleBin 负责，
-/// 需同时写 bookModels、调整 orderIndex 并触发云同步，故不在此处实现。
+/// 书籍的移入与恢复均由 BookshelfProvider 负责（moveToRecycleBin / restoreFromRecycleBin），
+/// 二者需同时写 bookModels、调整 orderIndex 并触发云同步，故不在此处重复实现。
 class RecycleBinProvider extends ChangeNotifier {
   Isar? _isar; // 可空类型，避免 late 初始化错误
   List<RecycleBinModel> _allRecycledBooks = []; // 回收站中的书籍列表
@@ -130,60 +129,6 @@ class RecycleBinProvider extends ChangeNotifier {
     }
     await _loadRecycledItems();
     notifyListeners();
-  }
-
-  /// 将书籍移入回收站
-  /// 
-  /// [book] 要移入回收站的书籍
-  /// [bookFolderPath] 书籍文件夹路径
-  /// 返回是否成功
-  Future<bool> moveToRecycleBin(BookModel book, String bookFolderPath) async {
-    try {
-      // 生成回收站文件夹名称（使用 UUID）
-      final recycleFolderName = const Uuid().v4();
-      
-      // 获取回收站路径
-      final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-      final recycleFolderPath = '$recycleBinPath${Platform.pathSeparator}$recycleFolderName';
-      
-      // 移动文件夹到回收站
-      final bookDirectory = Directory(bookFolderPath);
-      bool moved = false;
-      if (bookDirectory.existsSync()) {
-        await bookDirectory.rename(recycleFolderPath);
-        moved = true;
-      }
-      
-      // 创建回收站记录
-      final recycleBinItem = RecycleBinModel.fromBookModel(book, recycleFolderName);
-      
-      // 存入数据库
-      try {
-        await _db.writeTxn(() async {
-          await _db.recycleBinModels.put(recycleBinItem);
-        });
-      } catch (_) {
-        // 文件夹已搬进回收站但回收项没写成：书架上还有记录、回收站里没有入口，
-        // 内容会彻底不可见。这里搬回原位，让调用方按失败处理
-        if (moved) {
-          try {
-            await Directory(recycleFolderPath).rename(bookFolderPath);
-          } catch (moveBackError) {
-            debugPrint('移入回收站失败后搬回书籍目录失败: $moveBackError');
-          }
-        }
-        rethrow;
-      }
-      
-      // 更新内存数据
-      _allRecycledBooks.add(recycleBinItem);
-      notifyListeners();
-      
-      return true;
-    } catch (e) {
-      debugPrint('移入回收站失败: $e');
-      return false;
-    }
   }
 
   /// 彻底删除回收站中的书籍
@@ -296,27 +241,10 @@ class RecycleBinProvider extends ChangeNotifier {
     return deletedUuids.length;
   }
 
-  /// 检查书架中是否存在同名书籍
-  /// 
-  /// [title] 书名
-  /// [bookshelfBooks] 书架中的书籍列表（由调用方传入）
-  bool hasDuplicateTitle(String title, List<BookModel> bookshelfBooks) {
-    return bookshelfBooks.any((book) => book.title == title);
-  }
-
   /// 根据 UUID 获取回收站记录
   RecycleBinModel? getRecycledBookByUuid(String uuid) {
     try {
       return _allRecycledBooks.firstWhere((book) => book.uuid == uuid);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// 根据 bookUuid 获取回收站记录
-  RecycleBinModel? getRecycledBookByBookUuid(String bookUuid) {
-    try {
-      return _allRecycledBooks.firstWhere((book) => book.bookUuid == bookUuid);
     } catch (_) {
       return null;
     }
@@ -338,14 +266,6 @@ class RecycleBinProvider extends ChangeNotifier {
     } catch (_) {
       return null;
     }
-  }
-
-  /// 检查指定书籍是否还在书架上（用于判断章节是否可恢复）
-  ///
-  /// [bookUuid] 书籍 UUID
-  /// [existingBooks] 当前书架上的书籍列表（由调用方传入）
-  bool isBookOnShelf(String bookUuid, List<BookModel> existingBooks) {
-    return existingBooks.any((book) => book.uuid == bookUuid);
   }
 
   /// 查询指定书籍的所有章节（用于恢复时计算排序索引和检测重名）

@@ -267,19 +267,6 @@ class BookshelfProvider extends ChangeNotifier {
     }
   }
 
-  /// 根据分组 ID 获取书籍列表
-  /// 
-  /// [groupId] 分组 UUID，空字符串表示"全部作品"
-  List<BookModel> getBooksByGroup(String groupId) {
-    if (groupId.isEmpty) {
-      return books;
-    }
-    return _allBooks
-        .where((book) => book.groupId == groupId)
-        .toList()
-      ..sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
-  }
-
   /// 根据分组 UUID 获取分组
   GroupModel? getGroupByUuid(String uuid) {
     try {
