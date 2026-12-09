@@ -123,9 +123,12 @@ class TextParser {
       r'^[\s]*第\s*[零〇一二三四五六七八九十百千万亿\d]+\s*节',
     ).firstMatch(line);
     if (afterJie != null) {
-      final String rest = line.substring(afterJie.end).trimLeft();
-      if (rest.isNotEmpty &&
-          !RegExp(r'^[：:\s]').hasMatch(rest) &&
+      final String rawRest = line.substring(afterJie.end);
+      final bool hasSeparator = RegExp(r'^[：:\s]').hasMatch(rawRest);
+      final String rest = rawRest.trimLeft();
+      // 「第三节 车厢里的对话」带分隔符仍是标题；
+      // 「第三节车厢里，他坐下」紧跟文体词，是正文
+      if (!hasSeparator && rest.isNotEmpty &&
           _chapterBodyWordPattern.hasMatch(rest)) {
         return false;
       }
@@ -150,10 +153,12 @@ class TextParser {
     final Match? afterBu =
         RegExp(r'^[\s]*第\s*[零〇一二三四五六七八九十百千万亿\d]+\s*部').firstMatch(line);
     if (afterBu != null) {
-      final String rest = line.substring(afterBu.end).trimLeft();
-      // 「第X部 风起」带分隔符，按分卷处理；紧跟汉字时只有短标题
-      //（「第一部风起」）才认，命中文体词的一律当成正文
-      if (rest.isNotEmpty && !RegExp(r'^[：:\s]').hasMatch(rest)) {
+      final String rawRest = line.substring(afterBu.end);
+      // 带空格/冒号的是「第X部 卷名」的标题写法，直接认；
+      // 紧跟汉字时只有短标题（「第一部风起」）才认，文体词一律算正文
+      final bool hasSeparator = RegExp(r'^[：:\s]').hasMatch(rawRest);
+      final String rest = rawRest.trimLeft();
+      if (!hasSeparator && rest.isNotEmpty) {
         if (_volumeBodyWordPattern.hasMatch(rest)) return false;
         if (rest.length > 8) return false;
       }
