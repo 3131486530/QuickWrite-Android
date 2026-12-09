@@ -25,10 +25,12 @@ import 'package:uuid/uuid.dart';
 ///
 /// 管理回收站中的书籍和章节/设定项数据
 /// - 移入回收站（从书架删除时调用）
-/// - 恢复书籍到书架
 /// - 彻底删除书籍
-/// - 批量操作（恢复、删除）
+/// - 批量彻底删除
 /// - 清空回收站
+///
+/// 恢复书籍到书架由 BookshelfProvider.restoreFromRecycleBin 负责，
+/// 需同时写 bookModels、调整 orderIndex 并触发云同步，故不在此处实现。
 class RecycleBinProvider extends ChangeNotifier {
   Isar? _isar; // 可空类型，避免 late 初始化错误
   List<RecycleBinModel> _allRecycledBooks = []; // 回收站中的书籍列表
@@ -184,79 +186,6 @@ class RecycleBinProvider extends ChangeNotifier {
     }
   }
 
-  /// 恢复书籍到书架
-  /// 
-  /// [recycledBook] 要恢复的回收站记录
-  /// [newTitle] 新书名（如果有重名冲突）
-  /// 返回恢复后的 BookModel，失败返回 null
-  Future<BookModel?> restoreBook(RecycleBinModel recycledBook, {String? newTitle}) async {
-    try {
-      // 获取路径
-      final recycleBinPath = await AppPaths.instance.getRecycleBinPath();
-      final worksPath = await AppPaths.instance.getBooksPath();
-      
-      // 回收站中的文件夹路径
-      final recycleFolderPath = '$recycleBinPath${Platform.pathSeparator}${recycledBook.recycleFolderName}';
-      
-      // 恢复后的文件夹名称（使用新标题或原标题）
-      final restoredFolderName = newTitle ?? recycledBook.title;
-      final restoredFolderPath = '$worksPath${Platform.pathSeparator}$restoredFolderName';
-
-      // 回收站里的目录必须真实存在，否则恢复出来只是一本空书，
-      // 回收项却已被清掉，等于把「还有机会找回」变成「永久丢失」
-      final recycleDir = Directory(recycleFolderPath);
-      if (!recycleDir.existsSync()) {
-        debugPrint('恢复书籍失败：回收站中缺少书籍目录 $recycleFolderPath');
-        return null;
-      }
-
-      // 目标路径被占用时追加后缀，避免与书库中已有目录同名冲突
-      var targetPath = restoredFolderPath;
-      var suffix = 1;
-      while (Directory(targetPath).existsSync()) {
-        targetPath = '$restoredFolderPath ($suffix)';
-        suffix++;
-      }
-      if (suffix > 1) {
-        newTitle = '$restoredFolderName (${suffix - 1})';
-      }
-
-      await recycleDir.rename(targetPath);
-
-      // 创建恢复后的 BookModel
-      final restoredBook = recycledBook.toBookModel(
-        newTitle: newTitle,
-        newOrderIndex: 0, // 恢复到最前面
-      );
-      
-      // 从回收站数据库中删除记录
-      try {
-        await _db.writeTxn(() async {
-          await _db.recycleBinModels.delete(recycledBook.id);
-        });
-      } catch (_) {
-        // 目录已搬出回收站但回收项没删掉：列表里还留着这条记录，
-        // 再点一次恢复会重复建书并把同一目录再搬一次。
-        // 这里把目录搬回回收站，保持记录与文件一致
-        try {
-          await Directory(targetPath).rename(recycleFolderPath);
-        } catch (moveBackError) {
-          debugPrint('恢复失败后搬回回收站目录失败: $moveBackError');
-        }
-        rethrow;
-      }
-      
-      // 更新内存数据
-      _allRecycledBooks.removeWhere((b) => b.uuid == recycledBook.uuid);
-      notifyListeners();
-      
-      return restoredBook;
-    } catch (e) {
-      debugPrint('恢复书籍失败: $e');
-      return null;
-    }
-  }
-
   /// 彻底删除回收站中的书籍
   /// 
   /// [recycledBook] 要彻底删除的回收站记录
@@ -342,23 +271,6 @@ class RecycleBinProvider extends ChangeNotifier {
     _allRecycledBooks.removeWhere((b) => deletedUuids.contains(b.uuid));
     notifyListeners();
     return deletedUuids.length;
-  }
-
-  /// 批量恢复
-  /// 
-  /// [recycledBooks] 要恢复的回收站记录列表
-  /// 返回恢复成功的 BookModel 列表
-  Future<List<BookModel>> restoreBatch(List<RecycleBinModel> recycledBooks) async {
-    final restoredBooks = <BookModel>[];
-    
-    for (final book in recycledBooks) {
-      final restored = await restoreBook(book);
-      if (restored != null) {
-        restoredBooks.add(restored);
-      }
-    }
-    
-    return restoredBooks;
   }
 
   /// 清空回收站
