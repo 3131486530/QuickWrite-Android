@@ -303,6 +303,27 @@ class BookImportService {
     }
   }
   
+  /// 书名清洗：书名同时被用作书籍目录名
+  ///
+  /// 导入的书名来自 TXT/DOCX 文件名或外部传入的自定义书名，长度不可控、
+  /// 可能带 Windows 保留字符。不处理会直接踩两个坑：超长书名让章节文件名
+  /// 超出文件系统上限导致写盘失败；含保留字符的目录名在跨端或坚果云同步后
+  /// 变成非法路径。规则与新建书籍入口保持一致
+  String _sanitizeBookTitle(String title) {
+    var cleaned = title
+        .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
+        .replaceAll(RegExp(r'[\x00-\x1F]'), ' ')
+        .trim();
+    // 纯点号（. / ..）在文件系统里指代当前目录与上级目录
+    if (cleaned.replaceAll('.', '').isEmpty) return '未命名书籍';
+    if (cleaned.runes.length > 60) {
+      cleaned = String.fromCharCodes(cleaned.runes.take(60)).trim();
+      // 截断后可能只剩点号或空白
+      if (cleaned.replaceAll('.', '').isEmpty) return '未命名书籍';
+    }
+    return cleaned;
+  }
+
   /// 创建书籍目录结构
   ///
   /// 书名即目录名（删除、回收站恢复都按书名拼路径），所以同名导入必须换一个
@@ -310,12 +331,14 @@ class BookImportService {
   /// 同名章节还会把旧书正文直接覆盖掉。返回实际使用的目录路径与书名。
   Future<({String path, String title})> _createBookDirectory(String bookTitle) async {
     final worksPath = await AppPaths.instance.getBooksPath();
-
-    String finalTitle = bookTitle;
+    // 书名即目录名，先清洗再判重；落库的 title 用清洗后的名字，
+    // 才能与 BookFolderService 按 title 拼出的目录对得上
+    final String baseTitle = _sanitizeBookTitle(bookTitle);
+    String finalTitle = baseTitle;
     String bookFolderPath = '$worksPath${Platform.pathSeparator}$finalTitle';
     int suffix = 1;
     while (Directory(bookFolderPath).existsSync()) {
-      finalTitle = '$bookTitle ($suffix)';
+      finalTitle = '$baseTitle ($suffix)';
       bookFolderPath = '$worksPath${Platform.pathSeparator}$finalTitle';
       suffix++;
     }

@@ -381,7 +381,7 @@ class BookExportService {
       if (chapter.volumeUuid.isNotEmpty &&
           chapter.volumeUuid != currentVolumeUuid) {
         currentVolumeUuid = chapter.volumeUuid;
-        final volumeName = volumeMap[chapter.volumeUuid] ?? '';
+        final volumeName = _resolveVolumeTitle(volumeMap[chapter.volumeUuid]);
         if (volumeName.isNotEmpty) {
           buffer.writeln();
           buffer.writeln('【$volumeName】');
@@ -428,7 +428,7 @@ class BookExportService {
       if (chapter.volumeUuid.isNotEmpty &&
           chapter.volumeUuid != currentVolumeUuid) {
         currentVolumeUuid = chapter.volumeUuid;
-        final volumeName = volumeMap[chapter.volumeUuid] ?? '';
+        final volumeName = _resolveVolumeTitle(volumeMap[chapter.volumeUuid]);
         if (volumeName.isNotEmpty) {
           docx.addHeading(volumeName, level: 2);
         }
@@ -1126,7 +1126,7 @@ class BookExportService {
         // 分卷切换时插入分卷标题
         if (volumeName == null && chapter.volumeUuid.isNotEmpty && chapter.volumeUuid != currentVolumeUuid) {
           currentVolumeUuid = chapter.volumeUuid;
-          final vName = volumeMap[chapter.volumeUuid] ?? '';
+          final vName = _resolveVolumeTitle(volumeMap[chapter.volumeUuid]);
           if (vName.isNotEmpty) {
             buffer.writeln();
             buffer.writeln('【$vName】');
@@ -1170,7 +1170,7 @@ class BookExportService {
         // 分卷切换时插入分卷标题
         if (volumeName == null && chapter.volumeUuid.isNotEmpty && chapter.volumeUuid != currentVolumeUuid) {
           currentVolumeUuid = chapter.volumeUuid;
-          final vName = volumeMap[chapter.volumeUuid] ?? '';
+          final vName = _resolveVolumeTitle(volumeMap[chapter.volumeUuid]);
           if (vName.isNotEmpty) {
             docx.addHeading(vName, level: 2);
           }
@@ -1293,6 +1293,17 @@ class BookExportService {
     if (cleaned.runes.length <= 60) return cleaned;
     final truncated = String.fromCharCodes(cleaned.runes.take(60)).trim();
     return truncated.isEmpty ? '未命名' : truncated;
+  }
+
+  /// 合并导出使用的卷标题
+  ///
+  /// 章节的 volumeUuid 在卷表里查不到（分卷被删后的同步竞态、历史迁移数据）
+  /// 或卷名清洗后为空时，若直接写空串，该章会被静默归到「未分卷」或干脆
+  /// 丢掉卷标题，导出件看不出归属。这里统一回落到结构化导出建目录时
+  /// 使用的兜底卷名，保证两条导出路径的说法一致
+  String _resolveVolumeTitle(String? name) {
+    final trimmed = name?.trim() ?? '';
+    return trimmed.isEmpty ? '未命名分卷' : trimmed;
   }
 
   /// 为分卷/分组生成互不相同的目录名
