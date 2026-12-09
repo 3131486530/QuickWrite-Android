@@ -3,7 +3,6 @@ import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/outline_link.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
-import 'package:quick_write/core/utils/outline_html_codec.dart';
 import 'package:quick_write/core/utils/outline_markdown_codec.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
@@ -302,7 +301,15 @@ class _OutlineLinkDialogState extends State<OutlineLinkDialog> {
   }) {
     final bool selected = _mode == type;
     return InkWell(
-      onTap: () => setState(() => _mode = type),
+      onTap: () {
+        if (_mode == type) return;
+        // 搜索词是针对上一类文件输入的，切换类型后继续生效只会得到空列表
+        _fileSearchController.clear();
+        setState(() {
+          _mode = type;
+          _query = '';
+        });
+      },
       borderRadius: BorderRadius.circular(8),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -413,13 +420,13 @@ class _OutlineLinkDialogState extends State<OutlineLinkDialog> {
       );
     }
 
-    if (_message != null) {
-      return _buildEmptyHint(_message!, colorScheme);
-    }
-
+    // 先按关键词过滤再决定提示：若把 _message 放在前面短路返回，读取成功但
+    // 无位置的提示会一直盖住列表，用户改搜索词也看不到任何变化。
     final List<_TargetOption> targets = _filteredTargets();
     if (targets.isEmpty) {
-      return _buildEmptyHint(_query.isEmpty ? '没有可关联的位置' : '没有匹配的位置', colorScheme);
+      final String hint = _message ??
+          (_query.isEmpty || _targets.isEmpty ? '没有可关联的位置' : '没有匹配的位置');
+      return _buildEmptyHint(hint, colorScheme);
     }
 
     return ListView.builder(
@@ -588,7 +595,8 @@ class _OutlineLinkDialogState extends State<OutlineLinkDialog> {
     setState(() {
       _loading = false;
       _targets = targets;
-      _message = targets.isEmpty ? '没有可关联的位置' : null;
+      // 读取成功时的空列表由渲染层按搜索词生成提示，这里只保留失败原因
+      _message = null;
     });
   }
 

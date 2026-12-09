@@ -62,7 +62,7 @@ class OutlineKeywordCard extends StatefulWidget {
   static Widget _buildHelpButton(BuildContext context) {
     return CursorTooltipTarget(
       tooltipContent: const Text('功能说明'),
-      // 按钮整体上移，使图标与标题文字视觉居中对齐
+      // 采用紧凑按钮与最小内边距，使图标与标题文字基线视觉对齐
       child: IconButton(
           onPressed: () => _showHelp(context),
           icon: const Icon(Icons.help_outline_rounded, size: 16),
@@ -246,6 +246,7 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
               focusNode: _inputFocusNode,
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _addKeyword(),
+              onChanged: _onInputChanged,
               maxLines: 1,
               textAlignVertical: TextAlignVertical.center,
               style: const TextStyle(fontSize: 13),
@@ -459,6 +460,14 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
     );
   }
 
+  /// 输入内容变化时清除上一次的冲突提示
+  ///
+  /// 提示只对触发它的那次输入有效，否则用户改写输入后旧红字会一直挂着。
+  void _onInputChanged(String value) {
+    if (_message == null) return;
+    setState(() => _message = null);
+  }
+
   /// 添加关键词
   ///
   /// 空值与当前节点内的重复关键词直接忽略；已被其他节点绑定的关键词被拒绝并提示。
@@ -466,6 +475,8 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
     final String text = _inputController.text.trim();
     if (text.isEmpty) return;
     if (_keywords.any((keyword) => keyword.keyword == text)) {
+      // 与「已被其他节点绑定」保持一致的提示，避免用户误以为添加成功
+      setState(() => _message = '该关键词已存在于当前节点');
       _inputController.clear();
       return;
     }
@@ -489,21 +500,32 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
   }
 
   /// 移除关键词
+  ///
+  /// 被移除的关键词不在候选列表内，必然从节点上删除；候选列表里若仍有
+  /// 被其他节点抢占的关键词，它依然留在节点上，因此必须保留在列表中显示，
+  /// 不能按返回值把它从列表里剔除，否则弹窗显示与节点数据不一致。
   void _removeKeyword(int index) {
     final List<OutlineKeyword> candidate = List<OutlineKeyword>.of(_keywords)..removeAt(index);
     final Set<String> rejected = widget.onChanged(candidate);
     setState(() {
-      _keywords = candidate.where((keyword) => !rejected.contains(keyword.keyword)).toList();
-      _message = null;
+      _keywords = candidate;
+      _message = rejected.isEmpty ? null : '部分关键词已被其他节点绑定，未能写入';
     });
   }
 
   /// 修改指定关键词的颜色
+  ///
+  /// 与增删一致地处理拒绝结果：写入失败时回退本地列表，避免弹窗展示的颜色
+  /// 与节点上实际保存的颜色不一致。
   void _updateColor(int index, Color color) {
+    if (index < 0 || index >= _keywords.length) return;
     final List<OutlineKeyword> candidate = List<OutlineKeyword>.of(_keywords);
     candidate[index] = candidate[index].copyWith(colorHex: ColorUtils.toHex(color));
-    widget.onChanged(candidate);
-    setState(() => _keywords = candidate);
+    final Set<String> rejected = widget.onChanged(candidate);
+    setState(() {
+      _keywords = candidate.where((keyword) => !rejected.contains(keyword.keyword)).toList();
+      _message = rejected.isEmpty ? null : '该关键词已被其他节点绑定';
+    });
   }
 }
 
@@ -531,7 +553,11 @@ class _ColorPickerLayout extends SingleChildLayoutDelegate {
     final double maxLeft = math.max(_margin, size.width - childSize.width - _margin);
     final double left = (anchor.center.dx - childSize.width / 2).clamp(_margin, maxLeft).toDouble();
     final double above = anchor.top - childSize.height - _gap;
-    final double top = above >= _margin ? above : anchor.bottom + _gap;
+    final double below = anchor.bottom + _gap;
+    // 上方空间不足时翻到圆点下方；上下两个落点都要限制在屏幕内，
+    // 否则靠近屏幕底部的颜色圆点会把卡片顶出可视区域而无法点击
+    final double maxTop = math.max(_margin, size.height - childSize.height - _margin);
+    final double top = (above >= _margin ? above : below).clamp(_margin, maxTop).toDouble();
     return Offset(left, top);
   }
 
