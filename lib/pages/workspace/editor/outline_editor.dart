@@ -50,7 +50,6 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 import 'outline_editor_keyboard.dart';
 import 'utils/drag_cursor.dart';
-import 'utils/outline_shortcut_keys.dart';
 import 'widgets/outline_color_palette.dart';
 import 'widgets/outline_color_swatch_menu.dart';
 import 'widgets/outline_connection_painter.dart';

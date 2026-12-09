@@ -276,19 +276,6 @@ class _TabItemState extends State<TabItem> {
                   Icon(widget.tab.icon ?? widget.tab.defaultIcon, size: iconSize, color: fgColor),
                   SizedBox(width: iconGap),
                 ],
-                
-                // // 预览模式指示器（小圆点）
-                // if (widget.tab.isPreview) ...[
-                //   Container(
-                //     width: 5,
-                //     height: 5,
-                //     decoration: BoxDecoration(
-                //       color: fgColor.withValues(alpha: 0.5),
-                //       shape: BoxShape.circle,
-                //     ),
-                //   ),
-                //   const SizedBox(width: 5),
-                // ],
                 // 标题（鼠标悬停显示完整章节名）
                 // 移动端不再注册长按提示手势，避免抢占点按与滚动
                 // 标题区填满标签页剩余的固定宽度：标签整体已定宽，
