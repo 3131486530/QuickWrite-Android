@@ -139,13 +139,6 @@ class EditorFocusKeep {
     return node;
   }
 
-  /// 最近一次聚焦的标题输入框对应的文本控制器
-  static TextEditingController? get lastTitleController {
-    final node = lastTitleFocus;
-    if (node == null) return null;
-    return _titleInputs[node];
-  }
-
   /// 最近一次聚焦的输入位置是否为标题输入框
   ///
   /// 正文与标题共用一个序号，谁最后获得焦点谁优先，避免把名字插错位置。
@@ -207,19 +200,6 @@ class EditorFocusKeep {
   /// 需在打开弹层前调用，返回值为关闭弹层后用于恢复焦点的节点。
   static FocusNode? capture() {
     return FocusManager.instance.primaryFocus;
-  }
-
-  /// 让当前输入框主动失焦
-  ///
-  /// 打开底部面板期间调用：工具卡片弹层销毁时 Flutter 会把焦点还给原来的
-  /// 输入框，标准 TextField 一获得焦点就重建输入法连接，键盘随即弹出把面板
-  /// 顶起。这里把输入框按下去，键盘就不会被重新拉起；最近聚焦记录仍然保留，
-  /// 面板关闭后照样能把光标还回原位、把名字插到正确位置。
-  static void releaseInputFocus() {
-    final FocusNode? title = lastTitleFocus;
-    if (title != null && title.hasFocus) title.unfocus();
-    final FocusNode? editor = lastEditorFocus;
-    if (editor != null && editor.hasFocus) editor.unfocus();
   }
 
   /// 弹层打开期间挂起输入框的取焦能力

@@ -187,18 +187,6 @@ class FindReplaceBarState extends State<FindReplaceBar> {
   /// 获取当前替换文本
   String get replaceText => _replaceController.text;
 
-  /// 请求聚焦查找输入框
-  void requestFindFocus() {
-    _findFocusNode.requestFocus();
-    _findController.selection = TextSelection.collapsed(offset: _findController.text.length);
-  }
-
-  /// 设置查找文本（外部调用，如选中文字后打开查找替换）
-  void setFindText(String text) {
-    _findController.text = text;
-    _findController.selection = TextSelection.collapsed(offset: text.length);
-  }
-
   /// 切换替换区域显示
   void _toggleReplace() {
     setState(() {

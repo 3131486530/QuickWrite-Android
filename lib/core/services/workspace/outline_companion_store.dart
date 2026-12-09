@@ -288,16 +288,6 @@ class OutlineCompanionStore {
     });
   }
 
-  /// 保存关键词数据
-  Future<bool> updateKeywords(
-    String? settingItemFilePath,
-    Map<String, OutlineKeywordFileNode> nodes,
-  ) {
-    return update(settingItemFilePath, (data) {
-      data.keywords = Map<String, OutlineKeywordFileNode>.of(nodes);
-    });
-  }
-
   /// 保存关键词数据（区分写入结果）
   Future<CompanionWriteResult> updateKeywordsWithResult(
     String? settingItemFilePath,
@@ -305,20 +295,6 @@ class OutlineCompanionStore {
   ) {
     return updateWithResult(settingItemFilePath, (data) {
       data.keywords = Map<String, OutlineKeywordFileNode>.of(nodes);
-    });
-  }
-
-  /// 保存关联目标与关联文本范围
-  Future<bool> updateLinks({
-    required String? settingItemFilePath,
-    required Map<String, OutlineLinkTarget> links,
-    required Map<String, List<OutlineLinkRange>> nodes,
-  }) {
-    return update(settingItemFilePath, (data) {
-      data.links = Map<String, OutlineLinkTarget>.of(links);
-      data.linkNodes = {
-        for (final entry in nodes.entries) entry.key: List<OutlineLinkRange>.of(entry.value),
-      };
     });
   }
 
@@ -333,16 +309,6 @@ class OutlineCompanionStore {
       data.linkNodes = {
         for (final entry in nodes.entries) entry.key: List<OutlineLinkRange>.of(entry.value),
       };
-    });
-  }
-
-  /// 保存备注与图片数据
-  Future<bool> updateNotes(
-    String? settingItemFilePath,
-    Map<String, OutlineNoteData> nodes,
-  ) {
-    return update(settingItemFilePath, (data) {
-      data.notes = Map<String, OutlineNoteData>.of(nodes);
     });
   }
 

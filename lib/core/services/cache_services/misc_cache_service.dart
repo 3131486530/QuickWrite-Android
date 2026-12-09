@@ -216,17 +216,6 @@ class MiscCacheService extends CacheService<MiscCacheData> {
 
   // ================= 移动端正文关键词开关 =================
 
-  /// 获取移动端正文关键词预览开关是否开启
-  bool isKeywordHighlightEnabled() {
-    return _data.keywordHighlightEnabled;
-  }
-
-  /// 保存移动端正文关键词预览开关状态
-  Future<bool> saveKeywordHighlightEnabled(bool enabled) async {
-    _data = _data.copyWith(keywordHighlightEnabled: enabled);
-    return await save(_data);
-  }
-
   // ================= 正文敏感词标红开关 =================
 
   /// 获取正文敏感词标红开关是否开启
@@ -268,23 +257,6 @@ class MiscCacheService extends CacheService<MiscCacheData> {
   }
 
   // ================= 通用开关记忆 =================
-
-  /// 读取某个开关最近一次的选择
-  ///
-  /// 从未记忆过时返回 [fallback]，保证旧版本升级上来仍是原有默认表现。
-  bool getSwitchState(String key, {required bool fallback}) {
-    return _data.switchStates[key] ?? fallback;
-  }
-
-  /// 记忆某个开关的选择
-  ///
-  /// 与已有取值相同时直接返回，避免无谓的落盘与云同步。
-  Future<bool> saveSwitchState(String key, bool value) async {
-    if (_data.switchStates[key] == value) return true;
-    final states = Map<String, bool>.from(_data.switchStates)..[key] = value;
-    _data = _data.copyWith(switchStates: states);
-    return await save(_data);
-  }
 
   // ================= 云同步支持 =================
 

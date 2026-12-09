@@ -192,30 +192,3 @@ Color computePersistentSelectionColor(BuildContext context, Color fallback) {
 Color computeFocusedSelectionColor(ColorScheme colorScheme) {
   return colorScheme.primary.withValues(alpha: 0.25);
 }
-
-/// 将持久化选区 Painter 注入到 RenderEditable 的 painter（backgroundPainter）链中
-///
-/// 在文字层之下绘制选区底色，并完成首次状态初始化。
-/// [overlayPainter] 不为空时与其组合，按顺序绘制在选区绘制器之后，
-/// 用于绘制需要覆盖选区的额外高亮。
-void attachPersistentSelectionPainter({
-  required GlobalKey textFieldKey,
-  required PersistentSelectionOverlayPainter painter,
-  required TextEditingController controller,
-  required FocusNode focusNode,
-  required BuildContext context,
-  required Color fallbackColor,
-  RenderEditablePainter? overlayPainter,
-}) {
-  final renderEditable = findPersistentRenderEditable(textFieldKey);
-  if (renderEditable != null) {
-    renderEditable.painter = overlayPainter == null
-        ? painter
-        : _CompositeBackgroundPainter(<RenderEditablePainter>[painter, overlayPainter]);
-    painter.update(
-      isUnfocused: !focusNode.hasFocus,
-      selection: controller.selection,
-      color: computePersistentSelectionColor(context, fallbackColor),
-    );
-  }
-}

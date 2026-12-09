@@ -4622,9 +4622,6 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 批量选择模式与节点选区的变更通知
   Listenable get batchRevision => _batchRevision;
 
-  /// 选中节点的数量
-  int get selectedNodeCount => _selectedNodeIds.length;
-
   /// 是否已选中全部可见节点
   bool get isAllNodesSelected {
     final flatList = _flatten();

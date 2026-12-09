@@ -508,15 +508,6 @@ class RecycleItemService {
     return items;
   }
 
-  /// 根据 UUID 获取回收项
-  RecycleItemModel? getItemByUuid(String uuid) {
-    try {
-      return _db.recycleItemModels.where().uuidEqualTo(uuid).findFirstSync();
-    } catch (_) {
-      return null;
-    }
-  }
-
   // ================= 恢复操作 =================
 
   /// 打开回收项对应的回收站文件

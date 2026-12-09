@@ -338,26 +338,6 @@ class TextStyleRangeUtils {
     return _mergeAdjacent(result);
   }
 
-  /// 裁剪区间到 [0, textLength] 范围内
-  ///
-  /// 文本长度变化后调用，丢弃超出范围的区间，裁剪边界。
-  static List<TextStyleRange> clampToTextLength(
-    List<TextStyleRange> ranges,
-    int textLength,
-  ) {
-    final result = <TextStyleRange>[];
-    for (final r in ranges) {
-      final newStart = r.start.clamp(0, textLength);
-      final newEnd = r.end.clamp(0, textLength);
-      if (newStart < newEnd && !r.flags.isEmpty) {
-        result.add(
-          TextStyleRange(start: newStart, end: newEnd, flags: r.flags),
-        );
-      }
-    }
-    return _mergeAdjacent(result);
-  }
-
   /// 截取样式区间中与 [start, end) 重叠的部分，并将位置归零
   ///
   /// 用于复制或拆分文本片段：返回的区间以片段起点为 0 计算位置。

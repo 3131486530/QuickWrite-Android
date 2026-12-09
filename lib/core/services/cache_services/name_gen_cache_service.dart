@@ -232,19 +232,6 @@ class NameGenCacheService extends CacheService<NameGenCacheData> {
     return List<String>.from(_data.history[category.id] ?? const []);
   }
 
-  /// 追加生成历史
-  ///
-  /// 新生成的名字插入到列表头部（最新在前），并按上限裁剪。
-  Future<bool> addHistory(NameCategory category, List<String> names) async {
-    if (names.isEmpty) return true;
-    final list = [...names, ...getHistory(category)];
-    if (list.length > _historyLimit) {
-      list.removeRange(_historyLimit, list.length);
-    }
-    _data = _data.copyWith(history: {..._data.history, category.id: list});
-    return await save(_data);
-  }
-
   /// 清空指定类别的生成历史
   Future<bool> clearHistory(NameCategory category) async {
     _data = _data.copyWith(history: {..._data.history, category.id: const []});

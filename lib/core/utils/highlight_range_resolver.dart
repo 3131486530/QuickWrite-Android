@@ -161,56 +161,6 @@ class HighlightRangeResolver {
     return ranges;
   }
 
-  /// 解析查找匹配范围
-  ///
-  /// [currentMatchIndex] 指向当前选中的匹配项（-1 表示无选中），该项使用更高优先级，
-  /// 使其底色覆盖其它匹配项。匹配范围的颜色统一作为文字底色呈现。
-  static List<HighlightRange> parseFindMatchRanges(
-    List<TextSelection> matches,
-    int currentMatchIndex,
-    Color matchColor,
-    Color currentMatchColor,
-  ) {
-    final List<HighlightRange> ranges = [];
-    for (int i = 0; i < matches.length; i++) {
-      final TextSelection match = matches[i];
-      if (!match.isValid) continue;
-      final bool isCurrent = i == currentMatchIndex;
-      ranges.add(HighlightRange(
-        match.start,
-        match.end,
-        isCurrent ? currentMatchColor : matchColor,
-        isCurrent ? currentFindMatchPriority : findMatchPriority,
-        background: true,
-      ));
-    }
-    return ranges;
-  }
-
-  /// 解析文本中所有敏感词的出现范围
-  ///
-  /// 匹配不区分大小写，长词优先：同一段文字被多个词命中时由长词着色，
-  /// 结果统一使用标红与删除线呈现，并采用最高优先级覆盖其它着色。
-  static List<HighlightRange> parseSensitiveWordRanges(
-    String text,
-    List<String> words,
-    Color color,
-  ) {
-    if (words.isEmpty || text.isEmpty) return const <HighlightRange>[];
-
-    // 词库统一小写后建前缀树，一次遍历全文找出全部命中，
-    // 避免逐个敏感词各扫一遍全文（词库大时是输入卡顿的主要来源）
-    final List<String> lowerWords = <String>[
-      for (final word in words)
-        if (word.isNotEmpty) word.toLowerCase(),
-    ];
-    return resolveSensitiveWordRanges(
-      text,
-      KeywordMultiMatcher(lowerWords),
-      color,
-    );
-  }
-
   /// 复用已构建的前缀树解析敏感词范围
   ///
   /// 词库未变时调用方可缓存 [matcher]，避免每敲一个字都重建一次前缀树。

@@ -66,20 +66,4 @@ class OutlineColorPalette {
     );
   }
 
-  /// 构建颜色色块菜单图标
-  ///
-  /// 以 18×18 的圆角填充色块直观表示该选项对应的颜色。
-  static Widget buildColorSwatchIcon(Color swatchColor) {
-    return SizedBox(
-      width: 18,
-      height: 18,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: swatchColor,
-          borderRadius: BorderRadius.circular(3),
-          border: Border.all(color: Colors.black12, width: 0.5),
-        ),
-      ),
-    );
-  }
 }

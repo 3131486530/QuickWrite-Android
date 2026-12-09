@@ -214,9 +214,6 @@ mixin ContentsSortMixin<T extends StatefulWidget> on State<T> {
   /// 是否正在拖拽分组标题，此期间列表应折叠所有分组
   bool get isHeaderSorting => draggingHeaderGroupUuid != null;
 
-  /// 是否正在拖拽任意行
-  bool get isContentsSorting => draggingContentsRowKey != null;
-
   /// 构建当前显示的行
   List<ContentsRow> buildContentsRows();
 

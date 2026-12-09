@@ -52,20 +52,6 @@ class AndroidNative {
     return await _invoke<bool>('writeClipboardHtml', {'text': text, 'html': html}) ?? false;
   }
 
-  /// 让用户选择保存位置并写入导出文件，返回目标位置描述；取消或失败返回 null
-  static Future<String?> saveFileToDocument({
-    required String path,
-    String? fileName,
-    String? mimeType,
-  }) async {
-    if (!PlatformCapabilities.isAndroid) return null;
-    return await _invoke<String>('saveFileToDocument', {
-      'path': path,
-      'fileName': fileName,
-      'mimeType': mimeType,
-    });
-  }
-
   /// 与 [saveFileToDocument] 相同，但区分「用户取消」与「调用失败」
   ///
   /// 返回 null 只表示用户在系统保存框里取消；通道不可用、参数非法、

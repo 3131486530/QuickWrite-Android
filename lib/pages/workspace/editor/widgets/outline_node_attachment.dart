@@ -369,13 +369,6 @@ class OutlineNodeAttachmentState extends State<OutlineNodeAttachment> {
     _noteController.selection = TextSelection.collapsed(offset: offset);
   }
 
-  /// 把焦点交给备注输入框并定位光标（撤销/恢复时由编辑器调用）
-  void focusNoteAt(int offset) {
-    if (!mounted || !widget.isEditingNote) return;
-    _pendingCaretOffset = offset;
-    _focusNoteEditor();
-  }
-
   /// 图片区域失焦时取消选中
   void _handleImageFocusChanged() {
     if (_imageFocusNode.hasFocus || !_isImageSelected) return;

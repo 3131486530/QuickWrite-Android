@@ -373,24 +373,6 @@ class FontService extends ChangeNotifier {
     }
   }
 
-  /// 刷新字体列表
-  Future<void> refreshFonts() async {
-    _isLoading = true;
-    _loadCompleter = Completer<void>();
-    
-    try {
-      // 手动刷新时强制重新解析并重建缓存
-      _systemFonts = await _loadSystemFonts(forceRefresh: true);
-      _loadCompleter?.complete();
-    } catch (e) {
-      // 加载失败，保持原有列表
-      _loadCompleter?.complete();
-    } finally {
-      _isLoading = false;
-      _loadCompleter = null;
-    }
-  }
-  
   /// 判断字体家族名在本地是否可用
   ///
   /// 系统字体或用户导入字体任一命中即视为可用，
@@ -400,21 +382,4 @@ class FontService extends ChangeNotifier {
         _userFonts.any((font) => font.fontFamily == fontFamily);
   }
 
-  /// 根据字体家族名称获取字体信息
-  FontInfo? getFontByFamily(String fontFamily) {
-    try {
-      return _systemFonts.firstWhere(
-        (font) => font.fontFamily == fontFamily,
-      );
-    } catch (e) {
-      return null;
-    }
-  }
-  
-  /// 根据显示名称获取字体信息
-  List<FontInfo> getFontsByDisplayName(String displayName) {
-    return _systemFonts.where(
-      (font) => font.displayName == displayName,
-    ).toList();
-  }
 }

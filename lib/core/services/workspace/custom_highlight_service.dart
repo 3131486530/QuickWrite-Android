@@ -275,25 +275,6 @@ class CustomHighlightService extends ChangeNotifier {
     return invalidCount;
   }
 
-  /// 批量替换全部分组（用于对话框一次性提交）
-  Future<void> replaceAllGroups(List<CustomHighlightGroup> newGroups) async {
-    final cleaned = <CustomHighlightGroup>[];
-    for (final group in newGroups) {
-      final items = _sanitizeItems(group.items);
-      // 组色统一落到词条上，避免改色后残留旧色
-      cleaned.add(CustomHighlightGroup(
-        id: group.id,
-        name: group.name,
-        colorHex: group.colorHex,
-        items: items
-            .map((e) => e.copyWith(colorHex: group.colorHex))
-            .toList(growable: false),
-      ));
-    }
-
-    await _commit(_config.copyWith(groups: cleaned));
-  }
-
   /// 过滤空词条、同组重名与非法正则
   List<CustomHighlightItem> _sanitizeItems(List<CustomHighlightItem> source) {
     final seen = <String>{};

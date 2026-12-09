@@ -21,9 +21,6 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
   /// 也不能清掉 isModified，只能把原因留给界面提示，否则用户会以为已经保存
   String? _saveBlockedNotice;
 
-  /// 最近一次保存被跳过的原因（界面读取后应调用 [consumeSaveBlockedNotice] 清空）
-  String? get saveBlockedNotice => _saveBlockedNotice;
-
   /// 取出并清空保存被跳过的提示，避免同一条提示重复弹给用户
   String? consumeSaveBlockedNotice() {
     final notice = _saveBlockedNotice;
@@ -206,7 +203,6 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
 
   int get currentMatchIndex => _currentMatchIndex;
   String get globalSearchQuery => _globalSearchQuery;
-  bool get globalSearchCaseSensitive => _globalSearchCaseSensitive;
   bool get globalSearchIncludeOutlines => _globalSearchIncludeOutlines;
   List<GlobalSearchResult> get globalSearchResults => _globalSearchResultsView;
   bool get isGlobalSearching => _isGlobalSearching;
@@ -355,31 +351,6 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       if (state is OutlineEditorState && state.insertTextToTitle(text)) return true;
     }
     return insertTextToCurrentEditor(text);
-  }
-
-  /// 向当前编辑器插入文本
-  ///
-  /// 仅当编辑器正持有输入焦点时才插入，返回是否插入成功：
-  /// 小说编辑器调用 [NovelEditorState.insertText]，大纲编辑器调用
-  /// [OutlineEditorState.insertPlainText]。焦点不在编辑器时返回 false，
-  /// 由调用方退化为仅复制到剪贴板。
-  bool insertTextIfEditorFocused(String text) {
-    if (text.isEmpty) return false;
-    final tab = currentTab;
-    if (tab == null) return false;
-
-    final state = tab.editorKey.currentState;
-    if (state is NovelEditorState) {
-      if (!state.hasEditorFocus) return false;
-      state.insertText(text);
-      return true;
-    }
-    if (state is OutlineEditorState) {
-      if (!state.hasEditorFocus) return false;
-      state.insertPlainText(text);
-      return true;
-    }
-    return false;
   }
 
   /// 对小说编辑器标签页应用修改标记和字数统计更新
@@ -945,14 +916,6 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
       return;
     }
     await _performGlobalSearch();
-  }
-
-  /// 设置全文搜索大小写敏感
-  Future<void> setGlobalSearchCaseSensitive(bool value) async {
-    _globalSearchCaseSensitive = value;
-    if (_globalSearchQuery.isNotEmpty) {
-      await _performGlobalSearch();
-    }
   }
 
   /// 设置全文搜索是否同时搜索大纲文件
@@ -2583,59 +2546,6 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     );
   }
 
-  /// 按设置恢复上次退出时打开的标签页
-  ///
-  /// 在书籍数据加载完成后调用：读取缓存中的标签页会话，
-  /// 过滤掉已被删除的章节/设定后重建标签页，并恢复退出时选中的标签页，
-  /// 同时带入每个标签页退出时的光标位置；大纲标签页标记为恢复上次编辑节点，
-  /// 使其内容加载后回到关闭前的编辑位置。
-  /// 由 [WorkspaceProvider.initialize] 在初始化末尾调用。
-  void _restoreTabSessionIfEnabled() {
-    if (!SettingsService.instance.restoreTabsOnOpenWork) return;
-    if (_currentBook == null) return;
-
-    final session =
-        WorkspaceSessionCacheService.instance.getSession(_currentBook!.uuid);
-    if (session == null || session.tabs.isEmpty) return;
-
-    // 记录退出时选中的标签页标识，过滤失效标签页后据此重新定位
-    final savedCurrentId =
-        session.currentIndex >= 0 && session.currentIndex < session.tabs.length
-            ? session.tabs[session.currentIndex].id
-            : null;
-
-    for (final entry in session.tabs) {
-      final type = _parseEditorTabType(entry.type);
-      if (type == EditorTabType.chapter) {
-        final chapter = _chapters.where((c) => c.uuid == entry.id).firstOrNull;
-        if (chapter == null) continue;
-        _openedTabs.add(EditorTab(
-          id: chapter.uuid,
-          title: chapter.title,
-          type: EditorTabType.chapter,
-          cursorPosition: _restoredCursorPosition(entry),
-        ));
-      } else if (type == EditorTabType.settings) {
-        final item = _settingItems.where((i) => i.uuid == entry.id).firstOrNull;
-        if (item == null) continue;
-        _openedTabs.add(EditorTab(
-          id: item.uuid,
-          title: item.title,
-          type: EditorTabType.settings,
-          // 恢复出的设定标签页回到关闭前的编辑节点
-          restoreLastEditPosition: true,
-        ));
-      }
-    }
-
-    if (_openedTabs.isEmpty) return;
-
-    _currentTabIndex = savedCurrentId == null
-        ? 0
-        : _openedTabs.indexWhere((t) => t.id == savedCurrentId);
-    if (_currentTabIndex < 0) _currentTabIndex = 0;
-  }
-
   /// 计算恢复标签页时应带入的光标位置
   ///
   /// 优先取会话条目中记录的光标偏移量；旧版本缓存未记录该字段时，
@@ -3051,20 +2961,6 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
   /// 这里只是统计数据变化，正文并未改动，因此不触发云同步
   void _onSessionFlushed() {
     _notifyBookshelfRefresh(contentChanged: false);
-  }
-
-  /// 初始化码字会话追踪器
-  ///
-  /// 由 [WorkspaceProvider.initialize] 在书籍加载完成后调用，
-  /// 加载今日码字数据并注册跨天与持久化回调。
-  Future<void> _initSessionTracker() async {
-    if (_currentBook == null) return;
-
-    _sessionTracker = WritingSessionTracker();
-    await _sessionTracker!.init(_currentBook!.uuid);
-    // 注册跨天与持久化回调
-    _sessionTracker!.onDayChanged = _onSessionDayChanged;
-    _sessionTracker!.onFlushed = _onSessionFlushed;
   }
 
   // ================= 备份恢复方法 =================

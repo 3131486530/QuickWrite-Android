@@ -192,14 +192,6 @@ class SliverSortableListState extends State<SliverSortableList> with TickerProvi
     });
   }
 
-  /// 取消进行中的拖拽
-  void cancelReorder() {
-    setState(() {
-      _dragReset();
-    });
-    widget.onReorderCompleted?.call();
-  }
-
   void _registerItem(_SortableItemState item) {
     if (_dragInfo != null && _items[item.index] != item) {
       item.updateForGap(_dragInfo!.index, _dragInfo!.index, _dragInfo!.itemExtent, false);

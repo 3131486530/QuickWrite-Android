@@ -13,13 +13,6 @@ const Curve mobilePageTransitionCurve = Curves.linear;
 /// 移动端页面退出时的缓动曲线
 const Curve mobilePageTransitionReverseCurve = Curves.linear;
 
-/// 构建移动端页面滑入/滑出动画
-///
-/// 全局无动画：直接返回原页面，不做任何位移或淡入
-Widget buildMobileSlideTransition(Animation<double> animation, Widget child) {
-  return child;
-}
-
 /// 移动端页面容器
 ///
 /// 与 IndexedStack 一样始终保留全部页面的状态，但主页面与子页面之间切换时

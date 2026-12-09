@@ -731,10 +731,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 供外部（如移动端快捷输入栏）判断输入法是否由本编辑器唤起。
   bool get hasEditorFocus => _focusNode.hasFocus;
 
-  /// 当前书籍是否已绑定关键词
-  bool get hasOutlineKeywords =>
-      _outlineKeywordService != null && _outlineKeywordService!.keywords.isNotEmpty;
-
   /// 设置变化时刷新样式并重绘
   void _onSettingsChanged() {
     if (!mounted) return;

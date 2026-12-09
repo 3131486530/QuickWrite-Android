@@ -5,29 +5,6 @@ import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
-/// 显示字数统计弹窗
-///
-/// [context] 上下文
-/// [result] 字数统计详细结果
-/// [chapterTitle] 章节标题
-Future<void> showWordCountDialog({
-  required BuildContext context,
-  required WordCountResult result,
-  required String chapterTitle,
-}) {
-  return showDialogBase(
-    context: context,
-    title: '字数统计',
-    width: 360,
-    height: 530,
-    adaptiveHeight: true,
-    content: _WordCountDialogContent(
-      result: result,
-      chapterTitle: chapterTitle,
-    ),
-  );
-}
-
 /// 浮卡与屏幕边缘的最小留白，与工具卡片、目录卡片一致
 const double _cardFloatMargin = 16;
 

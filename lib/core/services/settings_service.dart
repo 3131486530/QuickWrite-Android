@@ -1783,56 +1783,6 @@ class SettingsService extends ChangeNotifier {
     return updateSettings(newSettings);
   }
 
-  /// 重置排版设置为默认值
-  /// 从 AppSettings.defaults 获取默认值，保留其他设置不变
-  Future<bool> resetTypesetSettings() async {
-    final newSettings = _settings.copyWith(
-      letterSpacing: AppSettings.defaults.letterSpacing,
-      lineHeight: AppSettings.defaults.lineHeight,
-      isFirstLineIndentEnabled: AppSettings.defaults.isFirstLineIndentEnabled,
-      isFullWidthSpaceIndentEnabled:
-          AppSettings.defaults.isFullWidthSpaceIndentEnabled,
-      autoLineBreak: AppSettings.defaults.autoLineBreak,
-      paragraphBreakEnabled: AppSettings.defaults.paragraphBreakEnabled,
-      paragraphBreakMarks: AppSettings.defaults.paragraphBreakMarks,
-      paragraphReflowEnabled: AppSettings.defaults.paragraphReflowEnabled,
-      showLineSeparator: AppSettings.defaults.showLineSeparator,
-      lineSeparatorStyle: AppSettings.defaults.lineSeparatorStyle,
-      lineSeparatorOpacity: AppSettings.defaults.lineSeparatorOpacity,
-      focusModeEnabled: AppSettings.defaults.focusModeEnabled,
-      dialogueHighlightEnabled: AppSettings.defaults.dialogueHighlightEnabled,
-      dialogueHighlightColorLight:
-          AppSettings.defaults.dialogueHighlightColorLight,
-      dialogueHighlightColorDark:
-          AppSettings.defaults.dialogueHighlightColorDark,
-      highlightBoldEnabled: AppSettings.defaults.highlightBoldEnabled,
-      sentenceLeadEmphasisEnabled:
-          AppSettings.defaults.sentenceLeadEmphasisEnabled,
-      // 页面布局设置（原布局设置面板已并入排版设置）
-      showChapterTitle: AppSettings.defaults.showChapterTitle,
-      chapterTitleTopMargin: AppSettings.defaults.chapterTitleTopMargin,
-      topMargin: AppSettings.defaults.topMargin,
-      horizontalMargin: AppSettings.defaults.horizontalMargin,
-      bottomMargin: AppSettings.defaults.bottomMargin,
-      isPageViewEnabled: AppSettings.defaults.isPageViewEnabled,
-      scrollbarAlwaysVisible: AppSettings.defaults.scrollbarAlwaysVisible,
-      // 大纲编辑器格式设置（原布局设置面板中的大纲项已并入大纲格式卡片）
-      outlineLetterSpacing: AppSettings.defaults.outlineLetterSpacing,
-      outlineLineHeight: AppSettings.defaults.outlineLineHeight,
-      outlineTopMargin: AppSettings.defaults.outlineTopMargin,
-      outlineHorizontalMargin: AppSettings.defaults.outlineHorizontalMargin,
-      outlineBottomMargin: AppSettings.defaults.outlineBottomMargin,
-      outlineNodeSpacing: AppSettings.defaults.outlineNodeSpacing,
-      outlinePageViewMode: AppSettings.defaults.outlinePageViewMode,
-      outlineShowTitle: AppSettings.defaults.outlineShowTitle,
-      outlineFocusModeEnabled: AppSettings.defaults.outlineFocusModeEnabled,
-      outlineSentenceLeadEnabled: AppSettings.defaults.outlineSentenceLeadEnabled,
-      outlineBottomHintEnabled: AppSettings.defaults.outlineBottomHintEnabled,
-      outlineQuickInputPanelOpen: AppSettings.defaults.outlineQuickInputPanelOpen,
-    );
-    return updateSettings(newSettings);
-  }
-
   /// 重置其他设置为默认值
   /// 从 AppSettings.defaults 获取默认值，保留其他设置不变
   Future<bool> resetOtherSettings() async {
@@ -1972,65 +1922,6 @@ class SettingsService extends ChangeNotifier {
     _saveDebounceTimer = null;
   }
 
-  /// 重置所有设置为默认值
-  Future<bool> resetToDefault() async {
-    _settings = _platformDefaults;
-    _syncQuickInputSymbols();
-    final success = await _saveSettings();
-
-    if (success) {
-      notifyListeners();
-    }
-
-    return success;
-  }
-
   // ================= 工具方法 =================
 
-  /// 获取配置目录路径
-  Future<String?> getConfigDirectory() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_configPathKey);
-  }
-
-  /// 导出配置到指定路径
-  Future<bool> exportConfig(String targetPath) async {
-    if (_configFilePath == null) return false;
-
-    try {
-      final sourceFile = File(_configFilePath!);
-      if (!await sourceFile.exists()) return false;
-
-      await sourceFile.copy(targetPath);
-      debugPrint('配置已导出到: $targetPath');
-      return true;
-    } catch (e) {
-      debugPrint('导出配置失败: $e');
-      return false;
-    }
-  }
-
-  /// 从指定路径导入配置
-  Future<bool> importConfig(String sourcePath) async {
-    if (_configFilePath == null) return false;
-
-    try {
-      final sourceFile = File(sourcePath);
-      if (!await sourceFile.exists()) return false;
-
-      final content = await sourceFile.readAsString();
-      final jsonMap = json.decode(content) as Map<String, dynamic>;
-      _settings = AppSettings.fromJson(jsonMap);
-      _syncQuickInputSymbols();
-
-      await _saveSettings();
-      notifyListeners();
-
-      debugPrint('配置已从 $sourcePath 导入');
-      return true;
-    } catch (e) {
-      debugPrint('导入配置失败: $e');
-      return false;
-    }
-  }
 }
