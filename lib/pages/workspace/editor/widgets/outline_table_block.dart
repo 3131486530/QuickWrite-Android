@@ -311,6 +311,11 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 是否已排定表格工具栏状态同步
   bool _mobileToolbarSyncScheduled = false;
 
+  /// 待同步到列宽缓存的列宽值
+  ///
+  /// 构建阶段不能直接改状态字段，列数变化后的缓存同步排到帧末执行。
+  List<double>? _pendingColumnWidths;
+
   /// 表格网格层键，用于把单元格的全局矩形换算成网格局部坐标
   final GlobalKey _gridLayerKey = GlobalKey();
 
@@ -648,21 +653,49 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     return _measureColumnWidths();
   }
 
+  /// 当前应使用的列宽
+  ///
+  /// 缓存的列宽与表格列数不一致时，说明外部原地改动了行列而没替换表格实例，
+  /// 此时按当前表格重新解析。构建阶段只返回解析结果，缓存同步排到帧末，
+  /// 不在构建过程中直接改写状态字段。
+  List<double> get _effectiveColumnWidths {
+    if (_columnWidths.length == widget.table.columnCount) return _columnWidths;
+    final List<double> widths = _resolveColumnWidths();
+    _scheduleColumnWidthsSync(widths);
+    return widths;
+  }
+
+  /// 把列宽缓存同步排到帧末执行
+  void _scheduleColumnWidthsSync(List<double> widths) {
+    // 同一帧内多次构建只排一次，避免堆积回调
+    if (_pendingColumnWidths != null) return;
+    _pendingColumnWidths = widths;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final List<double>? pending = _pendingColumnWidths;
+      _pendingColumnWidths = null;
+      if (!mounted || pending == null) return;
+      // 期间表格再次变化时结果已失效，等待下一帧重新解析
+      if (pending.length != widget.table.columnCount) return;
+      _columnWidths = pending;
+    });
+  }
+
   /// 输入过程中只扩展列宽，避免文字在窄列中频繁换行
   void _growColumnWidths() {
     // 用户手动设定过列宽时保持固定宽度，超出内容靠换行容纳
     if (widget.table.columnWidths.isNotEmpty) return;
 
     final List<double> measured = _measureColumnWidths();
-    if (measured.length != _columnWidths.length) {
+    final List<double> current = _effectiveColumnWidths;
+    if (measured.length != current.length) {
       setState(() => _columnWidths = measured);
       return;
     }
 
     bool changed = false;
     for (int i = 0; i < measured.length; i++) {
-      if (measured[i] > _columnWidths[i] + 0.5) {
-        _columnWidths[i] = measured[i];
+      if (measured[i] > current[i] + 0.5) {
+        current[i] = measured[i];
         changed = true;
       }
     }
@@ -675,7 +708,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     // 固定列宽不随内容收缩
     if (widget.table.columnWidths.isNotEmpty) return;
     final List<double> measured = _measureColumnWidths();
-    if (_isSameWidths(measured, _columnWidths)) return;
+    if (_isSameWidths(measured, _effectiveColumnWidths)) return;
     setState(() => _columnWidths = measured);
   }
 
@@ -692,26 +725,32 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 开始拖动列分隔线
   void _startColumnResize(int col) {
-    if (widget.readOnly || col >= _columnWidths.length) return;
+    final List<double> widths = _effectiveColumnWidths;
+    if (widget.readOnly || col >= widths.length) return;
     widget.onBeforeChange?.call();
-    _resizeStartWidth = _columnWidths[col];
+    _resizeStartWidth = widths[col];
     _resizeDelta = 0.0;
   }
 
   /// 拖动列分隔线：仅改变当前列宽度，后续列保持原宽并整体右移
   void _updateColumnResize(int col, double delta) {
-    if (widget.readOnly || col >= _columnWidths.length) return;
+    final List<double> widths = _effectiveColumnWidths;
+    if (widget.readOnly || col >= widths.length) return;
     _resizeDelta += delta;
     final double width = (_resizeStartWidth + _resizeDelta).clamp(_minColumnWidth, _maxDragColumnWidth);
-    if ((_columnWidths[col] - width).abs() < 0.5) return;
-    setState(() => _columnWidths[col] = width);
+    if ((widths[col] - width).abs() < 0.5) return;
+    setState(() {
+      // 缓存可能刚被重新解析，写回前先对齐到本次使用的列宽
+      _columnWidths = widths;
+      _columnWidths[col] = width;
+    });
   }
 
   /// 结束拖动列分隔线：记录固定列宽并通知外部保存
   void _endColumnResize() {
     if (widget.readOnly) return;
     _resizeDelta = 0.0;
-    widget.table.setColumnWidths(_columnWidths);
+    widget.table.setColumnWidths(_effectiveColumnWidths);
     widget.onChanged();
   }
 
@@ -1581,7 +1620,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     widget.onBeforeChange?.call();
     setState(() {
       widget.table.addColumn(width: _minColumnWidth);
-      _columnWidths = [..._columnWidths, _minColumnWidth];
+      _columnWidths = [..._effectiveColumnWidths, _minColumnWidth];
     });
     widget.onChanged();
   }
@@ -1958,14 +1997,13 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   @override
   Widget build(BuildContext context) {
+    // 单元格控制器按行列懒初始化：外部原地改动行列时不会触发 didUpdateWidget，
+    // 只能在此兜底补齐。该方法只建资源、不改会触发重建的状态。
     _ensureCellResources();
     // 移动端底部快捷栏是表格的兄弟子树，状态放到帧末统一同步
     if (_isMobile) _scheduleMobileToolbarSync();
 
-    final List<double> widths = _columnWidths.length == widget.table.columnCount
-        ? _columnWidths
-        : _resolveColumnWidths();
-    _columnWidths = widths;
+    final List<double> widths = _effectiveColumnWidths;
     final double tableWidth = widths.fold(0.0, (sum, width) => sum + width);
     // 外框线占用左右各一条，手柄向表格外溢出也需要额外预留空白
     final double tableOuterWidth =
