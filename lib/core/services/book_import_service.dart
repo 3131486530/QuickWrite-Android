@@ -626,9 +626,15 @@ class BookImportService {
     }
 
     // txt 走流式解码，docx 需要整包解析
-    final content = extension == 'docx'
+    final rawContent = extension == 'docx'
         ? _decodeDocxBytes(await file.readAsBytes())
         : await _readTxtFileStreaming(file, onProgress: onProgress);
+    // 记事本保存的 UTF-8 txt 普遍带 BOM（U+FEFF）。它不是 Unicode 空白，
+    // String.trim() 去不掉，会让首行的「第一章」匹配不上标题正则，第一章
+    // 于是被当成前言并入后面的章节；统一剥掉，落盘正文也不再带这个不可见字符
+    final String content = rawContent.startsWith('\uFEFF')
+        ? rawContent.substring(1)
+        : rawContent;
     if (content.isEmpty) {
       return (
         error: ImportResult(success: false, errorMessage: '文件内容为空'),

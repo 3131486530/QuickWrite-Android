@@ -204,6 +204,11 @@ class TextParser {
   /// [content] 原始文本内容
   /// 返回解析结果，包含分卷列表和章节列表
   ParseResult parse(String content) {
+    // 解析入口再兜一层 BOM：调用方可能绕过导入服务直接把文件内容传进来，
+    // 首字符是 U+FEFF 时「第一章」这类标题行匹配不上，整章会被并入前文
+    if (content.startsWith('\uFEFF')) {
+      content = content.substring(1);
+    }
     final lines = content.split('\n');
     final state = _ParseState();
 
