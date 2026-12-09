@@ -375,7 +375,11 @@ class _LineChartPainter extends CustomPainter {
     final pointOffsets = <Offset>[];
     for (int i = 0; i < points.length; i++) {
       final x = plotLeft + stepX * i;
-      final ratio = yMax == 0 ? 0.0 : points[i].value / yMax;
+      // 纵坐标必须夹在 0~1：单日净减（wordsAdded 为负）时 ratio 为负，
+      // 画出来会跑到 X 轴下方、压住刻度文字甚至溢出卡片
+      final ratio = yMax == 0
+          ? 0.0
+          : (points[i].value / yMax).clamp(0.0, 1.0).toDouble();
       final y = plotBottom - plotHeight * ratio;
       pointOffsets.add(Offset(x, y));
     }

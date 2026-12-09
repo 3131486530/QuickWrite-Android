@@ -292,7 +292,7 @@ class TodayStatsCard extends StatelessWidget {
     return '${date.month}月${date.day}日数据';
   }
 
-  /// 格式化时长（秒 -> "X时Y分" 或 "Y分"）
+  /// 格式化时长（秒 -> "X时Y分" / "Y分" / "不足 1 分"）
   String _formatDuration(int seconds) {
     if (seconds <= 0) return '0 分';
     final hours = seconds ~/ 3600;
@@ -300,6 +300,9 @@ class TodayStatsCard extends StatelessWidget {
     if (hours > 0) {
       return '$hours 时 $minutes 分';
     }
+    // 不足 1 分钟不能落到「0 分」：同一张卡片的码字速度按 durationSeconds > 0
+    // 判断，会出现「时长 0 分」却有速度值的自相矛盾展示；文案与总览、图表汇总对齐
+    if (minutes == 0) return '不足 1 分';
     return '$minutes 分';
   }
 

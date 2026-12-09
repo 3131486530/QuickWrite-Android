@@ -396,6 +396,8 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
       lineColor: colorScheme.tertiary,
       valueLabel: '时长',
       valueFormatter: _formatDurationAxis,
+      // 字数图已区分轴与提示：时长图若不区分，短时长在提示框里会落到「0m」
+      tooltipValueFormatter: _formatDurationTooltip,
     );
   }
 
@@ -471,16 +473,30 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
     return '$minutes 分';
   }
 
-  /// Y 轴字数格式化（一万以上显示万）
-  String _formatWordCountAxis(int value) => WordCountUtils.formatWordCountShort(value);
+  /// Y 轴字数格式化（十万以上显示万）
+  ///
+  /// 阈值必须与 tooltip、区间汇总保持一致：默认的 1 万阈值会让同一张图里
+  /// 刻度显示「1.2万」而提示框显示「12000」，对照刻度估读时容易误判量级。
+  String _formatWordCountAxis(int value) =>
+      WordCountUtils.formatWordCountShort(value, wanThreshold: 100000);
 
-  /// Y 轴时长格式化（秒 -> 分钟/小时）
+  /// Y 轴时长格式化（秒 -> 秒/分钟/小时）
+  ///
+  /// 不足 1 分钟不能整除成 0 分钟：刻度会退化成多个重复的「0m」，
+  /// 而 4 等分后小于 60 秒的刻度在短时长下很常见。
   String _formatDurationAxis(int value) {
     if (value <= 0) return '0';
     if (value >= 3600) {
       final hours = value / 3600.0;
       return '${hours.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '')}h';
     }
+    if (value < 60) return '${value}s';
     return '${value ~/ 60}m';
+  }
+
+  /// 时长 tooltip：不足 1 分钟保留秒，其余与区间汇总同口径
+  String _formatDurationTooltip(int value) {
+    if (value < 60) return '$value 秒';
+    return _formatDurationText(value);
   }
 }
