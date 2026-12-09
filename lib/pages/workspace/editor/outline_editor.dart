@@ -501,8 +501,14 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 最近一次已知的大纲标题文本（用于捕获标题编辑前的快照）
   String _lastOutlineTitle = '';
 
-  /// 正在按快照回写标题，期间的文本变化不再记入撤销栈
+  /// 正在按快照回写标题，期间的文本变化不刷新最近标题
   bool _applyingTitleSnapshot = false;
+
+  /// 标题焦点是否已排入帧末复核（避免重复排帧）
+  bool _titleFocusReleaseScheduled = false;
+
+  /// 标题焦点延迟释放计时器
+  Timer? _titleFocusReleaseTimer;
 
   // ================= 生命周期 =================
 
@@ -2695,9 +2701,8 @@ class OutlineEditorState extends State<OutlineEditor>
 
   /// 删除指定节点的图片
   ///
-  /// 图片删除不进入撤销栈：撤销栈保存整树快照，而图片文件一旦物理删除就无法
-  /// 恢复，回滚只会得到「有引用、无文件」的裂图。改为清空引用后立即落盘并
-  /// 删除文件，撤销时由 [_replaceTreeWithSnapshot] 按节点 id 用当前值覆盖。
+  /// 图片删除不可回退：图片文件一旦物理删除就无法恢复，回滚只会得到
+  /// 「有引用、无文件」的裂图。改为清空引用后立即落盘并删除文件。
   Future<void> _deleteNodeImage(String nodeId) async {
     if (widget.readOnly) return;
     final OutlineNode? node = _findNode(nodeId);
