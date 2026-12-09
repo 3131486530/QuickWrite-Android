@@ -10,6 +10,7 @@ name: Build Android debug
 # trigger-refresh: 云同步移除自动同步开关，冲突副本批量处理与云端副本清理 5.3.9900098+252
 # trigger-refresh: 大纲编辑器专注模式（当前节点）+ 移动端格式卡片开关 5.3.9900115+270；单轮构建超 10 分钟即视为卡死
 # trigger-refresh: 图片清理避开撤销栈引用、合并节点保留备注图片表格 5.3.9900129+286（上一轮 Build release APK 触达 25 分钟上限被取消）
+# trigger-refresh: 同步预演点同步后的阻断原因提示 5.3.9900175+337（上一轮 run 48221622264 超 10 分钟未完成，判定卡死重跑）
 
 # 零 Secrets 出包：仓库里不配置任何签名材料，build.gradle.kts 会自动回退到
 # key.properties 指向的调试签名。本工作流自己生成一把固定的测试用密钥，
