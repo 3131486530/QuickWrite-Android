@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/constants/constants.dart';
@@ -338,8 +339,11 @@ class BackupService {
 
   /// 读取备份文件对应的伴生文件内容
   ///
-  /// 伴生文件与设定项备份文件同名，扩展名替换为 `.json`；
-  /// 文件不存在时返回 null。
+  /// 伴生文件与设定项备份文件同名，扩展名替换为 `.json`。
+  /// 返回 null 表示「无法确定备份里的伴生数据」（读取异常、文件损坏或无权限），
+  /// 返回空串表示「备份里本来就没有伴生数据」。两者必须区分：
+  /// 调用方若把「读不出来」当成「备份里没有」去清空，备份那份没读出来、
+  /// 当前这份又被删掉，等于双向丢失。
   Future<String?> readBackupCompanion(String backupFilePath) async {
     if (!backupFilePath.endsWith(GlobalConstants.settingFileExtension)) return null;
 
@@ -347,12 +351,12 @@ class BackupService {
       0,
       backupFilePath.length - GlobalConstants.settingFileExtension.length,
     );
+    final File metaFile = File('$basePath${BookFolderService.outlineMetaFileSuffix}');
     try {
-      final File metaFile = File('$basePath${BookFolderService.outlineMetaFileSuffix}');
-      if (!await metaFile.exists()) return null;
+      if (!await metaFile.exists()) return '';
       return await metaFile.readAsString();
     } catch (e) {
-      debugPrint('读取备份伴生文件失败: $e');
+      debugPrint('读取备份伴生文件失败，保留当前伴生数据: $e');
       return null;
     }
   }
@@ -360,7 +364,9 @@ class BackupService {
   /// 将备份中的伴生数据恢复到设定项
   ///
   /// 备份中没有伴生文件时清空当前伴生数据，保证恢复结果与备份一致；
-  /// 非设定项备份直接跳过。返回是否执行了恢复。
+  /// 备份里的伴生文件读不出或已损坏时不做任何改动并返回 false，
+  /// 避免「备份没恢复出来、当前数据也被清掉」。非设定项备份直接跳过。
+  /// 返回是否执行了恢复。
   Future<bool> restoreBackupCompanion({
     required String backupFilePath,
     required String? settingItemFilePath,
@@ -368,7 +374,21 @@ class BackupService {
     if (settingItemFilePath == null || settingItemFilePath.isEmpty) return false;
     if (!backupFilePath.endsWith(GlobalConstants.settingFileExtension)) return false;
 
-    final String companion = await readBackupCompanion(backupFilePath) ?? '';
+    final String? companion = await readBackupCompanion(backupFilePath);
+    if (companion == null) {
+      debugPrint('备份伴生文件不可读，跳过伴生数据恢复以免清空当前数据: $backupFilePath');
+      return false;
+    }
+    // 非空内容必须是合法 JSON：截断或改坏的文件写到磁盘上，大纲的关键词、
+    // 关联与备注会全部解析失败，用户看到的效果同样是被清空
+    if (companion.trim().isNotEmpty) {
+      try {
+        jsonDecode(companion);
+      } catch (e) {
+        debugPrint('备份伴生文件内容损坏，跳过伴生数据恢复: $e');
+        return false;
+      }
+    }
     await OutlineCompanionStore.instance.replaceContent(settingItemFilePath, companion);
     return true;
   }
