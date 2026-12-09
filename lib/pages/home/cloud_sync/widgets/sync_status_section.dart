@@ -677,7 +677,8 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   );
 
   // 冷却期内服务端必定继续拒绝，按钮直接禁用，避免用户白点一轮再看到失败提示
-  final coolingDown = provider.syncCooldownRemaining != null;
+  final cooldownRemaining = provider.syncCooldownRemaining;
+  final coolingDown = cooldownRemaining != null;
   // 同步进行中两个入口都要禁用：预演会再发一轮远端列举，与正在跑的任务并发
   // 抢同一份请求配额；立即同步只会复用在跑的那一轮，点了也看不到新反馈
   final syncing = provider.isSyncing;
@@ -689,14 +690,17 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
       provider.isConnected && !provider.isBusy && !syncing && !coolingDown;
 
   // 按钮禁用时说明原因：只把按钮变灰，用户分辨不出是没连上、正在读清单
-  // 还是正在同步，容易反复点按以为界面卡住
+  // 还是正在同步，容易反复点按以为界面卡住；限流冷却同样要让按钮旁
+  // 直接写明还要等多久，否则用户只看到灰着的「立即同步」
   final String? disabledHint = !provider.isConnected
       ? '未连接云端，先在「服务连接」中完成配置'
       : syncing
           ? '同步进行中，完成后可再次手动同步'
           : provider.isBusy
               ? '正在读取云端清单，完成后再操作'
-              : null;
+              : cooldownRemaining != null
+                  ? '云端限流中，${_formatDuration(cooldownRemaining)} 后自动恢复'
+                  : null;
 
   return Padding(
     padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
@@ -735,7 +739,9 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
                     ? '同步中'
                     : provider.isBusy
                         ? '准备中'
-                        : '立即同步',
+                        : coolingDown
+                            ? '冷却中'
+                            : '立即同步',
               ),
             ),
           ],
