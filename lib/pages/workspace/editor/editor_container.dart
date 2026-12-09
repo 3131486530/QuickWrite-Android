@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/chapter.dart';
@@ -298,7 +300,15 @@ class _EditorContainerState extends State<EditorContainer> {
     } else if (tab.type == EditorTabType.settings) {
       // 从文件系统读取设定项内容
       final item = _findSettingItemByUuid(provider.settingItems, tab.id);
-      if (item != null) {
+      if (item == null) {
+        // 设定项已被删除：按空内容载入会让后续保存重建一个空设定项
+        loadError = '设定项不存在，可能已被删除';
+      } else if (item.wordCount > 0 &&
+          !await File(provider.getSettingItemFilePath(item)).exists()) {
+        // 记录有字数但内容文件不在原位（被移动或误删），此时读取结果同样是空串，
+        // 若当作空白设定项载入，随后的自动保存会用空文本覆盖原内容
+        loadError = '设定项内容文件缺失';
+      } else {
         content = await provider.readSettingItemContent(item);
       }
     }

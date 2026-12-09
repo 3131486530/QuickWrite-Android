@@ -538,7 +538,10 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
 
     // Backspace：空节点删除；有内容且光标在开头时仅合并到同级上一节点
     // 有子节点的节点视为非空，不删除也不合并
-    if (event.logicalKey == LogicalKeyboardKey.backspace) {
+    // 仅响应首次按下：长按产生的重复事件继续删除节点会一次带走多个空节点，
+    // 重复事件放行给输入框，只做连续删字
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.backspace) {
       final controller = editingControllers[nodeId];
       if (controller != null && controller.selection.isCollapsed) {
         final node = findNode(nodeId);
