@@ -1,14 +1,11 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
-import 'package:quick_write/core/utils/windows_explorer.dart';
 
 /// 文件管理器工具类
 ///
 /// 提供跨平台的"在系统文件管理器中打开目录"功能：
-/// - Windows：调用 explorer
-/// - macOS：调用 open
-/// - Linux：调用 xdg-open
+/// 安卓端没有可直接唤起的系统文件管理器，调用方需按返回 false 处理
 class FileExplorer {
   FileExplorer._();
 
@@ -75,15 +72,9 @@ class FileExplorer {
 
     var success = false;
 
-    // Windows 优先通过 shell 接口一次选中同目录的全部已存在条目
-    if (existing.isNotEmpty) {
-      if (PlatformCapabilities.isWindows && WindowsExplorer.revealAll(existing)) {
-        success = true;
-      } else {
-        for (final path in existing) {
-          success = await _revealOne(path) || success;
-        }
-      }
+    // 已存在的条目逐个定位
+    for (final path in existing) {
+      success = await _revealOne(path) || success;
     }
 
     // 不存在的条目无法被选中，退化为打开其所在目录，便于用户手动查找

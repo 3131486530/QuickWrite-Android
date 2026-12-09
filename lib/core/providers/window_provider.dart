@@ -4,7 +4,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:quick_write/core/services/multi_window_service.dart';
 import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
-import 'package:quick_write/core/utils/windows_fullscreen_channel.dart';
 import 'package:window_manager/window_manager.dart';
 
 /// 窗口类型枚举
@@ -385,13 +384,8 @@ class WindowProvider extends ChangeNotifier with WindowListener {
     _maximizedBeforeFullScreen = await windowManager.isMaximized();
     _alwaysOnTopBeforeFullScreen = await windowManager.isAlwaysOnTop();
 
-    // 最大化窗口被系统限制在工作区，必须脱离最大化才能覆盖任务栏。
-    // 原生通道把「脱离最大化 + 铺满显示器」放进一次调用，中间不产生可合成的帧
+    // 桌面端原生全屏通道已随桌面端一并移除，这里统一走窗口管理器路径
     _enteredFullScreenNatively = false;
-    if (_maximizedBeforeFullScreen && PlatformCapabilities.isWindows) {
-      _enteredFullScreenNatively =
-          await WindowsFullScreenChannel.enterFullScreen();
-    }
 
     if (!_enteredFullScreenNatively) {
       if (_maximizedBeforeFullScreen) {
@@ -418,13 +412,8 @@ class WindowProvider extends ChangeNotifier with WindowListener {
     // 清除全屏标记，避免恢复后的窗口状态被跳过
     _isFullScreen = false;
 
-    final bool native = _enteredFullScreenNatively;
     _enteredFullScreenNatively = false;
-    if (native) {
-      await WindowsFullScreenChannel.exitFullScreen();
-    } else {
-      await windowManager.setFullScreen(false);
-    }
+    await windowManager.setFullScreen(false);
     // 还原进入全屏前的置顶状态
     await windowManager.setAlwaysOnTop(_alwaysOnTopBeforeFullScreen);
 

@@ -48,7 +48,6 @@ import 'package:quick_write/pages/workspace/graph/outline_board_page.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 import 'outline_editor_keyboard.dart';
-import 'utils/drag_cursor.dart';
 import 'widgets/outline_color_palette.dart';
 import 'widgets/outline_color_swatch_menu.dart';
 import 'widgets/outline_connection_painter.dart';
@@ -4110,9 +4109,6 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 移动端给出震动反馈，提示已进入拖拽状态
   void _onDotDragStart(String nodeId, Offset globalPosition) {
     if (widget.readOnly || _isBatchSelectionMode) return;
-
-    // 预加载抓取光标，加载完成后拖拽期间的鼠标样式自动切换
-    unawaited(DragCursor.load());
 
     _reorderPointerPosition.value = globalPosition;
     setState(() {
@@ -8443,9 +8439,6 @@ class OutlineEditorState extends State<OutlineEditor>
         ?_buildReorderIndicator(colorScheme),
         // 拖拽排序时跟随指针的圆点，模拟被鼠标抓起的圆点
         _buildReorderPointerDot(colorScheme, editorBackgroundColor),
-        // 拖拽期间覆盖整个编辑区，让鼠标全程保持抓取光标；
-        // 节点拖拽排序与表格行列拖拽共用该覆盖层，指针移出被拖动控件也不变样式
-        if (!PlatformCapabilities.isMobile) _buildDragCursorOverlay(),
         // 底部快捷键提示：仅桌面端且设置中开启时显示
         // 移动端没有物理键盘，隐藏提示，底部预留高度保持为 0
         if (!PlatformCapabilities.isMobile && SettingsService.instance.outlineBottomHintEnabled)
@@ -8579,26 +8572,6 @@ class OutlineEditorState extends State<OutlineEditor>
           ),
         ),
       ),
-    );
-  }
-
-  /// 构建拖拽期间的全屏光标覆盖层
-  ///
-  /// 让鼠标全程保持抓取光标，指针移出被拖动控件也不变样式。
-  Widget _buildDragCursorOverlay() {
-    return ValueListenableBuilder<bool>(
-      valueListenable: DragCursor.isDragging,
-      builder: (context, dragging, _) {
-        if (!dragging && _reorderNodeId == null) {
-          return const SizedBox.shrink();
-        }
-        return Positioned.fill(
-          child: ValueListenableBuilder<MouseCursor>(
-            valueListenable: DragCursor.notifier,
-            builder: (context, cursor, _) => MouseRegion(cursor: cursor),
-          ),
-        );
-      },
     );
   }
 

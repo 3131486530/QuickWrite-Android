@@ -14,7 +14,6 @@ import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/rich_text_controller.dart';
 import 'package:quick_write/core/utils/text_style_range.dart';
-import 'package:quick_write/pages/workspace/editor/utils/drag_cursor.dart';
 import 'package:quick_write/pages/workspace/editor/utils/outline_shortcut_keys.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/outline_color_palette.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/outline_color_swatch_menu.dart';
@@ -276,12 +275,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 列手柄层的渲染对象键，用于判断指针是否仍停在手柄层内
   final GlobalKey _columnHandleLayerKey = GlobalKey();
 
-  /// 拖动行或列时使用的抓取光标
-  ///
-  /// 系统 grab 光标在 Windows 端会回退成普通箭头，因此使用全局共享的自定义光标，
-  /// 创建完成前与创建失败时退回系统光标。
-  MouseCursor _dragCursor = DragCursor.current;
-
   /// 是否使用移动端交互
   bool get _isMobile => PlatformCapabilities.isMobile;
 
@@ -324,15 +317,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     super.initState();
     _ensureCellResources();
     _columnWidths = _resolveColumnWidths();
-    // 移动端不使用鼠标光标，避免加载桌面的自定义 grab 光标
-    if (!_isMobile) _loadDragCursor();
-  }
-
-  /// 加载拖动行或列时使用的抓取光标
-  void _loadDragCursor() async {
-    final MouseCursor cursor = await DragCursor.load();
-    if (!mounted || _dragCursor == cursor) return;
-    setState(() => _dragCursor = cursor);
   }
 
   @override
@@ -369,7 +353,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     MobileTableToolbarBinding.detach(_mobileToolbarController);
     _mobileToolbarController?.dispose();
     // 表格在拖拽中被移除时清除拖拽状态，避免编辑区的抓取光标覆盖层残留
-    DragCursor.isDragging.value = false;
     super.dispose();
   }
 
@@ -1282,7 +1265,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   void _startRowDrag(int? row) {
     if (row == null || !mounted) return;
     // 移动端由 LongPressDraggable 触发，其自带的 hapticFeedbackOnStart 已给出触觉反馈
-    DragCursor.isDragging.value = true;
     setState(() {
       _draggingRow = row;
       _hoveredRowHandle = null;
@@ -1302,7 +1284,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   void _endRowDrag() {
     final int? from = _draggingRow;
     final int? gap = _rowDropGap;
-    DragCursor.isDragging.value = false;
     if (!mounted) return;
     setState(() {
       _draggingRow = null;
@@ -1317,7 +1298,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 开始拖动某一列
   void _startColumnDrag(int? col) {
     if (col == null || !mounted) return;
-    DragCursor.isDragging.value = true;
     setState(() {
       _draggingColumn = col;
       _hoveredRowHandle = null;
@@ -1337,7 +1317,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   void _endColumnDrag() {
     final int? from = _draggingColumn;
     final int? gap = _columnDropGap;
-    DragCursor.isDragging.value = false;
     if (!mounted) return;
     setState(() {
       _draggingColumn = null;
@@ -2045,7 +2024,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
         if (!_isMobile) {
           stack = MouseRegion(
             // 拖动行或列期间整表统一使用抓取光标
-            cursor: _isDraggingStructure ? _dragCursor : MouseCursor.defer,
+            cursor: _isDraggingStructure ? SystemMouseCursors.grab : MouseCursor.defer,
             onEnter: (_) => setState(() => _isHovered = true),
             onExit: (_) => setState(() => _isHovered = false),
             child: stack,
@@ -2352,7 +2331,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
               textAlign: _cellTextAlign,
               style: _cellTextStyle(cell),
               // 拖动行或列时整表使用抓取光标，避免经过其他单元格时出现文字光标
-              mouseCursor: _isDraggingStructure ? _dragCursor : null,
+              mouseCursor: _isDraggingStructure ? SystemMouseCursors.grab : null,
               decoration: InputDecoration(
                 isCollapsed: true,
                 isDense: true,
@@ -2799,7 +2778,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
       width: _columnResizeHitWidth,
       child: MouseRegion(
         // 拖动行或列期间不再提示可调整列宽，统一使用抓取光标
-        cursor: _isDraggingStructure ? _dragCursor : SystemMouseCursors.resizeColumn,
+        cursor: _isDraggingStructure ? SystemMouseCursors.grab : SystemMouseCursors.resizeColumn,
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onHorizontalDragStart: (_) => _startColumnResize(col),
