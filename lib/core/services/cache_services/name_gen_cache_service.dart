@@ -27,8 +27,6 @@ class NameGenCacheService extends CacheService<NameGenCacheData> {
 
   // ================= 常量 =================
 
-  /// 每类生成历史保留的最大条数
-  static const int _historyLimit = 500;
 
   // ================= 状态属性 =================
 
