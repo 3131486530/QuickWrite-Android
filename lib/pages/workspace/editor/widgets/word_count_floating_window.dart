@@ -43,12 +43,21 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
   /// 设置中未调整字号时使用的默认值
   static const double _defaultFontSize = 8;
 
+  /// 字号允许的最小值与最大值
+  ///
+  /// 与「其它设置 - 字数浮窗 - 字号」下拉项一致。图标按 `字号 - 0.5` 计算边长，
+  /// 若历史备份或手工修改的配置写入过小值会得到负尺寸并触发约束断言。
+  static const double _minFontSize = 6;
+  static const double _maxFontSize = 24;
+
   /// 当前生效的浮窗字号
   ///
-  /// 独立于应用界面字号，由「其它设置 - 字数浮窗 - 字号」控制
+  /// 独立于应用界面字号，由「其它设置 - 字数浮窗 - 字号」控制；
+  /// 非有限值或非正数回落到默认值，超出区间的一律钳制到区间边界。
   double get _fontSize {
     final double size = SettingsService.instance.wordCountFloatingFontSize;
-    return size > 0 ? size : _defaultFontSize;
+    if (!size.isFinite || size <= 0) return _defaultFontSize;
+    return size.clamp(_minFontSize, _maxFontSize).toDouble();
   }
 
   /// 设置中自定义的浮窗字体颜色，未自定义时返回 null（跟随主题）

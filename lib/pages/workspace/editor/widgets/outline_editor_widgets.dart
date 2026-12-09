@@ -767,6 +767,8 @@ class _RenderMeasureSize extends RenderProxyBox {
       _lastSize = size;
       // 延迟到下一帧回调，避免在布局阶段触发重建
       SchedulerBinding.instance.addPostFrameCallback((_) {
+        // 组件可能在帧内被移除（如悬浮卡片收起），此时不再上报尺寸
+        if (!attached) return;
         onSizeChanged(size);
       });
     }

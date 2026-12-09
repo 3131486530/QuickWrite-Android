@@ -153,7 +153,8 @@ class _OutlineColorSwatchMenuState extends State<OutlineColorSwatchMenu> {
   /// 从自定义颜色中移除并同步缓存
   void _deleteCustom(Color color) {
     setState(() {
-      _customColors = [..._customColors]..remove(color);
+      // 缓存中可能存在同一颜色的历史重复项，逐个删除才会真正消失
+      _customColors = [..._customColors]..removeWhere((item) => item == color);
       if (_hoveredCustom == color) _hoveredCustom = null;
       if (PlatformCapabilities.isMobile && _customColors.isEmpty) _deleteMode = false;
     });

@@ -163,6 +163,13 @@ class FindReplaceBarState extends State<FindReplaceBar> {
       _findController.text = widget.initialFindText;
       _findController.selection = TextSelection.collapsed(offset: widget.initialFindText.length);
     }
+    // 替换文本同样跟随外部状态，避免复用同一状态时显示旧内容
+    if (widget.initialReplaceText != oldWidget.initialReplaceText &&
+        widget.initialReplaceText != _replaceController.text) {
+      final String incoming = widget.initialReplaceText;
+      _replaceController.text = incoming;
+      _replaceController.selection = TextSelection.collapsed(offset: incoming.length);
+    }
   }
 
   @override
