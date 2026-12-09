@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:isar/isar.dart';
 import 'package:quick_write/core/models/book.dart';
@@ -8,6 +10,7 @@ import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/services/workspace/outline_companion_store.dart';
+import 'package:quick_write/core/utils/android_native.dart';
 import 'package:quick_write/core/utils/docx_builder.dart';
 import 'package:quick_write/core/utils/relative_path_utils.dart';
 import 'package:path/path.dart' as p;
@@ -846,6 +849,25 @@ class BookExportService {
     return titles;
   }
 
+  /// 读取文本文件，非 UTF-8 内容回退 GB18030 与容错解码
+  ///
+  /// 章节/设定文件本应由导入统一转成 UTF-8，但历史数据、外部拷入或云同步
+  /// 回来的旧文件可能是 GBK/GB18030。严格解码会抛 FormatException，之前被
+  /// 直接当成「正文缺失」，导出件里只剩标题，用户看不出正文已丢。
+  Future<String> _readTextFileWithFallback(File file) async {
+    try {
+      return await file.readAsString();
+    } catch (e) {
+      if (e is! FormatException) rethrow;
+      final Uint8List bytes = await file.readAsBytes();
+      final String? decoded =
+          await AndroidNative.decodeTextBytes(bytes, 'GB18030');
+      if (decoded != null && decoded.isNotEmpty) return decoded;
+      // 没有原生字符集可用时至少保留可识别内容，不让整章退化成空正文
+      return utf8.decode(bytes, allowMalformed: true);
+    }
+  }
+
   /// 读取章节内容
   ///
   /// [bookFolderPath] 书籍文件夹路径
@@ -866,7 +888,7 @@ class BookExportService {
     }
 
     try {
-      return await file.readAsString();
+      return await _readTextFileWithFallback(file);
     } catch (e) {
       debugPrint('读取章节文件失败: $fullPath, 错误: $e');
       _noteMissingContent(relativePath, isChapter: true);
@@ -891,7 +913,7 @@ class BookExportService {
     }
 
     try {
-      return await file.readAsString();
+      return await _readTextFileWithFallback(file);
     } catch (e) {
       debugPrint('读取设定项文件失败: $fullPath, 错误: $e');
       _noteMissingContent(relativePath, isChapter: false);

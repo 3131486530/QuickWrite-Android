@@ -33,6 +33,8 @@ class TextParser {
   bool _applyVolumeLine(_ParseState state, String line) {
     final volumeMatch = _volumePattern.firstMatch(line);
     if (volumeMatch == null) return false;
+    // 正文里的「第二部分……」「第三部门……」不能当卷标题，否则其间正文会丢
+    if (!_looksLikeVolumeLine(line)) return false;
 
     // 保存上一个章节
     state.flush();
@@ -59,6 +61,8 @@ class TextParser {
         ? null
         : _numericChapterPattern.firstMatch(line);
     if (chapterMatch == null && numericMatch == null) return false;
+    // 长且带句读标点的行、以及「第三节车厢」这类正文行不是章节标题
+    if (!_looksLikeChapterLine(line)) return false;
 
     // 「1、章节名」这类纯数字标题与正文里的「3 个月后，他终于……」
     // 在正则层面无法区分，只有短且不带句读标点的行才按标题处理，
@@ -96,11 +100,66 @@ class TextParser {
       chapterNumber: chapterInfo.number,
     );
     state.currentContent = StringBuffer();
+    // 卷标题之后、本章标题之前的孤行文本前置到章首，避免整段丢失
+    state.takePendingInto(state.currentContent!);
     return true;
   }
 
   /// 句读标点（不含顿号：顿号是「1、章节名」这类编号的常用分隔符）
   static final RegExp _sentencePunctuation = RegExp(r'[。！？；，,;!?]');
+
+  /// 「节」后直接接这些字时是正文词（节车厢/节日/节目/节课……），不是章节标题
+  static final RegExp _chapterBodyWordPattern =
+      RegExp(r'^(车|日|目|课|气|能|点|制|奏|拍|班|假|约|俭|省)');
+
+  /// 章节标题行的经验特征
+  ///
+  /// 「第X节」同样允许直接跟任意文字，「第三节车厢里」「第三节日……」会被
+  /// 当成章节标题，把正文截成大量碎章。标题行不带句读标点、「节」后不接
+  /// 上述正文词。
+  bool _looksLikeChapterLine(String line) {
+    if (line.length > 40 && _sentencePunctuation.hasMatch(line)) return false;
+    final Match? afterJie = RegExp(
+      r'^[\s]*第\s*[零〇一二三四五六七八九十百千万亿\d]+\s*节',
+    ).firstMatch(line);
+    if (afterJie != null) {
+      final String rest = line.substring(afterJie.end).trimLeft();
+      if (rest.isNotEmpty &&
+          !RegExp(r'^[：:\s]').hasMatch(rest) &&
+          _chapterBodyWordPattern.hasMatch(rest)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// 「部」「卷」后直接接这些字时是正文词（部分/部门/部位……），不是分卷标题
+  static final RegExp _volumeBodyWordPattern =
+      RegExp(r'^(分|门|位|件|队|长|落|署|员|下|里|中|外|内|上|前|后)');
+
+  /// 分卷标题行的经验特征
+  ///
+  /// 卷正则里「第X部/第X卷」之后允许直接跟任意文字，正文中的
+  /// 「第二部分是关键」「第三部门负责……」会被整行吃掉当成卷标题。一旦误判为
+  /// 分卷，卷标题与下一个章节标题之间的正文就失去归属，只能被丢弃。
+  /// 真正的标题行则偏短、不带句读标点、「部」后不接「部分/部门」这类正文词，
+  /// 据此把正文留在正文里。
+  bool _looksLikeVolumeLine(String line) {
+    if (line.length > 30) return false;
+    if (_sentencePunctuation.hasMatch(line)) return false;
+    final Match? afterBu =
+        RegExp(r'^[\s]*第\s*[零〇一二三四五六七八九十百千万亿\d]+\s*部').firstMatch(line);
+    if (afterBu != null) {
+      final String rest = line.substring(afterBu.end).trimLeft();
+      // 「第X部 风起」带分隔符，按分卷处理；紧跟汉字时只有短标题
+      //（「第一部风起」）才认，命中文体词的一律当成正文
+      if (rest.isNotEmpty && !RegExp(r'^[：:\s]').hasMatch(rest)) {
+        if (_volumeBodyWordPattern.hasMatch(rest)) return false;
+        if (rest.length > 8) return false;
+      }
+    }
+    return true;
+  }
 
   /// 数字后紧跟量词时更像正文（「2024 年 3 月 5 日」「3 个月后」「5 年后」）
   static final RegExp _numericUnitPattern = RegExp(
@@ -160,6 +219,8 @@ class TextParser {
 
     // 保存最后一个章节
     state.flush();
+    // 末尾仍未归属的孤行文本回挂到最后一章，不能随解析结束一起丢掉
+    state.appendPendingToLastChapter();
 
     // 如果没有识别到任何章节，将整个文本作为第一章
     final chapters = state.chapters.isEmpty && content.trim().isNotEmpty
@@ -442,11 +503,18 @@ class _ParseState {
   StringBuffer? currentContent; // 当前章节内容缓存
   ParsedChapter? currentChapter; // 当前正在处理的章节
 
+  /// 尚未归属任何章节的文本行（卷首语，或分卷标题误判后被切出来的正文）
+  final List<String> pendingLines = <String>[];
+
   /// 空行：若正在收集章节内容则保留一个换行
   void appendBlank() {
     final content = currentContent;
     if (content != null) {
       content.writeln();
+      return;
+    }
+    if (pendingLines.isNotEmpty) {
+      pendingLines.add('');
     }
   }
 
@@ -455,7 +523,33 @@ class _ParseState {
     final content = currentContent;
     if (content != null) {
       content.writeln(line);
+      return;
     }
+    // 分卷标题之后、首个章节标题之前的文字此前直接丢弃：卷首语整段消失，
+    // 分卷标题被误判时损失的是正文本体。先暂存，等下一章创建时前置到章首。
+    pendingLines.add(line);
+  }
+
+  /// 把暂存的孤行文本写到新章节开头
+  void takePendingInto(StringBuffer buffer) {
+    if (pendingLines.isEmpty) return;
+    for (final String line in pendingLines) {
+      buffer.writeln(line);
+    }
+    pendingLines.clear();
+  }
+
+  /// 全书结束时仍未归属的文本回挂到最后一章末尾
+  void appendPendingToLastChapter() {
+    if (pendingLines.isEmpty || chapters.isEmpty) return;
+    final ParsedChapter last = chapters.last;
+    final StringBuffer buffer = StringBuffer(last.content);
+    if (buffer.isNotEmpty) buffer.writeln();
+    for (final String line in pendingLines) {
+      buffer.writeln(line);
+    }
+    last.content = buffer.toString().trim();
+    pendingLines.clear();
   }
 
   /// 落盘当前正在收集的章节
