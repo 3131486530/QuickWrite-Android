@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -1039,7 +1041,11 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(width: indentWidth, height: _textLineHeight / 2 - OutlineNodeTile.foldArrowTopOffset),
+            SizedBox(
+              width: indentWidth,
+              // 字号很小且行距取最小值时该差值为负，SizedBox 不接受负高度
+              height: math.max(0.0, _textLineHeight / 2 - OutlineNodeTile.foldArrowTopOffset),
+            ),
             Opacity(
               opacity: _isHovered ? 1.0 : 0.0,
               child: Material(

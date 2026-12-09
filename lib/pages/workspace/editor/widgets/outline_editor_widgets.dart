@@ -747,7 +747,7 @@ class MeasureSize extends SingleChildRenderObjectWidget {
 
   @override
   void updateRenderObject(BuildContext context, covariant RenderObject renderObject) {
-    (renderObject as _RenderMeasureSize).onSizeChanged = onSizeChanged;
+    (renderObject as _RenderMeasureSize).updateCallback(onSizeChanged);
   }
 }
 
@@ -760,18 +760,33 @@ class _RenderMeasureSize extends RenderProxyBox {
   /// 上一次记录的尺寸，用于判断是否发生变化
   Size _lastSize = Size.zero;
 
+  /// 下次布局是否无条件上报
+  ///
+  /// 调用方重建组件后自身尺寸可能保持不变（例如外层位置或内边距变化），
+  /// 只按尺寸变化判断会漏报，此时需强制上报一次让调用方重新计算。
+  bool _forceReport = false;
+
+  /// 更新回调并安排下一次布局强制上报
+  void updateCallback(void Function(Size size) callback) {
+    onSizeChanged = callback;
+    _forceReport = true;
+    markNeedsLayout();
+  }
+
   @override
   void performLayout() {
     super.performLayout();
-    if (size != _lastSize) {
-      _lastSize = size;
-      // 延迟到下一帧回调，避免在布局阶段触发重建
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        // 组件可能在帧内被移除（如悬浮卡片收起），此时不再上报尺寸
-        if (!attached) return;
-        onSizeChanged(size);
-      });
-    }
+    if (size == _lastSize && !_forceReport) return;
+    _lastSize = size;
+    _forceReport = false;
+    // 先取出尺寸，回调时即使本对象已重新布局也上报本次测量值
+    final Size reported = size;
+    // 延迟到下一帧回调，避免在布局阶段触发重建
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      // 组件可能在帧内被移除（如悬浮卡片收起），此时不再上报尺寸
+      if (!attached) return;
+      onSizeChanged(reported);
+    });
   }
 }
 
