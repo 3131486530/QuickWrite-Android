@@ -85,6 +85,14 @@ class BookImportService {
 
   /// 章节文件名去重序号缓存，键为「目录|基名|扩展名」
   final Map<String, int> _fileNameCounters = <String, int>{};
+
+  /// 卷名到章节目录名的映射，保证同一次导入里每个分卷独占一个目录
+  ///
+  /// 卷名清洗后可能撞成同一个名字，纯非法字符的卷名还会被清洗成空串，
+  /// 前者让两卷的章节混进同一目录、无法判断原卷，后者让章节落到 chapters
+  /// 根目录、相对路径以分隔符开头。这里统一兜底并去重。
+  final Map<String, String> _volumeDirNames = <String, String>{};
+  final Set<String> _usedVolumeDirNames = <String>{};
   
   /// 导入单本书籍
   /// 
@@ -343,7 +351,7 @@ class BookImportService {
     // 同名章节不能互相覆盖：解析出的标题可能重复，或被清洗成同一个名字，
     // 直接写会让后一章把前一章正文覆盖掉，导入后多章内容变成同一份
     if (volumeName.isNotEmpty) {
-      final safeVolumeName = _sanitizeFileName(volumeName);
+      final safeVolumeName = _resolveVolumeDirName(volumeName);
       final targetPath = '$chaptersPath${Platform.pathSeparator}$safeVolumeName';
       await Directory(targetPath).create(recursive: true);
       final fileName = _resolveUniqueFileName(
@@ -446,6 +454,25 @@ class BookImportService {
     // 中文按 3 字节估算，截到 60 个字符，留足扩展名与去重后缀的余量
     if (cleaned.runes.length <= maxLength) return cleaned;
     return String.fromCharCodes(cleaned.runes.take(maxLength)).trim();
+  }
+
+  /// 生成分卷目录名：空名兜底「未命名分卷」，撞名追加「 (n)」
+  ///
+  /// 同一个卷名重复调用返回同一个结果，调用方的目录与相对路径才不会各处不一致。
+  String _resolveVolumeDirName(String volumeName) {
+    final String? cached = _volumeDirNames[volumeName];
+    if (cached != null) return cached;
+    final String sanitized = _sanitizeFileName(volumeName);
+    final String base = sanitized.isEmpty ? '未命名分卷' : sanitized;
+    String candidate = base;
+    int index = 2;
+    while (_usedVolumeDirNames.contains(candidate.toLowerCase())) {
+      candidate = '$base ($index)';
+      index++;
+    }
+    _usedVolumeDirNames.add(candidate.toLowerCase());
+    _volumeDirNames[volumeName] = candidate;
+    return candidate;
   }
   
   /// 计算字数
@@ -684,6 +711,8 @@ class BookImportService {
     ProgressCallback? onProgress,
   }) async {
     _fileNameCounters.clear();
+    _volumeDirNames.clear();
+    _usedVolumeDirNames.clear();
     int totalWordCount = 0;
     final totalChapters = parsedChapters.length;
     // 上千章的书逐章回调会让弹窗每章重建一次，进度整数重复时不再重复通知
@@ -752,6 +781,8 @@ class BookImportService {
     ProgressCallback? onProgress,
   }) async {
     _fileNameCounters.clear();
+    _volumeDirNames.clear();
+    _usedVolumeDirNames.clear();
     int totalWordCount = 0;
     int orderIndex = 0;
     final skippedFiles = <String>[];
