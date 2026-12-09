@@ -670,13 +670,14 @@ class BookExportService {
             await docx.save(filePath);
           }
 
-          // 伴生文件与导出的设定文件同名同目录，保证关键词、关联、
-          // 备注、表格与图片在归档后仍能与正文配对
+          // 伴生文件必须跟最终文件名同基名：设定项标题清洗后可能重名，正文靠
+          // 「 (n)」后缀区分，伴生文件若仍用清洗后的标题，同名的几个设定项会写到
+          // 同一个伴生文件里互相覆盖，归档后就再也配不上各自的正文
           await _exportSettingCompanion(
             bookFolderPath: bookFolderPath,
             relativePath: item.filePath,
             targetDir: settingDir,
-            targetBaseName: _sanitizeFileName(item.title),
+            targetBaseName: p.basenameWithoutExtension(fileName),
           );
 
           processedItems++;
@@ -1346,13 +1347,14 @@ class BookExportService {
       await docx.save(filePath);
     }
 
-    // 伴生文件与导出的设定文件同名同目录，保证关键词、关联、
-    // 备注、表格与图片在归档后仍能与正文配对
+    // 伴生文件必须跟最终文件名同基名：设定项标题清洗后可能重名，正文靠
+    // 「 (n)」后缀区分，伴生文件若仍用清洗后的标题，同名的几个设定项会写到
+    // 同一个伴生文件里互相覆盖，归档后就再也配不上各自的正文
     await _exportSettingCompanion(
       bookFolderPath: bookFolderPath,
       relativePath: settingItem.filePath,
       targetDir: exportDir,
-      targetBaseName: _sanitizeFileName(settingItem.title),
+      targetBaseName: p.basenameWithoutExtension(fileName),
     );
 
     onProgress?.call(1, 1, '导出完成');
@@ -1552,13 +1554,14 @@ class BookExportService {
         await docx.save(filePath);
       }
 
-      // 伴生文件与导出的设定文件同名同目录，保证关键词、关联、
-      // 备注、表格与图片在归档后仍能与正文配对
+      // 伴生文件必须跟最终文件名同基名：设定项标题清洗后可能重名，正文靠
+      // 「 (n)」后缀区分，伴生文件若仍用清洗后的标题，同名的几个设定项会写到
+      // 同一个伴生文件里互相覆盖，归档后就再也配不上各自的正文
       await _exportSettingCompanion(
         bookFolderPath: bookFolderPath,
         relativePath: item.filePath,
         targetDir: settingDir,
-        targetBaseName: _sanitizeFileName(item.title),
+        targetBaseName: p.basenameWithoutExtension(fileName),
       );
 
       onProgress?.call(i + 1, settingItems.length, '正在导出: ${item.title}');
