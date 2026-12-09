@@ -403,6 +403,13 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 缓存快捷键覆盖动作时所用的工作台 Provider
   WorkspaceProvider? _shortcutOverridesProvider;
 
+  /// 是否已绑定设置变化监听
+  ///
+  /// [didChangeDependencies] 会在依赖变化时重复调用，而 [ChangeNotifier] 的
+  /// 监听列表不去重，每次重复绑定都会多加一份回调：设置变化时回调被调用多次，
+  /// 且销毁时只解绑一次，剩余监听会指向已卸载的组件。
+  bool _settingsListenerBound = false;
+
   @override
   void initState() {
     super.initState();
@@ -460,8 +467,11 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // 监听设置变化（页边距、行间线、排版等）
-    SettingsService.instance.addListener(_onSettingsChanged);
+    // 监听设置变化（页边距、行间线、排版等），仅首次绑定
+    if (!_settingsListenerBound) {
+      _settingsListenerBound = true;
+      SettingsService.instance.addListener(_onSettingsChanged);
+    }
     // 监听自定义高亮配置变化（service 随书籍工作台绑定，切换书籍时需重新绑定）
     final CustomHighlightService newService = context.read<WorkspaceProvider>().customHighlightService;
     if (!identical(newService, _customHighlightService)) {
