@@ -295,21 +295,8 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
   /// 内容垂直内边距
   // static const double _contentPaddingVertical = 8.0;
 
-  /// 行尾竖条宽度（仅移动端），需容纳得下顶部的折叠图标
+  /// 行尾竖条宽度（仅移动端）
   static const double _trailingBarWidth = 14.0;
-
-  /// 行尾竖条顶部折叠图标大小
-  static const double _trailingBarIconSize = 22.0;
-
-  /// 行尾竖条折叠图标相对竖条右边缘的水平内缩量
-  ///
-  /// 取负值让图标向竖条两侧等量溢出，使图标在竖条内水平居中
-  static const double _trailingBarIconInset = -(_trailingBarIconSize - _trailingBarWidth) / 2;
-
-  /// 行尾竖条折叠图标的水平微调偏移量
-  ///
-  /// 展开态与折叠态共用该偏移量做整体水平微调，默认为 0 时两态三角均落在竖条内居中位置
-  static const double _trailingBarIconOffsetX = 1.0;
 
   /// 关键词标签的锚点（相对于文本输入框左上角）
   ///
@@ -1094,13 +1081,10 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
 
   /// 构建行尾竖条（仅移动端）
   ///
-  /// 竖条铺满节点行的高度并贴到编辑区右边缘，宽度足以容纳顶部的折叠图标；
-  /// 所有节点（含无子节点的节点）都显示竖条，有子节点时在竖条内部顶部额外显示折叠三角，
-  /// 点击竖条切换展开/折叠；长按竖条选中该节点及其子节点并进入批量选择模式，
+  /// 竖条铺满节点行的高度并贴到编辑区右边缘，仅作为行尾装饰与批量选择热区：
+  /// 长按竖条选中该节点及其子节点并进入批量选择模式，
   /// 批量选择模式下点击竖条切换节点选中状态，按住滑动则连续选中或取消途经节点
   Widget _buildTrailingBar(OutlineNode node, ColorScheme colorScheme) {
-    final bool hasChildren = node.children.isNotEmpty;
-
     // 所在节点行的实际背景色：选中时为 primary 半透明叠加编辑区背景色，否则为编辑区背景色
     final Color rowBackgroundColor = widget.isSelected
         ? Color.alphaBlend(colorScheme.primary.withValues(alpha: 0.12), widget.editorBackgroundColor)
@@ -1115,14 +1099,6 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
             rowBackgroundColor,
           );
 
-    // 折叠三角：仅在有子节点时显示；批量选择模式下不显示展开态三角，只保留折叠态三角提示子节点被收起
-    final bool showFoldIcon = hasChildren && (!widget.isBatchMode || !node.isExpanded);
-
-    // 折叠三角颜色：跟随竖条底色选择对比色，保证在两种状态下都清晰可见
-    final Color iconColor = widget.isSelected
-        ? colorScheme.onPrimary
-        : colorScheme.onSurfaceVariant.withValues(alpha: 0.6);
-
     return Positioned(
       right: 0,
       top: 0,
@@ -1131,37 +1107,15 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
       child: GestureDetector(
         // 空白处同样响应手势，保证整个竖条区域都是有效的点击与长按热区
         behavior: HitTestBehavior.opaque,
-        onTap: widget.isBatchMode ? widget.onBatchTap : (hasChildren ? widget.onToggleExpand : null),
+        onTap: widget.isBatchMode ? widget.onBatchTap : null,
         onLongPressStart: (details) => widget.onTrailingBarLongPress(details.globalPosition),
         onLongPressMoveUpdate: (details) => widget.onTrailingBarLongPressMove(details.globalPosition),
         // 批量选择模式下按住竖条纵向滑动即可连续选中或取消途经节点
         onVerticalDragStart: widget.isBatchMode ? (_) => widget.onTrailingBarDragStart() : null,
         onVerticalDragEnd: widget.isBatchMode ? (_) => widget.onTrailingBarDragEnd() : null,
         onVerticalDragCancel: widget.isBatchMode ? widget.onTrailingBarDragEnd : null,
-        child: Stack(
-          children: [
-            // 竖条本体，贴在最右侧边缘
-            Positioned.fill(child: ColoredBox(color: barColor)),
-            // 折叠三角：位于竖条内部并与第一行文字垂直对齐
-            if (showFoldIcon)
-              Positioned(
-                top: 0,
-                // 图标比竖条宽，向两侧等量溢出，使旋转围绕图标自身中心进行，
-                // 保证展开态与折叠态的三角水平位置一致
-                right: _trailingBarIconInset,
-                height: _textLineHeight,
-                child: Transform.translate(
-                  offset: const Offset(_trailingBarIconOffsetX, 0),
-                  // 展开时三角向下（倒三角），折叠时顺时针旋转为向左的三角
-                  child: AnimatedRotation(
-                    turns: node.isExpanded ? 0 : 0.25,
-                    duration: Duration.zero,
-                    child: Icon(Icons.arrow_drop_down, size: _trailingBarIconSize, color: iconColor),
-                  ),
-                ),
-              ),
-          ],
-        ),
+        // 竖条本体，贴在最右侧边缘
+        child: ColoredBox(color: barColor),
       ),
     );
   }
