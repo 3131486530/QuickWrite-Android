@@ -425,9 +425,13 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
     String? searchText = initialText;
     if (target != null && (searchText == null || searchText.isEmpty)) {
       final sel = target.selection;
-      if (sel.isValid && !sel.isCollapsed) {
+      // 选区偏移取自编辑器控制器，而文本可能刚被程序化改写（查找替换、备份恢复），
+      // 旧偏移会越界取子串并抛 RangeError，先收敛到当前文本长度
+      final int selStart = sel.start.clamp(0, target.text.length);
+      final int selEnd = sel.end.clamp(0, target.text.length);
+      if (sel.isValid && !sel.isCollapsed && selStart < selEnd) {
         // 仅处理单行选中（不包含换行符）
-        final selectedText = target.text.substring(sel.start, sel.end);
+        final selectedText = target.text.substring(selStart, selEnd);
         if (!selectedText.contains('\n')) {
           searchText = selectedText;
         }

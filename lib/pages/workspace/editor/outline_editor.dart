@@ -2679,7 +2679,10 @@ class OutlineEditorState extends State<OutlineEditor>
       return;
     }
 
-    final String? sourcePath = result?.files.single.path;
+    // 取消选择时返回 null，个别平台会回传空列表；统一按空处理，
+    // 不用 single，避免空列表或多文件时抛 StateError
+    final String? sourcePath =
+        (result == null || result.files.isEmpty) ? null : result.files.first.path;
     if (sourcePath == null || !mounted) return;
 
     final String? imageFileName = await _noteService.importImage(
