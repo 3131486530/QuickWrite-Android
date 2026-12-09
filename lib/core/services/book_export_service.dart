@@ -635,14 +635,22 @@ class BookExportService {
         groupMap[g.uuid] = g.name;
       }
 
+      // 分卷/分组的目录名要先去重：清洗后撞名的两个分卷若共用一个目录，
+      // 卷内章节就会混在一起，导出件看不出归属
+      final volumeDirNames = _buildUniqueDirNames(volumeMap, fallback: '未命名分卷');
+      final groupDirNames = _buildUniqueDirNames(groupMap, fallback: '未命名分组');
+
       // ========== 导出正文（按分卷建子文件夹） ==========
       if (chapters.isNotEmpty) {
         for (final chapter in chapters) {
           // 确定章节文件的存放目录
           String chapterDir;
           if (chapter.volumeUuid.isNotEmpty) {
-            final volumeName = volumeMap[chapter.volumeUuid] ?? '未命名分卷';
-            chapterDir = p.join(bookExportDir, '正文', _sanitizeFileName(volumeName));
+            chapterDir = p.join(
+              bookExportDir,
+              '正文',
+              volumeDirNames.resolve(chapter.volumeUuid),
+            );
           } else {
             chapterDir = p.join(bookExportDir, '正文');
           }
@@ -686,8 +694,11 @@ class BookExportService {
           // 确定设定项文件的存放目录
           String settingDir;
           if (item.groupUuid.isNotEmpty) {
-            final groupName = groupMap[item.groupUuid] ?? '未命名分组';
-            settingDir = p.join(bookExportDir, '设定相关', _sanitizeFileName(groupName));
+            settingDir = p.join(
+              bookExportDir,
+              '设定相关',
+              groupDirNames.resolve(item.groupUuid),
+            );
           } else {
             settingDir = p.join(bookExportDir, '设定相关');
           }
@@ -977,6 +988,7 @@ class BookExportService {
           volumeMap[v.uuid] = v.name;
         }
       }
+      final volumeDirNames = _buildUniqueDirNames(volumeMap, fallback: '未命名分卷');
 
       // 单章导出：直接导出为单个文件
       if (chapters.length == 1) {
@@ -1009,7 +1021,7 @@ class BookExportService {
           chapters: chapters,
           bookTitle: bookTitle,
           volumeName: volumeName,
-          volumeMap: volumeMap,
+          volumeDirNames: volumeDirNames,
           bookFolderPath: bookFolderPath,
           exportDir: exportDir,
           extension: extension,
@@ -1196,7 +1208,7 @@ class BookExportService {
     required List<ChapterModel> chapters,
     required String bookTitle,
     String? volumeName,
-    required Map<String, String> volumeMap,
+    required _UniqueDirNames volumeDirNames,
     required String bookFolderPath,
     required String exportDir,
     required String extension,
@@ -1221,9 +1233,8 @@ class BookExportService {
         // 分卷导出模式：在书名文件夹下创建分卷文件夹
         chapterDir = p.join(bookExportDir, _sanitizeFileName(volumeName));
       } else if (chapter.volumeUuid.isNotEmpty) {
-        // 批量导出模式：按章节所属分卷建文件夹
-        final vName = volumeMap[chapter.volumeUuid] ?? '未命名分卷';
-        chapterDir = p.join(bookExportDir, _sanitizeFileName(vName));
+        // 批量导出模式：按章节所属分卷建文件夹（目录名已去重）
+        chapterDir = p.join(bookExportDir, volumeDirNames.resolve(chapter.volumeUuid));
       } else {
         // 无分卷：直接放在书名文件夹下
         chapterDir = bookExportDir;
@@ -1284,6 +1295,42 @@ class BookExportService {
     return truncated.isEmpty ? '未命名' : truncated;
   }
 
+  /// 为分卷/分组生成互不相同的目录名
+  ///
+  /// 名称清洗后可能撞成同一个：「卷一：上」与「卷一_上」都会变成「卷一_上」，
+  /// 纯非法字符的名称统一变成「未命名」。若直接拿清洗结果建目录，两个分卷的
+  /// 正文会被塞进同一个目录，归档后无法判断章节原本属于哪一卷。
+  _UniqueDirNames _buildUniqueDirNames(
+    Map<String, String> rawNameMap, {
+    required String fallback,
+  }) {
+    final used = <String>{};
+
+    String claim(String base) {
+      var candidate = base;
+      var index = 2;
+      // 安卓文件系统区分大小写，但导出目录常被拷到 Windows/macOS，
+      // 那里不区分，按小写判重才能保证跨平台不合并
+      while (used.contains(candidate.toLowerCase())) {
+        candidate = '$base ($index)';
+        index++;
+      }
+      used.add(candidate.toLowerCase());
+      return candidate;
+    }
+
+    final byKey = <String, String>{};
+    rawNameMap.forEach((key, name) {
+      final sanitized = _sanitizeFileName(name);
+      // 名称本身是空白时按「无有效名称」处理，与兜底目录一起走 claim，
+      // 保证多个空名分卷也不会挤进同一目录
+      byKey[key] = claim(name.trim().isEmpty ? fallback : sanitized);
+    });
+    // 兜底目录名同样要占位：分卷被删后留下的孤儿章节会用到它，
+    // 若卷表里恰好有一卷就叫「未命名分卷」，两者会被合并
+    return _UniqueDirNames._(byKey, claim(fallback));
+  }
+
   /// 导出设定项列表（分组/设定项导出）
   ///
   /// [settingItems] 要导出的设定项列表
@@ -1334,6 +1381,7 @@ class BookExportService {
           groupMap[g.uuid] = g.name;
         }
       }
+      final groupDirNames = _buildUniqueDirNames(groupMap, fallback: '未命名分组');
 
       // 单个设定项导出：直接导出为单个文件
       if (settingItems.length == 1) {
@@ -1366,7 +1414,7 @@ class BookExportService {
           settingItems: settingItems,
           bookTitle: bookTitle,
           groupName: groupName,
-          groupMap: groupMap,
+          groupDirNames: groupDirNames,
           bookFolderPath: bookFolderPath,
           exportDir: exportDir,
           extension: extension,
@@ -1562,7 +1610,7 @@ class BookExportService {
     required List<SettingItemModel> settingItems,
     required String bookTitle,
     String? groupName,
-    required Map<String, String> groupMap,
+    required _UniqueDirNames groupDirNames,
     required String bookFolderPath,
     required String exportDir,
     required String extension,
@@ -1587,9 +1635,8 @@ class BookExportService {
         // 分组导出模式：在书名文件夹下创建分组文件夹
         settingDir = p.join(bookExportDir, _sanitizeFileName(groupName));
       } else if (item.groupUuid.isNotEmpty) {
-        // 批量导出模式：按设定项所属分组建文件夹
-        final gName = groupMap[item.groupUuid] ?? '未命名分组';
-        settingDir = p.join(bookExportDir, _sanitizeFileName(gName));
+        // 批量导出模式：按设定项所属分组建文件夹（目录名已去重）
+        settingDir = p.join(bookExportDir, groupDirNames.resolve(item.groupUuid));
       } else {
         // 无分组：直接放在书名文件夹下
         settingDir = bookExportDir;
@@ -1770,4 +1817,14 @@ class _ExportProgressTracker {
     processedItems++;
     onProgress?.call(processedItems, totalItems, '正在导出: $title');
   }
+}
+
+/// 分卷/分组目录名的去重结果：已知实体走各自目录，缺失实体共用兜底目录
+class _UniqueDirNames {
+  const _UniqueDirNames._(this._byKey, this._fallbackName);
+
+  final Map<String, String> _byKey;
+  final String _fallbackName;
+
+  String resolve(String key) => _byKey[key] ?? _fallbackName;
 }
