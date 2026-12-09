@@ -130,8 +130,9 @@ class OutlineCompanionStore {
         await targetDirectory.create(recursive: true);
       }
 
-      final String targetMetaPath =
-          '$targetDir${Platform.pathSeparator}$targetBaseName${BookFolderService.outlineMetaFileSuffix}';
+      final String targetMetaName =
+          _resolveUniqueCompanionMetaName(targetDirectory, targetBaseName);
+      final String targetMetaPath = '$targetDir${Platform.pathSeparator}$targetMetaName';
       await File(targetMetaPath).writeAsString(content);
 
       if (includeImages) {
@@ -146,6 +147,25 @@ class OutlineCompanionStore {
       debugPrint('复制大纲伴生文件失败: $e');
       return false;
     }
+  }
+
+  /// 在目标目录内生成不冲突的伴生文件名
+  ///
+  /// [targetBaseName] 由调用方按正文文件名给出，同一目录内重复导出、
+  /// 或不同分组清洗后撞名时可能重复，这里追加「 (2)」「 (3)」避免覆盖已有附件。
+  static String _resolveUniqueCompanionMetaName(
+    Directory targetDirectory,
+    String targetBaseName,
+  ) {
+    final String suffix = BookFolderService.outlineMetaFileSuffix;
+    final String base = targetBaseName.isEmpty ? '未命名设定' : targetBaseName;
+    String candidate = '$base$suffix';
+    int index = 2;
+    while (File('${targetDirectory.path}${Platform.pathSeparator}$candidate').existsSync()) {
+      candidate = '$base ($index)$suffix';
+      index++;
+    }
+    return candidate;
   }
 
   /// 复制伴生文件中记录的图片到目标目录的 image 文件夹

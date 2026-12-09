@@ -1744,18 +1744,28 @@ class BookExportService {
   ///
   /// 合并导出没有对应的单个正文文件，伴生文件统一放入附件目录，
   /// 并按设定项原有的分组目录结构归档，避免同名设定项互相覆盖。
+  /// 目录段按文件系统规则清洗，两个分组清洗后撞名时追加「 (2)」区分，
+  /// 避免不同分组被并进同一目录后互相覆盖同名附件。
   Future<void> _exportMergedSettingCompanions({
     required List<SettingItemModel> settingItems,
     required String bookFolderPath,
     required String attachmentRoot,
   }) async {
+    // 清洗后的相对目录 → 原始相对目录，用于区分「同一分组」与「撞名分组」
+    final Map<String, String> assignedDirs = <String, String>{};
+
     for (final item in settingItems) {
       if (item.filePath.isEmpty) continue;
 
       final String platformRelativePath = relativePathToPlatform(item.filePath);
       final String relativeDir = p.dirname(platformRelativePath);
-      final String targetDir =
-          relativeDir == '.' ? attachmentRoot : p.join(attachmentRoot, relativeDir);
+      final String targetDir = relativeDir == '.'
+          ? attachmentRoot
+          : _resolveMergedAttachmentDir(
+              attachmentRoot: attachmentRoot,
+              relativeDir: relativeDir,
+              assignedDirs: assignedDirs,
+            );
 
       await _exportSettingCompanion(
         bookFolderPath: bookFolderPath,
@@ -1764,6 +1774,42 @@ class BookExportService {
         targetBaseName: p.basenameWithoutExtension(platformRelativePath),
       );
     }
+  }
+
+  /// 返回设定项分组在附件目录下的目标路径
+  ///
+  /// 相对目录逐段清洗后再拼接，同一个原始分组始终映射到同一目录；
+  /// 不同分组清洗后撞名时，给最后一段追加「 (2)」「 (3)」，保证互不干扰。
+  String _resolveMergedAttachmentDir({
+    required String attachmentRoot,
+    required String relativeDir,
+    required Map<String, String> assignedDirs,
+  }) {
+    final List<String> segments =
+        p.split(relativeDir).map(_sanitizePathSegment).toList(growable: true);
+    String key = p.joinAll(segments);
+    int suffix = 2;
+    while (assignedDirs.containsKey(key) && assignedDirs[key] != relativeDir) {
+      segments[segments.length - 1] = '${segments.last} ($suffix)';
+      key = p.joinAll(segments);
+      suffix++;
+    }
+    assignedDirs[key] = relativeDir;
+    return p.join(attachmentRoot, key);
+  }
+
+  /// 清洗单个路径段，替换文件系统不接受的字符
+  ///
+  /// 分组名可能包含 `: * ? " < > |` 等字符，直接参与路径拼接会建目录失败；
+  /// 清洗后为空或只剩点号时回退为「未命名」，Windows 不允许结尾的空格与点也一并去掉。
+  String _sanitizePathSegment(String segment) {
+    String result = segment.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_').trim();
+    while (result.isNotEmpty && (result.endsWith('.') || result.endsWith(' '))) {
+      result = result.substring(0, result.length - 1);
+    }
+    if (result.isEmpty || RegExp(r'^\.+$').hasMatch(result)) return '未命名';
+    if (result.length > 60) result = result.substring(0, 60);
+    return result;
   }
 
   /// 在父目录下返回不冲突的子目录路径（重名追加「 (2)」「 (3)」）
