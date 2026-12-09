@@ -3,6 +3,8 @@ import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/outline_link.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
+// 仅为 _maxDepth 使用的 kOutlineMaxDepth，勿删
+import 'package:quick_write/core/utils/outline_html_codec.dart';
 import 'package:quick_write/core/utils/outline_markdown_codec.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
