@@ -160,6 +160,9 @@ class _ItemRecycleCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
+                        // 类型徽标：章节回收站与设定项共用同一套条目渲染，
+                        // 只靠左侧图标区分时扫列表要辨认图标，补一枚文字徽标更直接
+                        _buildTypeBadge(colorScheme),
                         // 原书籍不可恢复时的警告标记
                         if (!isRestorable)
                           Tooltip(
@@ -231,6 +234,32 @@ class _ItemRecycleCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// 构建类型徽标
+  ///
+  /// 类型判定统一走 [RecycleItemModel.typeEnum]，与左侧图标同源，
+  /// 避免在这里再按 itemType 字符串比较一次
+  Widget _buildTypeBadge(ColorScheme colorScheme) {
+    final bool isSetting = item.typeEnum == RecycleItemType.setting;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: (isSetting
+                ? colorScheme.secondaryContainer
+                : colorScheme.primaryContainer)
+            .withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        isSetting ? '设定' : '章节',
+        style: context.labelSmall?.copyWith(
+          color: isSetting
+              ? colorScheme.onSecondaryContainer
+              : colorScheme.onPrimaryContainer,
         ),
       ),
     );

@@ -19,11 +19,21 @@ Future<bool> showSyncRiskDialog(
   final title = deletingRemote
       ? '删除云端数据确认'
       : (risk.isFirstSync ? '首次同步确认' : '同步影响面较大');
-  final description = deletingRemote
-      ? '${risk.reason ?? '本次同步会删除云端的书籍内容'}。\n'
-            '删除的是云端副本，本机内容不受影响；但云端的删除无法撤销，请确认后再继续。'
-      : '${risk.reason ?? '本次同步改动较大'}。\n'
-            '同步只会补齐两端缺失的内容，两端都修改过的文件会保留双份，不会覆盖你的稿件。';
+  // 影响面单独成句：百分比说明规模，摘要说明构成。
+  // 只说「改动较大」时用户判断不了这次会动到多少内容，删除类风险尤其需要这行
+  final String scaleLine =
+      '本次涉及约 ${risk.planItemCount} 项，约占本地内容的 ${risk.impactPercent}%'
+      '（${risk.changeSummary}）。\n';
+  final String description = switch (deletingRemote) {
+    true => '${risk.reason ?? '本次同步会删除云端的书籍内容'}。\n'
+        '$scaleLine'
+        '删除的是云端副本，本机内容不受影响；但云端的删除无法撤销，请确认后再继续。',
+    false when risk.isFirstSync => '${risk.reason ?? '本机尚未同步过'}\n'
+        '$scaleLine'
+        '首次同步只做双向补齐：两端冲突的文件保留双份，不会覆盖你的稿件。',
+    false => '$scaleLine'
+        '同步只会补齐两端缺失的内容，两端都修改过的文件会保留双份，不会覆盖你的稿件。',
+  };
 
   return showConfirmDialog(
     context: context,

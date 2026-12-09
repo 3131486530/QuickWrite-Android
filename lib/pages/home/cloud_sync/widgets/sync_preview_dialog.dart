@@ -165,7 +165,9 @@ class SyncPreviewDialog extends StatelessWidget {
 
     void addGroup(String title, SyncAction action, int total) {
       if (total <= 0) return;
-      final samples = plan.previewOf(action, limit: _sampleLimit);
+      // 取样统一走预览结果：plan 为空时的兜底与限额都由它统一处理，
+      // 对话框不再直接摸 plan 内部结构
+      final samples = result.samplesOf(action, limit: _sampleLimit);
       if (widgets.isNotEmpty) {
         widgets.add(const SizedBox(height: 16));
       }
