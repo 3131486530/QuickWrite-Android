@@ -325,6 +325,10 @@ class _MobileNameGeneratorDialogState extends State<_MobileNameGeneratorDialog> 
     if (result == null) return;
     await _cache.saveDictionary(result);
     if (!mounted) return;
+    // 选中态同步写入缓存，否则关闭面板再打开会回退成「暂无词典」选中态，
+    // 结果区变成空提示，用户得重新挑一次词典
+    await _cache.saveSelectedDictionaryId(NameCategory.other, result.id);
+    if (!mounted) return;
     setState(() {
       _reloadDictionaries();
       _selectedIds[NameCategory.other] = result.id;
@@ -462,7 +466,7 @@ class _MobileNameGeneratorDialogState extends State<_MobileNameGeneratorDialog> 
         padding: const EdgeInsets.symmetric(vertical: 32),
         child: Center(
           child: Text(
-            '点击"生成"按钮开始取名，点击名字即可复制并关闭',
+            '点击「生成」按钮开始取名，点击名字即可复制并关闭',
             textAlign: TextAlign.center,
             style: context.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
           ),

@@ -256,6 +256,10 @@ class _NameGeneratorDialogState extends State<_NameGeneratorDialog> {
     if (result == null) return;
     await _cache.saveDictionary(result);
     if (!mounted) return;
+    // 选中态同步写入缓存，否则关闭弹窗再打开会回退成「未选中词典」，
+    // 结果区变成空提示，用户得重新挑一次词典
+    await _cache.saveSelectedDictionaryId(NameCategory.other, result.id);
+    if (!mounted) return;
     setState(() {
       _reloadDictionaries();
       _selectedIds[NameCategory.other] = result.id;
@@ -378,7 +382,7 @@ class _NameGeneratorDialogState extends State<_NameGeneratorDialog> {
                   child: NameResultPanel(
                     names: _results,
                     onSelect: _selectName,
-                    emptyHint: '点击"生成"按钮开始取名，点击名字即可复制并关闭',
+                    emptyHint: '点击「生成」按钮开始取名，点击名字即可复制并关闭',
                   ),
                 ),
               ],

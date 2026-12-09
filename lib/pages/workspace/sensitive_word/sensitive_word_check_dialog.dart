@@ -108,15 +108,16 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
 
   /// 选择正文敏感词标红颜色
   ///
-  /// 未自定义时以主题错误色作为选择器初始值；选色后写入杂项缓存并参与云同步。
+  /// 未自定义时以正文实际生效的默认标红 #CF1818 作为选择器初始值，
+  /// 避免选择器显示的色块与正文里的标红不一致（用户不改色直接确认时
+  /// 会把颜色悄悄换成主题错误色）；选色后写入杂项缓存并参与云同步。
   Future<void> _pickHighlightColor() async {
     final service = widget.provider.sensitiveWordService;
     final current = service.colorHex.isEmpty ? null : service.colorHex;
     await ColorPickerDialog.show(
       context: context,
       title: '选择敏感词标红颜色',
-      initialColorHex:
-          current ?? ColorUtils.toHex(Theme.of(context).colorScheme.error),
+      initialColorHex: current ?? ColorUtils.toHex(_defaultHighlightColor),
       onColorSelected: (colorHex) async {
         await service.setColorHex(colorHex);
         if (mounted) setState(() {});
@@ -397,12 +398,16 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
                     color: _currentHighlightColor(colorScheme),
                   ),
                   const SizedBox(width: 6),
-                  // 卷名（如有）
+                  // 卷名（如有）：限制宽度并单行省略，避免长卷名把章节标题挤没
                   if (result.groupName.isNotEmpty) ...[
-                    Text(
-                      '${result.groupName} · ',
-                      style: context.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                    Flexible(
+                      child: Text(
+                        '${result.groupName} · ',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],
@@ -474,9 +479,10 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 行号
+              // 行号：用最小宽度而非固定宽度，四位以上行号（长章节常见）不会被裁
+              // 掉首位数字
               Container(
-                width: 28,
+                constraints: const BoxConstraints(minWidth: 28),
                 margin: const EdgeInsets.only(right: 6, top: 1),
                 child: Text(
                   'L${matchLine.lineNumber}',
