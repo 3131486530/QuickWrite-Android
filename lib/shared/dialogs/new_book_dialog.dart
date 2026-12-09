@@ -220,6 +220,13 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
     if (RegExp(r'[\x00-\x1F]').hasMatch(title)) {
       return '书名包含不可见字符，请重新输入';
     }
+    // 书名会直接当成作品目录名：中文按 3 字节估算，超过 200 字节就顶到主流
+    // 文件系统 255 字节的上限，建目录与改名都会失败，用户只看到「创建失败，
+    // 请重试」，长书名（粘贴整段文字）等于永远建不了书。上限与导出侧
+    // 文件名 60 字符的截断保持一致
+    if (title.runes.length > 60) {
+      return '书名不能超过 60 个字';
+    }
     return null;
   }
 
