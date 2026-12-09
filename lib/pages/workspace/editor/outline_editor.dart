@@ -915,23 +915,6 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 缓存对应的可见扁平列表，按对象身份与 [_flatCache] 比对
   List<FlatNode>? _displayRowsFlat;
 
-  /// 与缓存行一一对应的节点列表（含折叠动画期间保留的行）
-  ///
-  /// 渲染时需要按行取节点（连接线高亮范围的计算以行序为准），
-  /// 缓存命中时直接复用，避免每帧对全部行做一次 map 与列表分配。
-  List<FlatNode>? _displayRowsNodes;
-
-  /// 节点 ID 到行下标的索引，与 [_displayRowsNodes] 同源
-  ///
-  /// 连接线高亮需要定位当前编辑行，原来每帧线性查找一次，
-  /// 活动节点在列表尾部时相当于再扫一遍全表。
-  Map<String, int>? _displayRowsIndex;
-
-  /// 每行子树的结束下标（不含该行的子孙），与 [_displayRowsNodes] 同源
-  ///
-  /// 用于 O(1) 求出连接线的结束位置：结束下标即该行子树之后的第一行。
-  List<int>? _displayRowsSubtreeEnd;
-
   /// 折叠动画集合的代数，动画增删时自增
   int _foldAnimEpoch = 0;
 
@@ -1163,75 +1146,14 @@ class OutlineEditorState extends State<OutlineEditor>
     }
 
     // 每次构建都以当前树为准重建缓存，跨帧的置脏遗漏最多影响一帧
-    // 行索引与子树结束位置一并产出，渲染阶段即可 O(1) 定位活动行与连接线范围
-    final Map<String, int> rowIndex = <String, int>{};
-    final List<int> subtreeEnd = List<int>.filled(rowNodes.length, 0);
-    for (int i = 0; i < rowNodes.length; i++) {
-      rowIndex[rowNodes[i].node.id] = i;
-    }
-    // 从后往前推：下一行若比本行深，则同属本行子树，结束位置一致
-    for (int i = rowNodes.length - 1; i >= 0; i--) {
-      final bool hasChildAfter = i + 1 < rowNodes.length && rowNodes[i + 1].depth > rowNodes[i].depth;
-      subtreeEnd[i] = hasChildAfter ? subtreeEnd[i + 1] : i + 1;
-    }
-
     _storeFlatCache(flatNodes);
     _displayRowsCache = rows;
-    _displayRowsNodes = rowNodes;
-    _displayRowsIndex = rowIndex;
-    _displayRowsSubtreeEnd = subtreeEnd;
     _displayRowsFlat = _flatCache;
     _displayRowsFoldEpoch = _foldAnimEpoch;
     // 构建产出的扁平列表必须与 [_flattenUncached] 语义一致，否则缓存被写坏，
     // 调试期逐帧校验一次，walk 逻辑若被改动会立刻暴露
     if (kDebugMode) _flatCacheMatchesTree(flatNodes, '构建回写校验');
     return rows;
-  }
-
-  /// 计算当前编辑节点下方连接线的高亮范围
-  ///
-  /// 当前节点的圆点位于列（深度 + 1），该列上的连接线由其后代节点行绘制，
-  /// 从圆点下方一直延伸到下一个同级节点所在行；同级节点是最后一个时，
-  /// 连接线一直延伸到子树结束处，只要有子节点就存在可点亮的线条。
-  /// 返回高亮列、起始行索引（当前节点的下一行）与结束行索引（不含）；
-  /// 当前节点没有子孙节点时该列上不存在连接线，返回 null。
-  ({int column, int startIndex, int endIndex})? _resolveActiveSiblingLine(
-    List<FlatNode> flatList,
-    String? activeNodeId,
-  ) {
-    if (activeNodeId == null) return null;
-
-    // 列表与缓存同源时直接用索引与子树结束位置定位，否则退回线性扫描
-    final bool indexed = identical(flatList, _displayRowsNodes) &&
-        _displayRowsIndex != null &&
-        _displayRowsSubtreeEnd != null;
-
-    final int activeIndex;
-    if (indexed) {
-      final int? hit = _displayRowsIndex![activeNodeId];
-      if (hit == null) return null;
-      activeIndex = hit;
-    } else {
-      activeIndex = flatList.indexWhere((flat) => flat.node.id == activeNodeId);
-      if (activeIndex < 0) return null;
-    }
-    final int activeDepth = flatList[activeIndex].depth;
-
-    final int endIndex;
-    if (indexed) {
-      endIndex = _displayRowsSubtreeEnd![activeIndex];
-    } else {
-      // 向后跨过当前节点的全部子孙行，直到子树结束
-      int scan = activeIndex + 1;
-      while (scan < flatList.length && flatList[scan].depth > activeDepth) {
-        scan++;
-      }
-      endIndex = scan;
-    }
-
-    // 当前节点没有子孙节点时，圆点所在列上没有连接线
-    if (endIndex == activeIndex + 1) return null;
-    return (column: activeDepth + 1, startIndex: activeIndex + 1, endIndex: endIndex);
   }
 
   /// 查找节点的位置信息（父节点和在父节点children中的索引）
@@ -1392,8 +1314,7 @@ class OutlineEditorState extends State<OutlineEditor>
           }
           // 专注模式下光标所在节点变化，淡化范围随之变化
           _syncOutlineFocusDim();
-          // 当前编辑节点变为本节点，刷新节点列表以更新圆点与连接线高亮；
-          // 失焦时高亮仍保留在最近编辑的节点上，无需重建
+          // 当前编辑节点变化后刷新节点列表，使专注模式的淡化范围与选区状态同步
           if (mounted) setState(() {});
         }
       });
@@ -9722,19 +9643,12 @@ class OutlineEditorState extends State<OutlineEditor>
       paperCenterOffset: paperCenterOffset,
     );
 
-    // 当前编辑节点，及其到下一个同级节点之间连接线的高亮范围
+    // 当前编辑节点
     final String? activeNodeId = _activeNodeId;
-    final List<FlatNode> flatList =
-        _displayRowsNodes ?? displayRows.map((row) => row.flatNode).toList(growable: false);
-    final ({int column, int startIndex, int endIndex})? siblingLineRange = _resolveActiveSiblingLine(
-      flatList,
-      activeNodeId,
-    );
 
     final Widget nodeList = _buildNodeSliverList(
       displayRows: displayRows,
       activeNodeId: activeNodeId,
-      siblingLineRange: siblingLineRange,
       horizontalPadding: metrics.horizontalPadding,
     );
 
@@ -9833,7 +9747,6 @@ class OutlineEditorState extends State<OutlineEditor>
   Widget _buildNodeSliverList({
     required List<_OutlineDisplayRow> displayRows,
     required String? activeNodeId,
-    required ({int column, int startIndex, int endIndex})? siblingLineRange,
     required double horizontalPadding,
   }) {
     return SliverList.builder(
@@ -9856,9 +9769,7 @@ class OutlineEditorState extends State<OutlineEditor>
         enableMobileLongPress: !PlatformCapabilities.isMobile,
         child: _buildNodeTile(
           displayRows[index],
-          index: index,
           activeNodeId: activeNodeId,
-          siblingLineRange: siblingLineRange,
           horizontalMargin: horizontalPadding,
         ),
         ),
@@ -10016,20 +9927,6 @@ class OutlineEditorState extends State<OutlineEditor>
     ];
   }
 
-  /// 计算节点行需要点亮的同级连接线列
-  ///
-  /// 连接线位于 [siblingLineRange] 的 column 列，由起始行到结束行（不含）
-  /// 之间的子孙节点行整行点亮；当前行不在该区间内时返回 null。
-  int? _resolveHighlightedLineColumn(
-    ({int column, int startIndex, int endIndex})? siblingLineRange,
-    int index,
-  ) {
-    if (siblingLineRange == null) return null;
-    return index >= siblingLineRange.startIndex && index < siblingLineRange.endIndex
-        ? siblingLineRange.column
-        : null;
-  }
-
   /// 解析节点附加图片的绝对路径
   ///
   /// 按设定文件所在目录解析；备份预览按原设定项目录解析，
@@ -10074,9 +9971,7 @@ class OutlineEditorState extends State<OutlineEditor>
   ///
   /// [horizontalMargin] 为左右边距（像素），仅移动端使用：
   /// 桌面端由滚动容器内边距统一施加，移动端则由节点行内容承担。
-  /// [index] 为该节点在扁平列表中的行索引，
-  /// [activeNodeId] 为当前编辑节点 ID，[siblingLineRange] 为连接线高亮范围，
-  /// 二者共同决定该行圆点与同级连接线是否点亮。
+  /// [activeNodeId] 为当前编辑节点 ID，用于专注模式下的正文淡化判断。
   /// [displayRow] 额外携带折叠动画进度，用于让子节点行收进父节点圆点
   /// 是否允许通过圆点相关手势修改节点结构
   ///
@@ -10093,21 +9988,13 @@ class OutlineEditorState extends State<OutlineEditor>
 
   Widget _buildNodeTile(
     _OutlineDisplayRow displayRow, {
-    required int index,
     required String? activeNodeId,
-    required ({int column, int startIndex, int endIndex})? siblingLineRange,
     required double horizontalMargin,
   }) {
     final FlatNode flatNode = displayRow.flatNode;
 
     // 获取或创建节点瓦片的全局键，用于拖拽选区的命中检测
     final key = _nodeTileKeys.putIfAbsent(flatNode.node.id, () => GlobalKey());
-
-    // 当前编辑节点的圆点高亮
-    final bool isActiveNode = flatNode.node.id == activeNodeId;
-
-    // 当前编辑节点到下一个同级节点之间的连接线高亮列
-    final int? highlightedLineColumn = _resolveHighlightedLineColumn(siblingLineRange, index);
 
     // 专注模式：非当前编辑节点淡化正文文字颜色。
     // 这里静默同步标记（不通知监听者），紧随其后的子组件重建会读到新值
@@ -10132,8 +10019,6 @@ class OutlineEditorState extends State<OutlineEditor>
       nodeSpacing: SettingsService.instance.outlineNodeSpacing,
       horizontalMargin: horizontalMargin,
       isSelected: _selectedNodeIds.contains(flatNode.node.id),
-      isActiveNode: isActiveNode,
-      highlightedLineColumn: highlightedLineColumn,
       isBatchMode: _isBatchSelectionMode,
       readOnly: widget.readOnly,
       onToggleExpand: () => _toggleExpand(flatNode.node.id),

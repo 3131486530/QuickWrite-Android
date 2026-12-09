@@ -27,20 +27,6 @@ class OutlineConnectionMetrics {
   static const double hoverDotBackgroundRadius = 10.0;
 }
 
-/// 同级连接线的高亮列
-///
-/// 当前编辑节点的圆点位于列 (depth + 1)，该列上的连接线由其后代节点行绘制，
-/// 从圆点下方一直延伸到下一个同级节点所在行，即为需要点亮的连接线
-class OutlineSiblingLineHighlight {
-  /// 高亮竖线所在列（列号与节点深度使用同一坐标系）
-  final int column;
-
-  /// 高亮颜色
-  final Color color;
-
-  const OutlineSiblingLineHighlight({required this.column, required this.color});
-}
-
 /// 大纲节点连接线绘制器
 ///
 /// 在 CustomPaint 中绘制节点行前的连接线和圆点
@@ -50,7 +36,7 @@ class OutlineSiblingLineHighlight {
 /// - 深度 > 0 的节点从列 1 到列 depth 绘制连接线
 /// - 圆点始终绘制在列 (depth + 1) 的中心，y 坐标为单行文字高度的一半加固定偏移
 /// - 所有列按 [columnOffset] 整体横向偏移，用于调整整块指示区的左边界
-/// - 当前编辑节点的圆点使用高亮色绘制，其到下一个同级节点之间的连接线叠加高亮
+/// - 圆点在聚焦时保持普通颜色，不做点亮处理
 class OutlineConnectionPainter extends CustomPainter {
   /// 节点深度
   final int depth;
@@ -88,18 +74,6 @@ class OutlineConnectionPainter extends CustomPainter {
   /// 展开态且未悬停时取 0，轮廓收进圆点内部不可见
   final double dotOutlineRadius;
 
-  /// 当前编辑节点的圆点高亮色
-  ///
-  /// 非空时圆点使用该颜色绘制，用于标识当前正在编辑的节点；
-  /// 其他节点传 null，沿用普通圆点颜色
-  final Color? activeDotColor;
-
-  /// 同级连接线高亮配置
-  ///
-  /// 非空时高亮当前编辑节点到下一个同级节点之间的连接线，
-  /// 未处于该连接线上的行传 null
-  final OutlineSiblingLineHighlight? siblingLineHighlight;
-
   OutlineConnectionPainter({
     required this.depth,
     this.columnOffset = 0,
@@ -110,8 +84,6 @@ class OutlineConnectionPainter extends CustomPainter {
     this.dotVerticalOffset = OutlineConnectionMetrics.dotVerticalOffset,
     required this.dotOutlineColor,
     required this.dotOutlineRadius,
-    this.activeDotColor,
-    this.siblingLineHighlight,
   });
 
   @override
@@ -134,17 +106,6 @@ class OutlineConnectionPainter extends CustomPainter {
         Rect.fromLTRB(lineLeft, 0, lineLeft + OutlineConnectionMetrics.lineWidth, size.height),
         linePaint,
       );
-
-      // 当前编辑节点到下一个同级节点的连接线整行高亮
-      final highlight = siblingLineHighlight;
-      if (highlight != null && highlight.column == i) {
-        canvas.drawRect(
-          Rect.fromLTRB(lineLeft, 0, lineLeft + OutlineConnectionMetrics.lineWidth, size.height),
-          Paint()
-            ..color = highlight.color
-            ..style = PaintingStyle.fill,
-        );
-      }
     }
 
     // 绘制圆点
@@ -164,15 +125,13 @@ class OutlineConnectionPainter extends CustomPainter {
     }
 
     final dotPaint = Paint()
-      ..color = activeDotColor ?? dotColor
+      ..color = dotColor
       ..style = PaintingStyle.fill;
     canvas.drawCircle(dotCenter, OutlineConnectionMetrics.dotRadius, dotPaint);
   }
 
   @override
   bool shouldRepaint(covariant OutlineConnectionPainter oldDelegate) {
-    final oldHighlight = oldDelegate.siblingLineHighlight;
-    final highlight = siblingLineHighlight;
     // 比较所有影响绘制的关键字段
     return oldDelegate.depth != depth ||
         oldDelegate.columnOffset != columnOffset ||
@@ -182,9 +141,6 @@ class OutlineConnectionPainter extends CustomPainter {
         oldDelegate.dotColor != dotColor ||
         oldDelegate.dotVerticalOffset != dotVerticalOffset ||
         oldDelegate.dotOutlineColor != dotOutlineColor ||
-        oldDelegate.dotOutlineRadius != dotOutlineRadius ||
-        oldDelegate.activeDotColor != activeDotColor ||
-        oldHighlight?.column != highlight?.column ||
-        oldHighlight?.color != highlight?.color;
+        oldDelegate.dotOutlineRadius != dotOutlineRadius;
   }
 }

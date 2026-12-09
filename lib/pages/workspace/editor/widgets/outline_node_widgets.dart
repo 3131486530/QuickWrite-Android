@@ -57,17 +57,6 @@ class OutlineNodeTile extends StatefulWidget {
   /// 是否被选中
   final bool isSelected;
 
-  /// 是否为当前编辑节点
-  ///
-  /// 为 true 时圆点以点亮色绘制，标识当前正在编辑的节点
-  final bool isActiveNode;
-
-  /// 需要点亮的连接线所在列
-  ///
-  /// 非空时该列连接线以点亮色绘制，即当前编辑节点圆点下方通往下一个同级节点的连接线；
-  /// 不处于该连接线上的节点传 null
-  final int? highlightedLineColumn;
-
   /// 是否处于批量选择模式
   final bool isBatchMode;
 
@@ -202,8 +191,6 @@ class OutlineNodeTile extends StatefulWidget {
     required this.nodeSpacing,
     required this.horizontalMargin,
     required this.isSelected,
-    required this.isActiveNode,
-    this.highlightedLineColumn,
     required this.isBatchMode,
     required this.readOnly,
     required this.onToggleExpand,
@@ -593,10 +580,6 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
 
         // 圆点颜色
         final dotColor = colorScheme.onSurfaceVariant.withValues(alpha: 0.4);
-
-        // 当前编辑节点的点亮色
-        final activeColor = colorScheme.primary.withValues(alpha: 0.6);
-
         // 折叠态圆点外轮廓色：与圆点同色但更透明，作为子节点被收起的视觉提示
         final collapsedDotBackground = colorScheme.onSurfaceVariant.withValues(alpha: 0.1);
 
@@ -681,12 +664,6 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
                         // 折叠态与悬停态共用同一圈轮廓，只改变半径大小
                         dotOutlineColor: collapsedDotBackground,
                         dotOutlineRadius: outlineRadius,
-                        // 当前编辑节点的圆点点亮
-                        activeDotColor: widget.isActiveNode ? activeColor : null,
-                        // 当前编辑节点圆点下方连接线的点亮
-                        siblingLineHighlight: widget.highlightedLineColumn == null
-                            ? null
-                            : OutlineSiblingLineHighlight(column: widget.highlightedLineColumn!, color: activeColor),
                       ),
                     );
                   }
