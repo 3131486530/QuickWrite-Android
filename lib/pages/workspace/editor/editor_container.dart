@@ -31,7 +31,7 @@ import 'package:re_editor/re_editor.dart';
 class EditorContainer extends StatefulWidget {
   /// 是否收起标签页栏
   ///
-  /// 移动端横屏输入法弹出时收起，把纵向空间让给编辑内容；桌面端与竖屏保持显示
+  /// 移动端横屏输入法弹出时收起，把纵向空间让给编辑内容；竖屏保持显示
   final bool hideTabBar;
 
   const EditorContainer({super.key, this.hideTabBar = false});
@@ -490,7 +490,7 @@ class _EditorContainerState extends State<EditorContainer> {
     final canReplace = currentTab?.canReplace ?? true;
 
     // 查找替换浮窗的顶部偏移量
-    // 移动端紧贴编辑器顶部（标签栏下方）；桌面端保留间距。大纲模式需下移至顶部工具栏下方，避免遮挡操作按钮
+    // 移动端紧贴编辑器顶部（标签栏下方）；大纲模式需下移至顶部工具栏下方，避免遮挡操作按钮
     final double baseTop = 0.0;
     final double findReplaceTop = (currentTab?.usesOutlineEditor ?? false)
         ? OutlineEditorTopBar.height + baseTop
@@ -557,7 +557,7 @@ class _EditorContainerState extends State<EditorContainer> {
               // 查找替换栏（浮动在编辑区域右上角）
               if (workspaceProvider.isFindReplaceVisible)
                 Positioned(
-                  // 移动端左右贴边铺满屏幕宽度，桌面端保持右侧留白
+                  // 移动端左右贴边铺满屏幕宽度
                   left: 0,
                   right: 0,
                   top: findReplaceTop,

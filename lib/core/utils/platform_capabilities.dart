@@ -4,8 +4,7 @@ import 'package:flutter/foundation.dart';
 
 /// 平台检测
 ///
-/// 项目仅维护安卓端，这里只保留安卓身份判断；
-/// 桌面能力相关的开关统一保留为 false，便于历史调用点继续编译。
+/// 项目仅维护安卓端，这里只保留平台身份判断与能力开关。
 class PlatformCapabilities {
   PlatformCapabilities._();
 

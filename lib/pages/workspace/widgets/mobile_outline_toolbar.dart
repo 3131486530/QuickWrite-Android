@@ -538,7 +538,7 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
 
   /// 构建表格单元格模式的主工具栏
   ///
-  /// 左侧为样式面板入口，对应桌面端表格右键菜单；批量选择模式下只保留清空内容，
+  /// 左侧为样式面板入口，对应表格样式设置；批量选择模式下只保留清空内容，
   /// 右侧按钮用于取消选中或退出批量模式。
   Widget _buildTableMainBar(
     BuildContext context,
@@ -1201,7 +1201,7 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
 
   /// 构建表格对齐方式面板
   ///
-  /// 对应桌面端右键菜单的「对齐方式」，作用于整张表格。
+  /// 对应表格样式设置的「对齐方式」，作用于整张表格。
   Widget _buildTableAlignmentPanel(
     BuildContext context,
     MobileTableToolbarController table,
@@ -1253,7 +1253,7 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
 
   /// 构建表格单元格操作面板
   ///
-  /// 除清空、删除行列与删除表格等桌面右键菜单操作外，
+  /// 除清空、删除行列与删除表格等操作外，
   /// 额外提供进入批量选择模式的入口；破坏性操作图标标红。
   Widget _buildTableActionsPanel(
     BuildContext context,

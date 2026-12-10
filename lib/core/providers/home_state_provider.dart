@@ -24,10 +24,10 @@ enum HomePageEnum {
 ///
 /// 使用 Provider 管理当前选中的页面状态，替代组件内部的 setState
 ///
-/// 成员按平台归属分为两区：上半区为桌面端与移动端共用的页面状态，
-/// 下半区为移动端导航专用（底部导航根页面与子页面返回），桌面端不读取其中任何成员。
+/// 成员按用途分为两区：上半区为共用的页面状态，
+/// 下半区为导航专用（底部导航根页面与子页面返回）。
 class HomeStateProvider extends ChangeNotifier {
-  // ================= 共用（桌面端 + 移动端） =================
+  // ================= 共用 =================
 
   // 当前选中的页面，默认为书架
   HomePageEnum _currentPage = HomePageEnum.bookshelf;
@@ -42,7 +42,7 @@ class HomeStateProvider extends ChangeNotifier {
   // 当页面发生变化时，通知所有监听者更新 UI
   void setPage(HomePageEnum page) {
     if (_currentPage != page) {
-      // 移动端专用：记录来源根页面，供子页面返回时定位来源（桌面端不依赖此字段）
+      // 记录来源根页面，供子页面返回时定位来源
       if (rootPages.contains(page)) _lastRootPage = page;
       _currentPage = page;
       notifyListeners(); // 通知监听者状态已改变
@@ -59,7 +59,7 @@ class HomeStateProvider extends ChangeNotifier {
     setPage(page);
   }
 
-  // ================= 移动端专用（桌面端不读取） =================
+  // ================= 移动端专用 =================
 
   // 在移动端底部导航中直接占位的根页面
   // 其余页面（云同步、回收站、关于）作为子页面，只能从根页面进入

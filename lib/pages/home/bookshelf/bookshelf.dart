@@ -10,7 +10,6 @@ import 'widgets/widgets.dart';
 ///
 /// 展示用户的书籍列表，包括：
 /// - 所有书籍的网格列表，支持拖拽排序
-/// - 桌面端额外在左侧展示最近编辑的书籍大封面和详细信息
 class BookshelfPage extends StatefulWidget {
   const BookshelfPage({super.key});
 
@@ -102,13 +101,12 @@ class _BookshelfPageState extends State<BookshelfPage> {
     }
 
     // 数据加载完成，且不是空的，开始渲染书架页面
-    // 移动端只展示书架网格，桌面端在网格左侧额外展示最近编辑区域
+    // 只展示书架网格
     final Widget booksGrid = AllBooksGrid(books: books, isReady: _isReady);
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Padding(
-        // 桌面端左、上、下保持 32，右侧减小到 12，让滚动条更靠近窗体边框
         // 移动端四周统一 24，避免左右留白不对称
         padding: const EdgeInsets.all(24),
         child: booksGrid,

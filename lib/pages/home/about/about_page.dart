@@ -124,7 +124,7 @@ class AboutPage extends StatelessWidget {
   // 顶部应用标识区
   // =========================================================
 
-  /// 应用标识区：桌面端内容靠左、右上叠加装饰插图；移动端隐藏插图，内容整体居中
+  /// 应用标识区：隐藏装饰插图，内容整体居中
   Widget _buildHero(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -136,7 +136,7 @@ class AboutPage extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
-        // 内容区为 Stack 的非定位子项，移动端将其居中，桌面端保持靠左与插图并排
+        // 内容区为 Stack 的非定位子项，将其居中
         alignment: Alignment.center,
         children: [
           // 顶部主色光晕，为标识区增加视觉重量
@@ -371,7 +371,7 @@ class AboutPage extends StatelessWidget {
         ),
         const SizedBox(height: 20),
 
-        // 直接依赖清单：移动端一行一项、宽度撑满可用区域；桌面端为固定宽度卡片自动换行
+        // 直接依赖清单：一行一项、宽度撑满可用区域
         Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -412,7 +412,7 @@ class AboutPage extends StatelessWidget {
 
   /// 单个依赖条目：组件名与许可协议标签
   ///
-  /// 移动端不限定宽度，随父级布局自适应；桌面端保持固定宽度以便流式排布
+  /// 不限定宽度，随父级布局自适应
   Widget _buildDependencyCard(BuildContext context, ({String name, String license}) dependency) {
     final colorScheme = Theme.of(context).colorScheme;
 

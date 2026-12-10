@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 /// 安卓原生能力入口
 ///
-/// 打开外部链接、拉起安装程序等能力在桌面端由命令行工具实现，
+/// 打开外部链接、拉起安装程序等能力由系统原生接口实现，
 /// 安卓端没有对应实现，统一转由 MainActivity 注册的方法通道执行。
 /// 非安卓平台上的调用一律返回失败，避免触发通道未实现的异常。
 class AndroidNative {
@@ -115,7 +115,7 @@ class AndroidNative {
   /// 用系统字符集解码字节（如 GB18030），失败返回 null
   ///
   /// Flutter 内置只有 UTF-8，GBK/GB2312 编码的小说文本无法在 Dart 侧正确解码，
-  /// 因此交给安卓系统自带的字符集表处理。桌面端返回 null，调用方自行兜底。
+  /// 因此交给安卓系统自带的字符集表处理，失败时由调用方自行兜底。
   static Future<String?> decodeTextBytes(Uint8List bytes, String charset) async {
     
     if (bytes.isEmpty) return null;

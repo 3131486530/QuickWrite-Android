@@ -10,7 +10,7 @@ import 'package:quick_write/pages/workspace/right_sidebar/widgets/quick_input_sy
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 
-/// 显示插入符号面板（桌面端）
+/// 显示插入符号面板
 ///
 /// 符号取自「编辑符号列表」中的同一份配置，与移动端快捷输入栏保持一致；
 /// 成对符号按「标点自动补全」设置决定是否同时补上结束符号。

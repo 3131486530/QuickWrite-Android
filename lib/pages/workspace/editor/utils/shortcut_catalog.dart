@@ -130,7 +130,7 @@ final List<ShortcutGroup> outlineEditorShortcutGroups = [
 
 /// 工作台快捷键列表
 ///
-/// 桌面端工作台层的快捷键，不要求编辑器获得焦点，正文、大纲或侧栏中均可触发。
+/// 工作台层的快捷键，不要求编辑器获得焦点，正文、大纲或侧栏中均可触发。
 final List<ShortcutEntry> workspaceShortcuts = [
   ShortcutEntry(description: '插入符号面板', keys: 'Ctrl+Shift+U'),
   ShortcutEntry(description: '快捷短语面板', keys: 'Ctrl+Shift+P'),

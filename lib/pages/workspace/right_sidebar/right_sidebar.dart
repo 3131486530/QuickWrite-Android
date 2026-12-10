@@ -200,7 +200,7 @@ class _RightSidebarState extends State<RightSidebar>
 
     return Container(
       height: 40,
-      // 移动端抽屉为标题留出更多左边距，桌面端保持原有留白
+      // 抽屉为标题留出更多左边距
       padding: EdgeInsets.only(left: 16, right: 8),
       // 直接使用 Row，自动填充父容器宽度，实现自适应
       child: Row(
@@ -281,7 +281,7 @@ class _RightSidebarState extends State<RightSidebar>
               provider.closeRightSidebar();
             },
             borderRadius: BorderRadius.circular(6),
-            // 移动端的按压反馈由按钮底色呈现，屏蔽墨迹效果；桌面端保留主题默认的悬停与按压效果
+            // 按压反馈由按钮底色呈现，屏蔽墨迹效果
             highlightColor: Colors.transparent,
             splashColor: Colors.transparent,
             child: ValueListenableBuilder<bool>(
@@ -313,9 +313,9 @@ class _RightSidebarState extends State<RightSidebar>
 
   /// 更新关闭按钮的按压反馈状态
   ///
-  /// 按压反馈仅用于移动端，桌面端沿用主题默认的悬停与按压效果
+  /// 按压反馈仅用于移动端
   void _setCloseButtonPressed(bool pressed) {
-    if (false || _closeButtonPressed.value == pressed) return;
+    if (_closeButtonPressed.value == pressed) return;
     _closeButtonPressed.value = pressed;
   }
 
@@ -443,7 +443,7 @@ class _RightSidebarState extends State<RightSidebar>
     // 根据右侧边栏类型显示不同的设置面板
     switch (provider.rightSidebarType) {
       case RightSidebarType.other:
-        // 其他设置面板：桌面端展示全部区块；移动端由「其他」入口进入，仅展示编辑器设置区块
+        // 其他设置面板：由「其他」入口进入，仅展示编辑器设置区块
         return OtherPanel(
           scope: OtherPanelScope.editor,
         );

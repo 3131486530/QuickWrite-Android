@@ -420,7 +420,7 @@ class ContextMenu extends StatefulWidget {
 
   /// 点击菜单外部时是否仅关闭菜单而不响应点击（可选，默认为 null）
   ///
-  /// - null：自动决定（下拉菜单、移动端菜单为 true，桌面端右键菜单为 false）
+  /// - null：自动决定（下拉菜单、移动端菜单为 true，右键菜单为 false）
   /// - true：点击外部仅关闭菜单，不响应点击
   /// - false：点击外部关闭菜单的同时响应点击
   final bool? consumeOutsideClicks;
@@ -566,7 +566,7 @@ class _ContextMenuState extends State<ContextMenu> {
     return widget.getMenuItems?.call() ?? widget.menuItems ?? [];
   }
 
-  /// 处理菜单触发（桌面端右键、移动端长按）
+  /// 处理菜单触发（右键、长按）
   ///
   /// 先通知调用方（用于光标定位等自定义逻辑），再在触发位置显示菜单。
   /// 支持异步回调：等待调用方完成异步状态刷新后再显示菜单
@@ -663,7 +663,7 @@ class _ContextMenuState extends State<ContextMenu> {
         // 移动端注册长按识别器，触发位置取长按点
         // 调用方若自行处理长按（如书架网格需要在长按抬起后未移动时才弹菜单），
         // 可通过 enableMobileLongPress 关闭该识别器，避免同指针上的手势竞争
-        if (true && widget.enableMobileLongPress)
+        if (widget.enableMobileLongPress)
           LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
             () => LongPressGestureRecognizer(),
             (LongPressGestureRecognizer instance) {
@@ -718,7 +718,7 @@ class _MenuOverlay extends StatefulWidget {
 
   /// 点击菜单外部时是否仅关闭菜单而不响应点击（可选，默认为 null）
   ///
-  /// - null：自动决定（下拉菜单、移动端菜单为 true，桌面端右键菜单为 false）
+  /// - null：自动决定（下拉菜单、移动端菜单为 true，右键菜单为 false）
   /// - true：点击外部仅关闭菜单，不响应点击
   /// - false：点击外部关闭菜单的同时响应点击
   final bool? consumeOutsideClicks;
@@ -1309,7 +1309,7 @@ class _MenuOverlayState extends State<_MenuOverlay>
     final isDropdown = widget.type == ContextMenuType.dropdown;
     // 是否消费菜单外部的点击事件
     // null 时自动决定：下拉菜单消费；移动端为触摸操作，菜单外点击仅关闭菜单、
-    // 不触发下层组件的点击，避免误触；桌面端右键菜单保持穿透
+    // 不触发下层组件的点击，避免误触；右键菜单保持穿透
     final shouldConsumeClicks =
         widget.consumeOutsideClicks ?? (isDropdown || true);
 

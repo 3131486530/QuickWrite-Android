@@ -22,9 +22,9 @@ import '../widgets/shortcut_dialog.dart';
 /// 其他设置面板的区块范围
 ///
 /// 移动端「备份设置」与「其他」两个入口共用同一面板，各自只展示对应区块：
-/// 「备份设置」仅展示备份设置，「其他」仅展示编辑器设置；桌面端展示全部区块
+/// 「备份设置」仅展示备份设置，「其他」仅展示编辑器设置
 enum OtherPanelScope {
-  /// 展示全部区块（桌面端）
+  /// 展示全部区块
   all,
 
   /// 仅展示备份设置区块
@@ -142,14 +142,14 @@ class _OtherPanelState extends State<OtherPanel> {
                     _buildInterfaceSection(context, bottomStatusBarEnabled),
                   ],
 
-                  // 输入习惯设置区块（桌面端专属，「备份设置」入口下隐藏）
+                  // 输入习惯设置区块（「备份设置」入口下隐藏）
                   if (false && widget.scope != OtherPanelScope.backup) ...[
                     const SizedBox(height: 20),
                     _buildInputHabitSection(context, pairedSymbolEnterJumpEnabled),
                   ],
 
                   // 快捷输入设置区块（移动端专属，「备份设置」入口下隐藏）
-                  if (true && widget.scope != OtherPanelScope.backup) ...[
+                  if (widget.scope != OtherPanelScope.backup) ...[
                     const SizedBox(height: 20),
                     _buildQuickInputSection(
                       context,
@@ -165,7 +165,7 @@ class _OtherPanelState extends State<OtherPanel> {
                   ],
 
                   // 字数浮窗设置区块（移动端专属，「备份设置」入口下隐藏）
-                  if (true && widget.scope != OtherPanelScope.backup) ...[
+                  if (widget.scope != OtherPanelScope.backup) ...[
                     const SizedBox(height: 20),
                     _buildWordCountFloatingSection(
                       context,
@@ -460,7 +460,7 @@ class _OtherPanelState extends State<OtherPanel> {
     );
   }
 
-  /// 构建输入习惯设置区块（桌面端专属）
+  /// 构建输入习惯设置区块
   ///
   /// 管理正文输入过程中的行为习惯
   Widget _buildInputHabitSection(BuildContext context, bool pairedSymbolEnterJumpEnabled) {

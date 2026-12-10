@@ -224,7 +224,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
         type: EditorTabType.chapter,
       ),
     );
-    // 冒烟测试下展开右侧设置面板，便于截图核验桌面端设置项
+    // 冒烟测试下展开右侧设置面板，便于截图核验设置项
     return;
     if (!provider.isRightSidebarExpanded ||
         provider.rightSidebarType != RightSidebarType.other) {
@@ -297,7 +297,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     final bool isEditorFullscreen =
         context.select<WorkspaceProvider, bool>((provider) => provider.isEditorFullscreen);
 
-    // 桌面端在工作台外层统一响应全屏快捷键，焦点位于正文或大纲编辑器时均可触发
+    // 在工作台外层统一响应全屏快捷键，焦点位于正文或大纲编辑器时均可触发
     // ESC 退出全屏由提前拦截回调处理，编辑器会消费该按键，此处不再重复绑定
     return CallbackShortcuts(
       bindings: {
@@ -326,17 +326,17 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     );
   }
 
-  /// 打开插入符号面板（桌面端快捷键 Ctrl/⌘+Shift+U）
+  /// 打开插入符号面板
   void _openSymbolPanel() {
     showQuickSymbolPanel(context);
   }
 
-  /// 打开快捷短语面板（桌面端快捷键 Ctrl/⌘+Shift+P）
+  /// 打开快捷短语面板
   void _openQuickPhrasePanel() {
     showQuickPhrasePanel(context);
   }
 
-  /// 进入当前章节的阅读模式（桌面端快捷键 Ctrl/⌘+Shift+R）
+  /// 进入当前章节的阅读模式
   void _openReadingModePanel() {
     openReadingModeForChapter(context, context.read<WorkspaceProvider>());
   }
@@ -376,7 +376,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     }
   }
 
-  /// 构建桌面端布局：标题栏 + 顶部工具栏 + 左右侧边栏 + 底部状态栏
+  /// 构建工作台布局：标题栏 + 顶部工具栏 + 左右侧边栏 + 底部状态栏
   ///
   /// 编辑区全屏模式下其余界面元素通过 Offstage 隐藏，
   /// 保持控件树结构不变，避免编辑区在切换全屏时被重建而丢失编辑状态
@@ -836,7 +836,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     return const Positioned(left: 0, top: 0, bottom: 0, child: Center(child: LeftSidebarExpandButton()));
   }
 
-  /// 构建底部状态栏（桌面端）
+  /// 构建底部状态栏
   Widget _buildBottomStatusBar(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final workspaceProvider = context.watch<WorkspaceProvider>();
@@ -1163,7 +1163,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
 
     // 移动端工作台以 push 方式打开，返回时弹出当前页面以播放反向切换动效；
     // 工作台为唯一页面时无页面可弹出，直接跳转到书架
-    if (true && context.canPop()) {
+    if (context.canPop()) {
       context.pop();
     } else {
       context.go('/');

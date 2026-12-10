@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 /// 编辑器滚动条手柄的宽度
 ///
-/// 桌面端沿用较宽的手柄，便于鼠标拖拽时看清与命中；移动端由手指直接滑动滚动，
+/// 移动端由手指直接滑动滚动，不需要较宽的视觉宽度，
 /// 不需要同样宽的视觉宽度，收窄至与移动平台系统滚动条相近的尺寸。
 final double editorScrollbarThickness = 4.0;
 
@@ -18,7 +18,7 @@ class CleanEditorScrollBehavior extends ScrollBehavior {
   @override
   Widget buildOverscrollIndicator(BuildContext context, Widget child, ScrollableDetails details) {
     // 顺手屏蔽掉 Android 平台滚动到边缘时的半月形发光效果（水波纹）
-    // 让编辑器在所有平台上都保持桌面端的纯净感
+    // 让编辑器保持纯净的观感
     return child; 
   }
 }

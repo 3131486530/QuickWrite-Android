@@ -62,7 +62,6 @@ final GoRouter appRouter = GoRouter(
           );
         }
 
-        // 桌面端：沿用 go_router 默认的 Material 页面，保持原有表现
         return MaterialPage<void>(
           key: state.pageKey,
           name: state.name ?? state.path,

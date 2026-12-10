@@ -137,7 +137,7 @@ const EdgeInsets _kProxyTintInset = EdgeInsets.symmetric(horizontal: 4, vertical
 /// 构建目录列表的拖拽代理装饰器
 ///
 /// 代理渲染在 Overlay 中，目录行自身没有底色，
-/// 因此由代理在行范围内绘制与桌面端悬停态一致的底色，
+/// 因此由代理在行范围内绘制底色，
 /// 并按抬起进度叠加阴影与轻微缩放，双端拖拽呈现同样的抬升效果。
 /// [scrollController] 用于在代理上接收滚轮事件并驱动列表滚动：
 /// 代理已脱离列表，无法再触发列表自身的滚动。
@@ -166,7 +166,7 @@ Widget buildContentsReorderProxyDecorator({
         final double elevation = lerpDouble(0, 6, animValue)!;
         // 拖拽时略微放大元素
         final double scale = lerpDouble(1, 1.02, animValue)!;
-        // 底色随抬起进度淡入，与桌面端悬停时的行底色完全一致
+        // 底色随抬起进度淡入
         final Color tintColor = theme.hoverColor.withValues(alpha: animValue);
 
         return Transform.scale(

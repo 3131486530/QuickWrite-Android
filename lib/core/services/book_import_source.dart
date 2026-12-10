@@ -5,7 +5,7 @@ import 'package:quick_write/core/utils/android_native.dart';
 
 /// 文件夹导入的数据来源
 ///
-/// 桌面端拿到的是可直接读写的真实路径，安卓端只能通过系统文件选择器获得
+/// 安卓端通过系统文件选择器获得
 /// content:// 授权。两种来源统一暴露「列目录 + 读字节」接口，
 /// 上层的章节解析与写入逻辑无需关心数据究竟从哪里来。
 abstract class ImportFolderSource {
@@ -70,7 +70,7 @@ class FolderUnavailableException implements Exception {
   const FolderUnavailableException();
 }
 
-/// 基于真实文件系统的来源（桌面端）
+/// 基于真实文件系统的来源
 ///
 /// 目录结构规则：根目录下的文件作为无分卷章节，一层子目录作为分卷。
 class LocalFolderSource implements ImportFolderSource {

@@ -191,7 +191,7 @@ class _ReadingModePageState extends State<ReadingModePage>
   /// 根节点 Key：长按后把屏幕坐标换算成浮层坐标
   final GlobalKey _rootKey = GlobalKey();
 
-  /// 阅读页根焦点：桌面端键盘翻页依赖该节点持有焦点
+  /// 阅读页根焦点：键盘翻页依赖该节点持有焦点
   final FocusNode _rootFocusNode = FocusNode(debugLabel: 'reading_mode_root');
 
   /// 长按选中的段落序号（null 表示没有选中）

@@ -151,7 +151,7 @@ class OutlineEditorTopBar extends StatelessWidget {
                         : _buildBreadcrumb(context),
                   ),
                 const SizedBox(width: 2),
-                // 设置入口：桌面端在标题后提供齿轮图标；移动端这些设置已并入顶栏格式设置卡片
+                // 设置入口：这些设置已并入顶栏格式设置卡片
                 
               ],
             ),
@@ -182,7 +182,7 @@ class OutlineEditorTopBar extends StatelessWidget {
             ),
             const SizedBox(width: 4),
             // 入口开关：与节点操作按钮以分隔线区分开
-            // 桌面端提供快捷键查阅入口，移动端没有物理键盘，改为提供批量选择入口
+            // 没有物理键盘，改为提供批量选择入口
             
             const SizedBox(width: 6),
             _buildVerticalDivider(),

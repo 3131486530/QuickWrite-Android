@@ -43,7 +43,7 @@ class OutlineConnectionPainter extends CustomPainter {
 
   /// 列偏移（单位：列）
   ///
-  /// 桌面端为 0；移动端折叠入口移至行尾，行首不再为折叠箭头预留列，
+  /// 折叠入口移至行尾，行首不再为折叠箭头预留列，
   /// 传入 -1 使连接线与圆点整体左移一列，缩小节点与屏幕左侧的间距
   final int columnOffset;
 

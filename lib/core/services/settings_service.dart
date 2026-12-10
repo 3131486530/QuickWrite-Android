@@ -65,7 +65,7 @@ class SettingsService extends ChangeNotifier {
 
   /// 当前平台的默认设置
   ///
-  /// 移动端与桌面端存在少量默认值差异（如大纲编辑器左右边距）
+  /// 各平台默认值统一在此维护
   static AppSettings get _platformDefaults => AppSettings.mobileDefaults;
 
   /// 获取当前设置（只读）
@@ -1075,9 +1075,9 @@ class SettingsService extends ChangeNotifier {
   }
 
   /// 获取字数浮窗是否启用
-  /// 移动端专属功能，桌面端始终返回关闭
+  /// 移动端专属功能，固定返回关闭
   bool get wordCountFloatingEnabled =>
-      true && _settings.wordCountFloatingEnabled;
+      _settings.wordCountFloatingEnabled;
 
   /// 获取字数浮窗显示位置
   String get wordCountFloatingPosition => _settings.wordCountFloatingPosition;

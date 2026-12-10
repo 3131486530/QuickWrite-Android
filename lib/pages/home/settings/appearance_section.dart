@@ -28,7 +28,7 @@ class AppearanceSection extends StatelessWidget {
       title: '外观',
       children: [
         _buildThemeTile(context, themeProvider),
-        // 界面字体：桌面端从系统字体中选择，移动端无法枚举系统字体，改为弹窗选择字体文件
+        // 界面字体：无法枚举系统字体，改为弹窗选择字体文件
         _buildAppFontTile(context, themeProvider),
         _buildAppFontSizeTile(themeProvider),
         const _UiFontColorTile(),
@@ -178,7 +178,6 @@ class AppearanceSection extends StatelessWidget {
   /// 构建应用界面字体选择项
   ///
   /// 仅改变应用界面的文字字体，与编辑器正文字体相互独立。
-  /// 桌面端可枚举系统字体，直接从下拉框中选择；
   /// 移动端无法枚举系统字体，改为点击后弹窗从已导入的字体文件中选择
   Widget _buildAppFontTile(BuildContext context, ThemeProvider themeProvider) {
     if (PlatformCapabilities.supportsSystemFontEnumeration) {
@@ -199,7 +198,7 @@ class AppearanceSection extends StatelessWidget {
     );
   }
 
-  /// 构建系统字体下拉框（桌面端）
+  /// 构建字体选择项
   ///
   /// 字体列表顶部插入“默认”选项（空字符串），代表跟随系统默认字体
   Widget _buildSystemFontDropdown(ThemeProvider themeProvider) {

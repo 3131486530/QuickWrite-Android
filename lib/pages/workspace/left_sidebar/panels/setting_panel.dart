@@ -1055,7 +1055,6 @@ class _SettingPanelState extends State<SettingPanel>
   /// 触摸端在复选框区域直接纵向拖拽即可进入连续选择，
   /// 拖拽起点所在项的状态决定本次拖拽的目标状态（选中或取消选中），
   /// 指针途经的项由列表容器按坐标命中后统一应用。
-  /// 桌面端以鼠标拖拽选择，无需该手势入口。
   Widget _buildSelectableCheckbox({
     required BuildContext context,
     required String id,

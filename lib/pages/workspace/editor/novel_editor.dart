@@ -185,7 +185,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
 
   /// 选择工具栏控制器
   ///
-  /// 桌面端右键弹出应用自定义的菜单，移动端长按弹出系统风格的选择工具栏。
+  /// 长按弹出系统风格的选择工具栏。
   late final SelectionToolbarController _toolbarController;
 
   /// 自定义高亮服务引用（用于监听配置变化触发重绘）
@@ -206,7 +206,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 大纲关键词高亮当前是否生效
   ///
   /// 移动端没有悬停与修饰键，关键词高亮常驻开启，点按关键词即弹出预览卡片；
-  /// 桌面端仅在按住修饰键时叠加显示。
   bool get _keywordHighlightActive =>
       true || _keywordModifierPressed;
 
@@ -494,7 +493,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     }
 
     // spanBuilder 可能在 initState 之后才由父组件注入，此处重新绑定关键词回调，
-    // 确保移动端开关与桌面修饰键都能触发节点关键词着色
+    // 确保开关与修饰键都能触发节点关键词着色
     _bindKeywordCallbacks();
   }
 
@@ -2405,7 +2404,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
         : null;
 
     return Listener(
-      // 桌面端按住修饰键点击关键词时跳转
       onPointerDown: _onEditorPointerDown,
       child: ReEditorImeReporter(
         key: _imeReporterKey,
@@ -2468,9 +2466,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
               autocompletePairs: _punctuationPairs,
               // 输入命中替换规则时直接把原文本改写为替换文本
               textReplacements: _textReplacements,
-              // 移动端软键盘换行交由段落缩进策略处理，与桌面端回车共用补空行与首行缩进规则；
-              // 只读编辑器与桌面端不接管，沿用编辑器默认换行
-              onNewLine: true && !widget.readOnly
+              // 软键盘换行交由段落缩进策略处理，回车共用补空行与首行缩进规则；
+              // 只读编辑器不接管，沿用编辑器默认换行
+              onNewLine: !widget.readOnly
                   ? _indentPolicy.handleNewLine
                   : null,
               // 移动端点按关键词时由本编辑器接管：弹出预览卡片，
@@ -2494,7 +2492,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
 
 /// 正文右键菜单控制器
 ///
-/// re_editor 在桌面端点击右键时通过该控制器回调显示菜单，
+/// re_editor 长按或右键触发时通过该控制器回调显示菜单，
 /// 菜单内容与定位交由外部实现，以便复用应用既有的菜单样式。
 class _EditorToolbarController implements SelectionToolbarController {
   _EditorToolbarController({required this.onShowMenu});

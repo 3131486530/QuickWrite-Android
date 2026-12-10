@@ -15,7 +15,7 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 ///
 /// 由顶部操作栏的格式入口在操作栏下方弹出，每个设置项独占一行，
 /// 正文提供字体、字号、样式（字体颜色、加粗、斜体、下划线），
-/// 标题提供字号、对齐方式与颜色。样式与颜色按钮复用桌面端工具栏的按钮组件。
+/// 标题提供字号、对齐方式与颜色。样式与颜色按钮复用同一套工具栏按钮组件。
 /// 当前标签页为大纲编辑器时，仅字体与字号作用于大纲，其余设置项不可用
 class MobileFormatCard extends StatefulWidget {
   /// 卡片最大宽度
@@ -33,7 +33,7 @@ class MobileFormatCard extends StatefulWidget {
   /// 避免横屏等纵向空间紧张的场景下设置项被截断
   final double maxHeight;
 
-  /// 卡片期望宽度（桌面端弹出时可放宽）
+  /// 卡片期望宽度
   final double width;
 
   /// 自定义高亮服务
@@ -403,7 +403,7 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                               SettingsService.instance.updateBottomMargin(value, debounce: true),
                         ),
                         // 移动端不提供纸张模式：SettingsService 在移动端读取该设置恒为关闭，
-                        // 展示出来会是点击无效果的开关，因此仅在桌面端显示
+                        // 展示出来会是点击无效果的开关，因此隐藏该项
                         
                         // 显示：行间线条与高亮效果
                         _buildDivider(colorScheme),
@@ -934,7 +934,7 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
 
   /// 构建正文样式按钮行（字体颜色、加粗、斜体、下划线）
   ///
-  /// 复用桌面端工具栏的按钮组件，四个按钮等距铺满整行
+  /// 复用工具栏的按钮组件，四个按钮等距铺满整行
   Widget _buildStyleRow() {
     final settings = SettingsService.instance;
     return Row(

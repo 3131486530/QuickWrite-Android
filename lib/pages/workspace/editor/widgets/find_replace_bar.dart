@@ -219,7 +219,7 @@ class FindReplaceBarState extends State<FindReplaceBar> {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
-      // 移动端铺满屏幕宽度，桌面端使用固定宽度
+      // 铺满屏幕宽度
       width: double.infinity,
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLowest,

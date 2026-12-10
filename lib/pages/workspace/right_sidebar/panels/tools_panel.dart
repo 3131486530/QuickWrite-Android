@@ -127,9 +127,9 @@ class _ToolsPanelState extends State<ToolsPanel> {
       buttons.add(button);
     }
 
-    // 桌面端补齐的常用入口：符号插入、快捷短语与阅读模式
+    // 常用入口：符号插入、快捷短语与阅读模式
     //
-    // 这三项在移动端由快捷输入栏、工具栏与工具卡片承载，桌面端此前没有任何入口；
+    // 这三项由快捷输入栏、工具栏与工具卡片承载，
     // 这里固定渲染在可配置项之后，不写入显示设置的可配置列表，
     // 避免影响已有的功能区顺序缓存。
     if (buttons.isNotEmpty) buttons.add(const SizedBox(height: 8));
@@ -163,7 +163,6 @@ class _ToolsPanelState extends State<ToolsPanel> {
       ),
     );
     // 写作统计与备份：移动端工具卡直达，
-    // 桌面端此前只能进入侧栏却找不到这两个分区入口
     buttons.add(const SizedBox(height: 8));
     buttons.add(
       _buildToolButton(

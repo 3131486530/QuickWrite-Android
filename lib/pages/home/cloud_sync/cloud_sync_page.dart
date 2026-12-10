@@ -52,8 +52,7 @@ class CloudSyncPage extends StatelessWidget {
 
   /// 构建页面顶部标题区域
   ///
-  /// 移动端在标题左侧放置返回按钮，与标题同行展示；
-  /// 桌面端仅渲染标题与说明
+  /// 在标题左侧放置返回按钮，与标题同行展示。
   Widget _buildPageHeader(BuildContext context, ColorScheme colorScheme) {
     final title = Text(
       '云同步',

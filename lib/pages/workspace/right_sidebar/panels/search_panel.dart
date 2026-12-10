@@ -121,7 +121,7 @@ class _SearchPanelState extends State<SearchPanel> {
                 suffixIcon: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // 多关键词搜索提示图标：桌面悬停显示，移动端点击切换显示
+                    // 多关键词搜索提示图标：点击切换显示
                     _buildMultiKeywordHint(colorScheme),
                     // 清空按钮（仅有输入内容时显示）
                     if (_searchController.text.isNotEmpty)
@@ -378,8 +378,7 @@ class _SearchPanelState extends State<SearchPanel> {
 
   /// 打开并定位到某条搜索结果
   ///
-  /// 移动端搜索面板以覆盖式弹窗呈现，定位完成后需要自动关闭，否则会挡住刚打开的正文；
-  /// 桌面端保留面板，方便连续查看其它匹配。
+  /// 搜索面板以覆盖式弹窗呈现，定位完成后需要自动关闭，否则会挡住刚打开的正文。
   Future<void> _openSearchResult(
     WorkspaceProvider provider,
     GlobalSearchResult result,

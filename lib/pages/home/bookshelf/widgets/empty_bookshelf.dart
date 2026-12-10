@@ -11,7 +11,7 @@ class EmptyBookshelf extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 空状态内容缩放比例：移动端整体等比缩小，桌面端保持原始尺寸
+    // 空状态内容缩放比例：整体等比缩小
     final double contentScale = 0.8;
 
     return Scaffold(

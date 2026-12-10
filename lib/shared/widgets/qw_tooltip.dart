@@ -432,7 +432,7 @@ class _CursorTooltipTargetState extends State<CursorTooltipTarget> {
     );
 
     // 移动端通过长按触发提示框；不显示提示的组件不注册手势，避免抢占子组件的长按
-    if (true && widget.showTooltip) {
+    if (widget.showTooltip) {
       content = GestureDetector(
         onLongPressStart: (details) => _handleLongPressStart(details.globalPosition),
         onLongPressEnd: (_) => _handleLongPressEnd(),

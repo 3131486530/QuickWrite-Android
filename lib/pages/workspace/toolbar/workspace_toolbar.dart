@@ -131,7 +131,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 第一行：字体选择（仅桌面端）、字号选择
+        // 第一行：字号选择
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -387,7 +387,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
 
   /// 弹出格式设置卡片
   ///
-  /// 排版设置面板已撤销，桌面端改为与移动端共用同一张格式设置卡片，
+  /// 排版设置面板已撤销，改为与移动端共用同一张格式设置卡片，
   /// 保证两端的排版、布局、显示与高亮设置入口一致
   Future<void> _showFormatSettingCard(BuildContext context) async {
     final provider = context.read<WorkspaceProvider>();

@@ -71,7 +71,7 @@ class SettingInputTile extends StatelessWidget {
       );
     }
 
-    // 桌面端：图标、标题与固定宽度输入框同行排列
+    // 图标、标题与固定宽度输入框同行排列
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       child: Row(

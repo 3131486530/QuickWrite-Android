@@ -794,8 +794,7 @@ class _ChapterPanelState extends State<ChapterPanel>
 
   /// 为章节列表附加滚动条
   ///
-  /// 移动端没有系统自动绘制的滚动条，需显式提供；桌面端由系统滚动行为自动绘制，
-  /// 直接返回原列表以保持原有表现。
+  /// 没有系统自动绘制的滚动条，需显式提供。
   Widget _wrapWithScrollbar(Widget child) {
     
     return Scrollbar(
@@ -1402,7 +1401,7 @@ class _ChapterPanelState extends State<ChapterPanel>
           );
         },
       ),
-      // 复制与阅读是移动端工具栏已有的能力，桌面端此前没有入口，在此补齐
+      // 复制与阅读入口
       ContextMenuItem(
         labelText: '复制本章',
         onTap: () => copyChapterContentToClipboard(context, provider, chapterUuid: chapter.uuid),
@@ -1820,7 +1819,6 @@ class _ChapterPanelState extends State<ChapterPanel>
   /// 触摸端在复选框区域直接纵向拖拽即可进入连续选择，
   /// 拖拽起点所在项的状态决定本次拖拽的目标状态（选中或取消选中），
   /// 指针途经的项由列表容器按坐标命中后统一应用。
-  /// 桌面端以鼠标拖拽选择，无需该手势入口。
   Widget _buildSelectableCheckbox({
     required BuildContext context,
     required String id,

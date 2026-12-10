@@ -9,7 +9,7 @@ import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_switch.dart';
 
-/// 显示桌面端敏感词弹窗
+/// 显示敏感词弹窗
 ///
 /// 打开后自动扫描全书章节，列出含有敏感词的章节与命中行；
 /// 点击结果跳转到对应章节并选中敏感词，同时可编辑词库与切换正文标红开关。
@@ -30,7 +30,7 @@ Future<void> showSensitiveWordCheckDialog({
 
 /// 显示移动端敏感词弹窗
 ///
-/// 与桌面端共用同一套内容，仅收窄弹窗宽度以适配移动端屏幕。
+/// 仅收窄弹窗宽度以适配屏幕。
 Future<void> showMobileSensitiveWordCheckDialog({
   required BuildContext context,
   required WorkspaceProvider provider,

@@ -535,7 +535,7 @@ class BookImportService {
 
   /// 从文件夹导入书籍
   ///
-  /// [source] 文件夹数据来源（桌面端本地路径或安卓端 SAF 授权目录）
+  /// [source] 文件夹数据来源（安卓端 SAF 授权目录或真实文件路径）
   /// [bookTitle] 书名（可选，默认使用文件夹名）
   /// [onProgress] 进度回调
   ///

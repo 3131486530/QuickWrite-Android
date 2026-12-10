@@ -313,7 +313,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
 
   /// 构建批量操作工具栏
   ///
-  /// 桌面端使用完整工具栏，移动端宽度有限，改用只保留选中数量与全选切换的精简工具栏
+  /// 宽度有限，改用只保留选中数量与全选切换的精简工具栏
   Widget _buildBatchToolbar() {
     {
       return MobileBatchToolbar(
@@ -507,8 +507,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
                   // 普通模式：支持拖拽排序
                   : ReorderableBuilder(
                       scrollController: _gridScrollController,
-                      // 移动端长按抬起需按住一段时间，避免手指刚落就拖起影响滑动屏幕；
-                      // 桌面端保持原有立即拖动行为
+                      // 长按抬起需按住一段时间，避免手指刚落就拖起影响滑动屏幕
                       longPressDelay: _mobileLongPressDelay,
                       // 接管被拖起时的反馈样式
                       dragChildBoxDecoration: BoxDecoration(
@@ -561,7 +560,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
             ),
 
             // 悬浮操作按钮组：移动端普通模式下提供新建、导入、批量操作入口
-            if (true && !_isBatchMode)
+            if (!_isBatchMode)
               Positioned(right: 0, bottom: 16, child: _buildFloatingActions()),
           ],
         );
@@ -650,7 +649,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
 
 /// 书籍网格的尺寸参数
 ///
-/// 根据可用宽度解析出列数、卡片尺寸与间距，移动端与桌面端采用不同的排布策略
+/// 根据可用宽度解析出列数、卡片尺寸与间距
 class _BookGridMetrics {
   /// 列数
   final int crossAxisCount;
@@ -692,15 +691,15 @@ class _BookGridMetrics {
   // 移动端列间距
   static const double _mobileCrossAxisSpacing = 12;
 
-  // 桌面端卡片宽度
+  // 卡片宽度
   static const double _desktopItemWidth = 160;
-  // 桌面端卡片高度
+  // 卡片高度
   static const double _desktopItemHeight = 260;
-  // 桌面端列间距
+  // 列间距
   static const double _desktopItemGap = 24;
-  // 桌面端网格单行高度
+  // 网格单行高度
   static const double _desktopMainAxisExtent = 280;
-  // 桌面端网格右侧内边距，让封面距离滚动条远一点
+  // 网格右侧内边距，让封面距离滚动条远一点
   static const double _desktopGridRightPadding = 16;
 
   /// 根据可用宽度解析网格尺寸
@@ -737,7 +736,7 @@ class _BookGridMetrics {
       );
     }
 
-    // 桌面端：按固定卡片宽度与列间距计算列数
+    // 按固定卡片宽度与列间距计算列数
     final crossAxisCount = math.max(
       1,
       (availableWidth / (_desktopItemWidth + _desktopItemGap)).floor(),

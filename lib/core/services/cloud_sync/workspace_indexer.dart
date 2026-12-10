@@ -16,7 +16,7 @@ import 'package:quick_write/core/utils/relative_path_utils.dart';
 /// 书籍相关文件的逻辑键前缀
 const String _booksKeyPrefix = 'books/';
 
-/// 桌面端应用配置文件的逻辑键（沿用历史键名，保证既有云端数据可继续复用）
+/// 应用配置文件的逻辑键（沿用历史键名，保证既有云端数据可继续复用）
 const String _desktopAppSettingsKey = 'app/settings.json';
 
 /// 移动端应用配置文件的逻辑键
@@ -217,7 +217,7 @@ class WorkspaceIndexer {
       dirMappings: dirMappings,
     );
 
-    // 应用配置文件：桌面端与移动端的配置互不通用，这里只登记当前平台的那一份。
+    // 应用配置文件：两套配置互不通用，这里只登记当前平台的那一份。
     // 另一平台的配置键不会登记到本地路径映射中，同步引擎据此把它从远端清单中过滤掉，
     // 因此不会被下载到本机；云端同时保存两份，由两端各自上传维护
     final bool isMobile = true;

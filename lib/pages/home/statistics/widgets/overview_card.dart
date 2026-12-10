@@ -72,7 +72,7 @@ class OverviewCard extends StatelessWidget {
               ],
             ),
             SizedBox(height: isMobile ? 12 : 16),
-            // 移动端每行 2 项，桌面端每行 4 项：数值与四字标签都不会被挤压
+            // 每行 2 项：数值与四字标签都不会被挤压
             ..._buildGrid(items, perRow: isMobile ? 2 : 4),
             // 全空时给一句引导，避免一排 0 看不出接下来会有什么
             if (stats.writingDays == 0 &&

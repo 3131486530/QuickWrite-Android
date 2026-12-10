@@ -207,7 +207,7 @@ class AppSettings {
   /// 'paper' - 纸张：在默认基础上显示 A4 纸张背景与投影效果
   final String outlinePageViewMode;
 
-  /// 是否显示大纲编辑器底部的快捷键提示（仅桌面端生效）
+  /// 是否显示大纲编辑器底部的快捷键提示（安卓端恒为 false）
   final bool outlineBottomHintEnabled;
 
   /// 大纲编辑器是否显示大纲标题
@@ -518,7 +518,7 @@ class AppSettings {
 
   /// 移动端默认设置常量
   ///
-  /// 当前与桌面端默认值保持一致，保留独立常量以便后续按平台差异化
+  /// 保留独立常量，便于后续按版本调整默认值
   static const AppSettings mobileDefaults = AppSettings();
 
   // ================= 构造函数 =================

@@ -55,11 +55,11 @@ enum _MobileCellStage {
 /// - 未手动调整过列宽时按内容自动调整；内容显示不全时表格下方出现横向滚动条，
 ///   可拖动滚动条或按住 Shift 滚动滚轮左右移动视口，移动端直接左右滑动。
 ///
-/// 移动端不安装桌面端的悬停、长按与拖拽选区检测，改由显式手势驱动：
+/// 移动端不安装悬停、长按与拖拽选区检测，改由显式手势驱动：
 /// 第一次点击选中单元格并显示高亮边框与底部快捷栏，第二次点击才聚焦输入框；
 /// 选中首行单元格显示列拖拽手柄、选中第一列非表头单元格显示行拖拽手柄，
-/// 两者与桌面端共用外观与拖动逻辑，只是移动端改为长按触发；
-/// 选中首行单元格还显示列宽指示器；快捷栏提供与桌面右键菜单一致的样式操作；
+/// 两者共用外观与拖动逻辑，只是改为长按触发；
+/// 选中首行单元格还显示列宽指示器；快捷栏提供样式操作；
 /// 编辑态长按选中单元格内文字时，选区上方弹出剪切、复制、粘贴、全选工具栏。
 class OutlineTableBlock extends StatefulWidget {
   /// 表格数据
@@ -388,7 +388,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     controller.refresh();
   }
 
-  /// 重置移动端交互状态（不改变已有选区等桌面端状态）
+  /// 重置移动端交互状态（不改变已有选区）
   void _resetMobileInteraction() {
     _mobileStage = _MobileCellStage.none;
     _mobileBatchMode = false;
@@ -748,7 +748,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 样式操作的目标单元格
   ///
-  /// 桌面端存在多单元格选区时取整个选区，否则取当前活动单元格；
   /// 移动端批量模式取所有勾选的单元格，否则取当前选中的单个单元格。
   List<OutlineTableCell> get _styleTargetCells {
     if (_isMobile) {
@@ -1258,7 +1257,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     );
   }
 
-  // ================= 行列拖拽（桌面与移动端共用） =================
+  // ================= 行列拖拽 =================
 
   /// 开始拖动某一行
   void _startRowDrag(int? row) {
@@ -2043,9 +2042,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   ///
   /// 始终使用横向滚动容器，拖动列宽时组件结构保持稳定，拖拽不会中断；
   /// 表格未超出可用宽度时禁用滚动，避免干扰单元格内的文字选择。
-  /// 桌面端在内容显示不全时提供滚动条，滚动表格或悬停到滚动条上时显形，
-  /// 停止滚动并移开后自动淡出；可拖动滚动条左右移动，
-  /// 也可按住 Shift 滚动滚轮（横向滚动容器会把滚轮的纵向位移映射到横向）；
   /// 移动端不绘制滚动条，直接左右滑动表格。
   Widget _buildScrollArea({
     required Widget grid,
@@ -2053,7 +2049,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     required double contentWidth,
     required bool hasOverflow,
   }) {
-    // 桌面端在内容下方预留滚动条的位置，避免手柄压住最后一行文字
     final bool reserveScrollbar = hasOverflow && false;
     final double scrollbarGutter =
         reserveScrollbar ? editorScrollbarThickness + _scrollbarGap : 0.0;
@@ -2088,7 +2083,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 构建表格网格
   ///
-  /// 行、列手柄层桌面端覆盖整条边框并按悬停定位，移动端只在选中首行或
+  /// 行、列手柄层只在选中首行或
   /// 第一列单元格时覆盖对应的一段并改为长按拖动，外观与拖动逻辑共用。
   Widget _buildGrid(List<double> widths) {
     final Color gridColor = widget.colorScheme.outlineVariant.withValues(alpha: 0.5);
@@ -2103,7 +2098,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
             top: OutlineTableBlock.handleGutter,
           ),
           child: Listener(
-            // 桌面端指针事件在表格层级统一处理，支撑单元格拖拽选择；
             // 移动端全部关闭，避免与单元格点击、长按排序手势互相干扰
             onPointerDown: _isMobile ? null : _handleTablePointerDown,
             onPointerMove: _isMobile ? null : _handleTablePointerMove,
@@ -2344,7 +2338,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
                 focusedErrorBorder: InputBorder.none,
                 contentPadding: EdgeInsets.zero,
               ),
-              // 桌面端屏蔽输入框默认右键菜单，改用表格自身的右键菜单；
               // 移动端长按选中文字后弹出文字选择工具栏
               contextMenuBuilder: _isMobile
                   ? _buildMobileCellSelectionToolbar
@@ -2422,10 +2415,10 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
               child: const SizedBox.expand(),
             ),
           ),
-        // 行列拖拽手柄外观：桌面端悬停显示，移动端选中首行/首列时显示
+        // 行列拖拽手柄外观：选中首行/首列时显示
         if (!widget.readOnly && row == 0) _buildColumnHandleIndicator(col),
         if (!widget.readOnly && col == 0 && row > 0) _buildRowHandleIndicator(row),
-        // 桌面端的列宽拖拽条（移动端改用选中态指示器）
+        // 列宽选中态指示器
         if (!_isMobile && !widget.readOnly && row == 0) _buildColumnResizeHandle(col),
       ],
     );
@@ -2460,7 +2453,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 构建移动端选中态的附加控件
   ///
-  /// 行列拖拽手柄的可见样式与拖动区域已完全复用桌面端实现；
+  /// 行列拖拽手柄的可见样式与拖动区域已复用同一份实现；
   /// 批量勾选模式的边框由各单元格自己绘制，这里只负责首行列宽指示器。
   List<Widget> _buildMobileSelectionOverlay(List<double> widths) {
     if (!_hasMobileSelection) return const <Widget>[];
@@ -2584,7 +2577,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 构建行手柄的拖动区域
   ///
-  /// 桌面端覆盖整条左边框并按悬停位置反推行、立即拖动；移动端只在选中
+  /// 只在选中
   /// 第一列非表头单元格时覆盖该行对应的一段，改由长按拖动。
   /// 可见手柄、落点计算、插入线与移动逻辑两端完全共用。
   Widget _buildRowHandleLayer() {
@@ -2630,7 +2623,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 构建列手柄的拖动区域
   ///
-  /// 桌面端覆盖整条上边框并按悬停位置反推列、立即拖动；移动端只在选中
+  /// 只在选中
   /// 首行单元格时覆盖该列对应的一段，改由长按拖动。
   Widget _buildColumnHandleLayer() {
     final Rect? mobileRect = _isMobile ? _mobileColumnDragRect() : null;
@@ -2676,7 +2669,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 构建行拖拽手柄的外观
   ///
   /// 居中压在表格左边框线上，一半位于表格外侧；
-  /// 桌面端悬停时出现，移动端选中第一列非表头单元格时出现。
+  /// 选中第一列非表头单元格时出现。
   Widget _buildRowHandleIndicator(int row) {
     final bool visible = _isMobile
         ? _mobileRowDragRow == row
@@ -2706,7 +2699,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 构建列拖拽手柄的外观
   ///
   /// 居中压在表格上边框线上，一半位于表格外侧；
-  /// 桌面端悬停时出现，移动端选中首行单元格时出现。
+  /// 选中首行单元格时出现。
   Widget _buildColumnHandleIndicator(int col) {
     final bool visible = _isMobile
         ? _mobileColumnDragCol == col
@@ -2792,7 +2785,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 构建表格右侧与下方的「+」入口
   ///
-  /// 桌面端随悬停、编辑或选区出现；移动端没有悬停状态，
+  /// 随编辑或选区出现，
   /// 改为选中单元格时显示，批量选择模式下隐藏。
   Widget _buildAddControls() {
     final bool visible = _isMobile

@@ -49,7 +49,7 @@ class OutlineNodeTile extends StatefulWidget {
 
   /// 左右边距（仅移动端使用）
   ///
-  /// 桌面端由滚动容器内边距统一施加，移动端作用于节点行内容；
+  /// 作用于节点行内容；
   /// 行尾竖条位于内容区之外，始终贴到编辑区右边缘，不受该设置影响
   final double horizontalMargin;
 
@@ -667,7 +667,7 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
                 },
               ),
             ),
-            // 箭头交互层（桌面端有子节点时叠加在连接线上方）
+            // 箭头交互层（有子节点时叠加在连接线上方）
             if (hasChildren && !isMobile) _buildArrowButton(node, colorScheme, indentWidth),
             // 圆点交互热区：点击进入该节点主题，长按进入拖拽排序，位于箭头之上以便优先响应
             if (widget.onDotDragStart != null || widget.onDotTap != null) _buildDotHandle(columnOffset),
@@ -934,11 +934,10 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
                   isDense: true,
                 ),
                 // 折叠光标（单击定位产生的光标）不绘制拖动调整用的手柄，仅保留光标本身；
-                // 仅 Android 的默认控件会为折叠光标绘制手柄，故只在 Android 上替换，桌面端与 iOS 保持系统默认
+                // 仅 Android 的默认控件会为折叠光标绘制手柄，故只在 Android 上替换，其它平台保持系统默认
                 selectionControls: Theme.of(context).platform == TargetPlatform.android
                     ? _outlineNodeSelectionControls
                     : null,
-                // 桌面端屏蔽 TextField 原生右键菜单，改用自定义右键菜单；
                 // 移动端长按选中文字后弹出文字选择工具栏
                 contextMenuBuilder: _buildMobileSelectionToolbar,
                 onChanged: widget.onChanged,
@@ -1059,7 +1058,7 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
       width: hitSize,
       height: hitSize,
       child: MouseRegion(
-        // 桌面端使用手型光标，提示圆点可交互；移动端不显示光标
+        // 不显示光标
         cursor: MouseCursor.defer,
         onEnter: (_) => setState(() => _isDotHovered = true),
         onExit: (_) => setState(() => _isDotHovered = false),

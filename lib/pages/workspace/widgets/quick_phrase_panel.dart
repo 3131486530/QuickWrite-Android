@@ -10,7 +10,7 @@ import 'package:quick_write/pages/workspace/widgets/quick_phrase_manager_dialog.
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 
-/// 显示快捷短语面板（桌面端）
+/// 显示快捷短语面板
 ///
 /// 点选短语后插入到当前编辑器光标处；没有可插入的编辑器时复制到剪贴板，
 /// 与移动端快捷输入栏的插入行为保持一致。面板底部提供管理入口。

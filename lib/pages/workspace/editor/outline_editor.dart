@@ -1611,7 +1611,7 @@ class OutlineEditorState extends State<OutlineEditor>
 
   /// 打开定位结束后的收尾
   ///
-  /// 桌面端把焦点与光标交给定位到的节点、光标落在文末，便于打开后直接继续输入；
+  /// 把焦点与光标交给定位到的节点、光标落在文末，便于打开后直接继续输入；
   /// 目标节点未能构建（定位放弃）或标签页未激活时不获取焦点，
   /// 避免后台标签页抢占键盘焦点。
   /// 完成后把恢复的光标（移动端为定位到的节点）移到视口中间。
@@ -2992,7 +2992,7 @@ class OutlineEditorState extends State<OutlineEditor>
 
   /// 没有输入控件持有焦点时把焦点交还编辑器
   ///
-  /// 单元格、备注等输入框在桌面端点击自身之外的位置会失焦；此时若不接管焦点，
+  /// 单元格、备注等输入框点击自身之外的位置会失焦；此时若不接管焦点，
   /// 保存等快捷键会全部失效，因此在帧末检查并交还编辑器焦点。
   void _restoreEditorFocusIfIdle() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -3336,7 +3336,7 @@ class OutlineEditorState extends State<OutlineEditor>
   ///
   /// 移动端输入法的回车键不产生键盘事件，而是在文本末尾插入换行符。
   /// 大纲节点必须保持单行，因此这里剥掉换行符、把光标停在断点处，
-  /// 再按桌面端回车语义新建同级节点，避免换行符污染节点文本与保存内容。
+  /// 再按回车语义新建同级节点，避免换行符污染节点文本与保存内容。
   void _handleNodeLineBreak(String nodeId, String newText) {
     if (_handlingNodeLineBreak) return;
     _handlingNodeLineBreak = true;
@@ -8308,7 +8308,6 @@ class OutlineEditorState extends State<OutlineEditor>
     }
 
     // 是否启用编辑器级选区和拖拽手势
-    // 桌面端支持从文本内拖拽选择文字、从空白或连接线区域拖拽框选多个节点；
     // 移动端禁用，避免手指滑动屏幕滚动时误触发节点选区，
     // 选区仅交由各节点输入框自身的原生选区逻辑处理
     final bool enableEditorSelection = false;
@@ -8438,7 +8437,6 @@ class OutlineEditorState extends State<OutlineEditor>
         ?_buildReorderIndicator(colorScheme),
         // 拖拽排序时跟随指针的圆点，模拟被鼠标抓起的圆点
         _buildReorderPointerDot(colorScheme, editorBackgroundColor),
-        // 底部快捷键提示：仅桌面端且设置中开启时显示
         // 移动端没有物理键盘，隐藏提示，底部预留高度保持为 0
         if (false && SettingsService.instance.outlineBottomHintEnabled)
           _buildBottomHint(colorScheme: colorScheme),
@@ -8519,7 +8517,7 @@ class OutlineEditorState extends State<OutlineEditor>
 
   /// 构建带滚动条包装的大纲滚动视图
   ///
-  /// 移动端隐藏滚动条，避免遮挡窄屏下的编辑内容；桌面端保持原有滚动条表现。
+  /// 隐藏滚动条，避免遮挡窄屏下的编辑内容。
   Widget _buildScrollViewWithScrollbar(
     BuildContext context,
     BoxConstraints constraints, {
@@ -8751,7 +8749,7 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 节点列表使用 [SliverList] 懒加载，只构建视口及其预取范围内的节点瓦片，
   /// 避免节点数量较多时一次性构建全部节点带来的移动端卡顿。
   /// 水平边距在纸张模式下相对于 A4 宽度计算（作为纸张内边距），其他模式相对于编辑器宽度计算；
-  /// 桌面端作为滚动容器内边距，移动端则由节点行内容承担，使行尾竖条始终贴到编辑区右边缘。
+  /// 边距由节点行内容承担，使行尾竖条始终贴到编辑区右边缘。
   /// [paperCenterOffset] 为纸张相对整个窗口居中所需的横向偏移量，仅纸张模式使用
   Widget _buildEditorScrollView({
     required BoxConstraints constraints,
@@ -8779,7 +8777,7 @@ class OutlineEditorState extends State<OutlineEditor>
     );
 
     // 大纲标题距内容区左侧的内缩量：与一级节点的圆点左对齐；
-    // 桌面端由滚动容器统一施加左右边距，移动端边距由节点行自身承担，故需额外计入
+    // 边距由节点行自身承担，故需额外计入
     final double titleLeftPadding = 2.0 +
         (metrics.horizontalPadding) +
         OutlineNodeTile.dotLeftInsetForDepth(0, indentWidth: _indentWidth);
@@ -8844,7 +8842,7 @@ class OutlineEditorState extends State<OutlineEditor>
     _bottomHintReserved = bottomHintHeight;
 
     // 内容按 A4 宽度居中的额外内缩量；宽度不足以容纳 A4 时取 0；
-    // 纸张模式与移动端在整个视口宽度内居中，桌面端非纸张模式先施加左右边距再居中
+    // 纸张模式与普通模式在整个视口宽度内居中
     final double viewportCenterRaw = (constraints.maxWidth - GlobalConstants.a4Width) / 2;
     final double viewportCenterInset = viewportCenterRaw > 0 ? viewportCenterRaw : 0.0;
     // 纸张相对整个窗口居中所需的横向偏移：编辑区夹在左右边栏之间，
@@ -9063,7 +9061,7 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 处理节点文本变更
   ///
   /// 移动端软键盘的回车不走键盘事件，而是在文本里插入换行符：
-  /// 大纲节点保持单行，命中换行时剥掉换行符并按桌面端回车语义新建同级节点。
+  /// 大纲节点保持单行，命中换行时剥掉换行符并按回车语义新建同级节点。
   /// 其余情况调整样式区间位置、同步控制器、刷新统计并通知内容变更。
   void _handleNodeTileTextChanged(OutlineNode node, String newText) {
     if (newText.contains('\n') || newText.contains('\r')) {
@@ -9096,7 +9094,7 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 构建单个节点行
   ///
   /// [horizontalMargin] 为左右边距（像素），仅移动端使用：
-  /// 桌面端由滚动容器内边距统一施加，移动端则由节点行内容承担。
+  /// 由节点行内容承担。
   /// [activeNodeId] 为当前编辑节点 ID，用于专注模式下的正文淡化判断。
   /// [displayRow] 额外携带折叠动画进度，用于让子节点行收进父节点圆点
   /// 是否允许通过圆点相关手势修改节点结构

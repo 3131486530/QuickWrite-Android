@@ -271,9 +271,9 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
 
       if (!mounted) return;
 
-      // 批量导出被用户中断：桌面端内容已直接写进导出目录，可以就此停下
+      // 批量导出被用户中断
       //
-      // 移动端不行：内容还在中转目录里，跳过保存阶段后中转目录会在 finally
+      // 内容还在中转目录里，跳过保存阶段后中转目录会在 finally
       // 整份删除，已完成的部分彻底丢失，界面却还提示「文件已保留」。
       // 因此移动端只要已有成功导出内容，仍要走打包保存，让用户自己决定存不存
       final bool keepCancelledContentOnMobile =

@@ -214,7 +214,7 @@ class _TabItemState extends State<TabItem> {
 
     // 紧凑模式（移动端窄屏）使用更小的宽度约束、内边距与图标，整体收缩标签页
     // 标签页整体固定宽度：由父级统一给定，移动端为可用宽度的一半，
-    // 桌面端保持 200；定宽后长短标题都不再改变标签宽度，切换标签时整排零位移
+    // 定宽后长短标题都不再改变标签宽度，切换标签时整排零位移
     final tabWidth = widget.maxWidth;
     final paddingLeft = widget.compact ? 8.0 : 10.0;
     final iconSize = widget.compact ? 14.0 : 16.0;

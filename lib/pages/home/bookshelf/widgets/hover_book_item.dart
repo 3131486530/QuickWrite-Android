@@ -163,7 +163,7 @@ class _HoverBookItemState extends State<HoverBookItem> {
   @override
   Widget build(BuildContext context) {
     // 移动端批量模式下长按不再弹出菜单，卡片点击专用于切换选中状态
-    final menuItems = true && widget.isBatchMode
+    final menuItems = widget.isBatchMode
         ? const <ContextMenuItem>[]
         : _buildMenuItems();
     final colorScheme = Theme.of(context).colorScheme;
@@ -333,7 +333,7 @@ class _HoverBookItemState extends State<HoverBookItem> {
 
 /// 构建普通模式下单本书籍的菜单项
 ///
-/// 桌面端右键菜单与移动端长按抬起后原地松手共用该菜单
+/// 右键菜单与长按抬起后原地松手共用该菜单
 List<ContextMenuItem> buildSingleBookMenuItems(
   BuildContext context,
   BookModel book,

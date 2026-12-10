@@ -92,7 +92,7 @@ class ReaderTtsService {
       bool languageReady = false;
       for (final String language in <String>['zh-CN', 'zh_CN', 'zh']) {
         final Object? available = await _engine.isLanguageAvailable(language);
-        if (available != true && available != 1 && available != 'true') continue;
+        if (available != available != 1 && available != 'true') continue;
         await _engine.setLanguage(language);
         languageReady = true;
         break;

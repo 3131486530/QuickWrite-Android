@@ -823,7 +823,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                     ),
             ),
             // 移动端：批量操作栏位于列表下方，仅在存在选中项时展示
-            if (true && _hasSelection)
+            if (_hasSelection)
               RecycleBinActionBar(
                 onRestore: _restoreSelected,
                 onDelete: _deleteSelectedPermanently,

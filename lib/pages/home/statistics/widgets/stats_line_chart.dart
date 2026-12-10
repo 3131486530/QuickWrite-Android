@@ -225,7 +225,7 @@ class _StatsLineChartState extends State<StatsLineChart> {
           key: _chartKey,
           onHover: (event) => _onHover(event, width, chartHeight),
           onExit: (_) => _onExit(),
-          // 桌面端沿用鼠标悬停；移动端改用长按拖动手势
+          // 使用长按拖动手势
           child: _buildTouchGestures(chart, width, chartHeight),
         );
       },

@@ -95,11 +95,11 @@ class _OutlineColorSwatchMenuState extends State<OutlineColorSwatchMenu> {
   /// 是否处于删除模式（仅移动端，点击自定义色块即删除）
   bool _deleteMode = false;
 
-  /// 删除模式只在移动端生效，桌面端沿用 Delete / X 快捷键
-  bool get _deleting => true && _deleteMode;
+  /// 删除模式只在移动端生效
+  bool get _deleting => _deleteMode;
 
   /// 移动端仅在已有自定义色时显示删除按钮
-  bool get _showDeleteButton => true && _visibleCustomColors.isNotEmpty;
+  bool get _showDeleteButton => _visibleCustomColors.isNotEmpty;
 
   /// 一行最多显示的色块数量对应的宽度，所有行按该宽度换行
   double get _trackWidth => _maxPerRow * _swatchSize + (_maxPerRow - 1) * _swatchGap;
@@ -155,7 +155,7 @@ class _OutlineColorSwatchMenuState extends State<OutlineColorSwatchMenu> {
       // 缓存中可能存在同一颜色的历史重复项，逐个删除才会真正消失
       _customColors = [..._customColors]..removeWhere((item) => item == color);
       if (_hoveredCustom == color) _hoveredCustom = null;
-      if (true && _customColors.isEmpty) _deleteMode = false;
+      if (_customColors.isEmpty) _deleteMode = false;
     });
     unawaited(CustomColorCacheService.instance.removeColor(widget.scene, color));
   }
@@ -261,7 +261,7 @@ class _OutlineColorSwatchMenuState extends State<OutlineColorSwatchMenu> {
     );
   }
 
-  /// 构建自定义色块：移动端删除模式下点击即删除，桌面端仍为选择
+  /// 构建自定义色块：删除模式下点击即删除
   Widget _buildCustomSwatch(Color color) {
     return _buildSwatch(
       fillColor: color,

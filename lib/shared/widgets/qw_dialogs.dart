@@ -235,7 +235,7 @@ Future<T?> _showMobileFloatingPanel<T>({
 /// 移动端底部浮动面板外壳
 ///
 /// 由 [showDialogBase] 在移动端使用：从屏幕底部滑出、顶部圆角、带拖拽指示条，
-/// 标题栏与桌面端弹窗保持一致（标题、图标、副标题、右侧操作与关闭按钮），
+/// 标题栏与弹窗保持一致（标题、图标、副标题、右侧操作与关闭按钮），
 /// 内容区按 [adaptiveHeight] 决定自适应高度还是填满面板高度。
 class _MobileDialogSheet extends StatelessWidget {
   final String title;

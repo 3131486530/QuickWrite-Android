@@ -70,7 +70,7 @@ class TodayStatsCard extends StatelessWidget {
               ),
             ),
             const Divider(height: 24),
-            // 次要指标：移动端每项独占一行，桌面端两列并排
+            // 次要指标：每项独占一行
             ...(isMobile
                 ? _buildMobileMetrics(context, speed: speed, isTodaySelected: isTodaySelected)
                 : _buildDesktopMetrics(context, speed: speed, isTodaySelected: isTodaySelected)),
@@ -101,7 +101,7 @@ class TodayStatsCard extends StatelessWidget {
     return '全部为键盘输入';
   }
 
-  /// 构建桌面端次要指标：时长与速度两列并排，连续码字单独一行
+  /// 构建次要指标：时长与速度两列并排，连续码字单独一行
   List<Widget> _buildDesktopMetrics(
     BuildContext context, {
     required int speed,

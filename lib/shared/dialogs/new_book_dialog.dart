@@ -26,7 +26,7 @@ Future<void> showNewBookDialog(BuildContext context, {String groupId = ''}) {
     title: '新建作品',
     width: 560,
     height: 360,
-    // 移动端内容竖向排列、高度随内容变化，需启用自适应高度；桌面端保持固定高度
+    // 内容竖向排列、高度随内容变化，需启用自适应高度
     adaptiveHeight: true,
     content: _NewBookDialogContent(groupId: groupId),
   );
@@ -39,7 +39,7 @@ Future<void> showEditBookDialog(BuildContext context, BookModel book) {
     title: '修改信息',
     width: 560,
     height: 360,
-    // 移动端内容竖向排列、高度随内容变化，需启用自适应高度；桌面端保持固定高度
+    // 内容竖向排列、高度随内容变化，需启用自适应高度
     adaptiveHeight: true,
     content: _NewBookDialogContent(book: book),
   );
@@ -498,7 +498,6 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
             );
           }
 
-          // 桌面端：左侧封面 + 右侧输入框
           return Column(
             children: [
               // 主内容区域
@@ -528,7 +527,6 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
 
   /// 构建封面选择区域
   ///
-  /// 桌面端：固定宽度的封面预览框 + 下方「选择封面」按钮
   /// 移动端：封面等比缩小到与书架页封面相当的大小，水平居中，去掉按钮，改由点击封面本身选择封面
   Widget _buildCoverSection(ColorScheme colorScheme, double availableWidth) {
     // 移动端：封面宽度取内容区可用宽度的三分之一，
@@ -651,7 +649,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
 
   /// 构建输入区域（书名 + 简介）
   ///
-  /// 桌面端横向布局：简介输入框撑满封面右侧的剩余高度
+  /// 横向布局：简介输入框撑满封面右侧的剩余高度
   Widget _buildInputSection(ColorScheme colorScheme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

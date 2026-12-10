@@ -7,11 +7,10 @@ import 'package:quick_write/core/utils/code_line_selection_utils.dart';
 import 'package:quick_write/pages/workspace/reader/reading_mode_page.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 
-/// 桌面端阅读模式与章节正文复制入口
+/// 阅读模式与章节正文复制入口
 ///
-/// 移动端的这两个能力挂在工具栏与工具卡片上，桌面端原先没有对应入口；
+/// 这两个能力挂在工具栏与工具卡片上，
 /// 这里把它们收敛成与平台无关的函数，供工具栏、章节右键菜单等处调用。
-/// 只新增桌面端入口，不改动移动端已有的调用路径。
 
 /// 打开阅读模式
 ///

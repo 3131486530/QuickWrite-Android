@@ -187,7 +187,7 @@ class OutlineEditorSettingsCard extends StatelessWidget {
                   divisions: 20,
                   onChanged: (value) => settings.updateOutlineNodeSpacing(value, debounce: true),
                 ),
-                // 页面视图仅桌面端可用，移动端固定为默认表现
+                // 页面视图固定为默认表现
                 
                 _buildDivider(colorScheme),
                 _buildGroupLabel(context, '显示'),
@@ -217,7 +217,7 @@ class OutlineEditorSettingsCard extends StatelessWidget {
                   value: settings.outlineFocusModeEnabled,
                   onChanged: (value) => settings.updateOutlineFocusModeEnabled(value),
                 ),
-                // 底部快捷键提示仅桌面端可用，移动端没有物理键盘
+                // 底部快捷键提示没有物理键盘，保持隐藏
                 
               ],
             ),

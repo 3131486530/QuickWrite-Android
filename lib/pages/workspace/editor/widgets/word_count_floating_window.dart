@@ -93,7 +93,7 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
 
   @override
   Widget build(BuildContext context) {
-    // 移动端专属功能，桌面端不显示
+    // 移动端专属功能
     
     // 未开启时不显示
     if (!SettingsService.instance.wordCountFloatingEnabled) return const SizedBox.shrink();
