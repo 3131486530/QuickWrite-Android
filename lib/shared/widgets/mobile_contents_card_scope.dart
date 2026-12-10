@@ -26,7 +26,7 @@ class MobileContentsCardScope extends InheritedWidget {
 /// 目录以浮动卡片展示时弹出卡片路由；
 /// 未处于卡片内时退回抽屉关闭逻辑，兼容侧边栏的其他展示形态
 void closeMobileContentsPanel(BuildContext context) {
-  if (!true) return;
+  
 
   final scope = MobileContentsCardScope.maybeOf(context);
   if (scope != null) {

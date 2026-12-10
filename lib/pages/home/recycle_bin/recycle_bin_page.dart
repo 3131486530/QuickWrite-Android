@@ -779,7 +779,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         return Column(
           children: [
             // 页面标题：仅移动端展示，同时提供返回入口
-            if (true) _buildMobileHeader(context),
+            _buildMobileHeader(context),
             // 顶部：Tab 切换栏
             _buildTabBar(context),
             // 工具栏（仅在对应视图有数据时显示）
@@ -797,9 +797,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                 onDelete: _deleteSelectedPermanently,
                 onEmpty: _emptyRecycleBin,
                 // 移动端的 Tab 切换栏已标明当前视图，清空按钮无需再区分书籍与章节
-                emptyLabel: true
-                    ? '清空回收站'
-                    : (_currentTab == 0 ? '清空书籍回收站' : '清空章节回收站'),
+                emptyLabel: '清空回收站',
               ),
             // 内容区域
             Expanded(
@@ -874,7 +872,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
     ];
 
     // 移动端：Tab 切换栏占满整行，说明文字已移至页面标题下方
-    if (true) {
+    {
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
         child: SegmentedControl(

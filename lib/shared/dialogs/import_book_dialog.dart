@@ -149,7 +149,7 @@ class _ImportBookDialogContentState extends State<_ImportBookDialogContent> {
   /// 安卓端通过系统文件选择器获取 content:// 授权目录，
   /// 其他平台直接取可读写的真实路径。
   Future<ImportFolderSource?> _pickFolderSource() async {
-    if (true) {
+    {
       final picked = await AndroidNative.pickBookFolder();
       if (picked == null) return null;
       return SafFolderSource(treeUri: picked.treeUri, folderName: picked.name);

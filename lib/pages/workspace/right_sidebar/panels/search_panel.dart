@@ -387,7 +387,7 @@ class _SearchPanelState extends State<SearchPanel> {
   ) async {
     await provider.navigateToGlobalSearchResult(result, matchLine);
     if (!mounted) return;
-    if (true) {
+    {
       provider.closeRightSidebar();
     }
   }

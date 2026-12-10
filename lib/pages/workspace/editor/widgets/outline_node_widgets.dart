@@ -233,7 +233,7 @@ class OutlineNodeTile extends StatefulWidget {
     required double indentWidth,
     required double dotTextGapReduction,
   }) {
-    final int columnOffset = true ? -1 : 0;
+    final int columnOffset = -1;
     return (depth + 2 + columnOffset) * indentWidth - dotTextGapReduction;
   }
 
@@ -242,7 +242,7 @@ class OutlineNodeTile extends StatefulWidget {
   /// 圆点绘制在列 (depth + 1) 的中心，移动端整体左移一列；
   /// 左边缘取圆心横坐标减去圆点半径。
   static double dotLeftInsetForDepth(int depth, {required double indentWidth}) {
-    final int columnOffset = true ? -1 : 0;
+    final int columnOffset = -1;
     final double dotCenterX = (depth + 1 + columnOffset) * indentWidth + indentWidth / 2;
     return dotCenterX - OutlineConnectionMetrics.dotRadius;
   }
@@ -731,7 +731,7 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
           builder: (context, constraints) {
             // 缩放中心落在目标圆点上：横向取圆点所在列，纵向取行顶部（收起方向的上方）
             final int dotDepth = widget.foldTargetDotDepth ?? widget.depth;
-            final int columnOffset = true ? -1 : 0;
+            final int columnOffset = -1;
             final double dotCenterX = (dotDepth + 1 + columnOffset) * widget.indentWidth + widget.indentWidth / 2;
             final double rowWidth = constraints.maxWidth;
             final Alignment target = Alignment(rowWidth > 0 ? (dotCenterX / rowWidth) * 2 - 1 : -1.0, -1.0);
@@ -940,9 +940,7 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
                     : null,
                 // 桌面端屏蔽 TextField 原生右键菜单，改用自定义右键菜单；
                 // 移动端长按选中文字后弹出文字选择工具栏
-                contextMenuBuilder: true
-                    ? _buildMobileSelectionToolbar
-                    : (context, editableTextState) => const SizedBox.shrink(),
+                contextMenuBuilder: _buildMobileSelectionToolbar,
                 onChanged: widget.onChanged,
               ),
             ),
@@ -1053,7 +1051,7 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
     // 圆点中心在节点行内的坐标，与连接线绘制器使用同一坐标系
     final double dotCenterX = (widget.depth + 1 + columnOffset) * widget.indentWidth + widget.indentWidth / 2;
     final double dotCenterY =
-        _textLineHeight / 2 + OutlineConnectionMetrics.dotVerticalOffset - (true ? 2.0 : 0.0);
+        _textLineHeight / 2 + OutlineConnectionMetrics.dotVerticalOffset - (2.0);
 
     return Positioned(
       left: dotCenterX - hitSize / 2,
@@ -1062,7 +1060,7 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
       height: hitSize,
       child: MouseRegion(
         // 桌面端使用手型光标，提示圆点可交互；移动端不显示光标
-        cursor: true ? MouseCursor.defer : SystemMouseCursors.click,
+        cursor: MouseCursor.defer,
         onEnter: (_) => setState(() => _isDotHovered = true),
         onExit: (_) => setState(() => _isDotHovered = false),
         child: GestureDetector(

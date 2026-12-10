@@ -110,21 +110,8 @@ class _BookshelfPageState extends State<BookshelfPage> {
       body: Padding(
         // 桌面端左、上、下保持 32，右侧减小到 12，让滚动条更靠近窗体边框
         // 移动端四周统一 24，避免左右留白不对称
-        padding: true
-            ? const EdgeInsets.all(24)
-            : const EdgeInsets.only(left: 32, top: 32, bottom: 32, right: 12),
-        child: true
-            ? booksGrid
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start, // 顶部对齐
-                children: [
-                  // 左侧大封面
-                  Flexible(flex: 0, child: RecentBookPanel(recentBook: recentBook)),
-                  const SizedBox(width: 36),
-                  // 右侧网格
-                  Expanded(child: booksGrid),
-                ],
-              ),
+        padding: const EdgeInsets.all(24),
+        child: booksGrid,
       ),
     );
   }

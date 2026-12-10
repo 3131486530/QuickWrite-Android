@@ -491,7 +491,7 @@ class _EditorContainerState extends State<EditorContainer> {
 
     // 查找替换浮窗的顶部偏移量
     // 移动端紧贴编辑器顶部（标签栏下方）；桌面端保留间距。大纲模式需下移至顶部工具栏下方，避免遮挡操作按钮
-    final double baseTop = true ? 0.0 : 6.0;
+    final double baseTop = 0.0;
     final double findReplaceTop = (currentTab?.usesOutlineEditor ?? false)
         ? OutlineEditorTopBar.height + baseTop
         : baseTop;
@@ -558,8 +558,8 @@ class _EditorContainerState extends State<EditorContainer> {
               if (workspaceProvider.isFindReplaceVisible)
                 Positioned(
                   // 移动端左右贴边铺满屏幕宽度，桌面端保持右侧留白
-                  left: true ? 0 : null,
-                  right: true ? 0 : 16,
+                  left: 0,
+                  right: 0,
                   top: findReplaceTop,
                   child: FindReplaceBar(
                     key: const ValueKey('find_replace_bar'),

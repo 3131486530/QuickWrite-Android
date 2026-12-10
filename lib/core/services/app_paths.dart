@@ -159,11 +159,11 @@ class AppPaths {
   /// 当前平台使用的配置文件完整路径
   String get configFilePath {
     _assertInitialized();
-    return true ? mobileConfigFilePath : desktopConfigFilePath;
+    return mobileConfigFilePath;
   }
 
   /// 当前平台使用的配置文件名
-  String get configFileName => true ? mobileConfigFileName : desktopConfigFileName;
+  String get configFileName => mobileConfigFileName;
 
   /// 敏感词词库文件完整路径
   ///

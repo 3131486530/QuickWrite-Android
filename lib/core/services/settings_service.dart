@@ -66,9 +66,7 @@ class SettingsService extends ChangeNotifier {
   /// 当前平台的默认设置
   ///
   /// 移动端与桌面端存在少量默认值差异（如大纲编辑器左右边距）
-  static AppSettings get _platformDefaults => true
-      ? AppSettings.mobileDefaults
-      : AppSettings.defaults;
+  static AppSettings get _platformDefaults => AppSettings.mobileDefaults;
 
   /// 获取当前设置（只读）
   AppSettings get settings => _settings;
@@ -564,7 +562,7 @@ class SettingsService extends ChangeNotifier {
   /// 获取是否开启纸张模式
   /// 移动端不提供纸张模式，始终返回关闭
   bool get isPageViewEnabled =>
-      true ? false : _settings.isPageViewEnabled;
+      false;
 
   /// 获取滚动条是否常驻显示
   bool get scrollbarAlwaysVisible => _settings.scrollbarAlwaysVisible;
@@ -604,7 +602,7 @@ class SettingsService extends ChangeNotifier {
   /// 获取大纲编辑器页面视图模式
   /// 移动端不提供页面视图设置，始终返回默认模式
   String get outlinePageViewMode =>
-      true ? 'default' : _settings.outlinePageViewMode;
+      'default';
 
   /// 获取是否显示大纲编辑器底部的快捷键提示
   bool get outlineBottomHintEnabled => _settings.outlineBottomHintEnabled;
@@ -930,7 +928,7 @@ class SettingsService extends ChangeNotifier {
   /// 获取是否开启自动保存
   /// 移动端没有保存按钮，自动保存必须常开，始终返回开启
   bool get autoSaveEnabled =>
-      true ? true : _settings.autoSaveEnabled;
+      true;
 
   /// 获取是否开启自动备份
   bool get autoBackupEnabled => _settings.autoBackupEnabled;
@@ -971,7 +969,7 @@ class SettingsService extends ChangeNotifier {
   /// 获取预览模式是否启用
   /// 移动端不提供预览模式，始终返回关闭
   bool get previewModeEnabled =>
-      true ? false : _settings.previewModeEnabled;
+      false;
 
   /// 获取移动端快捷输入栏是否启用
   bool get quickInputBarEnabled => _settings.quickInputBarEnabled;

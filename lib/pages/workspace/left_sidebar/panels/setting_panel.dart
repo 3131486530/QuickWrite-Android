@@ -1447,7 +1447,7 @@ class _SettingPanelState extends State<SettingPanel>
   void _openSetting(BuildContext context, SettingItemModel item) {
     // 移动端：点击设定的第一时间收输入法，再关闭目录浮层，
     // 避免目录项取焦与编辑器取焦把键盘拉起又收起
-    if (true) {
+    {
       unawaited(dismissSoftKeyboardBeforeContentsSwitch());
     }
 

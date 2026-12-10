@@ -475,7 +475,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
           final double availableWidth = constraints.maxWidth;
 
           // 移动端：居中封面、书名、简介自上而下竖向排列
-          if (true) {
+          {
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -533,7 +533,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
   Widget _buildCoverSection(ColorScheme colorScheme, double availableWidth) {
     // 移动端：封面宽度取内容区可用宽度的三分之一，
     // 与书架页每行三列时单本书的封面视觉大小相当
-    if (true) {
+    {
       final double coverWidth = availableWidth / 3;
 
       // 竖向排列下封面单独占一行，水平居中显示
@@ -598,7 +598,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
       return _buildCoverPlaceholder(
         colorScheme,
         icon: Icons.image_outlined,
-        hint: true ? '点击选择封面' : null,
+        hint: '点击选择封面',
       );
     }
 
@@ -628,7 +628,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
     required IconData icon,
     String? hint,
   }) {
-    final double iconSize = true ? 32 : 48;
+    final double iconSize = 32;
     final Color placeholderColor = colorScheme.onSurface.withValues(alpha: 0.3);
 
     return Center(

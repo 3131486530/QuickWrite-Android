@@ -133,7 +133,7 @@ class OverviewCard extends StatelessWidget {
         Text(
           value,
           // 移动端列宽较窄，数值字号适当收小以保证完整显示
-          style: (true ? context.titleMedium : context.titleLarge)
+          style: (context.titleMedium)
               ?.copyWith(fontWeight: FontWeight.bold),
           textAlign: TextAlign.center,
           maxLines: 1,

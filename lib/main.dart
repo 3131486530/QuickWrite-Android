@@ -30,7 +30,7 @@ void main(List<String> args) async {
 
   // 移动端开启边到边显示：应用界面延伸到状态栏与系统导航栏后方，
   // 由各页面通过安全区避开系统栏，保证系统栏与界面颜色统一
-  if (true) {
+  {
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
 

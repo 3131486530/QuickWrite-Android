@@ -50,7 +50,7 @@ class SettingInputTile extends StatelessWidget {
     final effectiveAccent = accentColor ?? colorScheme.primary;
 
     // 移动端：标题行与输入框上下排列，输入框自适应卡片宽度
-    if (true) {
+    {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         child: Column(

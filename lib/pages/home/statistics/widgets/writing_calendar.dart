@@ -47,7 +47,7 @@ class WritingCalendar extends StatelessWidget {
   /// 日期格子的高度
   ///
   /// 移动端每列变窄且纵向空间紧张，适当压缩格子高度。
-  static double get _cellHeight => true ? 52 : 58;
+  static double get _cellHeight => 52;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +198,7 @@ class WritingCalendar extends StatelessWidget {
     ColorScheme colorScheme,
   ) {
     // 移动端每列宽度有限，收窄格子左右的留白，避免字数被挤压换行
-    final double cellPadding = true ? 2 : 6;
+    final double cellPadding = 2;
 
     final rows = <Widget>[];
     for (int i = 0; i < days.length; i += 7) {
@@ -301,7 +301,7 @@ class WritingCalendar extends StatelessWidget {
             Text(
               '${date.day}',
               style: context.bodyMedium?.copyWith(
-                fontSize: true ? 13 : 14,
+                fontSize: 13,
                 fontWeight: isSelected || isToday ? FontWeight.bold : FontWeight.normal,
                 color: dayColor,
               ),

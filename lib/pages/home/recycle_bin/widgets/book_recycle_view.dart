@@ -51,8 +51,8 @@ class BookRecycleView extends StatelessWidget {
       padding: EdgeInsets.only(
         top: 8,
         bottom: 24,
-        left: true ? 20 : 32,
-        right: true ? 20 : 32,
+        left: 20,
+        right: 20,
       ),
       itemCount: recycledBooks.length,
       itemBuilder: (context, index) {

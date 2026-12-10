@@ -225,7 +225,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
       ),
     );
     // 冒烟测试下展开右侧设置面板，便于截图核验桌面端设置项
-    if (true) return;
+    return;
     if (!provider.isRightSidebarExpanded ||
         provider.rightSidebarType != RightSidebarType.other) {
       provider.toggleRightSidebar(RightSidebarType.other);
@@ -255,7 +255,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   void didChangeMetrics() {
     super.didChangeMetrics();
     // 工作台布局只在移动端跟踪软键盘
-    if (!true) return;
+    
     // 度量变化当帧布局尚未完成，键盘高度需等布局结束后读取
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -290,7 +290,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   @override
   Widget build(BuildContext context) {
     // 移动端采用编辑区全屏 + 左右抽屉的布局
-    if (true) {
+    {
       return _buildMobileLayout(context);
     }
 

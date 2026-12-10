@@ -116,11 +116,7 @@ class _OtherPanelState extends State<OtherPanel> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // 保存设置区块（移动端自动保存常开，不提供该设置项）
-                  if (!true) ...[
-                    _buildSaveSettingsSection(context, autoSaveEnabled),
-
-                    const SizedBox(height: 20),
-                  ],
+                  
                   
                   // 备份设置区块（「其他」入口下隐藏）
                   if (widget.scope != OtherPanelScope.editor)
@@ -147,7 +143,7 @@ class _OtherPanelState extends State<OtherPanel> {
                   ],
 
                   // 输入习惯设置区块（桌面端专属，「备份设置」入口下隐藏）
-                  if (!true && widget.scope != OtherPanelScope.backup) ...[
+                  if (false && widget.scope != OtherPanelScope.backup) ...[
                     const SizedBox(height: 20),
                     _buildInputHabitSection(context, pairedSymbolEnterJumpEnabled),
                   ],
@@ -392,18 +388,7 @@ class _OtherPanelState extends State<OtherPanel> {
           ),
         ],
         // 纸张模式背景淡化开关（移动端不提供纸张模式，隐藏此项）
-        if (!true) ...[
-          const SettingDivider(),
-          SwitchSettingItem(
-            icon: MaterialIcons.ink_eraser,
-            label: '纸张模式背景淡化',
-            value: settings.dimPaperBackground,
-            onChanged: (value) {
-              settings.updateDimPaperBackground(value);
-              setState(() {});
-            },
-          ),
-        ],
+        
       ],
     );
   }
@@ -470,16 +455,7 @@ class _OtherPanelState extends State<OtherPanel> {
           },
         ),
         // 预览模式开关（移动端不提供预览模式，隐藏此项）
-        if (!true)
-          SwitchSettingItem(
-            icon: Icons.visibility_outlined,
-            label: '预览模式',
-            value: previewModeEnabled,
-            onChanged: (value) {
-              SettingsService.instance.updatePreviewModeEnabled(value);
-              setState(() {});
-            },
-          ),
+        
       ],
     );
   }

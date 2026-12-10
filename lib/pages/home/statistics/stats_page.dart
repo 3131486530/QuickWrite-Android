@@ -79,9 +79,7 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
     final bookshelf = context.watch<BookshelfProvider>();
 
     // 桌面端为多列并排布局，移动端窄屏改为单列纵向排布
-    return true
-        ? _buildMobileLayout(context, statsProvider, bookshelf)
-        : _buildDesktopLayout(context, statsProvider, bookshelf);
+    return _buildMobileLayout(context, statsProvider, bookshelf);
   }
 
   /// 桌面端布局：顶部工具栏 + 左右并排的统计区块

@@ -93,7 +93,7 @@ class StatsChartCard extends StatelessWidget {
   Widget _buildEmptyState(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return SizedBox(
-      height: true ? 180 : 220,
+      height: 180,
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,

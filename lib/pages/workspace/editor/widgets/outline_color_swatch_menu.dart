@@ -265,7 +265,7 @@ class _OutlineColorSwatchMenuState extends State<OutlineColorSwatchMenu> {
   Widget _buildCustomSwatch(Color color) {
     return _buildSwatch(
       fillColor: color,
-      tooltip: true ? null : '按下 Delete 或 X 删除',
+      tooltip: null,
       selected: !widget.isMixed && widget.currentColor == color && !_deleting,
       onTap: _deleting ? () => _deleteCustom(color) : () => _selectColor(color),
       deletable: true,

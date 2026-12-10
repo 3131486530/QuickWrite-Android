@@ -612,7 +612,7 @@ class OutlineEditorState extends State<OutlineEditor>
   void didChangeMetrics() {
     super.didChangeMetrics();
     // 仅移动端需要处理软键盘收起
-    if (!true) return;
+    
     // 度量变化当帧布局尚未完成，键盘高度需等布局结束后读取
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -1622,7 +1622,7 @@ class OutlineEditorState extends State<OutlineEditor>
       return;
     }
 
-    final bool focused = !true && widget.isActive;
+    final bool focused = false && widget.isActive;
     if (!focused) {
       // 不获取焦点时也按目标节点居中，避免停留在定位过程中的偏下位置
       _centerOpeningAnchorInViewport(nodeId);
@@ -4114,7 +4114,7 @@ class OutlineEditorState extends State<OutlineEditor>
       _reorderNodeId = nodeId;
       _reorderTarget = null;
     });
-    if (true) HapticFeedback.mediumImpact();
+    HapticFeedback.mediumImpact();
   }
 
   /// 圆点拖拽移动：刷新落点，并在指针进入视口上下边缘时自动滚动
@@ -8311,7 +8311,7 @@ class OutlineEditorState extends State<OutlineEditor>
     // 桌面端支持从文本内拖拽选择文字、从空白或连接线区域拖拽框选多个节点；
     // 移动端禁用，避免手指滑动屏幕滚动时误触发节点选区，
     // 选区仅交由各节点输入框自身的原生选区逻辑处理
-    final bool enableEditorSelection = !true;
+    final bool enableEditorSelection = false;
 
     return Container(
       color: editorAreaColor,
@@ -8440,7 +8440,7 @@ class OutlineEditorState extends State<OutlineEditor>
         _buildReorderPointerDot(colorScheme, editorBackgroundColor),
         // 底部快捷键提示：仅桌面端且设置中开启时显示
         // 移动端没有物理键盘，隐藏提示，底部预留高度保持为 0
-        if (!true && SettingsService.instance.outlineBottomHintEnabled)
+        if (false && SettingsService.instance.outlineBottomHintEnabled)
           _buildBottomHint(colorScheme: colorScheme),
         // 快捷键列表面板：浮动在编辑器右侧，覆盖滚动条，不受内容滚动影响
         if (_isShortcutPanelVisible)
@@ -8544,7 +8544,7 @@ class OutlineEditorState extends State<OutlineEditor>
       ),
     );
 
-    if (true) return scrollContent;
+    return scrollContent;
     return Scrollbar(
       key: _scrollbarKey,
       controller: _scrollController,
@@ -8737,7 +8737,7 @@ class OutlineEditorState extends State<OutlineEditor>
     // 文本区尚未构建时退回按节点行左边缘估算
     final Rect? tileRect = _nodeTileGlobalRect(nodeId);
     if (tileRect == null) return null;
-    final int columnOffset = true ? -1 : 0;
+    final int columnOffset = -1;
     return tileRect.left + 8 + (depth + 1 + columnOffset) * _indentWidth + _indentWidth / 2;
   }
 
@@ -8781,7 +8781,7 @@ class OutlineEditorState extends State<OutlineEditor>
     // 大纲标题距内容区左侧的内缩量：与一级节点的圆点左对齐；
     // 桌面端由滚动容器统一施加左右边距，移动端边距由节点行自身承担，故需额外计入
     final double titleLeftPadding = 2.0 +
-        (true ? metrics.horizontalPadding : 0.0) +
+        (metrics.horizontalPadding) +
         OutlineNodeTile.dotLeftInsetForDepth(0, indentWidth: _indentWidth);
 
     final Widget? titleSliver = _buildTitleSliver(
@@ -8837,7 +8837,7 @@ class OutlineEditorState extends State<OutlineEditor>
     // 记录底边距，供聚焦、定位节点时作为底部安全间距使用
     _bottomContentPadding = bottomPadding;
     // 底部快捷键提示的预留高度：提示关闭或移动端不显示时不预留
-    final double bottomHintHeight = (!true && settings.outlineBottomHintEnabled)
+    final double bottomHintHeight = (false && settings.outlineBottomHintEnabled)
         ? _bottomHintHeight
         : 0.0;
     // 记录进入滚动内容的底部预留高度，供列表末尾节点的定位使用
@@ -8892,7 +8892,7 @@ class OutlineEditorState extends State<OutlineEditor>
           return !onEditingNote && !_isPositionOnNodeTable(position);
         },
         onDismissed: _handleContextMenuDismissed,
-        enableMobileLongPress: !true,
+        enableMobileLongPress: false,
         child: _buildNodeTile(
           displayRows[index],
           activeNodeId: activeNodeId,

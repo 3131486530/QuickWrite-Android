@@ -404,16 +404,7 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
                         ),
                         // 移动端不提供纸张模式：SettingsService 在移动端读取该设置恒为关闭，
                         // 展示出来会是点击无效果的开关，因此仅在桌面端显示
-                        if (!true) ...[
-                          const SizedBox(height: 10),
-                          _buildSwitchRow(
-                            icon: Icons.description_outlined,
-                            label: '纸张模式',
-                            value: SettingsService.instance.isPageViewEnabled,
-                            onChanged: (value) =>
-                                SettingsService.instance.updateIsPageViewEnabled(value),
-                          ),
-                        ],
+                        
                         // 显示：行间线条与高亮效果
                         _buildDivider(colorScheme),
                         _buildGroupLabel('显示', colorScheme),

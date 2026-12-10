@@ -55,7 +55,7 @@ final GoRouter appRouter = GoRouter(
         );
 
         // 移动端：工作台无过渡动画，从书架点击小说直接切换到编辑界面
-        if (true) {
+        {
           return NoTransitionPage(
             key: state.pageKey,
             child: page,

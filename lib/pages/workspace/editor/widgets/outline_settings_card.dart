@@ -188,17 +188,7 @@ class OutlineEditorSettingsCard extends StatelessWidget {
                   onChanged: (value) => settings.updateOutlineNodeSpacing(value, debounce: true),
                 ),
                 // 页面视图仅桌面端可用，移动端固定为默认表现
-                if (!true) ...[
-                  _buildDivider(colorScheme),
-                  _buildGroupLabel(context, '页面视图'),
-                  const SizedBox(height: _labelSpacing),
-                  SegmentedControl(
-                    labels: const ['自适应', '默认', '纸张'],
-                    selectedIndex: selectedIndex,
-                    onChanged: (index) =>
-                        SettingsService.instance.updateOutlinePageViewMode(_pageViewModes[index]),
-                  ),
-                ],
+                
                 _buildDivider(colorScheme),
                 _buildGroupLabel(context, '显示'),
                 const SizedBox(height: _labelSpacing),
@@ -228,16 +218,7 @@ class OutlineEditorSettingsCard extends StatelessWidget {
                   onChanged: (value) => settings.updateOutlineFocusModeEnabled(value),
                 ),
                 // 底部快捷键提示仅桌面端可用，移动端没有物理键盘
-                if (!true) ...[
-                  const SizedBox(height: _rowSpacing),
-                  _buildSwitchRow(
-                    context,
-                    icon: Icons.keyboard_outlined,
-                    label: '底部快捷键提示',
-                    value: settings.outlineBottomHintEnabled,
-                    onChanged: (value) => settings.updateOutlineBottomHintEnabled(value),
-                  ),
-                ],
+                
               ],
             ),
           );

@@ -69,7 +69,7 @@ class RecycleBinToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 移动端：仅保留全选、选中数量与清空按钮，批量操作按钮交由列表下方的操作栏承载
-    if (true) {
+    {
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
         child: Row(

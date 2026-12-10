@@ -122,9 +122,7 @@ class OutlineEditorTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       // 移动端取消右侧留白，让操作图标贴近屏幕右边缘
-      padding: true
-          ? const EdgeInsets.fromLTRB(12, 8, 2, 8)
-          : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 2, 8),
       decoration: BoxDecoration(
         color: backgroundColor,
         // border: Border(bottom: BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.5))),
@@ -132,10 +130,7 @@ class OutlineEditorTopBar extends StatelessWidget {
       child: Row(
         children: [
           // 标题图标：移动端格式设置卡片已并入同一入口，这里不再重复展示编辑器标识
-          if (!true) ...[
-            Icon(Icons.account_tree_outlined, size: 18, color: colorScheme.primary),
-            const SizedBox(width: 8),
-          ],
+          
           // 标题区域：未进入主题时显示编辑器名称，进入主题后显示层级面包屑
           Expanded(
             child: Row(
@@ -157,15 +152,7 @@ class OutlineEditorTopBar extends StatelessWidget {
                   ),
                 const SizedBox(width: 2),
                 // 设置入口：桌面端在标题后提供齿轮图标；移动端这些设置已并入顶栏格式设置卡片
-                if (!true)
-                  _buildIconButton(
-                    key: settingsButtonKey,
-                    icon: Icons.settings_outlined,
-                    tooltip: '设置',
-                    onTap: onOpenSettings,
-                    isSelected: isSettingsCardVisible,
-                    showSelectedBackground: false,
-                  ),
+                
               ],
             ),
           ),
@@ -196,15 +183,7 @@ class OutlineEditorTopBar extends StatelessWidget {
             const SizedBox(width: 4),
             // 入口开关：与节点操作按钮以分隔线区分开
             // 桌面端提供快捷键查阅入口，移动端没有物理键盘，改为提供批量选择入口
-            if (!true)
-              _buildIconButton(
-                icon: Icons.keyboard_outlined,
-                tooltip: '快捷键',
-                onTap: onToggleShortcutPanel,
-                isSelected: isShortcutPanelVisible,
-              )
-            else
-              _buildIconButton(icon: Icons.checklist_rounded, tooltip: '批量选择', onTap: onEnterBatchMode),
+            
             const SizedBox(width: 6),
             _buildVerticalDivider(),
             const SizedBox(width: 6),
@@ -516,7 +495,7 @@ class OutlineTitleField extends StatelessWidget {
         final Color titleColor = dimTitle
             ? baseTitleColor.withValues(alpha: baseTitleColor.a * RichTextEditingController.dimmedOpacity)
             : baseTitleColor;
-        final double titleBottomInset = true ? 12 : 20;
+        final double titleBottomInset = 12;
         final EdgeInsets titlePadding = EdgeInsets.only(
           left: titleLeftAligned ? leftPadding : 12,
           right: titleLeftAligned ? 8 : 12,
@@ -610,7 +589,7 @@ class OutlineTopicTitleLabel extends StatelessWidget {
 
         return Padding(
           // 右侧留白与节点内容保持一致，底部留白分隔标题与第一个节点
-          padding: EdgeInsets.only(left: leftPadding, right: 8, bottom: true ? 12 : 20),
+          padding: EdgeInsets.only(left: leftPadding, right: 8, bottom: 12),
           // 纯标签不可编辑、不可选中，长文本按单行省略
           child: Text(node.text, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
         );

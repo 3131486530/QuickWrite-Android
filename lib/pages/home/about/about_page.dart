@@ -137,7 +137,7 @@ class AboutPage extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         // 内容区为 Stack 的非定位子项，移动端将其居中，桌面端保持靠左与插图并排
-        alignment: true ? Alignment.center : AlignmentDirectional.topStart,
+        alignment: Alignment.center,
         children: [
           // 顶部主色光晕，为标识区增加视觉重量
           Positioned(
@@ -157,24 +157,13 @@ class AboutPage extends StatelessWidget {
             ),
           ),
           // 右侧插图：叠在面板之上，不参与内容排布，不影响原有布局；移动端屏幕较窄，隐藏该插图
-          if (!true)
-            Positioned(
-              right: 28,
-              top: 0,
-              bottom: 0,
-              width: 500,
-              child: IgnorePointer(
-                child: Center(
-                  child: Image.asset(_heroImage, fit: BoxFit.contain),
-                ),
-              ),
-            ),
+          
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
             child: _buildHeroInfo(context),
           ),
           // 移动端：面板左上角提供返回入口，返回进入关于页面前的上一级页面
-          if (true) Positioned(top: 12, left: 12, child: _buildBackButton(context)),
+          Positioned(top: 12, left: 12, child: _buildBackButton(context)),
         ],
       ),
     );
@@ -383,8 +372,7 @@ class AboutPage extends StatelessWidget {
         const SizedBox(height: 20),
 
         // 直接依赖清单：移动端一行一项、宽度撑满可用区域；桌面端为固定宽度卡片自动换行
-        if (true)
-          Column(
+        Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var index = 0; index < _dependencies.length; index++) ...[
@@ -429,7 +417,7 @@ class AboutPage extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
-      width: true ? null : 210,
+      width: null,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLowest,

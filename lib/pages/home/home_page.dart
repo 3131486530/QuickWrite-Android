@@ -59,9 +59,7 @@ class _HomePageState extends State<HomePage> {
     return ChangeNotifierProvider(
       create: (context) => CloudSyncProvider(),
       // 移动端采用底部导航栏，桌面端保留固定侧边栏
-      child: true
-          ? const _CompactHomeShell()
-          : const _DesktopHomeShell(),
+      child: const _CompactHomeShell(),
     );
   }
 }

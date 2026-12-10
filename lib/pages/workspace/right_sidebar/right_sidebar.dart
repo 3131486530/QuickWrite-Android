@@ -201,7 +201,7 @@ class _RightSidebarState extends State<RightSidebar>
     return Container(
       height: 40,
       // 移动端抽屉为标题留出更多左边距，桌面端保持原有留白
-      padding: EdgeInsets.only(left: true ? 16 : 8, right: 8),
+      padding: EdgeInsets.only(left: 16, right: 8),
       // 直接使用 Row，自动填充父容器宽度，实现自适应
       child: Row(
         children: [
@@ -282,8 +282,8 @@ class _RightSidebarState extends State<RightSidebar>
             },
             borderRadius: BorderRadius.circular(6),
             // 移动端的按压反馈由按钮底色呈现，屏蔽墨迹效果；桌面端保留主题默认的悬停与按压效果
-            highlightColor: true ? Colors.transparent : null,
-            splashColor: true ? Colors.transparent : null,
+            highlightColor: Colors.transparent,
+            splashColor: Colors.transparent,
             child: ValueListenableBuilder<bool>(
               valueListenable: _closeButtonPressed,
               builder: (context, pressed, child) => Container(
@@ -315,7 +315,7 @@ class _RightSidebarState extends State<RightSidebar>
   ///
   /// 按压反馈仅用于移动端，桌面端沿用主题默认的悬停与按压效果
   void _setCloseButtonPressed(bool pressed) {
-    if (!true || _closeButtonPressed.value == pressed) return;
+    if (false || _closeButtonPressed.value == pressed) return;
     _closeButtonPressed.value = pressed;
   }
 
@@ -323,7 +323,7 @@ class _RightSidebarState extends State<RightSidebar>
   ///
   /// 反馈保留片刻再清除，使其在抽屉收起动画开始后仍可被看到
   void _scheduleCloseButtonFeedbackClear() {
-    if (!true) return;
+    
     _closeButtonFeedbackTimer?.cancel();
     _closeButtonFeedbackTimer = Timer(const Duration(milliseconds: 150), () {
       if (!mounted) return;
@@ -445,7 +445,7 @@ class _RightSidebarState extends State<RightSidebar>
       case RightSidebarType.other:
         // 其他设置面板：桌面端展示全部区块；移动端由「其他」入口进入，仅展示编辑器设置区块
         return OtherPanel(
-          scope: true ? OtherPanelScope.editor : OtherPanelScope.all,
+          scope: OtherPanelScope.editor,
         );
       case RightSidebarType.backup:
         // 备份设置面板：移动端「备份设置」入口进入，仅展示备份设置区块

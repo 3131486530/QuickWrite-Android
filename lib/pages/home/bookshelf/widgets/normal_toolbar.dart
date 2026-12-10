@@ -24,12 +24,10 @@ class NormalToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 移动端屏幕较窄，操作按钮由悬浮按钮组承载，工具栏只保留分组选择器
-    final bool showActions = !true;
+    final bool showActions = false;
 
     return Padding(
-      padding: true
-          ? const EdgeInsets.only(right: 32)
-          : const EdgeInsets.only(left: 12, right: 32),
+      padding: const EdgeInsets.only(right: 32),
       child: Row(
         children: [
           // 分组选择器

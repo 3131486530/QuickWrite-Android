@@ -315,7 +315,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
   ///
   /// 桌面端使用完整工具栏，移动端宽度有限，改用只保留选中数量与全选切换的精简工具栏
   Widget _buildBatchToolbar() {
-    if (true) {
+    {
       return MobileBatchToolbar(
         selectedCount: _selectedBookUuids.length,
         isAllSelected: _isAllSelected,
@@ -369,7 +369,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
   /// 记录抬起的位置与对应书籍索引，并给出轻震动反馈；
   /// 松手时若几乎未移动，[_handleMobileLiftEnd] 会据此弹出右键菜单
   void _handleMobileLiftStart(int index) {
-    if (!true) return;
+    
     // 抬起时的轻震动反馈
     HapticFeedback.mediumImpact();
     _mobileLiftIndex = index;
@@ -386,7 +386,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
     _mobileLiftIndex = null;
     _mobileLiftPosition = null;
 
-    if (!true) return;
+    
     if (liftIndex == null || liftPosition == null) return;
     // 位移超过阈值：说明在拖动排序，不弹菜单
     if (_primaryPointerMaxMove > _mobileLongPressMaxMove) return;
@@ -509,9 +509,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
                       scrollController: _gridScrollController,
                       // 移动端长按抬起需按住一段时间，避免手指刚落就拖起影响滑动屏幕；
                       // 桌面端保持原有立即拖动行为
-                      longPressDelay: true
-                          ? _mobileLongPressDelay
-                          : Duration.zero,
+                      longPressDelay: _mobileLongPressDelay,
                       // 接管被拖起时的反馈样式
                       dragChildBoxDecoration: BoxDecoration(
                         // 保持和卡片一样的圆角
@@ -714,7 +712,7 @@ class _BookGridMetrics {
     bool reserveFloatingActions = true,
   }) {
     // 移动端：一行至少放下三本书，并按实际列数均分可用宽度
-    if (true) {
+    {
       final crossAxisCount = math.max(
         3,
         (availableWidth / _mobileIdealItemWidth).floor(),

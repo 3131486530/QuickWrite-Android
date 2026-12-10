@@ -2054,7 +2054,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     required bool hasOverflow,
   }) {
     // 桌面端在内容下方预留滚动条的位置，避免手柄压住最后一行文字
-    final bool reserveScrollbar = hasOverflow && !true;
+    final bool reserveScrollbar = hasOverflow && false;
     final double scrollbarGutter =
         reserveScrollbar ? editorScrollbarThickness + _scrollbarGap : 0.0;
 
@@ -2068,7 +2068,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
       ),
     );
 
-    if (true) {
+    {
       return SizedBox(width: viewportWidth, child: scrollView);
     }
 

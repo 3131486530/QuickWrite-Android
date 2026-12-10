@@ -596,10 +596,7 @@ class OutlineKeywordHoverCard extends StatelessWidget {
           child: Row(
             children: [
               // 移动端没有键盘修饰键，仅展示跳转提示
-              if (!true) ...[
-                _buildKeyCap(colorScheme),
-                const SizedBox(width: 7),
-              ],
+              
               Text(
                 '点击跳转到该节点',
                 style: TextStyle(

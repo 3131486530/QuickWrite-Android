@@ -170,10 +170,8 @@ class _GroupHeaderState extends State<GroupHeader> {
                                 highlightColor: colorScheme.onSurfaceVariant
                                     .withValues(alpha: 0.12),
                                 // 移动端无悬停状态，点击时用与悬停一致的底色扩散反馈弥补点击反馈的缺失
-                                splashColor: true
-                                    ? colorScheme.onSurfaceVariant
-                                        .withValues(alpha: 0.08)
-                                    : Colors.transparent,
+                                splashColor: colorScheme.onSurfaceVariant
+                                        .withValues(alpha: 0.08),
                                 borderRadius: BorderRadius.circular(28),
                                 child: Center(
                                   child: Icon(
@@ -216,10 +214,8 @@ class _GroupHeaderState extends State<GroupHeader> {
                                     highlightColor: colorScheme.onSurfaceVariant
                                         .withValues(alpha: 0.12),
                                     // 移动端无悬停状态，点击时用与悬停一致的底色扩散反馈弥补点击反馈的缺失
-                                    splashColor: true
-                                        ? colorScheme.onSurfaceVariant
-                                            .withValues(alpha: 0.08)
-                                        : Colors.transparent,
+                                    splashColor: colorScheme.onSurfaceVariant
+                                            .withValues(alpha: 0.08),
                                     borderRadius: BorderRadius.circular(28),
                                     child: Center(
                                       child: Icon(

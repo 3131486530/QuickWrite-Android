@@ -156,7 +156,7 @@ class ExportSaverService {
   /// 兜底。此前取消与不可用都映射成 null，用户取消后会被再弹一次保存框，
   /// 几十兆的导出包还要整包读进内存。
   Future<String?> _tryNativeSave(File file, String fileName) async {
-    if (!true) return null;
+    
     final isZip = fileName.toLowerCase().endsWith('.zip');
     final mime = isZip ? 'application/zip' : 'application/octet-stream';
     try {
