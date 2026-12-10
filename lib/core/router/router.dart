@@ -3,8 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
-import 'package:quick_write/core/services/multi_window_service.dart';
-import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/pages/home/home_page.dart';
 import 'package:quick_write/pages/workspace/workspace_page.dart';
@@ -79,27 +77,5 @@ final GoRouter appRouter = GoRouter(
       },
     ),
   ],
-  
-  // 重定向逻辑：当需要在新窗口打开工作台时，阻止路由跳转
-  redirect: (context, state) {
-    // 检查是否是要跳转到工作台页面
-    if (state.matchedLocation.startsWith('/workspace/')) {
-      // 检查是否应该在新窗口中打开
-      final openInNewWindow = SettingsService.instance.openWorkspaceInNewWindow;
-      
-      if (openInNewWindow) {
-        // 提取 bookId
-        final segments = state.matchedLocation.split('/');
-        if (segments.length >= 3) {
-          final bookId = segments[2];
-          // 在新窗口中打开工作台
-          MultiWindowService.instance.openWorkspaceWindow(bookId);
-        }
-        // 重定向回根路径，阻止页面跳转动画
-        return '/';
-      }
-    }
-    // 不需要重定向
-    return null;
-  },
+
 );

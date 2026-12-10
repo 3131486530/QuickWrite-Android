@@ -38,29 +38,6 @@ class PlatformCapabilities {
 
   // ================= 平台能力 =================
 
-  /// 是否支持多窗口工作台；仅 Windows 开放，Linux/macOS 暂禁用
-  static bool get supportsMultiWindow => isWindows;
-
-  /// Linux 会话是否运行在 Wayland 下
-  ///
-  /// Wayland 不允许客户端自行定位窗口：gtk_window_move 无效，
-  /// gtk_window_get_position 恒返回 0,0，窗口位置只能由合成器决定。
-  /// 从终端启动时 XDG_SESSION_TYPE 可能缺失，故同时判断 WAYLAND_DISPLAY。
-  static bool get isLinuxWayland =>
-      isLinux &&
-      (Platform.environment['XDG_SESSION_TYPE'] == 'wayland' ||
-          Platform.environment['WAYLAND_DISPLAY'] != null);
-
-  /// 是否支持系统托盘图标
-  ///
-  /// 依赖 tray_manager，仅桌面端可用
-  static bool get supportsSystemTray => isDesktop;
-
-  /// 是否支持原生窗口控制（窗口大小、位置、最小化/最大化等）
-  ///
-  /// 依赖 window_manager，仅桌面端可用
-  static bool get supportsNativeWindowControl => isDesktop;
-
   /// 是否支持在系统文件管理器中打开或定位目录
   ///
   /// 依赖桌面文件管理器（explorer / open / xdg-open），移动端没有对应概念
@@ -83,10 +60,8 @@ class PlatformCapabilities {
   /// 移动端通常只有软键盘，不适用
   static bool get supportsKeyboardShortcuts => isDesktop;
 
-  /// 是否支持单实例约束
   ///
   /// 依赖 Windows 命名互斥体，目前仅 Windows 实现
-  static bool get supportsSingleInstanceLock => isWindows;
 
   /// 是否需要修正输入法候选框位置
   ///

@@ -1,6 +1,4 @@
-import 'dart:convert';
 import 'dart:io';
-import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -16,14 +14,10 @@ import 'package:quick_write/core/services/cache_services/outline_last_edit_cache
 import 'package:quick_write/core/services/cache_services/workspace_session_cache_service.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 import 'package:quick_write/core/services/font_service.dart';
-import 'package:quick_write/core/services/multi_window_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/services/single_instance_service.dart';
-import 'package:quick_write/core/services/tray_service.dart';
 import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
 import 'package:quick_write/core/services/cache_services/name_gen_cache_service.dart';
 import 'package:quick_write/core/services/workspace/sensitive_word_service.dart';
-import 'package:quick_write/core/services/window_service.dart';
 import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
 import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
@@ -47,29 +41,6 @@ void main(List<String> args) async {
 
   // 读取应用包信息，缓存版本号供关于页与更新检查使用
   await AppInfoService.instance.initialize();
-
-  // 获取当前窗口控制器并解析窗口参数
-  // 多窗口与窗口参数仅存在于支持多窗口的桌面端，移动端没有窗口概念，视为无参数
-  WindowController? windowController;
-  Map<String, dynamic> arguments = const {};
-  if (PlatformCapabilities.supportsMultiWindow) {
-    windowController = await WindowController.fromCurrentEngine();
-    arguments = _parseArguments(windowController.arguments);
-  }
-  final type = arguments['type'] as String?;
-  final bookId = arguments['bookId'] as String?;
-
-  // 限制同时只运行一个程序进程：若已有进程在运行，
-  // 则唤出对方主窗口并退出当前进程
-  // 工作台子窗口与主窗口同属一个进程，必须跳过该检查，避免误杀宿主进程
-  if (PlatformCapabilities.supportsSingleInstanceLock &&
-      type != MultiWindowService.workspaceWindowType) {
-    if (!SingleInstanceService.instance.tryAcquire()) {
-      debugPrint('已检测到运行中的实例，唤出其主窗口后退出当前进程');
-      SingleInstanceService.instance.activateExistingMainWindow();
-      exit(0);
-    }
-  }
 
   // 初始化窗体缓存服务（用于独立管理窗体的临时性数据）
   // 包括：窗口大小、位置、最大化状态、侧边栏状态等
@@ -102,19 +73,6 @@ void main(List<String> args) async {
   // 校验字体设置引用的字体在本机是否可用，避免云同步带入本机不存在的字体
   await SettingsService.instance.validateFontAvailability();
 
-  // 根据窗口类型运行不同的应用
-  if (type == MultiWindowService.workspaceWindowType && bookId != null) {
-    // 初始化工作台窗口
-    await WindowService.instance.initializeWorkspaceWindow();
-    runApp(WorkspaceApp(bookId: bookId, mainWindowId: arguments['mainWindowId'] as String?));
-    return;
-  }
-
-  // 初始化主窗口（仅支持原生窗口控制的平台需要）
-  if (PlatformCapabilities.supportsNativeWindowControl) {
-    await WindowService.instance.initializeMainWindow();
-  }
-
   // 初始化云同步服务，读取本机保存的连接配置与同步设置
   // 仅在主窗口初始化，自动同步统一由主窗口负责，避免多个窗口重复执行
   await CloudSyncService.instance.initialize();
@@ -139,29 +97,6 @@ void main(List<String> args) async {
           .markConflictCopiesHandled([conflict.copyPath]),
     ),
   );
-
-  // 初始化多窗口通信通道（主窗口负责监听子窗口的消息）
-  if (PlatformCapabilities.supportsMultiWindow && windowController != null) {
-    await MultiWindowService.instance.initMethodChannel(windowController);
-
-    // 在主窗口监听云同步状态变化，并广播给所有工作台子窗口，
-    // 使子窗口底栏的同步图标与主窗口保持一致。
-    // 仅在状态快照发生变化时广播，避免同步过程中逐文件进度产生大量通信
-    MultiWindowService.instance.onSyncStatusRequested =
-        () => CloudSyncService.instance.statusSnapshot;
-    var lastSyncStatus = CloudSyncService.instance.statusSnapshot;
-    CloudSyncService.instance.addListener(() {
-      final status = CloudSyncService.instance.statusSnapshot;
-      if (mapEquals(status, lastSyncStatus)) return;
-      lastSyncStatus = status;
-      MultiWindowService.instance.broadcastSyncStatus(status);
-    });
-  }
-
-  // 初始化系统托盘图标（仅主窗口常驻，用于最小化至托盘与快捷退出）
-  if (PlatformCapabilities.supportsSystemTray) {
-    await TrayService.instance.initialize();
-  }
 
   // 后台异步清理过期备份
   BackupService.instance.cleanupExpiredBackups();
@@ -236,20 +171,4 @@ void _showSyncNotice(String message) {
   final overlay = appNavigatorKey.currentState?.overlay;
   if (overlay == null) return;
   SnackBarService.showOnOverlay(overlay, message);
-}
-
-/// 解析窗口参数
-Map<String, dynamic> _parseArguments(dynamic arguments) {
-  if (arguments == null) return {};
-  try {
-    if (arguments is String) {
-      // 空字符串直接返回空 Map，避免 jsonDecode 报错
-      if (arguments.isEmpty) return {};
-      return jsonDecode(arguments) as Map<String, dynamic>;
-    }
-    return arguments as Map<String, dynamic>;
-  } catch (e) {
-    debugPrint('解析窗口参数失败: $e');
-    return {};
-  }
 }

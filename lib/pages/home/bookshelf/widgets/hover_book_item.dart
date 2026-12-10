@@ -6,7 +6,6 @@ import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/core/services/multi_window_service.dart';
 import 'package:quick_write/shared/dialogs/book_detail_dialog.dart';
 import 'package:quick_write/shared/dialogs/export_dialog.dart';
 import 'package:quick_write/shared/dialogs/new_book_dialog.dart';
@@ -437,36 +436,19 @@ List<ContextMenuItem> buildMoveToGroupMenuItems(
 
 /// 显示删除书籍的确认对话框
 ///
-/// 检查书籍是否在工作台打开：已打开时仅提示不可删除，否则走移入回收站确认流程
+/// 书籍将被移入回收站，可在回收站中恢复或彻底删除
 void showDeleteBookConfirmDialog(BuildContext context, BookModel book) {
-  // 检查书籍是否在工作台打开
-  final isOpenedInWorkspace =
-      MultiWindowService.instance.isWorkspaceWindowOpen(book.uuid);
-
-  if (isOpenedInWorkspace) {
-    // 如果书籍已打开，显示提示对话框
-    showConfirmDialog(
-      context: context,
-      title: '无法删除',
-      description: '书籍「${book.title}」正在工作台打开中，\n请先关闭工作台窗口后再进行删除操作。',
-      type: ConfirmType.warning,
-      confirmText: '我知道了',
-      icon: Icons.edit_document,
-    );
-  } else {
-    // 如果书籍未打开，显示删除确认对话框
-    showConfirmDialog(
-      context: context,
-      title: '删除书籍',
-      description: '书籍「${book.title}」将被移入回收站，\n你可以在回收站中恢复或彻底删除。',
-      type: ConfirmType.delete,
-      confirmText: '删除',
-      cancelText: '取消',
-      onConfirm: () {
-        context.read<BookshelfProvider>().deleteBook(book);
-        // 显示删除成功提示
-        SnackBarService.show(context, '作品已移入回收站');
-      },
-    );
-  }
+  showConfirmDialog(
+    context: context,
+    title: '删除书籍',
+    description: '书籍「${book.title}」将被移入回收站，\n你可以在回收站中恢复或彻底删除。',
+    type: ConfirmType.delete,
+    confirmText: '删除',
+    cancelText: '取消',
+    onConfirm: () {
+      context.read<BookshelfProvider>().deleteBook(book);
+      // 显示删除成功提示
+      SnackBarService.show(context, '作品已移入回收站');
+    },
+  );
 }

@@ -13,7 +13,6 @@ import 'package:quick_write/core/utils/chapter_number_utils.dart';
 import 'package:quick_write/core/utils/editor_focus_keep.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:uuid/uuid.dart';
-import 'package:window_manager/window_manager.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/volume.dart';
@@ -33,7 +32,6 @@ import 'package:quick_write/core/services/cache_services/chapter_cursor_cache_se
 import 'package:quick_write/core/services/cache_services/outline_last_edit_cache_service.dart';
 import 'package:quick_write/core/services/cache_services/workspace_session_cache_service.dart';
 import 'package:quick_write/core/models/cache_models/workspace_session_cache.dart';
-import 'package:quick_write/core/services/multi_window_service.dart';
 import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
@@ -194,12 +192,6 @@ class WorkspaceProvider extends WorkspaceStateBase
         .uuidEqualTo(bookId)
         .findFirst();
 
-    // 设置窗口标题（任务栏显示，仅支持原生窗口控制的平台）
-    if (_currentBook != null && PlatformCapabilities.supportsNativeWindowControl) {
-      final windowTitle = '《${_currentBook!.title}》 - ${GlobalConstants.appTitle}';
-      await windowManager.setTitle(windowTitle);
-    }
-
     // 加载书籍数据（章节、分卷、设定分组、设定项）
     await _loadChapters();
     await _loadVolumes();
@@ -238,10 +230,6 @@ class WorkspaceProvider extends WorkspaceStateBase
     // 初始化码字会话追踪器（加载今日码字数据，启动会话计时与时长追踪）
     await _initSessionTracker();
 
-    // 通知主窗口工作台已就绪（多窗口模式下关闭主窗口的加载弹窗）
-    if (_mainWindowId != null) {
-      await MultiWindowService.instance.notifyWorkspaceReady(_mainWindowId!);
-    }
   }
 
   // ================= 左侧边栏方法 =================

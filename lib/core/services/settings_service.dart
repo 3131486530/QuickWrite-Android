@@ -435,14 +435,11 @@ class SettingsService extends ChangeNotifier {
   }
 
   /// 是否在新窗口中打开工作台；仅 Windows 支持多窗口，其余平台恒为 false，
-  /// 配置值保留待日后恢复
+  /// 安卓端为单窗口应用，恒为 false
   ///
-  /// 注意不能只排除 Linux/macOS：移动端同样没有多窗口能力，
-  /// 一旦配置为 true（如从桌面端备份恢复），点书会被路由重定向拦截并尝试创建子窗口，
-  /// 导致工作台完全无法打开
-  bool get openWorkspaceInNewWindow => PlatformCapabilities.supportsMultiWindow
-      ? _settings.openWorkspaceInNewWindow
-      : false;
+  /// 配置项仍保留在设置模型中，以便兼容从旧版本（含桌面端）导入的配置，
+  /// 但不会再影响打开工作台的方式
+  bool get openWorkspaceInNewWindow => false;
 
   /// 更新是否在新窗口中打开工作台
   Future<bool> updateOpenWorkspaceInNewWindow(bool value) async {

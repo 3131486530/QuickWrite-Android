@@ -6,7 +6,6 @@ import 'package:quick_write/pages/home/settings/data_management_section.dart';
 import 'package:quick_write/pages/home/settings/more_section.dart';
 import 'package:quick_write/pages/home/settings/startup_section.dart';
 import 'package:quick_write/pages/home/settings/update_section.dart';
-import 'package:quick_write/pages/home/settings/window_section.dart';
 
 /// 全局设置页面
 ///
@@ -37,13 +36,6 @@ class SettingsPage extends StatelessWidget {
         // 外观设置分组
         const AppearanceSection(),
         const SizedBox(height: 20),
-
-        // 窗口设置分组
-        // 窗口行为依赖桌面端窗口系统（多窗口、关闭行为、托盘），移动端不适用
-        if (PlatformCapabilities.supportsNativeWindowControl) ...[
-          const WindowSection(),
-          const SizedBox(height: 20),
-        ],
 
         // 启动与恢复设置分组
         const StartupSection(),

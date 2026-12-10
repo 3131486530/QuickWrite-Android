@@ -8,9 +8,7 @@ import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/providers/window_provider.dart';
 import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
-import 'package:quick_write/core/services/multi_window_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/services/tray_service.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/tab_close_guard.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
@@ -186,15 +184,6 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
       // 设置窗口关闭前的清理回调
       _windowProvider!.onBeforeClose = confirmCloseAndCleanup;
 
-      // 设置主窗口请求关闭时的回调：主窗口退出时先请求本窗口确认，再关闭本窗口
-      MultiWindowService.instance.onRequestClose = confirmCloseAndCleanup;
-
-      // 注册菜单栏入口的离开确认回调
-      TrayService.instance.onLeaveWorkspaceBeforeNavigate = () => _confirmBeforeLeaving(
-        title: '返回书架',
-        descriptionTemplate: '有 {n} 个标签页的修改尚未保存，是否在返回前保存？',
-      );
-
       // 设置从最大化恢复时的回调
       // 在窗口恢复前将边栏宽度调整到恢复后窗口的安全范围内，避免溢出
       _windowProvider!.onBeforeUnmaximize = () async {
@@ -291,9 +280,6 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     _windowProvider?.onBeforeUnmaximize = null;
     _windowProvider?.onAfterMaximize = null;
     _windowProvider?.onAfterUnmaximize = null;
-    MultiWindowService.instance.onRequestClose = null;
-    // 清空菜单栏入口的确认回调，避免持有失效 context
-    TrayService.instance.onLeaveWorkspaceBeforeNavigate = null;
     super.dispose();
   }
 

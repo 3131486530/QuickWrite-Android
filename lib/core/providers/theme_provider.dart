@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../services/settings_service.dart';
 import '../utils/color_utils.dart';
-import '../services/multi_window_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/builtin_themes.dart';
 import '../theme/custom_theme.dart';
@@ -170,10 +169,8 @@ class ThemeProvider extends ChangeNotifier {
     });
   }
 
-  /// 广播自定义主题配置变化到所有子窗口
-  void _broadcastThemeConfig() {
-    MultiWindowService.instance.broadcastThemeConfig(_themeConfigJson());
-  }
+  /// 安卓端为单窗口应用，主题配置变更无需跨窗口广播
+  void _broadcastThemeConfig() {}
 
   // ================= 公共方法 =================
   
@@ -192,8 +189,6 @@ class ThemeProvider extends ChangeNotifier {
     // 保存到设置服务（会自动持久化到配置文件）
     await SettingsService.instance.updateThemeMode(mode);
     
-    // 广播主题变化到所有子窗口
-    MultiWindowService.instance.broadcastThemeChange(mode.name);
     
     debugPrint('主题模式已设置为: $mode');
     notifyListeners();
@@ -211,8 +206,6 @@ class ThemeProvider extends ChangeNotifier {
     // 保存到设置服务（会自动持久化到配置文件）
     await SettingsService.instance.updateAppFontFamily(fontFamily);
 
-    // 广播界面字体变化到所有子窗口
-    MultiWindowService.instance.broadcastAppFontChange(fontFamily ?? '');
 
     debugPrint('应用界面字体已设置为: $fontFamily');
     notifyListeners();
@@ -230,8 +223,6 @@ class ThemeProvider extends ChangeNotifier {
     // 保存到设置服务（会自动持久化到配置文件）
     await SettingsService.instance.updateAppFontScale(scale);
 
-    // 广播界面字号变化到所有子窗口
-    MultiWindowService.instance.broadcastAppFontScaleChange(scale);
 
     debugPrint('应用界面字号已设置为: $scale');
     notifyListeners();

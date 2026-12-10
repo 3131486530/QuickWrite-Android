@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/writing_stats_provider.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
-import 'package:quick_write/core/services/multi_window_service.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/dialogs/integrity_check_dialog.dart';
 import 'widgets/widgets.dart';
@@ -30,18 +29,6 @@ class _BookshelfPageState extends State<BookshelfPage> {
   void initState() {
     super.initState();
     
-    // 设置书籍更新回调：当工作台保存章节后，自动刷新书架数据和码字统计数据
-    MultiWindowService.instance.onBookUpdated = () {
-      // 工作台保存的内容需要在静置后推送到云端
-      CloudSyncService.instance.notifyLocalChange();
-
-      // 确保在 Widget 生命周期内才执行刷新
-      if (mounted) {
-        context.read<BookshelfProvider>().refresh();
-        context.read<WritingStatsProvider>().refresh();
-      }
-    };
-
     // 自动同步会在后台改写数据库，完成后需要重新加载书架与统计数据
     CloudSyncService.instance.addListener(_onCloudSyncChanged);
 

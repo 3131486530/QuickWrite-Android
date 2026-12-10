@@ -42,9 +42,7 @@ abstract class WorkspaceStateBase extends ChangeNotifier {
     // 内容已经落盘，交由云同步服务判断是否需要安排同步
     if (contentChanged) CloudSyncService.instance.notifyLocalChange();
 
-    if (_mainWindowId != null) {
-      MultiWindowService.instance.notifyBookUpdated(_mainWindowId!);
-    } else if (_onBookSaved != null) {
+    if (_onBookSaved != null) {
       _onBookSaved!();
     }
   }

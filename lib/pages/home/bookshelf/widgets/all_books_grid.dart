@@ -6,7 +6,6 @@ import 'package:flutter_reorderable_grid_view/widgets/widgets.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
-import 'package:quick_write/core/services/multi_window_service.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/dialogs/export_dialog.dart';
 import 'package:quick_write/shared/dialogs/import_book_dialog.dart';
@@ -178,26 +177,6 @@ class _AllBooksGridState extends State<AllBooksGrid> {
     final selectedBooks = widget.books
         .where((book) => _selectedBookUuids.contains(book.uuid))
         .toList();
-
-    // 检查是否有书籍在工作台打开
-    final openedBooks = selectedBooks
-        .where((book) => MultiWindowService.instance.isWorkspaceWindowOpen(book.uuid))
-        .toList();
-
-    if (openedBooks.isNotEmpty) {
-      // 有书籍在工作台打开，显示警告
-      final bookNames = openedBooks.map((b) => b.title).take(3).join('、');
-      final moreCount = openedBooks.length > 3 ? '等${openedBooks.length}本' : '';
-      showConfirmDialog(
-        context: context,
-        title: '无法删除',
-        description: '书籍「$bookNames」$moreCount正在工作台打开中，\n请先关闭工作台窗口后再进行删除操作。',
-        type: ConfirmType.warning,
-        confirmText: '我知道了',
-        icon: Icons.edit_document,
-      );
-      return;
-    }
 
     // 显示删除确认对话框
     showConfirmDialog(

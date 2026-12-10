@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
-import 'package:window_manager/window_manager.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/cloud_sync_provider.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
@@ -31,14 +30,6 @@ class SidebarWidget extends StatelessWidget {
       context,
       width: isExpanded ? 200 : 64, // 展开宽200，折叠宽64
       children: [
-        // macOS 顶部让出红绿灯空间，只下移侧栏内容
-        if (PlatformCapabilities.isMacOS)
-          SizedBox(
-            height: _macTrafficLightInset,
-            child: PlatformCapabilities.supportsNativeWindowControl
-                ? const DragToMoveArea(child: SizedBox.expand())
-                : const SizedBox.expand(),
-          ),
         Padding(
           padding: const EdgeInsets.only(top: 8, left: 8, right: 8),
           child: _buildLogo(context, sidebarProvider),
@@ -164,12 +155,7 @@ class SidebarWidget extends StatelessWidget {
             ),
           ),
           if (sidebarProvider.isExpanded)
-            Expanded(
-              // 桌面端允许拖动该文字区域移动窗口，其他平台仅为普通文字
-              child: PlatformCapabilities.supportsNativeWindowControl
-                  ? DragToMoveArea(child: titleArea)
-                  : titleArea,
-            ),
+            Expanded(child: titleArea),
         ],
       ),
     );
