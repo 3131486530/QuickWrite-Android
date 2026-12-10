@@ -192,25 +192,6 @@ class _OtherPanelState extends State<OtherPanel> {
     );
   }
 
-  /// 构建保存设置区块
-  Widget _buildSaveSettingsSection(BuildContext context, bool autoSaveEnabled) {
-    return SettingsSection(
-      title: '保存设置',
-      icon: Icons.save_outlined,
-      children: [
-        SwitchSettingItem(
-          icon: MaterialIcons.save_clock,
-          label: '自动保存',
-          value: autoSaveEnabled,
-          onChanged: (value) {
-            SettingsService.instance.updateAutoSaveEnabled(value);
-            setState(() {});
-          },
-        ),
-      ],
-    );
-  }
-
   /// 构建备份设置区块
   Widget _buildBackupSettingsSection(BuildContext context, bool autoBackupEnabled, int backupInterval, int historyRetentionDays) {
     // 滑块值：1~365 对应天数，366 对应永久保留（映射到 historyRetentionDays = 0）

@@ -29,11 +29,6 @@ class AppPaths {
   /// 应用名称（用于配置目录名）
   static const String _appName = 'QuickWrite';
 
-  /// 历史配置文件名
-  ///
-  /// 沿用历史名称，保证既有配置能够继续被读取
-  static const String desktopConfigFileName = 'settings.json';
-
   /// 移动端配置文件名
   ///
   /// 与历史命名区分存放，避免不通用、不适配的设置项互相污染
@@ -139,12 +134,6 @@ class AppPaths {
 
   /// 数据库文件名
   String get databaseName => _databaseName;
-
-  /// 历史配置文件的完整路径（仅用于兼容既有配置目录）
-  String get desktopConfigFilePath {
-    _assertInitialized();
-    return '$_appRootPath${Platform.pathSeparator}$desktopConfigFileName';
-  }
 
   /// 移动端配置文件完整路径
   /// 

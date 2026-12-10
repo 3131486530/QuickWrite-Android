@@ -29,9 +29,6 @@ class AboutPage extends StatelessWidget {
   static const String _releasesUrl =
       'https://github.com/3131486530/QuickWrite-Android/releases/tag/android-debug';
 
-/// 标识区右侧插图
-  static const String _heroImage = 'assets/image/about01.png';
-
   /// 一句话简介
   static const String _tagline = '专注于小说创作的本地写作工具';
 

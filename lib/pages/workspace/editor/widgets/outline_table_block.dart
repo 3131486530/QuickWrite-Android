@@ -144,9 +144,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 列拖拽手柄的命中高度
   static const double _columnHandleHitHeight = 8.0;
 
-  /// 列宽拖拽条的命中宽度
-  static const double _columnResizeHitWidth = 10.0;
-
   /// 表格外框线宽（单边）
   static const double _gridBorderWidth = 1.0;
 
@@ -216,9 +213,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 各列当前宽度
   List<double> _columnWidths = const [];
 
-  /// 鼠标是否悬停在表格上
-  bool _isHovered = false;
-
   /// 是否有单元格持有焦点
   bool _hasFocusedCell = false;
 
@@ -273,9 +267,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 列手柄层的渲染对象键，用于判断指针是否仍停在手柄层内
   final GlobalKey _columnHandleLayerKey = GlobalKey();
-
-  /// 是否使用移动端交互
-  bool get _isMobile => true;
 
   /// 移动端单元格选中阶段
   _MobileCellStage _mobileStage = _MobileCellStage.none;
@@ -362,7 +353,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 表格状态变化都会触发重建，重建后在帧末统一刷新工具栏，
   /// 避免在各个手势回调里逐个补通知，也避免在构建过程中触发监听器。
   void _scheduleMobileToolbarSync() {
-    if (!_isMobile || !mounted || _mobileToolbarSyncScheduled) return;
+    if (!mounted || _mobileToolbarSyncScheduled) return;
     _mobileToolbarSyncScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _mobileToolbarSyncScheduled = false;
@@ -372,7 +363,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 同步移动端表格工具栏的绑定与状态
   void _syncMobileToolbar() {
-    if (!_isMobile || !mounted) return;
+    if (!mounted) return;
 
     final bool active = !widget.readOnly &&
         (_mobileBatchMode || _mobileStage != _MobileCellStage.none);
@@ -399,7 +390,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 移动端是否有一个非批量模式下的选中单元格
   bool get _hasMobileSelection =>
-      _isMobile && !_mobileBatchMode && _mobileStage != _MobileCellStage.none;
+      !_mobileBatchMode && _mobileStage != _MobileCellStage.none;
 
   /// 移动端选中单元格所在行是否符合行排序条件（第一列且非表头）
   int? get _mobileRowDragRow {
@@ -750,28 +741,11 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   ///
   /// 移动端批量模式取所有勾选的单元格，否则取当前选中的单个单元格。
   List<OutlineTableCell> get _styleTargetCells {
-    if (_isMobile) {
-      return [
-        for (final _CellPosition cell in _mobileTargetCells)
-          if (cell.row < widget.table.rowCount && cell.col < widget.table.columnCount)
-            widget.table.rows[cell.row][cell.col],
-      ];
-    }
-
-    final _CellRange? selection = _selection;
-    if (selection != null && !selection.isSingleCell) {
-      return [
-        for (int row = selection.startRow; row <= selection.endRow; row++)
-          for (int col = selection.startColumn; col <= selection.endColumn; col++)
-            if (row < widget.table.rowCount && col < widget.table.columnCount)
-              widget.table.rows[row][col],
-      ];
-    }
-
-    final _CellPosition? cell = _activeCell ?? _focusedCellPosition;
-    if (cell == null) return const [];
-    if (cell.row >= widget.table.rowCount || cell.col >= widget.table.columnCount) return const [];
-    return [widget.table.rows[cell.row][cell.col]];
+    return [
+      for (final _CellPosition cell in _mobileTargetCells)
+        if (cell.row < widget.table.rowCount && cell.col < widget.table.columnCount)
+          widget.table.rows[cell.row][cell.col],
+    ];
   }
 
   /// 移动端样式与清空操作覆盖的单元格坐标
@@ -894,18 +868,10 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   void _clearSelectedCellContents() {
     if (widget.readOnly) return;
 
-    final List<_CellPosition> targets = <_CellPosition>[];
-    if (_isMobile) {
-      targets.addAll(_mobileTargetCells);
-    } else {
-      final _CellRange? selection = _selection;
-      if (selection == null) return;
-      for (int row = selection.startRow; row <= selection.endRow; row++) {
-        for (int col = selection.startColumn; col <= selection.endColumn; col++) {
-          targets.add((row: row, col: col));
-        }
-      }
-    }
+    final List<_CellPosition> targets = _mobileTargetCells
+        .where((cell) =>
+            cell.row < widget.table.rowCount && cell.col < widget.table.columnCount)
+        .toList();
     if (targets.isEmpty) return;
 
     // 选区内容全为空时不做修改，避免产生空的撤销记录
@@ -994,86 +960,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     return nearest;
   }
 
-  /// 判断指针是否落在单元格的内边距上（文字区域之外）
-  bool _isPointerInCellPadding(Offset globalPosition, _CellPosition cell) {
-    final Rect? rect = _cellRect(cell);
-    if (rect == null) return false;
-    return globalPosition.dx < rect.left + _cellHorizontalPadding ||
-        globalPosition.dx > rect.right - _cellHorizontalPadding ||
-        globalPosition.dy < rect.top + _cellVerticalPadding ||
-        globalPosition.dy > rect.bottom - _cellVerticalPadding;
-  }
-
-  /// 判断指针是否落在单元格的行列拖拽手柄或列宽拖拽条上
-  bool _isPointerOnCellHandle(Offset globalPosition, _CellPosition cell) {
-    if (widget.readOnly) return false;
-    final Rect? rect = _cellRect(cell);
-    if (rect == null) return false;
-
-    final Offset local = globalPosition - rect.topLeft;
-    // 第一行单元格顶部为列拖拽手柄、右边缘为列宽拖拽条
-    if (cell.row == 0 && local.dy <= _columnHandleHitHeight) return true;
-    if (cell.row == 0 && local.dx >= rect.width - _columnResizeHitWidth) return true;
-    // 第一列非首行单元格左侧为行拖拽手柄
-    if (cell.col == 0 && cell.row > 0 && local.dx <= _rowHandleHitWidth) return true;
-    return false;
-  }
-
-  /// 处理表格内的指针按下：定位活动单元格、扩展或清除选区
-  void _handleTablePointerDown(PointerDownEvent event) {
-    if (widget.readOnly || event.buttons != kPrimaryButton) return;
-
-    final _CellPosition? cell = _cellAtGlobalPosition(event.position);
-    if (cell == null) {
-      // 点击表格空白处时清除选区
-      _clearSelection();
-      return;
-    }
-
-    // 行列拖拽手柄与列宽拖拽条自行处理手势，不参与选区
-    if (_isPointerOnCellHandle(event.position, cell)) return;
-
-    _activeCell = cell;
-
-    // Shift+单击：从选区基线扩展到目标单元格
-    if (HardwareKeyboard.instance.isShiftPressed) {
-      final _CellPosition anchor = _selectionAnchor ?? cell;
-      _selectionAnchor = anchor;
-      _setSelection(_CellRange.between(anchor.row, anchor.col, cell.row, cell.col));
-      return;
-    }
-
-    // 普通按下清除已有选区，并从单元格边距开始拖动选择
-    _clearSelection();
-    _selectionAnchor = cell;
-    _isSelectingCells = _isPointerInCellPadding(event.position, cell);
-  }
-
-  /// 处理表格内的指针移动：拖拽选择时把选区延伸到指针所在单元格
-  void _handleTablePointerMove(PointerMoveEvent event) {
-    if (!_isSelectingCells) return;
-    final _CellPosition? anchor = _selectionAnchor;
-    if (anchor == null) return;
-
-    final _CellPosition? cell = _cellAtGlobalPosition(event.position, clampToTable: true);
-    if (cell == null) return;
-    _setSelection(_CellRange.between(anchor.row, anchor.col, cell.row, cell.col));
-  }
-
-  /// 处理表格内的指针抬起：结束拖拽选择并把焦点交给表格
-  void _handleTablePointerUp(PointerUpEvent event) {
-    if (!_isSelectingCells) return;
-    _isSelectingCells = false;
-
-    // 未拖动到其他单元格时不保留选区
-    final _CellRange? selection = _selection;
-    if (selection != null && selection.isSingleCell) {
-      _clearSelection();
-    } else if (selection != null) {
-      _tableFocusNode.requestFocus();
-    }
-  }
-
   // ================= 移动端单元格交互 =================
 
   /// 处理移动端单元格点击
@@ -1081,7 +967,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 批量模式下只切换勾选状态；普通模式下第一次点击选中单元格（显示高亮边框、
   /// 拖拽手柄与底部快捷栏），第二次点击同一单元格才聚焦输入框。
   void _handleMobileCellTap(int row, int col, Offset globalPosition) {
-    if (!_isMobile || widget.readOnly) return;
+    if (widget.readOnly) return;
     final _CellPosition cell = (row: row, col: col);
 
     if (_mobileBatchMode) {
@@ -1175,7 +1061,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 进入后所有单元格都不再响应聚焦，只切换勾选状态；
   /// 当前选中的单元格作为初始勾选项，方便直接对它套用样式。
   void _enterMobileBatchMode() {
-    if (!_isMobile || widget.readOnly) return;
+    if (widget.readOnly) return;
     final _CellPosition? seed = _activeCell;
     _releaseInputFocus();
     setState(() {
@@ -1194,7 +1080,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   ///
   /// 回到单选态，沿用最近一次操作的已勾选单元格，底部快捷栏恢复常规样式操作。
   void _exitMobileBatchMode() {
-    if (!_isMobile || !_mobileBatchMode) return;
+    if (!_mobileBatchMode) return;
     final _CellPosition? anchor = _mobileBatchAnchor;
     final _CellPosition? last = anchor != null && _mobileBatchSelection.contains(anchor)
         ? anchor
@@ -1208,7 +1094,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 取消移动端选中态并收起快捷栏
   void _dismissMobileSelection() {
-    if (!_isMobile || !mounted) return;
+    if (!mounted) return;
     final bool hadState = _mobileBatchMode || _mobileStage != _MobileCellStage.none;
     _resetMobileInteraction();
     _activeCell = null;
@@ -1290,7 +1176,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     if (from != null && gap != null) {
       _moveRow(from, gap > from ? gap - 1 : gap);
     }
-    if (!_isMobile) _restoreRowHandleHover();
   }
 
   /// 开始拖动某一列
@@ -1323,7 +1208,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     if (from != null && gap != null) {
       _moveColumn(from, gap > from ? gap - 1 : gap);
     }
-    if (!_isMobile) _restoreColumnHandleHover();
   }
 
   // ================= 单元格交互 =================
@@ -1340,7 +1224,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
     final bool hasFocus = _focusNodes.values.any((node) => node.hasFocus);
     // 输入框失焦（如收起软键盘）后退回单选态，重新显示选中边框与拖拽手柄
-    if (_isMobile && !hasFocus && _mobileStage == _MobileCellStage.editing) {
+    if (!hasFocus && _mobileStage == _MobileCellStage.editing) {
       _mobileStage = _MobileCellStage.selected;
     }
     if (hasFocus == _hasFocusedCell) {
@@ -1539,50 +1423,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     _focusCell(index ~/ columnCount, index % columnCount);
   }
 
-  /// 处理单元格右键：保留已有选区，在指针位置弹出样式菜单
-  void _handleCellSecondaryTap(int row, int col, Offset globalPosition) {
-    if (widget.readOnly) return;
-
-    final _CellPosition cell = (row: row, col: col);
-    _activeCell = cell;
-
-    // 右键落在选区外时选区改为该单元格，落在选区内时保持原选区
-    if (_selection != null && !_selection!.contains(row, col)) {
-      _clearSelection();
-    }
-    _selectionAnchor = cell;
-
-    // 单选时聚焦单元格，右键菜单关闭后可继续编辑
-    if (_selection == null) {
-      _focusNodes[_cellKeyOf(row, col)]?.requestFocus();
-    }
-
-    ContextMenu.showMenuAt(
-      context: context,
-      position: globalPosition,
-      menuItems: _buildCellContextMenu(row, col),
-      onDismissed: _handleCellContextMenuDismissed,
-    );
-  }
-
-  /// 单元格右键菜单关闭后恢复焦点
-  ///
-  /// 菜单显示期间会抢走单元格焦点，关闭后恢复，
-  /// 使选区与光标状态得以保留，可直接继续编辑或使用快捷键。
-  void _handleCellContextMenuDismissed() {
-    if (!mounted) return;
-
-    if (_selection != null) {
-      _tableFocusNode.requestFocus();
-      return;
-    }
-
-    final _CellPosition? cell = _activeCell;
-    if (cell == null) return;
-    final FocusNode? node = _focusNodes[_cellKeyOf(cell.row, cell.col)];
-    if (node != null && !node.hasFocus) node.requestFocus();
-  }
-
   /// 追加一行
   void _appendRow() {
     widget.onBeforeChange?.call();
@@ -1604,7 +1444,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 删除指定行
   void _deleteRow(int row) {
-    if (_isMobile) _resetMobileInteraction();
+    _resetMobileInteraction();
     _selection = null;
     _selectionAnchor = null;
     // 行列删除后索引整体前移，仍持有焦点的单元格会跳到别的格上，
@@ -1626,7 +1466,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 删除指定列
   void _deleteColumn(int col) {
-    if (_isMobile) _resetMobileInteraction();
+    _resetMobileInteraction();
     _selection = null;
     _selectionAnchor = null;
     // 行列删除后索引整体前移，仍持有焦点的单元格会跳到别的格上，
@@ -1671,68 +1511,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     final int gap = globalPosition.dx > rect.center.dx ? cell.col + 1 : cell.col;
     if (_columnDropGap == gap) return;
     setState(() => _columnDropGap = gap);
-  }
-
-  /// 按指针位置更新悬停的行手柄
-  ///
-  /// 指针可以位于表格边框之外，因此按最近的单元格反推所在行；表头不提供行手柄。
-  void _updateHoveredRowHandle(Offset globalPosition) {
-    _rowHandlePointer = globalPosition;
-    final _CellPosition? cell = _cellAtGlobalPosition(globalPosition, clampToTable: true);
-    _setHoveredRowHandle(cell == null || cell.row == 0 ? null : cell.row);
-  }
-
-  /// 记录悬停的行手柄
-  void _setHoveredRowHandle(int? row) {
-    if (_hoveredRowHandle == row) return;
-    // 拖动期间仅记录悬停行，不重建界面，避免其他行手柄闪烁
-    if (_isDraggingStructure) {
-      _hoveredRowHandle = row;
-      return;
-    }
-    setState(() => _hoveredRowHandle = row);
-  }
-
-  /// 按指针位置更新悬停的列手柄
-  void _updateHoveredColumnHandle(Offset globalPosition) {
-    _columnHandlePointer = globalPosition;
-    final _CellPosition? cell = _cellAtGlobalPosition(globalPosition, clampToTable: true);
-    _setHoveredColumnHandle(cell?.col);
-  }
-
-  /// 记录悬停的列手柄
-  void _setHoveredColumnHandle(int? col) {
-    if (_hoveredColumnHandle == col) return;
-    // 拖动期间仅记录悬停列，不重建界面，避免其他列手柄闪烁
-    if (_isDraggingStructure) {
-      _hoveredColumnHandle = col;
-      return;
-    }
-    setState(() => _hoveredColumnHandle = col);
-  }
-
-  /// 松开行拖拽后按最后的指针位置恢复手柄悬停
-  ///
-  /// 指针已离开手柄层时不恢复，避免表格外出现手柄。
-  void _restoreRowHandleHover() {
-    final Offset? pointer = _rowHandlePointer;
-    final RenderBox? layer =
-        _rowHandleLayerKey.currentContext?.findRenderObject() as RenderBox?;
-    if (pointer == null || layer == null || !layer.attached) return;
-    if (!(Offset.zero & layer.size).contains(layer.globalToLocal(pointer))) return;
-    _updateHoveredRowHandle(pointer);
-  }
-
-  /// 松开列拖拽后按最后的指针位置恢复手柄悬停
-  ///
-  /// 指针已离开手柄层时不恢复，避免表格外出现手柄。
-  void _restoreColumnHandleHover() {
-    final Offset? pointer = _columnHandlePointer;
-    final RenderBox? layer =
-        _columnHandleLayerKey.currentContext?.findRenderObject() as RenderBox?;
-    if (pointer == null || layer == null || !layer.attached) return;
-    if (!(Offset.zero & layer.size).contains(layer.globalToLocal(pointer))) return;
-    _updateHoveredColumnHandle(pointer);
   }
 
   /// 是否正在拖动行或列
@@ -1783,7 +1561,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 移动行到指定位置
   void _moveRow(int from, int to) {
     if (from == to) return;
-    if (_isMobile) _resetMobileInteraction();
+    _resetMobileInteraction();
 
     _selection = null;
     _selectionAnchor = null;
@@ -1805,7 +1583,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 移动列到指定位置
   void _moveColumn(int from, int to) {
     if (from == to) return;
-    if (_isMobile) _resetMobileInteraction();
+    _resetMobileInteraction();
 
     _selection = null;
     _selectionAnchor = null;
@@ -1824,145 +1602,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   // ================= 单元格右键菜单 =================
 
-  /// 构建单元格右键菜单
-  ///
-  /// 与节点右键菜单保持同一套结构与视觉：标题级别行、文字样式行、
-  /// 字体颜色、字底颜色与对齐方式子菜单，其后提供删除行、删除列与删除表格。
-  /// 样式项作用于当前单元格选区。
-  List<ContextMenuItem> _buildCellContextMenu(int row, int col) {
-    final TextStyleFlags mergedFlags = _mergedTextStyleFlags;
-    final ({bool isUniform, Color? color}) foreground = _targetColor(foreground: true);
-    final ({bool isUniform, Color? color}) background = _targetColor(foreground: false);
-
-    return [
-      // 标题级别行
-      ContextMenuItem(
-        label: HeadingLevelSelector(
-          initialLevel: _commonHeadingLevel,
-          onLevelChanged: (level) => _applyCellStyles((cell) => cell.headingLevel = level),
-        ),
-        labelPadding: outlineFormatItemPadding,
-        enabled: false,
-      ),
-      // 文字样式行
-      ContextMenuItem(
-        label: TextStyleToggleRow(
-          initialFlags: mergedFlags,
-          onToggle: _toggleCellTextStyle,
-        ),
-        labelPadding: outlineFormatItemPadding,
-        enabled: false,
-      ),
-
-      ContextMenuItem.divider(),
-
-      // 字体颜色
-      ContextMenuItem(
-        labelText: '字体颜色',
-        iconBuilder: (color) =>
-            OutlineColorPalette.buildColorBarIcon(Icons.format_color_text, color, Colors.red),
-        children: [
-          ContextMenuItem(
-            label: OutlineColorSwatchMenu(
-              scene: CustomColorCacheService.sceneOutlineFont,
-              presetSwatches: [
-                for (final paletteColor in OutlineColorPalette.colors)
-                  (color: paletteColor.foreground, name: paletteColor.name),
-              ],
-              pickerInitialColor: widget.colorScheme.onSurface,
-              currentColor: foreground.color,
-              isMixed: !foreground.isUniform,
-              enabled: true,
-              pickerTitle: '自定义字体颜色',
-              onSelected: _applyCellForegroundColor,
-            ),
-            labelPadding: outlineColorSwatchPadding,
-            highlightOnHover: false,
-            enabled: false,
-          ),
-        ],
-      ),
-
-      // 字底颜色
-      ContextMenuItem(
-        labelText: '字底颜色',
-        iconBuilder: (color) =>
-            OutlineColorPalette.buildColorBarIcon(Icons.format_color_fill, color, Colors.amber),
-        children: [
-          ContextMenuItem(
-            label: OutlineColorSwatchMenu(
-              scene: CustomColorCacheService.sceneOutlineBackground,
-              presetSwatches: [
-                for (final paletteColor in OutlineColorPalette.colors)
-                  (color: paletteColor.background, name: paletteColor.name),
-              ],
-              pickerInitialColor: widget.colorScheme.surface,
-              currentColor: background.color,
-              isMixed: !background.isUniform,
-              enabled: true,
-              pickerTitle: '自定义字底颜色',
-              onSelected: _applyCellBackgroundColor,
-            ),
-            labelPadding: outlineColorSwatchPadding,
-            highlightOnHover: false,
-            enabled: false,
-          ),
-        ],
-      ),
-
-      // 对齐方式：作用于整个表格，当前选项加 '·' 标记并加粗
-      ContextMenuItem(
-        labelText: '对齐方式',
-        icon: Icons.format_align_left,
-        children: [
-          for (final (alignment, label, icon) in const [
-            (OutlineTableAlignment.left, '左对齐', Icons.format_align_left),
-            (OutlineTableAlignment.center, '居中', Icons.format_align_center),
-            (OutlineTableAlignment.right, '右对齐', Icons.format_align_right),
-          ])
-            ContextMenuItem(
-              labelText: widget.table.alignment == alignment ? '· $label' : label,
-              icon: icon,
-              labelBold: widget.table.alignment == alignment,
-              onTap: () => _setTableAlignment(alignment),
-            ),
-        ],
-      ),
-
-      ContextMenuItem.divider(),
-
-      // 清空选区内容：仅在多单元格选区存在时可用
-      ContextMenuItem(
-        labelText: '清空单元格',
-        icon: Icons.backspace_outlined,
-        enabled: _selection != null,
-        onTap: () => _clearSelectedCellContents(),
-      ),
-
-      ContextMenuItem(
-        labelText: '删除行',
-        icon: Icons.table_rows_outlined,
-        enabled: widget.table.rowCount > 1,
-        onTap: () => _deleteRow(row),
-      ),
-      ContextMenuItem(
-        labelText: '删除列',
-        icon: MaterialIcons.view_column,
-        enabled: widget.table.columnCount > 1,
-        onTap: () => _deleteColumn(col),
-      ),
-
-      ContextMenuItem.divider(),
-
-      ContextMenuItem(
-        labelText: '删除表格',
-        icon: Icons.delete_sweep_outlined,
-        labelColor: Colors.redAccent,
-        onTap: () => widget.onDeleteTable?.call(),
-      ),
-    ];
-  }
-
   /// 单元格样式变化后按新字号重算列宽并通知外部保存
   void _handleCellStyleChanged() {
     if (!mounted) return;
@@ -1978,7 +1617,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     // 只能在此兜底补齐。该方法只建资源、不改会触发重建的状态。
     _ensureCellResources();
     // 移动端底部快捷栏是表格的兄弟子树，状态放到帧末统一同步
-    if (_isMobile) _scheduleMobileToolbarSync();
+    _scheduleMobileToolbarSync();
 
     final List<double> widths = _effectiveColumnWidths;
     final double tableWidth = widths.fold(0.0, (sum, width) => sum + width);
@@ -2018,16 +1657,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
             if (!widget.readOnly) _buildAddControls(),
           ],
         );
-
-        if (!_isMobile) {
-          stack = MouseRegion(
-            // 拖动行或列期间整表统一使用抓取光标
-            cursor: _isDraggingStructure ? SystemMouseCursors.grab : MouseCursor.defer,
-            onEnter: (_) => setState(() => _isHovered = true),
-            onExit: (_) => setState(() => _isHovered = false),
-            child: stack,
-          );
-        }
 
         return Focus(
           focusNode: _tableFocusNode,
@@ -2097,26 +1726,19 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
             left: OutlineTableBlock.handleGutter,
             top: OutlineTableBlock.handleGutter,
           ),
-          child: Listener(
-            // 移动端全部关闭，避免与单元格点击、长按排序手势互相干扰
-            onPointerDown: _isMobile ? null : _handleTablePointerDown,
-            onPointerMove: _isMobile ? null : _handleTablePointerMove,
-            onPointerUp: _isMobile ? null : _handleTablePointerUp,
-            onPointerCancel: _isMobile ? null : (_) => _isSelectingCells = false,
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(_tableRadius),
-                border: Border.all(color: gridColor, width: _gridBorderWidth),
-              ),
-              // 手柄需要压在边框线上并向表格外溢出，因此不裁剪子组件
-              clipBehavior: Clip.none,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (int row = 0; row < widget.table.rowCount; row++)
-                    _buildRow(row, widths, gridColor: gridColor),
-                ],
-              ),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(_tableRadius),
+              border: Border.all(color: gridColor, width: _gridBorderWidth),
+            ),
+            // 手柄需要压在边框线上并向表格外溢出，因此不裁剪子组件
+            clipBehavior: Clip.none,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (int row = 0; row < widget.table.rowCount; row++)
+                  _buildRow(row, widths, gridColor: gridColor),
+              ],
             ),
           ),
         ),
@@ -2124,7 +1746,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
           _buildRowHandleLayer(),
           _buildColumnHandleLayer(),
         ],
-        if (_isMobile && !widget.readOnly) ..._buildMobileSelectionOverlay(widths),
+        if (!widget.readOnly) ..._buildMobileSelectionOverlay(widths),
       ],
     );
   }
@@ -2188,7 +1810,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
         // 列拖拽的插入线跨越整张表格，每一行各画一段
         if (columnDropGap != null) _buildColumnInsertLine(columnDropGap, widths),
         // 移动端拖动列宽时绘制贯穿表格的参考线
-        if (_isMobile && _mobileResizingColumn != null)
+        if (_mobileResizingColumn != null)
           _buildMobileColumnResizeGuide(_mobileResizingColumn!, widths),
         // 行拖拽的插入线绘制在目标行的上边界或下边界
         if (_activeRowDropGap == row) _buildRowInsertLine(top: true),
@@ -2285,8 +1907,8 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
     final bool mobileActive = _hasMobileSelection && _activeCell == position;
     final bool batchSelected =
-        _isMobile && _mobileBatchMode && _mobileBatchSelection.contains(position);
-    final bool allowCellFocus = !_isMobile ||
+        _mobileBatchMode && _mobileBatchSelection.contains(position);
+    final bool allowCellFocus =
         widget.readOnly ||
         (!_mobileBatchMode &&
             _mobileStage == _MobileCellStage.editing &&
@@ -2295,14 +1917,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     Widget input = Listener(
       // 单元格内边距同样响应右键，整个单元格都能唤起格式栏
       behavior: HitTestBehavior.opaque,
-      // 移动端没有右键，长按由选中态控件显式处理，不安装任何长按检测
-      onPointerDown: _isMobile
-          ? null
-          : (event) {
-              if (event.buttons == kSecondaryButton) {
-                _handleCellSecondaryTap(row, col, event.position);
-              }
-            },
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: _cellHorizontalPadding,
@@ -2339,9 +1953,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
                 contentPadding: EdgeInsets.zero,
               ),
               // 移动端长按选中文字后弹出文字选择工具栏
-              contextMenuBuilder: _isMobile
-                  ? _buildMobileCellSelectionToolbar
-                  : (context, editableTextState) => const SizedBox.shrink(),
+              contextMenuBuilder: _buildMobileCellSelectionToolbar,
               onChanged: (value) {
                 if (cell.text == value) return;
                 widget.onBeforeChange?.call();
@@ -2406,7 +2018,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
             ),
           ),
         // 未聚焦阶段统一由覆盖层处理点击：第一次选中、第二次聚焦
-        if (_isMobile && !widget.readOnly && !allowCellFocus)
+        if (!widget.readOnly && !allowCellFocus)
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -2419,7 +2031,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
         if (!widget.readOnly && row == 0) _buildColumnHandleIndicator(col),
         if (!widget.readOnly && col == 0 && row > 0) _buildRowHandleIndicator(row),
         // 列宽选中态指示器
-        if (!_isMobile && !widget.readOnly && row == 0) _buildColumnResizeHandle(col),
       ],
     );
 
@@ -2581,42 +2192,26 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 第一列非表头单元格时覆盖该行对应的一段，改由长按拖动。
   /// 可见手柄、落点计算、插入线与移动逻辑两端完全共用。
   Widget _buildRowHandleLayer() {
-    final Rect? mobileRect = _isMobile ? _mobileRowDragRect() : null;
-    if (_isMobile && mobileRect == null) return const SizedBox.shrink();
+    final Rect? mobileRect = _mobileRowDragRect();
+    if (mobileRect == null) return const SizedBox.shrink();
 
     return Positioned(
       key: _rowHandleLayerKey,
       left: 0,
-      top: _isMobile ? mobileRect!.top : OutlineTableBlock.handleGutter,
-      bottom: _isMobile ? null : 0,
-      height: _isMobile ? mobileRect!.height : null,
+      top: mobileRect!.top,
+      height: mobileRect!.height,
       width: OutlineTableBlock.handleGutter + _rowHandleHitWidth,
       // 拖动过程中让出指针，避免表格内的悬停反馈干扰拖拽
       child: IgnorePointer(
         ignoring: _isDraggingStructure,
-        child: _isMobile
-            ? LongPressDraggable<Object>(
-                feedback: const SizedBox(width: 1, height: 1),
-                dragAnchorStrategy: (draggable, context, position) => Offset.zero,
-                onDragStarted: () => _startRowDrag(_mobileRowDragRow),
-                onDragUpdate: (details) => _updateRowDrag(details.globalPosition),
-                onDragEnd: (_) => _endRowDrag(),
-                child: Container(color: Colors.transparent),
-              )
-            : MouseRegion(
-                cursor: SystemMouseCursors.click,
-                onEnter: (event) => _updateHoveredRowHandle(event.position),
-                onHover: (event) => _updateHoveredRowHandle(event.position),
-                onExit: (_) => _setHoveredRowHandle(null),
-                child: Draggable<Object>(
-                  feedback: const SizedBox(width: 1, height: 1),
-                  dragAnchorStrategy: (draggable, context, position) => Offset.zero,
-                  onDragStarted: () => _startRowDrag(_hoveredRowHandle),
-                  onDragUpdate: (details) => _updateRowDrag(details.globalPosition),
-                  onDragEnd: (_) => _endRowDrag(),
-                  child: Container(color: Colors.transparent),
-                ),
-              ),
+        child: LongPressDraggable<Object>(
+          feedback: const SizedBox(width: 1, height: 1),
+          dragAnchorStrategy: (draggable, context, position) => Offset.zero,
+          onDragStarted: () => _startRowDrag(_mobileRowDragRow),
+          onDragUpdate: (details) => _updateRowDrag(details.globalPosition),
+          onDragEnd: (_) => _endRowDrag(),
+          child: Container(color: Colors.transparent),
+        ),
       ),
     );
   }
@@ -2626,42 +2221,26 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 只在选中
   /// 首行单元格时覆盖该列对应的一段，改由长按拖动。
   Widget _buildColumnHandleLayer() {
-    final Rect? mobileRect = _isMobile ? _mobileColumnDragRect() : null;
-    if (_isMobile && mobileRect == null) return const SizedBox.shrink();
+    final Rect? mobileRect = _mobileColumnDragRect();
+    if (mobileRect == null) return const SizedBox.shrink();
 
     return Positioned(
       key: _columnHandleLayerKey,
-      left: _isMobile ? mobileRect!.left : OutlineTableBlock.handleGutter,
-      right: _isMobile ? null : 0,
-      width: _isMobile ? mobileRect!.width : null,
+      left: mobileRect!.left,
+      width: mobileRect!.width,
       top: 0,
       height: OutlineTableBlock.handleGutter + _columnHandleHitHeight,
       // 拖动过程中让出指针，避免表格内的悬停反馈干扰拖拽
       child: IgnorePointer(
         ignoring: _isDraggingStructure,
-        child: _isMobile
-            ? LongPressDraggable<Object>(
-                feedback: const SizedBox(width: 1, height: 1),
-                dragAnchorStrategy: (draggable, context, position) => Offset.zero,
-                onDragStarted: () => _startColumnDrag(_mobileColumnDragCol),
-                onDragUpdate: (details) => _updateColumnDrag(details.globalPosition),
-                onDragEnd: (_) => _endColumnDrag(),
-                child: Container(color: Colors.transparent),
-              )
-            : MouseRegion(
-                cursor: SystemMouseCursors.click,
-                onEnter: (event) => _updateHoveredColumnHandle(event.position),
-                onHover: (event) => _updateHoveredColumnHandle(event.position),
-                onExit: (_) => _setHoveredColumnHandle(null),
-                child: Draggable<Object>(
-                  feedback: const SizedBox(width: 1, height: 1),
-                  dragAnchorStrategy: (draggable, context, position) => Offset.zero,
-                  onDragStarted: () => _startColumnDrag(_hoveredColumnHandle),
-                  onDragUpdate: (details) => _updateColumnDrag(details.globalPosition),
-                  onDragEnd: (_) => _endColumnDrag(),
-                  child: Container(color: Colors.transparent),
-                ),
-              ),
+        child: LongPressDraggable<Object>(
+          feedback: const SizedBox(width: 1, height: 1),
+          dragAnchorStrategy: (draggable, context, position) => Offset.zero,
+          onDragStarted: () => _startColumnDrag(_mobileColumnDragCol),
+          onDragUpdate: (details) => _updateColumnDrag(details.globalPosition),
+          onDragEnd: (_) => _endColumnDrag(),
+          child: Container(color: Colors.transparent),
+        ),
       ),
     );
   }
@@ -2671,9 +2250,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 居中压在表格左边框线上，一半位于表格外侧；
   /// 选中第一列非表头单元格时出现。
   Widget _buildRowHandleIndicator(int row) {
-    final bool visible = _isMobile
-        ? _mobileRowDragRow == row
-        : _hoveredRowHandle == row;
+    final bool visible = _mobileRowDragRow == row;
 
     return Positioned(
       left: 0,
@@ -2701,9 +2278,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 居中压在表格上边框线上，一半位于表格外侧；
   /// 选中首行单元格时出现。
   Widget _buildColumnHandleIndicator(int col) {
-    final bool visible = _isMobile
-        ? _mobileColumnDragCol == col
-        : _hoveredColumnHandle == col;
+    final bool visible = _mobileColumnDragCol == col;
 
     return Positioned(
       left: 0,
@@ -2758,39 +2333,12 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     );
   }
 
-  /// 构建列宽拖拽条
-  ///
-  /// 覆盖表头单元格的右边缘，拖动时只改变该列宽度，
-  /// 其右侧的列保持原宽并整体平移。
-  Widget _buildColumnResizeHandle(int col) {
-    return Positioned(
-      right: 0,
-      top: 0,
-      bottom: 0,
-      width: _columnResizeHitWidth,
-      child: MouseRegion(
-        // 拖动行或列期间不再提示可调整列宽，统一使用抓取光标
-        cursor: _isDraggingStructure ? SystemMouseCursors.grab : SystemMouseCursors.resizeColumn,
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onHorizontalDragStart: (_) => _startColumnResize(col),
-          onHorizontalDragUpdate: (details) => _updateColumnResize(col, details.delta.dx),
-          onHorizontalDragEnd: (_) => _endColumnResize(),
-          onHorizontalDragCancel: _endColumnResize,
-          child: Container(color: Colors.transparent),
-        ),
-      ),
-    );
-  }
-
   /// 构建表格右侧与下方的「+」入口
   ///
   /// 随编辑或选区出现，
   /// 改为选中单元格时显示，批量选择模式下隐藏。
   Widget _buildAddControls() {
-    final bool visible = _isMobile
-        ? (!_mobileBatchMode && _mobileStage != _MobileCellStage.none)
-        : (_isHovered || _hasFocusedCell || _selection != null);
+    final bool visible = !_mobileBatchMode && _mobileStage != _MobileCellStage.none;
 
     return Positioned.fill(
       child: IgnorePointer(
@@ -2837,7 +2385,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   }) {
     return CursorTooltipTarget(
       // 移动端的长按提示会与选中态的长按排序手势争抢指针，此处关闭
-      showTooltip: !_isMobile,
+      showTooltip: false,
       tooltipContent: Text(tooltip),
       child: Material(
         color: widget.colorScheme.surface,

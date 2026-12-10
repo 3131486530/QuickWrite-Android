@@ -14,9 +14,6 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 class SidebarWidget extends StatelessWidget {
   const SidebarWidget({super.key});
 
-  /// 侧边栏顶部安全留白高度
-  static const double _macTrafficLightInset = 20;
-
   @override
   Widget build(BuildContext context) {
     // 使用 context.watch 监听 SidebarProvider 和 HomeStateProvider 的变化

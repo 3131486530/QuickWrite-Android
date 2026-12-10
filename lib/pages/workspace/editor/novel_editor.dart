@@ -1755,23 +1755,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     widget.controller.makeCursorCenterIfInvisible();
   }
 
-  /// 显示正文右键菜单
-  void _showContextMenuAt(Offset position) {
-    if (!mounted) return;
-    // 刷新剪贴板状态缓存，确保菜单中"粘贴"项的启用状态正确
-    ClipboardStateCache.refresh().then((_) {
-      if (!mounted) return;
-      ContextMenu.showMenuAt(
-        context: context,
-        position: position,
-        menuItems: _buildContextMenuItems(),
-        onDismissed: () {
-          if (mounted && !_focusNode.hasFocus) _focusEditor();
-        },
-      );
-    });
-  }
-
   /// 编辑器右键菜单项列表
   ///
   /// 根据当前编辑器状态（是否有选区、撤销栈等）动态生成菜单项。

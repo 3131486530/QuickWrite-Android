@@ -182,28 +182,24 @@ class _SearchPanelState extends State<SearchPanel> {
   /// 构建多关键词提示图标
   Widget _buildMultiKeywordHint(ColorScheme colorScheme) {
     final hintMessage = '可用 && 连接多个关键词进行交集搜索\n例如：张三 && 李四\n表示搜索同时包含"张三"和"李四"的文件';
-    final isMobile = true;
     final icon = Icon(
       Icons.info_outline_rounded,
-      size: isMobile ? 18 : 16,
+      size: 18,
       color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
     );
     final child = Padding(
-      padding: EdgeInsets.only(right: isMobile ? 0 : 4),
+      padding: EdgeInsets.zero,
       child: SizedBox(
-        width: isMobile ? 32 : 16,
-        height: isMobile ? 32 : 16,
+        width: 32,
+        height: 32,
         child: Center(child: icon),
       ),
     );
 
-    if (isMobile) {
-      return TapTooltipTarget(
-        tooltipContent: Text(hintMessage),
-        child: child,
-      );
-    }
-    return Tooltip(message: hintMessage, child: child);
+    return TapTooltipTarget(
+      tooltipContent: Text(hintMessage),
+      child: child,
+    );
   }
 
   /// 构建搜索范围复选框（是否包含设定文件）

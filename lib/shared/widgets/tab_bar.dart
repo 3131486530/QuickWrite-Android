@@ -369,8 +369,7 @@ class _TabBarWidgetState extends State<TabBarWidget> {
     final colorScheme = Theme.of(context).colorScheme;
 
     // 移动端窄屏下收缩标签栏高度，整体压缩标签页的纵向尺寸
-    final isMobile = true;
-    final barHeight = isMobile ? 30.0 : 35.0;
+    final barHeight = 30.0;
 
     // 左栏固定为章节槽位、右栏固定为大纲设定槽位：
     // 每个槽位最多只有一个标签，顺序由槽位而非用户拖拽决定，

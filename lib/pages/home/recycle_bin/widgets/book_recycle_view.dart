@@ -93,7 +93,6 @@ class _BookRecycleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bool isMobile = true;
 
     return Material(
       color: Colors.transparent,
@@ -104,7 +103,7 @@ class _BookRecycleCard extends StatelessWidget {
           duration: Duration.zero,
           curve: Curves.easeInOut,
           // 左右内边距：移动端收窄，为书名与操作按钮留出更多空间
-          padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           decoration: BoxDecoration(
             color: isSelected
                 ? colorScheme.primary.withValues(alpha: 0.08)
@@ -127,14 +126,13 @@ class _BookRecycleCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(4),
                 ),
                 // 移动端收窄复选框占用空间，避免挤压书名
-                visualDensity: isMobile ? VisualDensity.compact : null,
-                materialTapTargetSize:
-                    isMobile ? MaterialTapTargetSize.shrinkWrap : null,
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               const SizedBox(width: 8),
               // 封面
               _buildCover(context),
-              SizedBox(width: isMobile ? 12 : 16),
+              const SizedBox(width: 12),
               // 书籍信息
               Expanded(
                 child: Column(

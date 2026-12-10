@@ -691,17 +691,6 @@ class _BookGridMetrics {
   // 移动端列间距
   static const double _mobileCrossAxisSpacing = 12;
 
-  // 卡片宽度
-  static const double _desktopItemWidth = 160;
-  // 卡片高度
-  static const double _desktopItemHeight = 260;
-  // 列间距
-  static const double _desktopItemGap = 24;
-  // 网格单行高度
-  static const double _desktopMainAxisExtent = 280;
-  // 网格右侧内边距，让封面距离滚动条远一点
-  static const double _desktopGridRightPadding = 16;
-
   /// 根据可用宽度解析网格尺寸
   ///
   /// [reserveFloatingActions] 为 true 时移动端会在网格底部预留空间，
@@ -711,45 +700,26 @@ class _BookGridMetrics {
     bool reserveFloatingActions = true,
   }) {
     // 移动端：一行至少放下三本书，并按实际列数均分可用宽度
-    {
-      final crossAxisCount = math.max(
-        3,
-        (availableWidth / _mobileIdealItemWidth).floor(),
-      );
-      // 减去列间距后均分，得到单本书卡片宽度
-      final itemWidth =
-          (availableWidth - _mobileCrossAxisSpacing * (crossAxisCount - 1)) /
-          crossAxisCount;
-      // 封面按 3:4 比例，再叠加信息区间距与书名区域高度
-      final itemHeight = itemWidth * 4 / 3 + 12 + _mobileTitleAreaHeight;
-
-      return _BookGridMetrics(
-        crossAxisCount: crossAxisCount,
-        itemWidth: itemWidth,
-        itemHeight: itemHeight,
-        mainAxisExtent: itemHeight,
-        crossAxisSpacing: _mobileCrossAxisSpacing,
-        // 移动端铺满可用宽度，让三列卡片均分整个区域
-        rightPadding: 0,
-        bottomPadding:
-            reserveFloatingActions ? _mobileGridBottomPadding : 0,
-      );
-    }
-
-    // 按固定卡片宽度与列间距计算列数
     final crossAxisCount = math.max(
-      1,
-      (availableWidth / (_desktopItemWidth + _desktopItemGap)).floor(),
+      3,
+      (availableWidth / _mobileIdealItemWidth).floor(),
     );
+    // 减去列间距后均分，得到单本书卡片宽度
+    final itemWidth =
+        (availableWidth - _mobileCrossAxisSpacing * (crossAxisCount - 1)) /
+        crossAxisCount;
+    // 封面按 3:4 比例，再叠加信息区间距与书名区域高度
+    final itemHeight = itemWidth * 4 / 3 + 12 + _mobileTitleAreaHeight;
 
     return _BookGridMetrics(
       crossAxisCount: crossAxisCount,
-      itemWidth: _desktopItemWidth,
-      itemHeight: _desktopItemHeight,
-      mainAxisExtent: _desktopMainAxisExtent,
-      crossAxisSpacing: 0,
-      rightPadding: _desktopGridRightPadding,
-      bottomPadding: 0,
+      itemWidth: itemWidth,
+      itemHeight: itemHeight,
+      mainAxisExtent: itemHeight,
+      crossAxisSpacing: _mobileCrossAxisSpacing,
+      // 移动端铺满可用宽度，让三列卡片均分整个区域
+      rightPadding: 0,
+      bottomPadding: reserveFloatingActions ? _mobileGridBottomPadding : 0,
     );
   }
 }

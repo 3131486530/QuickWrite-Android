@@ -617,24 +617,4 @@ class OutlineKeywordHoverCard extends StatelessWidget {
     );
   }
 
-  /// 构建快捷键按键样式的小标签
-  Widget _buildKeyCap(ColorScheme colorScheme) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      child: Text(
-        'Ctrl',
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          height: 1.2,
-          color: colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
 }

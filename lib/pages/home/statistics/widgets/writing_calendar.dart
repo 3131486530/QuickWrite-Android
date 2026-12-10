@@ -52,7 +52,6 @@ class WritingCalendar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bool isMobile = true;
 
     // 将统计列表转为日期 -> 字数的映射，同时汇总当月战绩
     final statMap = <DateTime, int>{};
@@ -81,7 +80,7 @@ class WritingCalendar extends StatelessWidget {
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(isMobile ? 12 : 16, isMobile ? 8 : 12, isMobile ? 12 : 16, 12),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -124,7 +123,7 @@ class WritingCalendar extends StatelessWidget {
                 ),
               ],
             ),
-            SizedBox(height: isMobile ? 12 : 16),
+            const SizedBox(height: 12),
             // 星期表头
             Row(
               children: _weekLabels.map((label) {

@@ -554,8 +554,7 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
         final lineColor = colorScheme.outlineVariant.withValues(alpha: 0.4);
 
         // 移动端折叠入口位于行尾，行首不再为折叠箭头预留列，指示区整体左移一列
-        final bool isMobile = true;
-        final int columnOffset = isMobile ? -1 : 0;
+        final int columnOffset = -1;
 
         // 连接线绘制区域总宽度（包含圆点占位，减去与文本的间距缩减量）
         final connectionWidth = OutlineNodeTile.connectionWidthForDepth(
@@ -646,7 +645,7 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
                         lineColor: lineColor,
                         dotColor: dotColor,
                         // 移动端圆点整体上移两个像素，与行尾竖条折叠三角的视觉重心对齐
-                        dotVerticalOffset: OutlineConnectionMetrics.dotVerticalOffset - (isMobile ? 2.0 : 0.0),
+                        dotVerticalOffset: OutlineConnectionMetrics.dotVerticalOffset - 2.0,
                         // 折叠态与悬停态共用同一圈轮廓，只改变半径大小
                         dotOutlineColor: collapsedDotBackground,
                         dotOutlineRadius: outlineRadius,
@@ -667,8 +666,6 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
                 },
               ),
             ),
-            // 箭头交互层（有子节点时叠加在连接线上方）
-            if (hasChildren && !isMobile) _buildArrowButton(node, colorScheme, indentWidth),
             // 圆点交互热区：点击进入该节点主题，长按进入拖拽排序，位于箭头之上以便优先响应
             if (widget.onDotDragStart != null || widget.onDotTap != null) _buildDotHandle(columnOffset),
           ],
@@ -677,9 +674,9 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
         // 节点行内容区：左侧留白用于缩进节点，左右边距设置在此处生效
         final Widget content = Padding(
           padding: EdgeInsets.only(
-            left: 8 + (isMobile ? widget.horizontalMargin : 0),
+            left: 8 + widget.horizontalMargin,
             // 移动端在右侧预留行尾竖条宽度与左右边距，竖条本身位于内容区之外
-            right: isMobile ? _trailingBarWidth + widget.horizontalMargin : 8,
+            right: _trailingBarWidth + widget.horizontalMargin,
           ),
           child: widget.isBatchMode
               // 批量选择模式下整行可点击切换节点选中
@@ -696,10 +693,8 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
             child: ColoredBox(
               // 选中节点时显示高亮背景
               color: widget.isSelected ? colorScheme.primary.withValues(alpha: 0.12) : Colors.transparent,
-              child: isMobile
-                  // 行尾竖条叠加在内容区之上并贴到编辑区右边缘，不随左右边距设置移动
-                  ? Stack(children: [content, _buildTrailingBar()])
-                  : content,
+              // 行尾竖条叠加在内容区之上并贴到编辑区右边缘，不随左右边距设置移动
+              child: Stack(children: [content, _buildTrailingBar()]),
             ),
           ),
         );
@@ -981,61 +976,6 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
           onPressed: () => editableTextState.selectAll(SelectionChangedCause.toolbar),
         ),
       ],
-    );
-  }
-
-  /// 构建箭头按钮（悬停时显示，叠加在连接线之上）
-  ///
-  /// 箭头位于列 depth 的中心，与第一行文字对齐。
-  /// 通过 Opacity 控制可见性，保留 AnimatedRotation 动画连续性。
-  /// 箭头的 Material 背景用于遮住下方的连接线，避免视觉穿透
-  Widget _buildArrowButton(OutlineNode node, ColorScheme colorScheme, double indentWidth) {
-    // 节点行实际背景色：选中时为 primary 半透明叠加编辑区背景色，否则为编辑区背景色
-    // 用于遮住箭头位置下方的连接线，避免视觉穿透
-    final nodeBackgroundColor = widget.isSelected
-        ? Color.alphaBlend(colorScheme.primary.withValues(alpha: 0.12), widget.editorBackgroundColor)
-        : widget.editorBackgroundColor;
-
-    return Positioned(
-      left: widget.depth * indentWidth,
-      top: 0,
-      child: SizedBox(
-        width: indentWidth,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: indentWidth,
-              // 字号很小且行距取最小值时该差值为负，SizedBox 不接受负高度
-              height: math.max(0.0, _textLineHeight / 2 - OutlineNodeTile.foldArrowTopOffset),
-            ),
-            Opacity(
-              opacity: _isHovered ? 1.0 : 0.0,
-              child: Material(
-                color: _isHovered ? nodeBackgroundColor : Colors.transparent,
-                borderRadius: BorderRadius.circular(10),
-                child: InkWell(
-                  onTap: widget.onToggleExpand,
-                  borderRadius: BorderRadius.circular(10),
-                  hoverColor: colorScheme.onSurfaceVariant.withValues(alpha: 0.1),
-                  child: Padding(
-                    padding: const EdgeInsets.all(OutlineNodeTile.foldArrowPadding),
-                    child: AnimatedRotation(
-                      turns: node.isExpanded ? 0.25 : 0,
-                      duration: Duration.zero,
-                      child: Icon(
-                        Icons.chevron_right_rounded,
-                        size: OutlineNodeTile.foldArrowIconSize,
-                        color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 

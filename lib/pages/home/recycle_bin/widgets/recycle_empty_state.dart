@@ -24,34 +24,33 @@ class RecycleEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bool isMobile = true;
 
     return Center(
       // 移动端收窄左右留白，避免长文本贴边
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 24 : 0),
+        padding: const EdgeInsets.symmetric(horizontal: 24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
               icon,
-              size: isMobile ? 72 : 120,
+              size: 72,
               color: colorScheme.primary.withValues(alpha: 0.4),
             ),
-            SizedBox(height: isMobile ? 16 : 24),
+            const SizedBox(height: 16),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: (isMobile ? context.titleLarge : context.displaySmall)?.copyWith(
+              style: context.titleLarge?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: colorScheme.onSurface.withValues(alpha: 0.6),
               ),
             ),
-            SizedBox(height: isMobile ? 8 : 12),
+            const SizedBox(height: 8),
             Text(
               description,
               textAlign: TextAlign.center,
-              style: (isMobile ? context.bodyMedium : context.titleLarge)?.copyWith(
+              style: context.bodyMedium?.copyWith(
                 color: colorScheme.onSurface.withValues(alpha: 0.4),
               ),
             ),

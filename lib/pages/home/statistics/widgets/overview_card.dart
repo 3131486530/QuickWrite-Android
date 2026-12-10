@@ -16,7 +16,6 @@ class OverviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bool isMobile = true;
     // 日均按有码字活动的天数计算，没有活动时给 0，避免除零
     final int dailyAverage =
         stats.writingDays > 0 ? stats.totalWordsAdded ~/ stats.writingDays : 0;
@@ -71,9 +70,9 @@ class OverviewCard extends StatelessWidget {
                 Text('数据总览', style: context.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
               ],
             ),
-            SizedBox(height: isMobile ? 12 : 16),
+            const SizedBox(height: 12),
             // 每行 2 项：数值与四字标签都不会被挤压
-            ..._buildGrid(items, perRow: isMobile ? 2 : 4),
+            ..._buildGrid(items, perRow: 2),
             // 全空时给一句引导，避免一排 0 看不出接下来会有什么
             if (stats.writingDays == 0 &&
                 stats.totalWordsAdded == 0 &&

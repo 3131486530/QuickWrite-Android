@@ -9018,25 +9018,17 @@ class OutlineEditorState extends State<OutlineEditor>
     required Widget? emptyTopicHint,
     required Widget nodeList,
   }) {
-    final bool isMobile = true;
     final double centerInset = pageViewMode == 'adaptive'
         ? 0.0
-        : (isMobile ? metrics.viewportCenterInset : metrics.paddedCenterInset);
+        : metrics.viewportCenterInset;
     // 移动端不在滚动容器上施加左右内边距，左右边距改由节点行内容承担，
     // 使行尾竖条始终贴到编辑区右边缘
-    final EdgeInsets scrollPadding = isMobile
-        ? EdgeInsets.only(
-            left: centerInset,
-            right: centerInset,
-            top: metrics.topPadding + widget.extraTopPadding,
-            bottom: metrics.bottomPadding + metrics.bottomHintHeight,
-          )
-        : EdgeInsets.only(
-            left: metrics.horizontalPadding + centerInset,
-            right: metrics.horizontalPadding + centerInset,
-            top: metrics.topPadding + widget.extraTopPadding,
-            bottom: metrics.bottomPadding + metrics.bottomHintHeight,
-          );
+    final EdgeInsets scrollPadding = EdgeInsets.only(
+      left: centerInset,
+      right: centerInset,
+      top: metrics.topPadding + widget.extraTopPadding,
+      bottom: metrics.bottomPadding + metrics.bottomHintHeight,
+    );
     return [
       SliverPadding(
         padding: scrollPadding,

@@ -16,9 +16,6 @@ import 'package:quick_write/core/utils/relative_path_utils.dart';
 /// 书籍相关文件的逻辑键前缀
 const String _booksKeyPrefix = 'books/';
 
-/// 应用配置文件的逻辑键（沿用历史键名，保证既有云端数据可继续复用）
-const String _desktopAppSettingsKey = 'app/settings.json';
-
 /// 移动端应用配置文件的逻辑键
 const String _mobileAppSettingsKey = 'app/settings.mobile.json';
 
@@ -217,18 +214,13 @@ class WorkspaceIndexer {
       dirMappings: dirMappings,
     );
 
-    // 应用配置文件：两套配置互不通用，这里只登记当前平台的那一份。
-    // 另一平台的配置键不会登记到本地路径映射中，同步引擎据此把它从远端清单中过滤掉，
-    // 因此不会被下载到本机；云端同时保存两份，由两端各自上传维护
-    final bool isMobile = true;
+    // 应用配置文件：登记本机的配置文件路径，同步引擎据此把它加入远端清单
     await _collectPlainFile(
       baselines: baselines,
       files: files,
       plainPaths: plainPaths,
-      key: isMobile ? _mobileAppSettingsKey : _desktopAppSettingsKey,
-      localPath: isMobile
-          ? AppPaths.instance.mobileConfigFilePath
-          : AppPaths.instance.desktopConfigFilePath,
+      key: _mobileAppSettingsKey,
+      localPath: AppPaths.instance.mobileConfigFilePath,
     );
 
     // 敏感词词库：全局共用，与书籍无关，因此作为应用级文件同步

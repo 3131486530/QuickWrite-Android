@@ -10,19 +10,10 @@ class PlatformCapabilities {
 
   // ================= 平台身份 =================
 
-  /// 是否为 Web 平台
-  static bool get isWeb => kIsWeb;
-
   /// 是否为 Android 移动平台
   static bool get isAndroid => !kIsWeb && Platform.isAndroid;
 
-  /// 是否为移动平台（Android / iOS）
-  static bool get isMobile => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
-
   // ================= 平台能力 =================
-
-  /// 是否支持在系统文件管理器中打开或定位目录（安卓端不支持）
-  static bool get supportsFileManagerReveal => false;
 
   /// 是否支持枚举系统字体列表（安卓端无法枚举系统字体目录）
   static bool get supportsSystemFontEnumeration => false;

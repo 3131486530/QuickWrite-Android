@@ -30,14 +30,13 @@ class TodayStatsCard extends StatelessWidget {
     // 码字速度 = 键盘输入字数 / 时长（小时），排除粘贴字数，无时长时为 0
     final hours = stat.durationSeconds / 3600.0;
     final speed = hours > 0 ? (stat.typedWords / hours).round() : 0;
-    final bool isMobile = true;
     final bool isTodaySelected = _normalizeDate(stat.date) == _normalizeDate(DateTime.now());
 
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: EdgeInsets.all(isMobile ? 16 : 20),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -56,10 +55,10 @@ class TodayStatsCard extends StatelessWidget {
                 ),
               ],
             ),
-            SizedBox(height: isMobile ? 12 : 16),
+            const SizedBox(height: 12),
             // 码字字数（核心指标，放大显示）
             Padding(
-              padding: EdgeInsets.symmetric(vertical: isMobile ? 8 : 12),
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: _buildPrimaryMetric(
                 context,
                 label: '码字字数',
@@ -71,9 +70,7 @@ class TodayStatsCard extends StatelessWidget {
             ),
             const Divider(height: 24),
             // 次要指标：每项独占一行
-            ...(isMobile
-                ? _buildMobileMetrics(context, speed: speed, isTodaySelected: isTodaySelected)
-                : _buildDesktopMetrics(context, speed: speed, isTodaySelected: isTodaySelected)),
+            ..._buildMobileMetrics(context, speed: speed, isTodaySelected: isTodaySelected),
           ],
         ),
       ),
@@ -99,54 +96,6 @@ class TodayStatsCard extends StatelessWidget {
           ' · 粘贴 $pasteWords 字';
     }
     return '全部为键盘输入';
-  }
-
-  /// 构建次要指标：时长与速度两列并排，连续码字单独一行
-  List<Widget> _buildDesktopMetrics(
-    BuildContext context, {
-    required int speed,
-    required bool isTodaySelected,
-  }) {
-    // 没有时长就没有速度，显示占位符比 0 字/时更准确
-    final speedText = stat.durationSeconds > 0 ? '$speed 字/时' : '—';
-    return [
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: _buildMetric(
-              context,
-              label: '码字时长',
-              value: _formatDuration(stat.durationSeconds),
-              icon: Icons.timer_outlined,
-            ),
-          ),
-          Expanded(
-            child: _buildMetric(
-              context,
-              label: '码字速度',
-              value: speedText,
-              icon: Icons.speed_rounded,
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 16),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: _buildMetric(
-              context,
-              label: isTodaySelected ? '连续码字' : '当前连续',
-              value: '$consecutiveDays 天',
-              icon: Icons.local_fire_department_outlined,
-            ),
-          ),
-          const Expanded(child: SizedBox()),
-        ],
-      ),
-    ];
   }
 
   /// 构建移动端次要指标：每项独占一行，标签居左、数值居右，避免数值被横向挤压
@@ -219,33 +168,6 @@ class TodayStatsCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// 构建次要指标（紧凑布局）
-  Widget _buildMetric(
-    BuildContext context, {
-    required String label,
-    required String value,
-    required IconData icon,
-  }) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: context.labelMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
-              const SizedBox(height: 2),
-              Text(value, style: context.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
             ],
           ),
         ),

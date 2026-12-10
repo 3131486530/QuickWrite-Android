@@ -100,7 +100,6 @@ class _ItemRecycleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bool isMobile = true;
 
     return Material(
       color: Colors.transparent,
@@ -111,7 +110,7 @@ class _ItemRecycleCard extends StatelessWidget {
           duration: Duration.zero,
           curve: Curves.easeInOut,
           // 左右内边距：移动端收窄，为标题与操作按钮留出更多空间
-          padding: EdgeInsets.symmetric(horizontal: isMobile ? 12 : 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           decoration: BoxDecoration(
             color: isSelected
                 ? colorScheme.primary.withValues(alpha: 0.08)
@@ -134,14 +133,13 @@ class _ItemRecycleCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(4),
                 ),
                 // 移动端收窄复选框占用空间，避免挤压标题
-                visualDensity: isMobile ? VisualDensity.compact : null,
-                materialTapTargetSize:
-                    isMobile ? MaterialTapTargetSize.shrinkWrap : null,
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               const SizedBox(width: 8),
               // 类型图标
               _buildTypeIcon(colorScheme),
-              SizedBox(width: isMobile ? 12 : 16),
+              const SizedBox(width: 12),
               // 项目信息
               Expanded(
                 child: Column(

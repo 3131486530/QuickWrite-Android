@@ -161,14 +161,6 @@ class ThemeProvider extends ChangeNotifier {
     }
   }
 
-  /// 将当前主题配置序列化为 JSON，用于广播到子窗口
-  String _themeConfigJson() {
-    return jsonEncode({
-      'activeCustomThemeId': _activeCustomThemeId,
-      'customThemes': _customThemes.map((e) => e.toJson()).toList(),
-    });
-  }
-
   /// 安卓端为单窗口应用，主题配置变更无需跨窗口广播
   void _broadcastThemeConfig() {}
 
