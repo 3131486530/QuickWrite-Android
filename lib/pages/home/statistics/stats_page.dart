@@ -83,7 +83,7 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
   }
 
   /// 统计页布局：顶部工具栏 + 左右并排的统计区块
-  Widget _buildDesktopLayout(
+  Widget _buildEditorLayout(
     BuildContext context,
     WritingStatsProvider statsProvider,
     BookshelfProvider bookshelf,

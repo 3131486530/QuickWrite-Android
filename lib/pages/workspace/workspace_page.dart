@@ -322,7 +322,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
         const SingleActivator(LogicalKeyboardKey.keyR, meta: true, shift: true, includeRepeats: false):
             _openReadingModePanel,
       },
-      child: _buildDesktopLayout(context, isEditorFullscreen: isEditorFullscreen),
+      child: _buildEditorLayout(context, isEditorFullscreen: isEditorFullscreen),
     );
   }
 
@@ -380,7 +380,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   ///
   /// 编辑区全屏模式下其余界面元素通过 Offstage 隐藏，
   /// 保持控件树结构不变，避免编辑区在切换全屏时被重建而丢失编辑状态
-  Widget _buildDesktopLayout(BuildContext context, {required bool isEditorFullscreen}) {
+  Widget _buildEditorLayout(BuildContext context, {required bool isEditorFullscreen}) {
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
       // 全屏时使用零高度占位替代标题栏，保证 Scaffold 子级结构稳定

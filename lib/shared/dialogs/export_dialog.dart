@@ -165,8 +165,6 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
   /// 是否为单条导出（不显示导出方式选项）
   bool get _isSingleItem => _isSingleChapter || _isSingleSetting;
 
-  /// 是否为移动端
-  bool get _isMobile => true;
 
   /// 移动端保存时使用的默认文件名（不含扩展名）
   ///
@@ -194,24 +192,6 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
     super.dispose();
   }
 
-  /// 选择导出目录
-  Future<void> _pickExportDir() async {
-    try {
-      final result = await FilePicker.platform.getDirectoryPath(dialogTitle: '选择导出目录');
-      if (result != null && mounted) {
-        setState(() {
-          _exportDir = result;
-          _errorMessage = null;
-        });
-      }
-    } catch (e) {
-      // 选择目录失败：提示用户，避免点了没反应
-      if (mounted) {
-        setState(() => _errorMessage = '选择导出目录失败，请重试');
-      }
-    }
-  }
-
   /// 请求中断正在进行的打包
   ///
   /// 打包循环在下一次检查点才会退出，这里只置标记，避免直接打断造成压缩包残缺
@@ -225,21 +205,16 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
 
   /// 开始导出
   Future<void> _startExport() async {
-    if (_isMobile) {
-      // 移动端：导出内容先落到应用私有的中转目录，稍后由系统保存框选定公共位置
-      try {
-        _stagingDirectory = await ExportSaverService.instance.createStagingDirectory();
-      } catch (e) {
-        // 创建中转目录期间对话框可能已被关闭，销毁后 setState 会抛异常
-        if (!mounted) return;
-        setState(() => _errorMessage = '导出失败: $e');
-        return;
-      }
-      _exportDir = _stagingDirectory!.path;
-    } else if (_exportDir == null) {
-      setState(() => _errorMessage = '请选择导出目录');
+    // 移动端：导出内容先落到应用私有的中转目录，稍后由系统保存框选定公共位置
+    try {
+      _stagingDirectory = await ExportSaverService.instance.createStagingDirectory();
+    } catch (e) {
+      // 创建中转目录期间对话框可能已被关闭，销毁后 setState 会抛异常
+      if (!mounted) return;
+      setState(() => _errorMessage = '导出失败: $e');
       return;
     }
+    _exportDir = _stagingDirectory!.path;
 
     // 禁用对话框交互
     widget.interactiveNotifier.value = false;
@@ -277,7 +252,7 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       // 整份删除，已完成的部分彻底丢失，界面却还提示「文件已保留」。
       // 因此移动端只要已有成功导出内容，仍要走打包保存，让用户自己决定存不存
       final bool keepCancelledContentOnMobile =
-          _isMobile && summary.successCount > 0;
+          summary.successCount > 0;
       if (summary.cancelled && !keepCancelledContentOnMobile) {
         setState(() {
           _isExporting = false;
@@ -292,7 +267,7 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       }
 
       // 移动端：有成功导出的内容时，通过系统保存框写入公共存储
-      if (_isMobile && summary.successCount > 0) {
+      if (summary.successCount > 0) {
         setState(() {
           _progress = 0;
           // 中途停止后仍要保存已完成的部分，状态文案要说明在存什么
@@ -351,7 +326,7 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       _cancelRequested = false;
       _canCancelSave = false;
       // 清理移动端中转目录
-      if (_isMobile && _stagingDirectory != null) {
+      if (_stagingDirectory != null) {
         try {
           await ExportSaverService.instance.disposeStagingDirectory(_stagingDirectory!);
         } catch (_) {
@@ -562,8 +537,7 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
                 // 导出方式选项（单条导出时不显示）
                 if (!_isSingleItem) ...[const SizedBox(height: 20), _buildMergeOption(colorScheme)],
                 // 导出目录选择（移动端经系统保存框选定位置，无需预先选择）
-                if (!_isMobile) ...[const SizedBox(height: 20), _buildDirSelector(colorScheme)],
-                // 进度条
+                                // 进度条
                 if (_isExporting || _progress > 0) ...[
                   const SizedBox(height: 20),
                   _buildProgressSection(colorScheme),
@@ -847,53 +821,6 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
     );
   }
 
-  /// 构建导出目录选择
-  Widget _buildDirSelector(ColorScheme colorScheme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('导出目录', style: context.titleSmall?.copyWith(color: colorScheme.onSurface.withValues(alpha: 0.7))),
-        const SizedBox(height: 8),
-        InkWell(
-          onTap: _isExporting ? null : _pickExportDir,
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: _exportDir != null
-                    ? colorScheme.primary.withValues(alpha: 0.5)
-                    : colorScheme.outline.withValues(alpha: 0.3),
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  _exportDir != null ? Icons.folder : Icons.folder_outlined,
-                  size: 22,
-                  color: _exportDir != null ? colorScheme.primary : colorScheme.onSurface.withValues(alpha: 0.5),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _exportDir ?? '点击选择导出目录',
-                    style: context.bodyLarge?.copyWith(
-                      color: _exportDir != null ? colorScheme.onSurface : colorScheme.onSurface.withValues(alpha: 0.5),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   /// 构建进度条
   Widget _buildProgressSection(ColorScheme colorScheme) {
     return Container(
@@ -982,7 +909,7 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
           width: 80,
           height: 36,
           child: FilledButton(
-            onPressed: _isExporting || (!_isMobile && _exportDir == null) ? null : _startExport,
+            onPressed: _isExporting ? null : _startExport,
             child: _isExporting
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Text('导出'),
