@@ -9,13 +9,11 @@ import 'theme_palette.dart';
 /// 共用的唯一构建入口。palette 作为唯一颜色来源，使自定义主题只需替换调色板
 /// 即可获得协调一致的整套主题，避免在多处重复书写配色逻辑。
 class ThemeBuilder {
-  // 全局的中文字体回退链
+  // 全局的中文字体回退链（安卓系统自带思源黑体与 Noto Sans SC）
   static const List<String> fontFallback = [
-    '微软雅黑',
-    'Microsoft YaHei', // Windows 微软雅黑
-    'DengXian',        // Windows 等线
-    'PingFang SC',     // macOS 苹方
-    'Noto Sans CJK SC',// 思源黑体
+    'Noto Sans CJK SC',
+    'Noto Sans SC',
+    'Source Han Sans SC',
   ];
 
   /// 根据调色板构建主题数据
@@ -35,9 +33,9 @@ class ThemeBuilder {
       fontFamily: fontFamily,
       fontFamilyFallback: fontFallback,
 
-      // 固定组件视觉密度与点击热区，统一双端的组件度量：
-      // 使同一套布局在桌面端与移动端得到相同的组件尺寸与间距，
-      // 且该度量恒定，不随平台、设备分辨率或系统缩放而变化
+      // 固定组件视觉密度与点击热区，统一组件度量：
+      // 使同一套布局在不同设备分辨率与系统缩放下得到相同的组件尺寸与间距，
+      // 且该度量恒定，不随设备或系统缩放而变化
       visualDensity: VisualDensity.compact,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
 
@@ -51,10 +49,6 @@ class ThemeBuilder {
         builders: <TargetPlatform, PageTransitionsBuilder>{
           TargetPlatform.android: NoTransitionPageTransitionsBuilder(),
           TargetPlatform.iOS: NoTransitionPageTransitionsBuilder(),
-          TargetPlatform.fuchsia: NoTransitionPageTransitionsBuilder(),
-          TargetPlatform.linux: NoTransitionPageTransitionsBuilder(),
-          TargetPlatform.macOS: NoTransitionPageTransitionsBuilder(),
-          TargetPlatform.windows: NoTransitionPageTransitionsBuilder(),
         },
       ),
 

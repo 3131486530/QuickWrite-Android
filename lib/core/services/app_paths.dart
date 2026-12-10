@@ -95,7 +95,7 @@ class AppPaths {
     }
 
     try {
-      // 获取操作系统的文档目录（如 Windows 的 "我的文档"）
+      // 获取系统的应用文档目录（安卓为应用沙箱内的文档目录）
       final documentsDir = await getApplicationDocumentsDirectory();
       debugPrint('文档目录: ${documentsDir.path}');
 
@@ -264,12 +264,9 @@ class AppPaths {
 
   /// 获取缓存目录路径
   /// 
-  /// 使用系统标准的应用支持目录：
-  /// - Windows: C:\Users\用户名\AppData\Roaming\QuickWrite\quick_write\cache
-  /// - macOS: ~/Library/Application Support/com.quickwrite.app/cache
-  /// - Linux: ~/.local/share/com.quickwrite.app/cache
+  /// 使用应用私有目录下的 cache 子目录（安卓为应用沙箱内路径）
   /// 
-  /// 用于存储窗体状态、编辑位置等临时性缓存数据
+  /// 用于存储编辑位置、列表滚动等临时性缓存数据
   /// 如果目录不存在会自动创建
   Future<String> getCachePath() async {
     final cachePath = '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}$_cacheDirName';

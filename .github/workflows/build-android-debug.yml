@@ -12,7 +12,7 @@ name: Build Android debug
 # trigger-refresh: 图片清理避开撤销栈引用、合并节点保留备注图片表格 5.3.9900129+286（上一轮 Build release APK 触达 25 分钟上限被取消）
 # trigger-refresh: 同步预演点同步后的阻断原因提示 5.3.9900175+337（上一轮 run 48221622264 超 10 分钟未完成，判定卡死重跑）
 # trigger-refresh: 查找栏选区越界收敛、备注图片选择空列表加固 5.3.9900191+353；章节标题程序化插入选区收敛 5.3.9900192+354（run 48280062853 超 10 分钟判定卡死，已重跑通过）
-# trigger-refresh: 桌面端清理（lib 层桌面分支与专属资源）5.3.9900214+380；上一轮 run 48463857728 触达 25 分钟上限被取消，超时上限提升到 40 分钟
+# trigger-refresh: 桌面端残留字体与注释清理 5.3.9900215+381；构建步骤加 12 分钟硬超时（正常 6-7 分钟，超 10 分钟按卡死处理）
 
 # 零 Secrets 出包：仓库里不配置任何签名材料，build.gradle.kts 会自动回退到
 # key.properties 指向的调试签名。本工作流自己生成一把固定的测试用密钥，
@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-24.04
     # 正常 4~5 分钟；依赖冷缓存时单次 flutter build 内部限时 15 分钟，
     # job 级上限必须大于该值，否则构建还在跑就被整轮取消（历史上多次因此丢包）
-    timeout-minutes: 40
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -139,7 +139,10 @@ jobs:
         continue-on-error: true
         run: flutter analyze --no-pub lib 2>&1 | tail -120
 
+      # 正常构建 6-7 分钟即可完成；超过 10 分钟仍在跑基本是拉依赖或 Gradle 卡死，
+      # 该步骤 12 分钟硬超时后立即失败，避免一直占着 job 跑到上限；失败后重跑一轮通常可通过。
       - name: Build release APK (debug signed)
+        timeout-minutes: 12
         # 只打 arm64，与正式包保持一致；versionCode 用 pubspec 基数 + 运行号，
         # 保证每次递增，能直接覆盖安装上一次的测试包。
         env:

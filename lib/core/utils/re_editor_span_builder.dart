@@ -50,7 +50,7 @@ class ReEditorSpanBuilder {
   /// 敏感词服务（为 null 或标红开关关闭时不参与着色）
   final SensitiveWordService? sensitiveWordService;
 
-  /// 关键词修饰键是否按住（Windows/Linux 为 Ctrl，macOS 为 Command）
+  /// 关键词修饰键是否按住（外接键盘的 Ctrl，触摸输入时为 false）
   ///
   /// 仅按下时解析大纲关键词范围并叠加高亮与悬停注解。
   bool ctrlPressed = false;

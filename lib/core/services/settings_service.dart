@@ -424,10 +424,9 @@ class SettingsService extends ChangeNotifier {
     return updateSettings(newSettings);
   }
 
-  /// 是否在新窗口中打开工作台；仅 Windows 支持多窗口，其余平台恒为 false，
-  /// 安卓端为单窗口应用，恒为 false
+  /// 是否在新窗口中打开工作台；安卓端为单窗口应用，恒为 false
   ///
-  /// 配置项仍保留在设置模型中，以便兼容从旧版本（含桌面端）导入的配置，
+  /// 配置项仍保留在设置模型中，以便兼容从旧版本导入的配置，
   /// 但不会再影响打开工作台的方式
   bool get openWorkspaceInNewWindow => false;
 
