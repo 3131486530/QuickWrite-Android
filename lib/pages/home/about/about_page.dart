@@ -4,7 +4,6 @@ import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/core/providers/update_provider.dart';
 import 'package:quick_write/core/services/app_info_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/url_opener.dart';
 import 'package:quick_write/shared/dialogs/update_dialog.dart';
@@ -138,7 +137,7 @@ class AboutPage extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Stack(
         // 内容区为 Stack 的非定位子项，移动端将其居中，桌面端保持靠左与插图并排
-        alignment: PlatformCapabilities.isMobile ? Alignment.center : AlignmentDirectional.topStart,
+        alignment: true ? Alignment.center : AlignmentDirectional.topStart,
         children: [
           // 顶部主色光晕，为标识区增加视觉重量
           Positioned(
@@ -158,7 +157,7 @@ class AboutPage extends StatelessWidget {
             ),
           ),
           // 右侧插图：叠在面板之上，不参与内容排布，不影响原有布局；移动端屏幕较窄，隐藏该插图
-          if (!PlatformCapabilities.isMobile)
+          if (!true)
             Positioned(
               right: 28,
               top: 0,
@@ -175,7 +174,7 @@ class AboutPage extends StatelessWidget {
             child: _buildHeroInfo(context),
           ),
           // 移动端：面板左上角提供返回入口，返回进入关于页面前的上一级页面
-          if (PlatformCapabilities.isMobile) Positioned(top: 12, left: 12, child: _buildBackButton(context)),
+          if (true) Positioned(top: 12, left: 12, child: _buildBackButton(context)),
         ],
       ),
     );
@@ -384,7 +383,7 @@ class AboutPage extends StatelessWidget {
         const SizedBox(height: 20),
 
         // 直接依赖清单：移动端一行一项、宽度撑满可用区域；桌面端为固定宽度卡片自动换行
-        if (PlatformCapabilities.isMobile)
+        if (true)
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -430,7 +429,7 @@ class AboutPage extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
-      width: PlatformCapabilities.isMobile ? null : 210,
+      width: true ? null : 210,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLowest,

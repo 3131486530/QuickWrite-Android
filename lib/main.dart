@@ -20,7 +20,6 @@ import 'package:quick_write/core/services/cache_services/name_gen_cache_service.
 import 'package:quick_write/core/services/workspace/sensitive_word_service.dart';
 import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
 import 'package:quick_write/core/router/router.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/pages/home/cloud_sync/widgets/sync_conflict_dialog.dart';
 import 'package:quick_write/pages/home/cloud_sync/widgets/sync_risk_dialog.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
@@ -31,7 +30,7 @@ void main(List<String> args) async {
 
   // 移动端开启边到边显示：应用界面延伸到状态栏与系统导航栏后方，
   // 由各页面通过安全区避开系统栏，保证系统栏与界面颜色统一
-  if (PlatformCapabilities.isMobile) {
+  if (true) {
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
 

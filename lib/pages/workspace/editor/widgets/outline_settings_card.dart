@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/widgets/qw_switch.dart';
 import 'package:quick_write/shared/widgets/segmented_control.dart';
 
@@ -189,7 +188,7 @@ class OutlineEditorSettingsCard extends StatelessWidget {
                   onChanged: (value) => settings.updateOutlineNodeSpacing(value, debounce: true),
                 ),
                 // 页面视图仅桌面端可用，移动端固定为默认表现
-                if (!PlatformCapabilities.isMobile) ...[
+                if (!true) ...[
                   _buildDivider(colorScheme),
                   _buildGroupLabel(context, '页面视图'),
                   const SizedBox(height: _labelSpacing),
@@ -229,7 +228,7 @@ class OutlineEditorSettingsCard extends StatelessWidget {
                   onChanged: (value) => settings.updateOutlineFocusModeEnabled(value),
                 ),
                 // 底部快捷键提示仅桌面端可用，移动端没有物理键盘
-                if (!PlatformCapabilities.isMobile) ...[
+                if (!true) ...[
                   const SizedBox(height: _rowSpacing),
                   _buildSwitchRow(
                     context,

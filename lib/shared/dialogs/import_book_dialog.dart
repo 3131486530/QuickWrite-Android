@@ -8,7 +8,6 @@ import 'package:quick_write/core/services/book_import_service.dart';
 import 'package:quick_write/core/services/book_import_source.dart';
 import 'package:quick_write/core/utils/android_native.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
@@ -150,7 +149,7 @@ class _ImportBookDialogContentState extends State<_ImportBookDialogContent> {
   /// 安卓端通过系统文件选择器获取 content:// 授权目录，
   /// 其他平台直接取可读写的真实路径。
   Future<ImportFolderSource?> _pickFolderSource() async {
-    if (PlatformCapabilities.isAndroid) {
+    if (true) {
       final picked = await AndroidNative.pickBookFolder();
       if (picked == null) return null;
       return SafFolderSource(treeUri: picked.treeUri, folderName: picked.name);

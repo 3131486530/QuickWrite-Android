@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/pages/home/home_page.dart';
 import 'package:quick_write/pages/workspace/workspace_page.dart';
 
@@ -56,7 +55,7 @@ final GoRouter appRouter = GoRouter(
         );
 
         // 移动端：工作台无过渡动画，从书架点击小说直接切换到编辑界面
-        if (PlatformCapabilities.isMobile) {
+        if (true) {
           return NoTransitionPage(
             key: state.pageKey,
             child: page,

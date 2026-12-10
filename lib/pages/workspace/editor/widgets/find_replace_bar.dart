@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/constants/material_icons.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import '../utils/shortcut_catalog.dart';
@@ -203,7 +202,7 @@ class FindReplaceBarState extends State<FindReplaceBar> {
     });
     widget.onCaseSensitiveChanged?.call(_caseSensitive);
     // 移动端没有悬停提示，以浮动提示反馈切换结果
-    if (PlatformCapabilities.isMobile) {
+    if (true) {
       SnackBarService.show(context, _caseSensitive ? '已开启区分大小写' : '已关闭区分大小写');
     }
   }
@@ -221,7 +220,7 @@ class FindReplaceBarState extends State<FindReplaceBar> {
 
     return Container(
       // 移动端铺满屏幕宽度，桌面端使用固定宽度
-      width: PlatformCapabilities.isMobile ? double.infinity : 390,
+      width: true ? double.infinity : 390,
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLowest,
         border: Border(
@@ -369,7 +368,7 @@ class FindReplaceBarState extends State<FindReplaceBar> {
         decoration: InputDecoration(
           isDense: true,
           // 移动端不限制输入框宽度，由 Row 分配剩余空间使其自适应撑满
-          constraints: PlatformCapabilities.isMobile
+          constraints: true
               ? const BoxConstraints.tightFor(height: 32)
               : const BoxConstraints.tightFor(width: 210, height: 32),
           contentPadding: const EdgeInsets.fromLTRB(8, 18, 8, 8),

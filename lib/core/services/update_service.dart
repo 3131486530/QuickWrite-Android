@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 
 /// 发布资产（Release 中上传的文件）
 class UpdateAsset {

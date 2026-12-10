@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:quick_write/core/utils/bottom_overlay.dart';
 import 'package:quick_write/core/utils/editor_focus_keep.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
 
@@ -81,7 +80,7 @@ Future<T?> showDialogBase<T>({
   // 防止触摸操作下弹窗被误拖走
   double effectiveWidth = width;
   bool effectiveDraggable = draggable;
-  if (PlatformCapabilities.isMobile) {
+  if (true) {
     final double maxWidth =
         MediaQuery.sizeOf(context).width - _mobileDialogHorizontalMargin * 2;
     if (effectiveWidth > maxWidth) effectiveWidth = maxWidth;
@@ -96,7 +95,7 @@ Future<T?> showDialogBase<T>({
   // 所有浮层统一走焦点保护：先挂起输入框的取焦能力、收起输入法并等
   // 键盘占位真正归零再弹，否则面板会被输入法顶起又落下；关闭后按打开前的
   // 节点归还焦点，避免退回正文把标题刚拿到的焦点抢走。
-  if (PlatformCapabilities.isMobile) {
+  if (true) {
     return _showMobileFloatingPanel<T>(
       context: context,
       barrierDismissible: barrierDismissible,
@@ -546,7 +545,7 @@ class _DraggableDialogState extends State<_DraggableDialog> {
   /// 移动端上限放宽到可用高度，使窄屏下文字换行导致内容变高时弹窗能随之增高；
   /// 其余情况以声明高度为准，仅在高度不足时收窄，避免弹窗超出可视区域
   double _resolveMaxHeight(double available) {
-    if (widget.adaptiveHeight && PlatformCapabilities.isMobile)
+    if (widget.adaptiveHeight && true)
       return available;
     return math.min(widget.height, available);
   }

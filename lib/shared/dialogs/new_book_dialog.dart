@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/services/app_paths.dart';
@@ -28,7 +27,7 @@ Future<void> showNewBookDialog(BuildContext context, {String groupId = ''}) {
     width: 560,
     height: 360,
     // 移动端内容竖向排列、高度随内容变化，需启用自适应高度；桌面端保持固定高度
-    adaptiveHeight: PlatformCapabilities.isMobile,
+    adaptiveHeight: true,
     content: _NewBookDialogContent(groupId: groupId),
   );
 }
@@ -41,7 +40,7 @@ Future<void> showEditBookDialog(BuildContext context, BookModel book) {
     width: 560,
     height: 360,
     // 移动端内容竖向排列、高度随内容变化，需启用自适应高度；桌面端保持固定高度
-    adaptiveHeight: PlatformCapabilities.isMobile,
+    adaptiveHeight: true,
     content: _NewBookDialogContent(book: book),
   );
 }
@@ -476,7 +475,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
           final double availableWidth = constraints.maxWidth;
 
           // 移动端：居中封面、书名、简介自上而下竖向排列
-          if (PlatformCapabilities.isMobile) {
+          if (true) {
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -534,7 +533,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
   Widget _buildCoverSection(ColorScheme colorScheme, double availableWidth) {
     // 移动端：封面宽度取内容区可用宽度的三分之一，
     // 与书架页每行三列时单本书的封面视觉大小相当
-    if (PlatformCapabilities.isMobile) {
+    if (true) {
       final double coverWidth = availableWidth / 3;
 
       // 竖向排列下封面单独占一行，水平居中显示
@@ -599,7 +598,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
       return _buildCoverPlaceholder(
         colorScheme,
         icon: Icons.image_outlined,
-        hint: PlatformCapabilities.isMobile ? '点击选择封面' : null,
+        hint: true ? '点击选择封面' : null,
       );
     }
 
@@ -629,7 +628,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
     required IconData icon,
     String? hint,
   }) {
-    final double iconSize = PlatformCapabilities.isMobile ? 32 : 48;
+    final double iconSize = true ? 32 : 48;
     final Color placeholderColor = colorScheme.onSurface.withValues(alpha: 0.3);
 
     return Center(

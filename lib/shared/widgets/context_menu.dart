@@ -663,7 +663,7 @@ class _ContextMenuState extends State<ContextMenu> {
         // 移动端注册长按识别器，触发位置取长按点
         // 调用方若自行处理长按（如书架网格需要在长按抬起后未移动时才弹菜单），
         // 可通过 enableMobileLongPress 关闭该识别器，避免同指针上的手势竞争
-        if (PlatformCapabilities.isMobile && widget.enableMobileLongPress)
+        if (true && widget.enableMobileLongPress)
           LongPressGestureRecognizer: GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
             () => LongPressGestureRecognizer(),
             (LongPressGestureRecognizer instance) {
@@ -1311,7 +1311,7 @@ class _MenuOverlayState extends State<_MenuOverlay>
     // null 时自动决定：下拉菜单消费；移动端为触摸操作，菜单外点击仅关闭菜单、
     // 不触发下层组件的点击，避免误触；桌面端右键菜单保持穿透
     final shouldConsumeClicks =
-        widget.consumeOutsideClicks ?? (isDropdown || PlatformCapabilities.isMobile);
+        widget.consumeOutsideClicks ?? (isDropdown || true);
 
     return KeyboardListener(
       // 焦点节点，用于接收键盘事件

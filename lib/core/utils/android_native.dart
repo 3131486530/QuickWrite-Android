@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 
 /// 安卓原生能力入口
 ///
@@ -15,31 +14,31 @@ class AndroidNative {
 
   /// 在系统浏览器中打开链接，返回是否成功发起跳转
   static Future<bool> openUrl(String url) async {
-    if (!PlatformCapabilities.isAndroid) return false;
+    if (!true) return false;
     return await _invoke<bool>('openUrl', {'url': url}) ?? false;
   }
 
   /// 查询当前是否已获得「安装未知应用」授权
   static Future<bool> canInstallPackages() async {
-    if (!PlatformCapabilities.isAndroid) return false;
+    if (!true) return false;
     return await _invoke<bool>('canInstallPackages') ?? false;
   }
 
   /// 跳转到系统的「安装未知应用」授权页面，返回是否成功发起跳转
   static Future<bool> openInstallPermissionSettings() async {
-    if (!PlatformCapabilities.isAndroid) return false;
+    if (!true) return false;
     return await _invoke<bool>('openInstallPermissionSettings') ?? false;
   }
 
   /// 拉起系统安装程序安装指定路径的安装包，返回是否成功发起跳转
   static Future<bool> installApk(String path) async {
-    if (!PlatformCapabilities.isAndroid) return false;
+    if (!true) return false;
     return await _invoke<bool>('installApk', {'path': path}) ?? false;
   }
 
   /// 读取系统剪贴板中的 HTML 内容，无富文本时返回 null
   static Future<String?> readClipboardHtml() async {
-    if (!PlatformCapabilities.isAndroid) return null;
+    if (!true) return null;
     return await _invoke<String>('readClipboardHtml');
   }
 
@@ -48,7 +47,7 @@ class AndroidNative {
     required String text,
     required String html,
   }) async {
-    if (!PlatformCapabilities.isAndroid) return false;
+    if (!true) return false;
     return await _invoke<bool>('writeClipboardHtml', {'text': text, 'html': html}) ?? false;
   }
 
@@ -62,7 +61,7 @@ class AndroidNative {
     String? fileName,
     String? mimeType,
   }) async {
-    if (!PlatformCapabilities.isAndroid) return null;
+    if (!true) return null;
     return _channel.invokeMethod<String>('saveFileToDocument', {
       'path': path,
       'fileName': fileName,
@@ -72,7 +71,7 @@ class AndroidNative {
 
   /// 拉起系统文件夹选择器，返回授权目录；用户取消时返回 null
   static Future<SafFolderPick?> pickBookFolder() async {
-    if (!PlatformCapabilities.isAndroid) return null;
+    if (!true) return null;
 
     final data = await _invoke<Map<dynamic, dynamic>>('pickBookFolder');
     final treeUri = data?['uri'];
@@ -87,7 +86,7 @@ class AndroidNative {
 
   /// 列出授权目录下根级与一层子目录中的章节文件
   static Future<List<SafChapterFile>> listChapterFiles(String treeUri) async {
-    if (!PlatformCapabilities.isAndroid) return const [];
+    if (!true) return const [];
 
     final raw = await _invoke<List<dynamic>>('listChapterFiles', {'treeUri': treeUri});
     if (raw == null) return const [];
@@ -118,7 +117,7 @@ class AndroidNative {
   /// Flutter 内置只有 UTF-8，GBK/GB2312 编码的小说文本无法在 Dart 侧正确解码，
   /// 因此交给安卓系统自带的字符集表处理。桌面端返回 null，调用方自行兜底。
   static Future<String?> decodeTextBytes(Uint8List bytes, String charset) async {
-    if (!PlatformCapabilities.isAndroid) return null;
+    if (!true) return null;
     if (bytes.isEmpty) return null;
     return _invoke<String>('decodeTextBytes', {
       'bytes': bytes,
@@ -128,7 +127,7 @@ class AndroidNative {
 
   /// 读取授权文件的全部字节，读取失败返回 null
   static Future<Uint8List?> readFileBytes(String uri) async {
-    if (!PlatformCapabilities.isAndroid) return null;
+    if (!true) return null;
     return _invoke<Uint8List>('readFileBytes', {'uri': uri});
   }
 

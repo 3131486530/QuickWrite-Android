@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/writing_stats_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 
@@ -48,12 +47,12 @@ class WritingCalendar extends StatelessWidget {
   /// 日期格子的高度
   ///
   /// 移动端每列变窄且纵向空间紧张，适当压缩格子高度。
-  static double get _cellHeight => PlatformCapabilities.isMobile ? 52 : 58;
+  static double get _cellHeight => true ? 52 : 58;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bool isMobile = PlatformCapabilities.isMobile;
+    final bool isMobile = true;
 
     // 将统计列表转为日期 -> 字数的映射，同时汇总当月战绩
     final statMap = <DateTime, int>{};
@@ -199,7 +198,7 @@ class WritingCalendar extends StatelessWidget {
     ColorScheme colorScheme,
   ) {
     // 移动端每列宽度有限，收窄格子左右的留白，避免字数被挤压换行
-    final double cellPadding = PlatformCapabilities.isMobile ? 2 : 6;
+    final double cellPadding = true ? 2 : 6;
 
     final rows = <Widget>[];
     for (int i = 0; i < days.length; i += 7) {
@@ -302,7 +301,7 @@ class WritingCalendar extends StatelessWidget {
             Text(
               '${date.day}',
               style: context.bodyMedium?.copyWith(
-                fontSize: PlatformCapabilities.isMobile ? 13 : 14,
+                fontSize: true ? 13 : 14,
                 fontWeight: isSelected || isToday ? FontWeight.bold : FontWeight.normal,
                 color: dayColor,
               ),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/dialogs/import_book_dialog.dart';
 import 'package:quick_write/shared/dialogs/new_book_dialog.dart';
@@ -13,7 +12,7 @@ class EmptyBookshelf extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 空状态内容缩放比例：移动端整体等比缩小，桌面端保持原始尺寸
-    final double contentScale = PlatformCapabilities.isMobile ? 0.8 : 1.0;
+    final double contentScale = true ? 0.8 : 1.0;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,

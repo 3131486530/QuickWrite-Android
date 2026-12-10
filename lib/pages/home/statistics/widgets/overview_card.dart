@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/writing_stats_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 
@@ -17,7 +16,7 @@ class OverviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bool isMobile = PlatformCapabilities.isMobile;
+    final bool isMobile = true;
     // 日均按有码字活动的天数计算，没有活动时给 0，避免除零
     final int dailyAverage =
         stats.writingDays > 0 ? stats.totalWordsAdded ~/ stats.writingDays : 0;
@@ -134,7 +133,7 @@ class OverviewCard extends StatelessWidget {
         Text(
           value,
           // 移动端列宽较窄，数值字号适当收小以保证完整显示
-          style: (PlatformCapabilities.isMobile ? context.titleMedium : context.titleLarge)
+          style: (true ? context.titleMedium : context.titleLarge)
               ?.copyWith(fontWeight: FontWeight.bold),
           textAlign: TextAlign.center,
           maxLines: 1,

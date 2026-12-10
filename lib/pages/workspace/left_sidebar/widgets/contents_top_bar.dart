@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
@@ -137,7 +136,7 @@ class _ContentsTopBarState extends State<ContentsTopBar> {
           // 弹性空间，将右侧按钮推到最右边
           const Spacer(),
           // 收起侧边栏按钮（移动端抽屉通过遮罩或手势关闭，无需此按钮）
-          if (!PlatformCapabilities.isMobile) ...[
+          if (!true) ...[
             SmallToolbarButton(
               icon: Icons.chevron_left_rounded,
               tooltip: '收起侧边栏',

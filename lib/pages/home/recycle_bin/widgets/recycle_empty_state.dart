@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 
 /// 回收站空状态组件
@@ -25,7 +24,7 @@ class RecycleEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bool isMobile = PlatformCapabilities.isMobile;
+    final bool isMobile = true;
 
     return Center(
       // 移动端收窄左右留白，避免长文本贴边

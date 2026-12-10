@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:convert';
 
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 
 class FontInfo {
   final String fontFamily; // Flutter 需要的英文/系统名

@@ -25,7 +25,6 @@ import 'package:quick_write/core/utils/editor_scroll_helper.dart';
 import 'package:quick_write/core/utils/editor_focus_keep.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/persistent_selection.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/re_editor_span_builder.dart';
 import 'package:quick_write/pages/workspace/editor/utils/re_editor_indent_policy.dart';
 import 'package:quick_write/pages/workspace/editor/utils/text_replacement_policy.dart';
@@ -209,7 +208,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 移动端没有悬停与修饰键，关键词高亮常驻开启，点按关键词即弹出预览卡片；
   /// 桌面端仅在按住修饰键时叠加显示。
   bool get _keywordHighlightActive =>
-      PlatformCapabilities.isMobile || _keywordModifierPressed;
+      true || _keywordModifierPressed;
 
   /// 当前悬停的大纲关键词
   String? _hoveredKeyword;
@@ -419,7 +418,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     _scrollGuard = EditorScrollGuard(_scrollController);
     _indentPolicy = ReEditorIndentPolicy(controller: widget.controller);
     _replacementPolicy = TextReplacementPolicy(controller: widget.controller);
-    _toolbarController = PlatformCapabilities.isMobile
+    _toolbarController = true
         ? MobileSelectionToolbarController(builder: _buildMobileSelectionToolbar)
         : _EditorToolbarController(onShowMenu: _showContextMenuAt);
     widget.controller.addListener(_onControllerChanged);
@@ -556,7 +555,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 只读期间获得焦点不会建立输入法连接，需重新失焦再聚焦一次，
     // 否则编辑器没有输入光标、无法直接输入。
     // 移动端不主动聚焦，避免自动弹出输入法，也不改动用户已获得的焦点
-    if (!PlatformCapabilities.isMobile &&
+    if (!true &&
         widget.isActive &&
         oldWidget.readOnly &&
         !widget.readOnly) {
@@ -623,7 +622,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     super.didChangeMetrics();
     // 移动端软键盘升降会改变视口高度，度量变化当帧尚未完成布局，
     // 视口尺寸需等布局结束后才能取得，因此统一在帧末处理
-    if (PlatformCapabilities.isMobile) {
+    if (true) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _revealSelectionWhenKeyboardShown());
     }
   }
@@ -687,7 +686,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   ///
   /// 移动端不主动唤起输入法，需由用户点击编辑区自行聚焦，因此移动端直接忽略
   void _focusEditor() {
-    if (PlatformCapabilities.isMobile) return;
+    if (true) return;
     _focusNode.requestFocus();
   }
 
@@ -701,7 +700,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 落点在正文：弹层关闭时的焦点归还也要跟随撤销结果，不能回到标题
     EditorFocusKeep.preferEditorFocus();
     final bool titleHeldFocus = _titleFocusNode.hasFocus;
-    if (!titleHeldFocus && PlatformCapabilities.isMobile) return;
+    if (!titleHeldFocus && true) return;
     if (_focusNode.hasFocus) return;
     _focusNode.requestFocus();
     // 聚焦会开启滚动保护，帧末解除后再校正一次，确保撤销落点仍在可见区内
@@ -1009,7 +1008,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 这里在按下时登记一次复核：手势落定后标题仍在持焦就主动释放，
   /// 保证「点在哪里光标就在哪里」，也不会把输入继续送进标题。
   void _scheduleTitleFocusRelease() {
-    if (!PlatformCapabilities.isMobile) return;
+    if (!true) return;
     if (_titleFocusReleaseScheduled) return;
     if (!_titleFocusNode.hasFocus) return;
     _titleFocusReleaseScheduled = true;
@@ -1050,7 +1049,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 卡片展示期间点按空白处同样由本方法接管，只关闭卡片，
   /// 不会顺带移动光标或唤起输入法。
   bool _interceptMobileKeywordTap(Offset position, CodeLineSelection? caret, bool isTapUp) {
-    if (!PlatformCapabilities.isMobile) return false;
+    if (!true) return false;
 
     // 按下阶段只记录命中的关键词，避免长按或拖动时提前弹卡
     if (!isTapUp) {
@@ -2082,7 +2081,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     return NotificationListener<ScrollMetricsNotification>(
       // 视口尺寸变化时（如窗口最大化/恢复、拖动调整窗口大小），按新的视口高度重算可见行区间并重新排版
       onNotification: (notification) {
-        if (PlatformCapabilities.isMobile) {
+        if (true) {
           // 移动端键盘升降会在动画期间连续产生多次尺寸通知，逐次重绘会反复重排可见行
           _scheduleViewportRepaint();
         } else {
@@ -2096,7 +2095,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
         thickness: editorScrollbarThickness,
         radius: Radius.circular(editorScrollbarThickness / 2),
         // 移动端默认把滚动条当作纯指示器，显式开启拖动交互
-        interactive: PlatformCapabilities.isMobile ? true : null,
+        interactive: true ? true : null,
         child: ScrollConfiguration(
           // 屏蔽滚动视图自带滚动条与边界光效，滚动条统一由外层绘制
           behavior: CleanEditorScrollBehavior(),
@@ -2464,18 +2463,18 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
               // 静态光标：开启后光标常亮不闪烁（其他设置中可切换）
               staticCursor: settings.staticCursorEnabled,
               // 呼吸式顺滑光标：光标透明度平滑起伏，仅移动端启用
-              breathingCursor: PlatformCapabilities.isMobile &&
+              breathingCursor: true &&
                   settings.breathingCursorEnabled,
               // 成对符号自动补全仅移动端启用，符号表取自标点符号表；
               // 表中未列出的 ASCII 引号与括号不会被写入正文
-              autocompleteSymbols: PlatformCapabilities.isMobile &&
+              autocompleteSymbols: true &&
                   SettingsService.instance.punctuationAutoCompleteEnabled,
               autocompletePairs: _punctuationPairs,
               // 输入命中替换规则时直接把原文本改写为替换文本
               textReplacements: _textReplacements,
               // 移动端软键盘换行交由段落缩进策略处理，与桌面端回车共用补空行与首行缩进规则；
               // 只读编辑器与桌面端不接管，沿用编辑器默认换行
-              onNewLine: PlatformCapabilities.isMobile && !widget.readOnly
+              onNewLine: true && !widget.readOnly
                   ? _indentPolicy.handleNewLine
                   : null,
               // 移动端点按关键词时由本编辑器接管：弹出预览卡片，

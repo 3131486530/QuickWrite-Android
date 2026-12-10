@@ -1,7 +1,6 @@
 import 'dart:math';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/widgets/qw_tooltip.dart';
 
 /// 折线图数据点
@@ -56,7 +55,7 @@ class StatsLineChart extends StatefulWidget {
 ///
 /// 悬停命中检测与绘制必须共用同一组数值。两侧曾经各写一份（48 与 32/36），
 /// 导致鼠标落在某个数据点上时 tooltip 取到的是相邻点，点数越密偏移越明显。
-final double _chartLeftPadding = PlatformCapabilities.isMobile ? 32 : 36;
+final double _chartLeftPadding = true ? 32 : 36;
 const double _chartRightPadding = 16;
 
 class _StatsLineChartState extends State<StatsLineChart> {
@@ -197,7 +196,7 @@ class _StatsLineChartState extends State<StatsLineChart> {
   @override
   Widget build(BuildContext context) {
     // 移动端横向空间有限，图表高度适当收窄以适配单列布局
-    final double chartHeight = PlatformCapabilities.isMobile ? 180.0 : 220.0;
+    final double chartHeight = true ? 180.0 : 220.0;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -227,7 +226,7 @@ class _StatsLineChartState extends State<StatsLineChart> {
           onHover: (event) => _onHover(event, width, chartHeight),
           onExit: (_) => _onExit(),
           // 桌面端沿用鼠标悬停；移动端改用长按拖动手势
-          child: PlatformCapabilities.isMobile ? _buildTouchGestures(chart, width, chartHeight) : chart,
+          child: true ? _buildTouchGestures(chart, width, chartHeight) : chart,
         );
       },
     );

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'stats_line_chart.dart';
 
@@ -94,7 +93,7 @@ class StatsChartCard extends StatelessWidget {
   Widget _buildEmptyState(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return SizedBox(
-      height: PlatformCapabilities.isMobile ? 180 : 220,
+      height: true ? 180 : 220,
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,

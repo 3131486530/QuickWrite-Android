@@ -9,7 +9,6 @@ import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/services/book_export_service.dart';
 import 'package:quick_write/core/services/export_saver_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
@@ -167,7 +166,7 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
   bool get _isSingleItem => _isSingleChapter || _isSingleSetting;
 
   /// 是否为移动端
-  bool get _isMobile => PlatformCapabilities.isMobile;
+  bool get _isMobile => true;
 
   /// 移动端保存时使用的默认文件名（不含扩展名）
   ///

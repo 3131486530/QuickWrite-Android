@@ -13,7 +13,6 @@ import 'package:quick_write/core/models/text_replacement_rule.dart';
 import 'package:quick_write/core/theme/custom_theme.dart';
 import 'package:quick_write/core/theme/theme_store.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 
 import 'app_paths.dart';
 import 'font_service.dart';
@@ -67,7 +66,7 @@ class SettingsService extends ChangeNotifier {
   /// 当前平台的默认设置
   ///
   /// 移动端与桌面端存在少量默认值差异（如大纲编辑器左右边距）
-  static AppSettings get _platformDefaults => PlatformCapabilities.isMobile
+  static AppSettings get _platformDefaults => true
       ? AppSettings.mobileDefaults
       : AppSettings.defaults;
 
@@ -565,7 +564,7 @@ class SettingsService extends ChangeNotifier {
   /// 获取是否开启纸张模式
   /// 移动端不提供纸张模式，始终返回关闭
   bool get isPageViewEnabled =>
-      PlatformCapabilities.isMobile ? false : _settings.isPageViewEnabled;
+      true ? false : _settings.isPageViewEnabled;
 
   /// 获取滚动条是否常驻显示
   bool get scrollbarAlwaysVisible => _settings.scrollbarAlwaysVisible;
@@ -605,7 +604,7 @@ class SettingsService extends ChangeNotifier {
   /// 获取大纲编辑器页面视图模式
   /// 移动端不提供页面视图设置，始终返回默认模式
   String get outlinePageViewMode =>
-      PlatformCapabilities.isMobile ? 'default' : _settings.outlinePageViewMode;
+      true ? 'default' : _settings.outlinePageViewMode;
 
   /// 获取是否显示大纲编辑器底部的快捷键提示
   bool get outlineBottomHintEnabled => _settings.outlineBottomHintEnabled;
@@ -931,7 +930,7 @@ class SettingsService extends ChangeNotifier {
   /// 获取是否开启自动保存
   /// 移动端没有保存按钮，自动保存必须常开，始终返回开启
   bool get autoSaveEnabled =>
-      PlatformCapabilities.isMobile ? true : _settings.autoSaveEnabled;
+      true ? true : _settings.autoSaveEnabled;
 
   /// 获取是否开启自动备份
   bool get autoBackupEnabled => _settings.autoBackupEnabled;
@@ -972,7 +971,7 @@ class SettingsService extends ChangeNotifier {
   /// 获取预览模式是否启用
   /// 移动端不提供预览模式，始终返回关闭
   bool get previewModeEnabled =>
-      PlatformCapabilities.isMobile ? false : _settings.previewModeEnabled;
+      true ? false : _settings.previewModeEnabled;
 
   /// 获取移动端快捷输入栏是否启用
   bool get quickInputBarEnabled => _settings.quickInputBarEnabled;
@@ -1080,7 +1079,7 @@ class SettingsService extends ChangeNotifier {
   /// 获取字数浮窗是否启用
   /// 移动端专属功能，桌面端始终返回关闭
   bool get wordCountFloatingEnabled =>
-      PlatformCapabilities.isMobile && _settings.wordCountFloatingEnabled;
+      true && _settings.wordCountFloatingEnabled;
 
   /// 获取字数浮窗显示位置
   String get wordCountFloatingPosition => _settings.wordCountFloatingPosition;

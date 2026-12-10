@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 
 /// 移动端目录浮动卡片的关闭作用域
 ///
@@ -27,7 +26,7 @@ class MobileContentsCardScope extends InheritedWidget {
 /// 目录以浮动卡片展示时弹出卡片路由；
 /// 未处于卡片内时退回抽屉关闭逻辑，兼容侧边栏的其他展示形态
 void closeMobileContentsPanel(BuildContext context) {
-  if (!PlatformCapabilities.isMobile) return;
+  if (!true) return;
 
   final scope = MobileContentsCardScope.maybeOf(context);
   if (scope != null) {

@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'widgets/tools_display_settings.dart';
@@ -202,7 +201,7 @@ class _RightSidebarState extends State<RightSidebar>
     return Container(
       height: 40,
       // 移动端抽屉为标题留出更多左边距，桌面端保持原有留白
-      padding: EdgeInsets.only(left: PlatformCapabilities.isMobile ? 16 : 8, right: 8),
+      padding: EdgeInsets.only(left: true ? 16 : 8, right: 8),
       // 直接使用 Row，自动填充父容器宽度，实现自适应
       child: Row(
         children: [
@@ -283,8 +282,8 @@ class _RightSidebarState extends State<RightSidebar>
             },
             borderRadius: BorderRadius.circular(6),
             // 移动端的按压反馈由按钮底色呈现，屏蔽墨迹效果；桌面端保留主题默认的悬停与按压效果
-            highlightColor: PlatformCapabilities.isMobile ? Colors.transparent : null,
-            splashColor: PlatformCapabilities.isMobile ? Colors.transparent : null,
+            highlightColor: true ? Colors.transparent : null,
+            splashColor: true ? Colors.transparent : null,
             child: ValueListenableBuilder<bool>(
               valueListenable: _closeButtonPressed,
               builder: (context, pressed, child) => Container(
@@ -316,7 +315,7 @@ class _RightSidebarState extends State<RightSidebar>
   ///
   /// 按压反馈仅用于移动端，桌面端沿用主题默认的悬停与按压效果
   void _setCloseButtonPressed(bool pressed) {
-    if (!PlatformCapabilities.isMobile || _closeButtonPressed.value == pressed) return;
+    if (!true || _closeButtonPressed.value == pressed) return;
     _closeButtonPressed.value = pressed;
   }
 
@@ -324,7 +323,7 @@ class _RightSidebarState extends State<RightSidebar>
   ///
   /// 反馈保留片刻再清除，使其在抽屉收起动画开始后仍可被看到
   void _scheduleCloseButtonFeedbackClear() {
-    if (!PlatformCapabilities.isMobile) return;
+    if (!true) return;
     _closeButtonFeedbackTimer?.cancel();
     _closeButtonFeedbackTimer = Timer(const Duration(milliseconds: 150), () {
       if (!mounted) return;
@@ -345,7 +344,7 @@ class _RightSidebarState extends State<RightSidebar>
       // 向左偏移使菜单右边缘贴齐按钮，偏移量随菜单宽度同步调整
       alignmentOffset: const Offset(-210, 6),
       // 移动端为触摸操作：菜单外点击仅关闭菜单，不触发下层组件的点击，避免误触
-      consumeOutsideTap: PlatformCapabilities.isMobile,
+      consumeOutsideTap: true,
       style: MenuStyle(
         backgroundColor: WidgetStateProperty.all(colorScheme.surface),
         elevation: WidgetStateProperty.all(3),
@@ -446,7 +445,7 @@ class _RightSidebarState extends State<RightSidebar>
       case RightSidebarType.other:
         // 其他设置面板：桌面端展示全部区块；移动端由「其他」入口进入，仅展示编辑器设置区块
         return OtherPanel(
-          scope: PlatformCapabilities.isMobile ? OtherPanelScope.editor : OtherPanelScope.all,
+          scope: true ? OtherPanelScope.editor : OtherPanelScope.all,
         );
       case RightSidebarType.backup:
         // 备份设置面板：移动端「备份设置」入口进入，仅展示备份设置区块

@@ -11,7 +11,6 @@ import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
 import 'package:quick_write/core/services/workspace/sensitive_word_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/relative_path_utils.dart';
 
 /// 书籍相关文件的逻辑键前缀
@@ -221,7 +220,7 @@ class WorkspaceIndexer {
     // 应用配置文件：桌面端与移动端的配置互不通用，这里只登记当前平台的那一份。
     // 另一平台的配置键不会登记到本地路径映射中，同步引擎据此把它从远端清单中过滤掉，
     // 因此不会被下载到本机；云端同时保存两份，由两端各自上传维护
-    final bool isMobile = PlatformCapabilities.isMobile;
+    final bool isMobile = true;
     await _collectPlainFile(
       baselines: baselines,
       files: files,

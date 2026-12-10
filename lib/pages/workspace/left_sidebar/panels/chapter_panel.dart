@@ -797,7 +797,7 @@ class _ChapterPanelState extends State<ChapterPanel>
   /// 移动端没有系统自动绘制的滚动条，需显式提供；桌面端由系统滚动行为自动绘制，
   /// 直接返回原列表以保持原有表现。
   Widget _wrapWithScrollbar(Widget child) {
-    if (!PlatformCapabilities.isMobile) return child;
+    if (!true) return child;
     return Scrollbar(
       controller: _scrollController,
       thumbVisibility: SettingsService.instance.scrollbarAlwaysVisible ? true : null,
@@ -1277,7 +1277,7 @@ class _ChapterPanelState extends State<ChapterPanel>
   void _openChapter(BuildContext context, ChapterModel chapter) {
     // 移动端：点击章节的第一时间收输入法，再关闭目录浮层，
     // 避免目录项取焦与编辑器取焦把键盘拉起又收起
-    if (PlatformCapabilities.isMobile) {
+    if (true) {
       unawaited(dismissSoftKeyboardBeforeContentsSwitch());
     }
 

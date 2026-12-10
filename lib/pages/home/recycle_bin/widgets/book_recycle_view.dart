@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/models/recycle_bin.dart';
 import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'hover_icon_button.dart';
@@ -52,8 +51,8 @@ class BookRecycleView extends StatelessWidget {
       padding: EdgeInsets.only(
         top: 8,
         bottom: 24,
-        left: PlatformCapabilities.isMobile ? 20 : 32,
-        right: PlatformCapabilities.isMobile ? 20 : 32,
+        left: true ? 20 : 32,
+        right: true ? 20 : 32,
       ),
       itemCount: recycledBooks.length,
       itemBuilder: (context, index) {
@@ -94,7 +93,7 @@ class _BookRecycleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bool isMobile = PlatformCapabilities.isMobile;
+    final bool isMobile = true;
 
     return Material(
       color: Colors.transparent,

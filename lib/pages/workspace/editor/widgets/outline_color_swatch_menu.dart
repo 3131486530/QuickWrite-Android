@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/services/cache_services/custom_color_cache_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/color_swatch_option.dart';
 import 'package:quick_write/shared/widgets/context_menu.dart';
@@ -97,10 +96,10 @@ class _OutlineColorSwatchMenuState extends State<OutlineColorSwatchMenu> {
   bool _deleteMode = false;
 
   /// 删除模式只在移动端生效，桌面端沿用 Delete / X 快捷键
-  bool get _deleting => PlatformCapabilities.isMobile && _deleteMode;
+  bool get _deleting => true && _deleteMode;
 
   /// 移动端仅在已有自定义色时显示删除按钮
-  bool get _showDeleteButton => PlatformCapabilities.isMobile && _visibleCustomColors.isNotEmpty;
+  bool get _showDeleteButton => true && _visibleCustomColors.isNotEmpty;
 
   /// 一行最多显示的色块数量对应的宽度，所有行按该宽度换行
   double get _trackWidth => _maxPerRow * _swatchSize + (_maxPerRow - 1) * _swatchGap;
@@ -156,7 +155,7 @@ class _OutlineColorSwatchMenuState extends State<OutlineColorSwatchMenu> {
       // 缓存中可能存在同一颜色的历史重复项，逐个删除才会真正消失
       _customColors = [..._customColors]..removeWhere((item) => item == color);
       if (_hoveredCustom == color) _hoveredCustom = null;
-      if (PlatformCapabilities.isMobile && _customColors.isEmpty) _deleteMode = false;
+      if (true && _customColors.isEmpty) _deleteMode = false;
     });
     unawaited(CustomColorCacheService.instance.removeColor(widget.scene, color));
   }
@@ -192,7 +191,7 @@ class _OutlineColorSwatchMenuState extends State<OutlineColorSwatchMenu> {
         if (!presets.any((preset) => preset.color == color)) {
           await CustomColorCacheService.instance.addColor(scene, color);
         }
-        if (mounted && PlatformCapabilities.isMobile) setState(() => _deleteMode = false);
+        if (mounted && true) setState(() => _deleteMode = false);
         onSelected(color);
       },
     );
@@ -266,7 +265,7 @@ class _OutlineColorSwatchMenuState extends State<OutlineColorSwatchMenu> {
   Widget _buildCustomSwatch(Color color) {
     return _buildSwatch(
       fillColor: color,
-      tooltip: PlatformCapabilities.isMobile ? null : '按下 Delete 或 X 删除',
+      tooltip: true ? null : '按下 Delete 或 X 删除',
       selected: !widget.isMixed && widget.currentColor == color && !_deleting,
       onTap: _deleting ? () => _deleteCustom(color) : () => _selectColor(color),
       deletable: true,

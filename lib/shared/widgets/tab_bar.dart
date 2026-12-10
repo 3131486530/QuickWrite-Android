@@ -3,7 +3,6 @@ import 'package:flutter/gestures.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/theme/tab_colors.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/tab_close_guard.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_tooltip.dart';
@@ -370,7 +369,7 @@ class _TabBarWidgetState extends State<TabBarWidget> {
     final colorScheme = Theme.of(context).colorScheme;
 
     // 移动端窄屏下收缩标签栏高度，整体压缩标签页的纵向尺寸
-    final isMobile = PlatformCapabilities.isMobile;
+    final isMobile = true;
     final barHeight = isMobile ? 30.0 : 35.0;
 
     // 左栏固定为章节槽位、右栏固定为大纲设定槽位：
@@ -415,7 +414,7 @@ class _TabBarWidgetState extends State<TabBarWidget> {
       isSelected: widget.provider.currentTabIndex == index,
       provider: widget.provider,
       tabKey: _getTabKey(tab.id),
-      compact: PlatformCapabilities.isMobile,
+      compact: true,
       maxWidth: slotWidth,
     );
   }

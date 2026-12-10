@@ -11,7 +11,6 @@ import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/core/providers/recycle_bin_provider.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'widgets/widgets.dart';
@@ -780,7 +779,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
         return Column(
           children: [
             // 页面标题：仅移动端展示，同时提供返回入口
-            if (PlatformCapabilities.isMobile) _buildMobileHeader(context),
+            if (true) _buildMobileHeader(context),
             // 顶部：Tab 切换栏
             _buildTabBar(context),
             // 工具栏（仅在对应视图有数据时显示）
@@ -798,7 +797,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                 onDelete: _deleteSelectedPermanently,
                 onEmpty: _emptyRecycleBin,
                 // 移动端的 Tab 切换栏已标明当前视图，清空按钮无需再区分书籍与章节
-                emptyLabel: PlatformCapabilities.isMobile
+                emptyLabel: true
                     ? '清空回收站'
                     : (_currentTab == 0 ? '清空书籍回收站' : '清空章节回收站'),
               ),
@@ -826,7 +825,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
                     ),
             ),
             // 移动端：批量操作栏位于列表下方，仅在存在选中项时展示
-            if (PlatformCapabilities.isMobile && _hasSelection)
+            if (true && _hasSelection)
               RecycleBinActionBar(
                 onRestore: _restoreSelected,
                 onDelete: _deleteSelectedPermanently,
@@ -875,7 +874,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
     ];
 
     // 移动端：Tab 切换栏占满整行，说明文字已移至页面标题下方
-    if (PlatformCapabilities.isMobile) {
+    if (true) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
         child: SegmentedControl(

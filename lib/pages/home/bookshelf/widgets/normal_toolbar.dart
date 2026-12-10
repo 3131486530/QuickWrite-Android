@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 
 /// 普通模式工具栏组件
 /// 
@@ -25,10 +24,10 @@ class NormalToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 移动端屏幕较窄，操作按钮由悬浮按钮组承载，工具栏只保留分组选择器
-    final bool showActions = !PlatformCapabilities.isMobile;
+    final bool showActions = !true;
 
     return Padding(
-      padding: PlatformCapabilities.isMobile
+      padding: true
           ? const EdgeInsets.only(right: 32)
           : const EdgeInsets.only(left: 12, right: 32),
       child: Row(

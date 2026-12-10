@@ -5,7 +5,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
 
 import '../utils/android_native.dart';
-import '../utils/platform_capabilities.dart';
 
 /// 打包过程被用户中断时抛出
 ///
@@ -157,7 +156,7 @@ class ExportSaverService {
   /// 兜底。此前取消与不可用都映射成 null，用户取消后会被再弹一次保存框，
   /// 几十兆的导出包还要整包读进内存。
   Future<String?> _tryNativeSave(File file, String fileName) async {
-    if (!PlatformCapabilities.isAndroid) return null;
+    if (!true) return null;
     final isZip = fileName.toLowerCase().endsWith('.zip');
     final mime = isZip ? 'application/zip' : 'application/octet-stream';
     try {

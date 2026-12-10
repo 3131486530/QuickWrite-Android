@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/models/outline_keyword.dart';
 import 'package:quick_write/core/models/outline_table.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/rich_text_controller.dart';
 import 'package:quick_write/core/utils/text_style_range.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/outline_editor_widgets.dart';
@@ -597,7 +596,7 @@ class OutlineKeywordHoverCard extends StatelessWidget {
           child: Row(
             children: [
               // 移动端没有键盘修饰键，仅展示跳转提示
-              if (!PlatformCapabilities.isMobile) ...[
+              if (!true) ...[
                 _buildKeyCap(colorScheme),
                 const SizedBox(width: 7),
               ],

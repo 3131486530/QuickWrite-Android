@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 
 /// 应用路径管理服务
 /// 
@@ -160,11 +159,11 @@ class AppPaths {
   /// 当前平台使用的配置文件完整路径
   String get configFilePath {
     _assertInitialized();
-    return PlatformCapabilities.isMobile ? mobileConfigFilePath : desktopConfigFilePath;
+    return true ? mobileConfigFilePath : desktopConfigFilePath;
   }
 
   /// 当前平台使用的配置文件名
-  String get configFileName => PlatformCapabilities.isMobile ? mobileConfigFileName : desktopConfigFileName;
+  String get configFileName => true ? mobileConfigFileName : desktopConfigFileName;
 
   /// 敏感词词库文件完整路径
   ///

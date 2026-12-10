@@ -7,7 +7,6 @@ import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/rich_text_controller.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/models/outline_models.dart';
 import 'package:quick_write/core/utils/text_style_range.dart';
@@ -123,7 +122,7 @@ class OutlineEditorTopBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       // 移动端取消右侧留白，让操作图标贴近屏幕右边缘
-      padding: PlatformCapabilities.isMobile
+      padding: true
           ? const EdgeInsets.fromLTRB(12, 8, 2, 8)
           : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -133,7 +132,7 @@ class OutlineEditorTopBar extends StatelessWidget {
       child: Row(
         children: [
           // 标题图标：移动端格式设置卡片已并入同一入口，这里不再重复展示编辑器标识
-          if (!PlatformCapabilities.isMobile) ...[
+          if (!true) ...[
             Icon(Icons.account_tree_outlined, size: 18, color: colorScheme.primary),
             const SizedBox(width: 8),
           ],
@@ -141,7 +140,7 @@ class OutlineEditorTopBar extends StatelessWidget {
           Expanded(
             child: Row(
               children: [
-                if (topicPath.isEmpty && PlatformCapabilities.isMobile)
+                if (topicPath.isEmpty && true)
                   const Spacer()
                 else
                   Flexible(
@@ -158,7 +157,7 @@ class OutlineEditorTopBar extends StatelessWidget {
                   ),
                 const SizedBox(width: 2),
                 // 设置入口：桌面端在标题后提供齿轮图标；移动端这些设置已并入顶栏格式设置卡片
-                if (!PlatformCapabilities.isMobile)
+                if (!true)
                   _buildIconButton(
                     key: settingsButtonKey,
                     icon: Icons.settings_outlined,
@@ -197,7 +196,7 @@ class OutlineEditorTopBar extends StatelessWidget {
             const SizedBox(width: 4),
             // 入口开关：与节点操作按钮以分隔线区分开
             // 桌面端提供快捷键查阅入口，移动端没有物理键盘，改为提供批量选择入口
-            if (!PlatformCapabilities.isMobile)
+            if (!true)
               _buildIconButton(
                 icon: Icons.keyboard_outlined,
                 tooltip: '快捷键',
@@ -517,7 +516,7 @@ class OutlineTitleField extends StatelessWidget {
         final Color titleColor = dimTitle
             ? baseTitleColor.withValues(alpha: baseTitleColor.a * RichTextEditingController.dimmedOpacity)
             : baseTitleColor;
-        final double titleBottomInset = PlatformCapabilities.isMobile ? 12 : 20;
+        final double titleBottomInset = true ? 12 : 20;
         final EdgeInsets titlePadding = EdgeInsets.only(
           left: titleLeftAligned ? leftPadding : 12,
           right: titleLeftAligned ? 8 : 12,
@@ -611,7 +610,7 @@ class OutlineTopicTitleLabel extends StatelessWidget {
 
         return Padding(
           // 右侧留白与节点内容保持一致，底部留白分隔标题与第一个节点
-          padding: EdgeInsets.only(left: leftPadding, right: 8, bottom: PlatformCapabilities.isMobile ? 12 : 20),
+          padding: EdgeInsets.only(left: leftPadding, right: 8, bottom: true ? 12 : 20),
           // 纯标签不可编辑、不可选中，长文本按单行省略
           child: Text(node.text, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
         );

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'widgets/widgets.dart';
@@ -20,8 +19,8 @@ class CloudSyncPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     // 左右边距：移动端屏幕较窄，收窄留白以提升内容占比
-    final double horizontalPadding = PlatformCapabilities.isMobile ? 20 : 32;
-    final double topPadding = PlatformCapabilities.isMobile ? 16 : 32;
+    final double horizontalPadding = true ? 20 : 32;
+    final double topPadding = true ? 16 : 32;
 
     return ListView(
       padding: EdgeInsets.fromLTRB(horizontalPadding, topPadding, horizontalPadding, 40),
@@ -71,7 +70,7 @@ class CloudSyncPage extends StatelessWidget {
     );
 
     // 移动端：返回进入云同步前的「工具」页面
-    if (PlatformCapabilities.isMobile) {
+    if (true) {
       return MobilePageHeader(
         title: title,
         subtitle: subtitle,

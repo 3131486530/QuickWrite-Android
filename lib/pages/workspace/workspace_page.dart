@@ -9,7 +9,6 @@ import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/providers/window_provider.dart';
 import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/tab_close_guard.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
@@ -226,7 +225,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
       ),
     );
     // 冒烟测试下展开右侧设置面板，便于截图核验桌面端设置项
-    if (PlatformCapabilities.isMobile) return;
+    if (true) return;
     if (!provider.isRightSidebarExpanded ||
         provider.rightSidebarType != RightSidebarType.other) {
       provider.toggleRightSidebar(RightSidebarType.other);
@@ -256,7 +255,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   void didChangeMetrics() {
     super.didChangeMetrics();
     // 工作台布局只在移动端跟踪软键盘
-    if (!PlatformCapabilities.isMobile) return;
+    if (!true) return;
     // 度量变化当帧布局尚未完成，键盘高度需等布局结束后读取
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -291,7 +290,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   @override
   Widget build(BuildContext context) {
     // 移动端采用编辑区全屏 + 左右抽屉的布局
-    if (PlatformCapabilities.isMobile) {
+    if (true) {
       return _buildMobileLayout(context);
     }
 
@@ -801,7 +800,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     // 移动端与全屏模式都让编辑区铺满可用区域：不保留外边距与圆角。
     // 原左右外边距为 left 2 / right 4，在深色主题下会露出父级底色，
     // 且左右宽度不等，视觉上右侧缝隙约为左侧两倍。
-    final bool fillArea = isFullscreen || PlatformCapabilities.isMobile;
+    final bool fillArea = isFullscreen || true;
 
     // 构建依据未变时复用上一次的实例，使父级因约束变化重建时不连带重建编辑器子树
     if (_cachedEditorCard != null &&
@@ -1164,7 +1163,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
 
     // 移动端工作台以 push 方式打开，返回时弹出当前页面以播放反向切换动效；
     // 工作台为唯一页面时无页面可弹出，直接跳转到书架
-    if (PlatformCapabilities.isMobile && context.canPop()) {
+    if (true && context.canPop()) {
       context.pop();
     } else {
       context.go('/');

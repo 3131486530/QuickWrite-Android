@@ -6,7 +6,6 @@ import 'package:flutter_reorderable_grid_view/widgets/widgets.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/dialogs/export_dialog.dart';
 import 'package:quick_write/shared/dialogs/import_book_dialog.dart';
 import 'package:quick_write/shared/dialogs/new_book_dialog.dart';
@@ -316,7 +315,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
   ///
   /// 桌面端使用完整工具栏，移动端宽度有限，改用只保留选中数量与全选切换的精简工具栏
   Widget _buildBatchToolbar() {
-    if (PlatformCapabilities.isMobile) {
+    if (true) {
       return MobileBatchToolbar(
         selectedCount: _selectedBookUuids.length,
         isAllSelected: _isAllSelected,
@@ -370,7 +369,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
   /// 记录抬起的位置与对应书籍索引，并给出轻震动反馈；
   /// 松手时若几乎未移动，[_handleMobileLiftEnd] 会据此弹出右键菜单
   void _handleMobileLiftStart(int index) {
-    if (!PlatformCapabilities.isMobile) return;
+    if (!true) return;
     // 抬起时的轻震动反馈
     HapticFeedback.mediumImpact();
     _mobileLiftIndex = index;
@@ -387,7 +386,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
     _mobileLiftIndex = null;
     _mobileLiftPosition = null;
 
-    if (!PlatformCapabilities.isMobile) return;
+    if (!true) return;
     if (liftIndex == null || liftPosition == null) return;
     // 位移超过阈值：说明在拖动排序，不弹菜单
     if (_primaryPointerMaxMove > _mobileLongPressMaxMove) return;
@@ -510,7 +509,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
                       scrollController: _gridScrollController,
                       // 移动端长按抬起需按住一段时间，避免手指刚落就拖起影响滑动屏幕；
                       // 桌面端保持原有立即拖动行为
-                      longPressDelay: PlatformCapabilities.isMobile
+                      longPressDelay: true
                           ? _mobileLongPressDelay
                           : Duration.zero,
                       // 接管被拖起时的反馈样式
@@ -564,7 +563,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
             ),
 
             // 悬浮操作按钮组：移动端普通模式下提供新建、导入、批量操作入口
-            if (PlatformCapabilities.isMobile && !_isBatchMode)
+            if (true && !_isBatchMode)
               Positioned(right: 0, bottom: 16, child: _buildFloatingActions()),
           ],
         );
@@ -644,7 +643,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
         ),
 
         // 移动端批量模式：网格下方提供批量操作入口
-        if (_isBatchMode && PlatformCapabilities.isMobile)
+        if (_isBatchMode && true)
           _buildBatchActionBar(),
       ],
     );
@@ -715,7 +714,7 @@ class _BookGridMetrics {
     bool reserveFloatingActions = true,
   }) {
     // 移动端：一行至少放下三本书，并按实际列数均分可用宽度
-    if (PlatformCapabilities.isMobile) {
+    if (true) {
       final crossAxisCount = math.max(
         3,
         (availableWidth / _mobileIdealItemWidth).floor(),

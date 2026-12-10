@@ -8,7 +8,6 @@ import 'package:quick_write/core/providers/home_sidebar_provider.dart';
 import 'package:quick_write/core/providers/theme_provider.dart';
 import 'package:quick_write/core/providers/update_provider.dart';
 import 'package:quick_write/core/services/home_navigation_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/pages/home/about/about_page.dart';
 import 'package:quick_write/pages/home/bookshelf/bookshelf.dart';
 import 'package:quick_write/pages/home/cloud_sync/cloud_sync_page.dart';
@@ -60,7 +59,7 @@ class _HomePageState extends State<HomePage> {
     return ChangeNotifierProvider(
       create: (context) => CloudSyncProvider(),
       // 移动端采用底部导航栏，桌面端保留固定侧边栏
-      child: PlatformCapabilities.isMobile
+      child: true
           ? const _CompactHomeShell()
           : const _DesktopHomeShell(),
     );

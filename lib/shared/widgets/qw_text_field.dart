@@ -7,7 +7,6 @@ import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/find_match_highlighter.dart';
 import 'package:quick_write/core/utils/persistent_selection.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/widgets/context_menu.dart';
 import 'package:quick_write/shared/widgets/qw_text_field_painter.dart';
 
@@ -281,7 +280,7 @@ class _QwTextFieldState extends State<QwTextField>
   /// 右键保留选区，供上下文菜单复制/剪切；移动端触摸由平台管理焦点，不处理。
   void _handleTapOutside(PointerDownEvent event) {
     final bool ignoreTouch =
-        event.kind == PointerDeviceKind.touch && PlatformCapabilities.isMobile;
+        event.kind == PointerDeviceKind.touch && true;
     if (!ignoreTouch && (event.buttons & kSecondaryButton) == 0) {
       _collapseSelection();
     }

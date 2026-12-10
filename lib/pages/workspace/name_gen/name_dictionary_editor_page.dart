@@ -6,7 +6,6 @@ import 'package:quick_write/core/models/name_gen/name_dictionary.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/no_transition_route.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
 
@@ -349,7 +348,7 @@ class _NameDictionaryEditorPageState extends State<NameDictionaryEditorPage> {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     // 正文字体与章节编辑器保持一致，保证词条排版和写作界面同源
     final settings = SettingsService.instance.settings;
-    final bool breathing = PlatformCapabilities.isMobile &&
+    final bool breathing = true &&
         SettingsService.instance.settings.breathingCursorEnabled;
     return CodeEditor(
       controller: _editor,

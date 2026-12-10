@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/home/settings/appearance_section.dart';
 import 'package:quick_write/pages/home/settings/data_management_section.dart';
@@ -23,8 +22,8 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     // 左右边距：移动端屏幕较窄，收窄留白以提升内容占比
-    final double horizontalPadding = PlatformCapabilities.isMobile ? 20 : 32;
-    final double topPadding = PlatformCapabilities.isMobile ? 16 : 32;
+    final double horizontalPadding = true ? 20 : 32;
+    final double topPadding = true ? 16 : 32;
 
     return ListView(
       padding: EdgeInsets.fromLTRB(horizontalPadding, topPadding, horizontalPadding, 40),
@@ -50,7 +49,7 @@ class SettingsPage extends StatelessWidget {
 
         // 更多入口分组
         // 移动端没有固定侧边栏，关于页面在此提供入口
-        if (PlatformCapabilities.isMobile) ...[
+        if (true) ...[
           const SizedBox(height: 20),
           const MoreSection(),
         ],

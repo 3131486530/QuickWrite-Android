@@ -5,7 +5,6 @@ import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/core/providers/writing_stats_provider.dart';
 import 'package:quick_write/core/services/chapter_word_count_service.dart';
 import 'package:quick_write/core/services/writing_stats_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
@@ -80,7 +79,7 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
     final bookshelf = context.watch<BookshelfProvider>();
 
     // 桌面端为多列并排布局，移动端窄屏改为单列纵向排布
-    return PlatformCapabilities.isMobile
+    return true
         ? _buildMobileLayout(context, statsProvider, bookshelf)
         : _buildDesktopLayout(context, statsProvider, bookshelf);
   }

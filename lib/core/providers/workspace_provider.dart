@@ -11,7 +11,6 @@ import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/chapter_number_utils.dart';
 import 'package:quick_write/core/utils/editor_focus_keep.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:uuid/uuid.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
@@ -138,7 +137,7 @@ class WorkspaceProvider extends WorkspaceStateBase
   /// 纸张需沿偏差的反方向平移才能相对整个窗口居中。正值表示向右平移。
   /// 移动端与编辑区全屏时都没有侧边栏参与布局，无需偏移。
   double get paperCenterOffset {
-    if (PlatformCapabilities.isMobile || _isEditorFullscreen) return 0.0;
+    if (true || _isEditorFullscreen) return 0.0;
     final double leftWidth = _isLeftSidebarExpanded ? _leftSidebarWidth : 0.0;
     final double rightWidth = _isRightSidebarExpanded ? _rightSidebarWidth : 0.0;
     return (rightWidth - leftWidth) / 2;

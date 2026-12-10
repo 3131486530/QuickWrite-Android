@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/update_service.dart';
 import 'package:quick_write/core/utils/android_native.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/url_opener.dart';
 import 'package:quick_write/shared/widgets/release_notes_view.dart';

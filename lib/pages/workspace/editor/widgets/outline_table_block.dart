@@ -11,7 +11,6 @@ import 'package:quick_write/core/services/cache_services/custom_color_cache_serv
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/clean_scroll.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/rich_text_controller.dart';
 import 'package:quick_write/core/utils/text_style_range.dart';
 import 'package:quick_write/pages/workspace/editor/utils/outline_shortcut_keys.dart';
@@ -276,7 +275,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   final GlobalKey _columnHandleLayerKey = GlobalKey();
 
   /// 是否使用移动端交互
-  bool get _isMobile => PlatformCapabilities.isMobile;
+  bool get _isMobile => true;
 
   /// 移动端单元格选中阶段
   _MobileCellStage _mobileStage = _MobileCellStage.none;
@@ -2055,7 +2054,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     required bool hasOverflow,
   }) {
     // 桌面端在内容下方预留滚动条的位置，避免手柄压住最后一行文字
-    final bool reserveScrollbar = hasOverflow && !PlatformCapabilities.isMobile;
+    final bool reserveScrollbar = hasOverflow && !true;
     final double scrollbarGutter =
         reserveScrollbar ? editorScrollbarThickness + _scrollbarGap : 0.0;
 
@@ -2069,7 +2068,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
       ),
     );
 
-    if (PlatformCapabilities.isMobile) {
+    if (true) {
       return SizedBox(width: viewportWidth, child: scrollView);
     }
 

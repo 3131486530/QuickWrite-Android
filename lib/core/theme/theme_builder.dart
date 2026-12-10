@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../utils/no_transition_route.dart';
-import '../utils/platform_capabilities.dart';
 import 'theme_palette.dart';
 
 /// 主题构建器
@@ -322,7 +321,7 @@ class ThemeBuilder {
       // 移动端平台默认以系统高亮色绘制滚动条手柄，与桌面端的半透明灰阶观感差异明显，
       // 因此移动端显式指定手柄配色（取值与桌面端默认表现一致）使双端统一；
       // 桌面端返回 null，沿用 Flutter 自带实现。
-      scrollbarTheme: PlatformCapabilities.isMobile
+      scrollbarTheme: true
           ? ScrollbarThemeData(
               // 拖动中 / 悬停 / 静止三态分别取不同的不透明度；
               // 暗色主题底色偏深，需要更高的不透明度才能看清手柄

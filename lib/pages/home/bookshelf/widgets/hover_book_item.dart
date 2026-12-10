@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/dialogs/book_detail_dialog.dart';
 import 'package:quick_write/shared/dialogs/export_dialog.dart';
@@ -164,7 +163,7 @@ class _HoverBookItemState extends State<HoverBookItem> {
   @override
   Widget build(BuildContext context) {
     // 移动端批量模式下长按不再弹出菜单，卡片点击专用于切换选中状态
-    final menuItems = PlatformCapabilities.isMobile && widget.isBatchMode
+    final menuItems = true && widget.isBatchMode
         ? const <ContextMenuItem>[]
         : _buildMenuItems();
     final colorScheme = Theme.of(context).colorScheme;

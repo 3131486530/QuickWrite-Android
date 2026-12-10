@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 
 /// 提示框显示方向
@@ -433,7 +432,7 @@ class _CursorTooltipTargetState extends State<CursorTooltipTarget> {
     );
 
     // 移动端通过长按触发提示框；不显示提示的组件不注册手势，避免抢占子组件的长按
-    if (PlatformCapabilities.isMobile && widget.showTooltip) {
+    if (true && widget.showTooltip) {
       content = GestureDetector(
         onLongPressStart: (details) => _handleLongPressStart(details.globalPosition),
         onLongPressEnd: (_) => _handleLongPressEnd(),

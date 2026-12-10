@@ -116,7 +116,7 @@ class _OtherPanelState extends State<OtherPanel> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // 保存设置区块（移动端自动保存常开，不提供该设置项）
-                  if (!PlatformCapabilities.isMobile) ...[
+                  if (!true) ...[
                     _buildSaveSettingsSection(context, autoSaveEnabled),
 
                     const SizedBox(height: 20),
@@ -147,13 +147,13 @@ class _OtherPanelState extends State<OtherPanel> {
                   ],
 
                   // 输入习惯设置区块（桌面端专属，「备份设置」入口下隐藏）
-                  if (!PlatformCapabilities.isMobile && widget.scope != OtherPanelScope.backup) ...[
+                  if (!true && widget.scope != OtherPanelScope.backup) ...[
                     const SizedBox(height: 20),
                     _buildInputHabitSection(context, pairedSymbolEnterJumpEnabled),
                   ],
 
                   // 快捷输入设置区块（移动端专属，「备份设置」入口下隐藏）
-                  if (PlatformCapabilities.isMobile && widget.scope != OtherPanelScope.backup) ...[
+                  if (true && widget.scope != OtherPanelScope.backup) ...[
                     const SizedBox(height: 20),
                     _buildQuickInputSection(
                       context,
@@ -169,7 +169,7 @@ class _OtherPanelState extends State<OtherPanel> {
                   ],
 
                   // 字数浮窗设置区块（移动端专属，「备份设置」入口下隐藏）
-                  if (PlatformCapabilities.isMobile && widget.scope != OtherPanelScope.backup) ...[
+                  if (true && widget.scope != OtherPanelScope.backup) ...[
                     const SizedBox(height: 20),
                     _buildWordCountFloatingSection(
                       context,
@@ -392,7 +392,7 @@ class _OtherPanelState extends State<OtherPanel> {
           ),
         ],
         // 纸张模式背景淡化开关（移动端不提供纸张模式，隐藏此项）
-        if (!PlatformCapabilities.isMobile) ...[
+        if (!true) ...[
           const SettingDivider(),
           SwitchSettingItem(
             icon: MaterialIcons.ink_eraser,
@@ -470,7 +470,7 @@ class _OtherPanelState extends State<OtherPanel> {
           },
         ),
         // 预览模式开关（移动端不提供预览模式，隐藏此项）
-        if (!PlatformCapabilities.isMobile)
+        if (!true)
           SwitchSettingItem(
             icon: Icons.visibility_outlined,
             label: '预览模式',

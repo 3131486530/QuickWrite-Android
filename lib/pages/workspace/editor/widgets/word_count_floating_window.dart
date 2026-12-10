@@ -4,7 +4,6 @@ import 'package:quick_write/core/constants/word_count_floating_mode.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:re_editor/re_editor.dart';
 
 /// 字数浮窗
@@ -95,7 +94,7 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
   @override
   Widget build(BuildContext context) {
     // 移动端专属功能，桌面端不显示
-    if (!PlatformCapabilities.isMobile) return const SizedBox.shrink();
+    if (!true) return const SizedBox.shrink();
     // 未开启时不显示
     if (!SettingsService.instance.wordCountFloatingEnabled) return const SizedBox.shrink();
 

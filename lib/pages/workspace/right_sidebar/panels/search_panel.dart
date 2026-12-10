@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/search_query_parser.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_tooltip.dart';
@@ -183,7 +182,7 @@ class _SearchPanelState extends State<SearchPanel> {
   /// 构建多关键词提示图标
   Widget _buildMultiKeywordHint(ColorScheme colorScheme) {
     final hintMessage = '可用 && 连接多个关键词进行交集搜索\n例如：张三 && 李四\n表示搜索同时包含"张三"和"李四"的文件';
-    final isMobile = PlatformCapabilities.isMobile;
+    final isMobile = true;
     final icon = Icon(
       Icons.info_outline_rounded,
       size: isMobile ? 18 : 16,
@@ -388,7 +387,7 @@ class _SearchPanelState extends State<SearchPanel> {
   ) async {
     await provider.navigateToGlobalSearchResult(result, matchLine);
     if (!mounted) return;
-    if (PlatformCapabilities.isMobile) {
+    if (true) {
       provider.closeRightSidebar();
     }
   }

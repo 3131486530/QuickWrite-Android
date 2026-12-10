@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/writing_stats_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 
@@ -31,7 +30,7 @@ class TodayStatsCard extends StatelessWidget {
     // 码字速度 = 键盘输入字数 / 时长（小时），排除粘贴字数，无时长时为 0
     final hours = stat.durationSeconds / 3600.0;
     final speed = hours > 0 ? (stat.typedWords / hours).round() : 0;
-    final bool isMobile = PlatformCapabilities.isMobile;
+    final bool isMobile = true;
     final bool isTodaySelected = _normalizeDate(stat.date) == _normalizeDate(DateTime.now());
 
     return Card(

@@ -191,7 +191,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
                   controller: _formatMenuController,
                   alignmentOffset: const Offset(0, 4),
                   // 移动端为触摸操作：菜单外点击仅关闭菜单，不触发下层组件的点击，避免误触
-                  consumeOutsideTap: PlatformCapabilities.isMobile,
+                  consumeOutsideTap: true,
                   style: MenuStyle(
                     backgroundColor: WidgetStateProperty.all(colorScheme.surface),
                     elevation: WidgetStateProperty.all(3),

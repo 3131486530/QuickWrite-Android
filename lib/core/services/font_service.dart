@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/utils/font_parser.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 
 /// 推荐字体条目
 ///
