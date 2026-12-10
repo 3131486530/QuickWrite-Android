@@ -631,8 +631,7 @@ class OutlineKeywordHoverCard extends StatelessWidget {
         border: Border.all(color: colorScheme.outlineVariant),
       ),
       child: Text(
-        // 与正文编辑器的关键词修饰键保持一致：macOS 显示 Command 符号
-        PlatformCapabilities.isMacOS ? '⌘' : 'Ctrl',
+        'Ctrl',
         style: TextStyle(
           fontSize: 10,
           fontWeight: FontWeight.w600,

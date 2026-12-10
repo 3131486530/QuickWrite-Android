@@ -136,69 +136,11 @@ class FontService extends ChangeNotifier {
     }
   }
   
-  /// Linux 上系统字体数量较多（尤其装了 CJK 字体之后），逐个打开并解析字体头
-  /// 会明显拖慢启动。这里把解析结果按「系统字体文件路径清单」做签名缓存：
-  /// 字体没有增删时直接读缓存，省掉每次启动几百次文件 IO。
-  /// 其它平台保持原有的每次解析行为，不受影响。
+  /// 加载系统字体
+  ///
+  /// 安卓端只解析应用自带与可读的系统字体文件，无需平台专属缓存层
   Future<List<FontInfo>> _loadSystemFonts({bool forceRefresh = false}) async {
-    if (!PlatformCapabilities.isLinux) {
-      return SystemFontParser.getSystemFonts();
-    }
-
-    try {
-      final paths = SystemFontParser.getSystemFontFiles()
-          .map((file) => file.path)
-          .toList()
-        ..sort();
-      final cacheFile = File(
-        '${await AppPaths.instance.getCachePath()}'
-        '${Platform.pathSeparator}system_fonts.cache',
-      );
-
-      if (!forceRefresh && await cacheFile.exists()) {
-        final cached =
-            jsonDecode(await cacheFile.readAsString()) as Map<String, dynamic>;
-        final cachedPaths =
-            (cached['paths'] as List?)?.cast<String>() ?? <String>[];
-        final cachedFonts = cached['fonts'] as List?;
-        if (cachedFonts != null &&
-            cachedFonts.isNotEmpty &&
-            _samePaths(cachedPaths, paths)) {
-          return cachedFonts
-              .map((item) => FontInfo(
-                    fontFamily: item['family'] as String,
-                    displayName: item['name'] as String,
-                    filePath: item['path'] as String,
-                  ))
-              .toList();
-        }
-      }
-
-      final fonts = await SystemFontParser.getSystemFonts();
-      await cacheFile.writeAsString(jsonEncode({
-        'paths': paths,
-        'fonts': fonts
-            .map((font) => {
-                  'family': font.fontFamily,
-                  'name': font.displayName,
-                  'path': font.filePath,
-                })
-            .toList(),
-      }));
-      return fonts;
-    } catch (e) {
-      debugPrint('系统字体缓存不可用，回退到逐个解析: $e');
-      return SystemFontParser.getSystemFonts();
-    }
-  }
-
-  /// 比较两个已排序的路径清单是否一致
-  bool _samePaths(List<String> a, List<String> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
+    return SystemFontParser.getSystemFonts();
   }
 
   /// 加载用户导入的字体

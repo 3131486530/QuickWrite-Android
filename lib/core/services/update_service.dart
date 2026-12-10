@@ -830,14 +830,8 @@ class UpdateService {
     return latest ?? assets.first;
   }
 
-  /// 当前平台对应的资产文件名关键词
-  static List<String> _platformKeywords() {
-    if (PlatformCapabilities.isWindows) return const ['windows', 'exe', 'msi', 'setup'];
-    if (PlatformCapabilities.isMacOS) return const ['mac', 'dmg', 'pkg'];
-    if (PlatformCapabilities.isLinux) return const ['linux', 'appimage', 'deb', 'rpm'];
-    if (PlatformCapabilities.isAndroid) return const ['android', 'apk'];
-    return const [];
-  }
+  /// 安装包资产的文件名关键词
+  static List<String> _platformKeywords() => const ['android', 'apk'];
 
   /// 解析安装包的保存路径
   ///

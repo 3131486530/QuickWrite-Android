@@ -101,11 +101,8 @@ class SidebarWidget extends StatelessWidget {
   // LOGO区域
   // ---------------------------------------------------------
 
-  /// 桌面端 LOGO 区域：点击图标可展开/折叠侧边栏
+  /// LOGO 区域：点击图标可展开/折叠侧边栏
   Widget _buildLogo(BuildContext context, HomeSidebarProvider sidebarProvider) {
-    // macOS 上侧栏固定展开，LOGO 不再承担折叠开关职责
-    final bool isMacOS = PlatformCapabilities.isMacOS;
-
     // LOGO 文字区域
     final Widget titleArea = _buildTitleArea(context);
 
@@ -117,8 +114,8 @@ class SidebarWidget extends StatelessWidget {
           // LOGO按钮区域（MouseRegion在外层，避免与InkWell嵌套冲突）
           MouseRegion(
             // 使用 Provider 的方法更新悬停状态，而不是 setState
-            onEnter: isMacOS ? null : (_) => sidebarProvider.setLogoHovered(true),
-            onExit: isMacOS ? null : (_) => sidebarProvider.setLogoHovered(false),
+            onEnter: (_) => sidebarProvider.setLogoHovered(true),
+            onExit: (_) => sidebarProvider.setLogoHovered(false),
             child: Material(
               color: Colors.transparent,
               shape: RoundedRectangleBorder(
@@ -126,22 +123,19 @@ class SidebarWidget extends StatelessWidget {
               ),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                hoverColor: isMacOS
-                    ? Colors.transparent
-                    : Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-                onTap: isMacOS
-                    ? null
-                    : () {
-                        // 使用 Provider 的方法切换展开状态，而不是 setState
-                        sidebarProvider.toggleExpanded();
-                      },
+                hoverColor:
+                    Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                onTap: () {
+                  // 使用 Provider 的方法切换展开状态，而不是 setState
+                  sidebarProvider.toggleExpanded();
+                },
                 child: SizedBox(
                   width: 48,
                   height: 48,
                   // Center 提供松约束，避免图片被外层紧约束拉伸到 48
                   child: Center(
                     // 悬停时显示展开/折叠箭头，默认显示应用图标
-                    child: (!isMacOS && sidebarProvider.isLogoHovered)
+                    child: sidebarProvider.isLogoHovered
                         ? Icon(
                             sidebarProvider.isExpanded
                                 ? Icons.keyboard_double_arrow_left_rounded

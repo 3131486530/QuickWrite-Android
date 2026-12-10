@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/update_service.dart';
 import 'package:quick_write/core/utils/android_native.dart';
-import 'package:quick_write/core/utils/file_explorer.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/url_opener.dart';
@@ -149,11 +148,6 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
         _installerLaunched = false;
       });
 
-      // 桌面端下载的是可运行安装包时直接拉起安装程序，省去用户手动查找；
-      // 安卓端拉起安装程序需先取得「安装未知应用」授权，改由「立即安装」按钮触发
-      if (!PlatformCapabilities.isAndroid && _isInstaller(asset.name)) {
-        await _launchInstaller();
-      }
     } on UpdateCancelledException {
       if (!mounted) return;
       setState(() => _stage = _UpdateStage.available);
@@ -235,45 +229,28 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
 
   /// 拉起安装程序安装已下载的安装包
   ///
-  /// 桌面端用系统默认程序打开安装包；安卓端需先确认「安装未知应用」授权，
+  /// 安卓端需先确认「安装未知应用」授权，
   /// 未授权时引导用户前往系统设置开启后再回到本对话框发起安装
   Future<void> _launchInstaller() async {
     final path = _savedPath;
     if (path == null) return;
 
-    if (PlatformCapabilities.isAndroid) {
-      if (!await AndroidNative.canInstallPackages()) {
-        await AndroidNative.openInstallPermissionSettings();
-        if (!mounted) return;
-        setState(() => _installerLaunched = false);
-        SnackBarService.show(context, '请先允许「快码字」安装未知应用，返回后可再次点击「立即安装」');
-        return;
-      }
-
-      final success = await AndroidNative.installApk(path);
+    if (!await AndroidNative.canInstallPackages()) {
+      await AndroidNative.openInstallPermissionSettings();
       if (!mounted) return;
-      setState(() => _installerLaunched = success);
+      setState(() => _installerLaunched = false);
+      SnackBarService.show(context, '请先允许「快码字」安装未知应用，返回后可再次点击「立即安装」');
       return;
     }
 
-    final launched = await UrlOpener.open(path);
-
-    // Linux 上 xdg-open 依赖 .deb 的 MIME 关联，部分系统没有注册处理程序会直接失败；
-    // 此时退回到文件管理器，让用户双击安装包手动完成安装
-    if (!launched && PlatformCapabilities.isLinux) {
-      final revealed = await FileExplorer.revealAll([path]);
-      if (revealed && mounted) {
-        SnackBarService.show(context, '未能自动启动安装程序，已打开所在文件夹，请双击安装包完成安装');
-      }
-    }
-
+    final success = await AndroidNative.installApk(path);
     if (!mounted) return;
-    setState(() => _installerLaunched = launched);
+    setState(() => _installerLaunched = success);
   }
 
-  /// 判断下载的文件是否为可直接运行的安装程序
+  /// 判断下载的文件是否为安卓安装包
   bool _isInstaller(String fileName) {
-    const extensions = ['.exe', '.msi', '.dmg', '.pkg', '.appimage', '.deb', '.rpm', '.apk'];
+    const extensions = ['.apk'];
     final lowerName = fileName.toLowerCase();
     return extensions.any(lowerName.endsWith);
   }
@@ -281,17 +258,6 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
   /// 在浏览器中打开版本发布页
   Future<void> _openReleasePage() async {
     await UrlOpener.open(_result?.releaseUrl ?? UpdateService.releasesPageUrl);
-  }
-
-  /// 在文件管理器中定位已下载的安装包
-  Future<void> _revealDownloadedFile() async {
-    final path = _savedPath;
-    if (path == null) return;
-    final success = await FileExplorer.revealAll([path]);
-    if (!mounted) return;
-    if (!success) {
-      SnackBarService.show(context, '打开所在文件夹失败：$path');
-    }
   }
 
   // ================= 界面构建 =================
@@ -501,10 +467,8 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
   /// 下载完成
   Widget _buildDownloaded(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final path = _savedPath ?? '';
     final assetName = _result?.asset?.name ?? '';
     final isInstaller = _isInstaller(assetName);
-    final isAndroid = PlatformCapabilities.isAndroid;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -523,44 +487,21 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
         const SizedBox(height: 10),
         Text(
           _installerLaunched
-              ? (PlatformCapabilities.isLinux
-                  ? '已启动安装程序，请在应用中心完成安装；安装后请重新启动「快码字」。'
-                  : '已启动安装程序，请按提示完成安装。')
+              ? '已启动安装程序，请按提示完成安装。'
               : isInstaller
-                  ? (isAndroid
-                      ? '安装包已下载完成，点击「立即安装」完成更新。'
-                      : '安装程序启动失败，可手动打开或前往文件夹。')
-                  : '免安装包下载完成，解压后即可使用。',
+                  ? '安装包已下载完成，点击「立即安装」完成更新。'
+                  : '安装包已下载完成。',
           style: context.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
         ),
-        // 移动端的安装包存放在应用私有目录，展示路径对用户没有意义，不展示
-        if (!PlatformCapabilities.isMobile) ...[
-          const SizedBox(height: 4),
-          SelectableText(
-            path,
-            style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-          ),
-        ],
         const SizedBox(height: 18),
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            // 打开所在文件夹依赖桌面文件管理器，移动端不提供该入口
-            if (!PlatformCapabilities.isMobile)
-              OutlinedButton.icon(
-                onPressed: _revealDownloadedFile,
-                icon: const Icon(Icons.folder_open_rounded, size: 18),
-                label: const Text('打开所在文件夹'),
-              ),
             if (isInstaller) ...[
-              if (!PlatformCapabilities.isMobile) const SizedBox(width: 10),
               FilledButton.icon(
                 onPressed: _launchInstaller,
-                icon: Icon(
-                  isAndroid ? Icons.install_mobile_outlined : Icons.install_desktop_outlined,
-                  size: 18,
-                ),
-                label: Text(isAndroid ? '立即安装' : '打开安装程序'),
+                icon: const Icon(Icons.install_mobile_outlined, size: 18),
+                label: const Text('立即安装'),
               ),
             ],
           ],

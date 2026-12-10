@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 
 /// 侧边栏状态管理 Provider
 /// 
@@ -13,9 +12,9 @@ class HomeSidebarProvider extends ChangeNotifier {
   // 鼠标是否悬停在 LOGO 区域，默认为 false
   bool _isLogoHovered = false;
 
-  /// 从缓存读取展开状态；macOS 上强制展开避开红绿灯
+  /// 从缓存读取展开状态
   HomeSidebarProvider()
-    : _isExpanded = PlatformCapabilities.isMacOS || WindowCacheService.instance.homeSidebarExpanded;
+    : _isExpanded = WindowCacheService.instance.homeSidebarExpanded;
 
   // 获取侧边栏展开状态
   bool get isExpanded => _isExpanded;
@@ -23,17 +22,15 @@ class HomeSidebarProvider extends ChangeNotifier {
   // 获取 LOGO 悬停状态
   bool get isLogoHovered => _isLogoHovered;
 
-  // 切换展开状态；macOS 固定展开
+  // 切换展开状态
   void toggleExpanded() {
-    if (PlatformCapabilities.isMacOS) return;
     _isExpanded = !_isExpanded;
     _saveExpandedState();
     notifyListeners();  // 通知监听者状态已改变
   }
 
-  // 设置展开状态；macOS 固定展开
+  // 设置展开状态
   void setExpanded(bool expanded) {
-    if (PlatformCapabilities.isMacOS) return;
     if (_isExpanded != expanded) {
       _isExpanded = expanded;
       _saveExpandedState();

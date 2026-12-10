@@ -14,7 +14,6 @@ import 'package:quick_write/shared/dialogs/export_dialog.dart';
 import 'package:quick_write/core/utils/reorder_utils.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/batch_selection_controller.dart';
-import 'package:quick_write/core/utils/file_explorer.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/widgets/mobile_contents_card_scope.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
@@ -1379,12 +1378,6 @@ class _SettingPanelState extends State<SettingPanel>
       ),
       ContextMenuItem(labelText: '移动至', enabled: hasGroups, children: hasGroups ? moveToChildren : null),
       const ContextMenuItem.divider(),
-      // "在文件资源管理器中显示"依赖桌面端文件管理器能力，移动端不提供
-      if (PlatformCapabilities.supportsFileManagerReveal)
-        ContextMenuItem(
-          labelText: '在文件资源管理器中显示',
-          onTap: () => FileExplorer.revealAll([provider.getSettingItemFilePath(item)]),
-        ),
       ContextMenuItem(
         labelText: '导出设定',
         onTap: () {

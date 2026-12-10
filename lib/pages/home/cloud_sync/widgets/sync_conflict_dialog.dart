@@ -5,8 +5,6 @@ import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_conflict_resolver.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
-import 'package:quick_write/core/utils/file_explorer.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
@@ -477,14 +475,6 @@ class _ConflictCompareContentState extends State<_ConflictCompareContent> {
     }
   }
 
-  /// 在系统文件管理器中定位冲突副本（仅桌面端可用）
-  Future<void> _revealCopy() async {
-    final revealed = await FileExplorer.revealAll([widget.conflict.copyPath]);
-    if (!revealed && mounted) {
-      SnackBarService.showError(context, '无法定位冲突副本');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -531,13 +521,6 @@ class _ConflictCompareContentState extends State<_ConflictCompareContent> {
           const SizedBox(height: 16),
           Row(
             children: [
-              // 桌面端保留在文件管理器中定位副本的入口
-              if (PlatformCapabilities.supportsFileManagerReveal)
-                TextButton.icon(
-                  onPressed: _replacing ? null : _revealCopy,
-                  icon: const Icon(Icons.folder_open_outlined, size: 18),
-                  label: const Text('定位副本文件'),
-                ),
               const Spacer(),
               TextButton(
                 onPressed: _replacing

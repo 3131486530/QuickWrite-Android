@@ -767,12 +767,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   }
 
   /// 读取关键词交互修饰键的当前状态
-  ///
-  /// macOS 使用 Command，其余平台使用 Ctrl。
   static bool _readKeywordModifierPressed() =>
-      PlatformCapabilities.isMacOS
-          ? HardwareKeyboard.instance.isMetaPressed
-          : HardwareKeyboard.instance.isControlPressed;
+      HardwareKeyboard.instance.isControlPressed;
 
   /// 将当前关键词高亮状态应用到样式构建器并重绘
   void _applyKeywordHighlightState() {

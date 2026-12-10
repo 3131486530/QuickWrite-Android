@@ -222,43 +222,6 @@ class SystemFontParser {
     return true;
   }
 
-  static List<File> _getSystemFontFiles() {
-    List<String> dirs = [];
-    if (PlatformCapabilities.isWindows) {
-      dirs.add(r'C:\Windows\Fonts');
-      String? localAppData = Platform.environment['LOCALAPPDATA'];
-      if (localAppData != null) {
-        dirs.add('$localAppData\\Microsoft\\Windows\\Fonts');
-      }
-    } else if (PlatformCapabilities.isMacOS) {
-      dirs.addAll([
-        '/System/Library/Fonts',
-        '/Library/Fonts',
-        '${Platform.environment['HOME']}/Library/Fonts'
-      ]);
-    } else if (PlatformCapabilities.isLinux) {
-      dirs.addAll([
-        '/usr/share/fonts',
-        '/usr/local/share/fonts',
-        '${Platform.environment['HOME']}/.local/share/fonts',
-        '${Platform.environment['HOME']}/.fonts'
-      ]);
-    }
-
-    List<File> files = [];
-    for (var path in dirs) {
-      final dir = Directory(path);
-      if (dir.existsSync()) {
-        for (var entity in dir.listSync(recursive: true, followLinks: false)) {
-          if (entity is File) {
-            final ext = entity.path.toLowerCase();
-            if (ext.endsWith('.ttf') || ext.endsWith('.otf') || ext.endsWith('.ttc')) {
-              files.add(entity);
-            }
-          }
-        }
-      }
-    }
-    return files;
-  }
+  /// 安卓端没有可枚举的系统字体目录，返回空列表
+  static List<File> _getSystemFontFiles() => const <File>[];
 }

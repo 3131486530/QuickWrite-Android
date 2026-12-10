@@ -10,7 +10,6 @@ import 'package:quick_write/core/services/cache_services/misc_cache_service.dart
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/chapter_number_utils.dart';
 import 'package:quick_write/core/utils/clean_scroll.dart';
-import 'package:quick_write/core/utils/file_explorer.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/widgets/mobile_contents_card_scope.dart';
 import 'package:quick_write/core/utils/reorder_utils.dart';
@@ -1392,12 +1391,6 @@ class _ChapterPanelState extends State<ChapterPanel>
       ),
       ContextMenuItem(labelText: '移动至', enabled: hasVolumes, children: hasVolumes ? moveToChildren : null),
       const ContextMenuItem.divider(),
-      // "在文件资源管理器中显示"依赖桌面端文件管理器能力，移动端不提供
-      if (PlatformCapabilities.supportsFileManagerReveal)
-        ContextMenuItem(
-          labelText: '在文件资源管理器中显示',
-          onTap: () => FileExplorer.revealAll([provider.getChapterFilePath(chapter)]),
-        ),
       ContextMenuItem(
         labelText: '导出本章',
         onTap: () {
