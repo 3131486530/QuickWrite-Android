@@ -200,7 +200,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
 
   /// 关键词交互修饰键是否按住
   ///
-  /// Windows/Linux 为 Ctrl，macOS 为 Command；按住时正文叠加大纲关键词高亮，
+  /// 外接键盘上为 Ctrl 或 Command；按住时正文叠加大纲关键词高亮，
   /// 并启用悬停卡片与修饰键点击跳转。
   bool _keywordModifierPressed = false;
 
@@ -2056,11 +2056,11 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
         const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () {
           workspaceProvider.openFindReplace();
         },
-        // Ctrl+H：打开查找替换（Windows 习惯）
+        // Ctrl+H：打开查找替换（外接键盘）
         const SingleActivator(LogicalKeyboardKey.keyH, control: true): () {
           workspaceProvider.openFindReplace(showReplace: true);
         },
-        // Cmd+Option+F：打开查找替换（macOS 习惯）
+        // Cmd+Option+F：打开查找替换（外接键盘）
         const SingleActivator(LogicalKeyboardKey.keyF, meta: true, alt: true): () {
           workspaceProvider.openFindReplace(showReplace: true);
         },

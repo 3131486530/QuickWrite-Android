@@ -99,7 +99,7 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
     final isShift = HardwareKeyboard.instance.isShiftPressed;
-    // 主修饰键：Windows 使用 Ctrl，macOS 使用 Command，两者均视为快捷键前缀
+    // 主修饰键：Ctrl 与 Command 均视为快捷键前缀（外接键盘）
     final isCommand =
         HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;
@@ -661,12 +661,12 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
       context.read<WorkspaceProvider>().openFindReplace();
       return KeyEventResult.handled;
     }
-    // Cmd+Option+F：打开查找替换（macOS 习惯）
+    // Cmd+Option+F：打开查找替换（外接键盘）
     if (isCommand && isAlt && event.logicalKey == LogicalKeyboardKey.keyF) {
       context.read<WorkspaceProvider>().openFindReplace(showReplace: true);
       return KeyEventResult.handled;
     }
-    // Ctrl+H：打开查找替换（Windows 习惯）
+    // Ctrl+H：打开查找替换（外接键盘）
     if (HardwareKeyboard.instance.isControlPressed &&
         event.logicalKey == LogicalKeyboardKey.keyH) {
       context.read<WorkspaceProvider>().openFindReplace(showReplace: true);

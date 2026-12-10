@@ -271,7 +271,7 @@ class AppearanceSection extends StatelessWidget {
     final fonts = FontService().systemFonts;
     if (fonts.isEmpty) {
       return const [
-        DropdownItem(displayText: '微软雅黑', value: '微软雅黑'),
+        DropdownItem(displayText: '思源黑体', value: 'Source Han Sans SC'),
         DropdownItem(displayText: '宋体', value: '宋体'),
       ];
     }

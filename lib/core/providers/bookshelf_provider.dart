@@ -101,7 +101,7 @@ class BookshelfProvider extends ChangeNotifier {
 
   /// 安全移动文件夹
   /// 
-  /// 在 Windows 上，rename 可能因为权限问题失败，所以使用复制+删除的方式
+  /// 部分文件系统上 rename 可能因权限问题失败，故使用复制+删除的方式
   Future<void> _moveDirectorySafely(String sourcePath, String targetPath) async {
     final sourceDir = Directory(sourcePath);
     final targetDir = Directory(targetPath);

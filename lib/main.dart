@@ -130,7 +130,7 @@ Future<void> _openWorkspaceForSmokeTest() async {
         );
       });
     }
-    // 多窗口仅 Windows 开放，macOS 上直接跳转即可进入工作台
+    // 安卓端为单窗口应用，直接跳转到工作台
     appRouter.go('/workspace/$smokeBookUuid');
   } catch (e) {
     debugPrint('冒烟测试打开工作台失败: $e');

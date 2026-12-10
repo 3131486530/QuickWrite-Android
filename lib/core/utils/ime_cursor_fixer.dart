@@ -5,27 +5,21 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/utils/platform_capabilities.dart';
 
-/// 核心工具类：解决 Flutter Windows 平台下 IME 候选框位置不跟随光标的 BUG
+/// 输入法候选框跟随光标的工具类
 ///
-/// 问题背景：
-/// 在 Flutter Windows 桌面端，当使用中文输入法（如微软拼音、搜狗、RIME小狼毫等）时，候选框经常会出现在窗口左上角（0,0）或者发生跳动闪烁。
-/// 这是由于 Flutter 引擎底层对WM_IME_STARTCOMPOSITION 和 WM_IME_COMPOSITION 消息处理存在缺陷导致的。
-///
-/// 解决原理：
-/// 1. Dart 侧（此类）：精确计算输入框内真实的光标/组合文本矩形（通过 RenderEditable），
-///    一方面通过 MethodChannel 发送给 C++ 侧，另一方面回填给引擎的光标矩形缓存。
-/// 2. C++ 侧：通过 Win32 Subclass 劫持 Flutter 子窗口的 IME 消息，在 Flutter 引擎设置了错误坐标后，同步覆盖为正确的坐标。
+/// 安卓端候选框位置由系统输入法与引擎自行处理，不需要额外修正
+/// （PlatformCapabilities.needsImeCursorFix 恒为 false），
+/// 本类只保留光标矩形计算与引擎回填能力，供历史调用点继续编译。
 class ImeCursorFixer {
   ImeCursorFixer._();
 
   /// 与 C++ 侧通信的通道
   static const MethodChannel _channel = MethodChannel('ime_cursor_channel');
 
-  /// Windows 原生通道（ime_cursor_channel）仅在 Windows 端注册，
-  /// Linux runner 没有该通道，向其发消息只会得到 MissingPluginException。
+  /// 原生通道在安卓端未注册，向其发消息只会得到 MissingPluginException，故保持关闭。
   static bool get _enabled => PlatformCapabilities.needsImeCursorFix;
 
-  /// 引擎光标矩形回填：Windows 与 Linux 都需要，只走 SystemChannels.textInput
+  /// 引擎光标矩形回填：只走 SystemChannels.textInput
   static bool get _engineRectSyncEnabled =>
       PlatformCapabilities.needsImeEngineRectSync;
 

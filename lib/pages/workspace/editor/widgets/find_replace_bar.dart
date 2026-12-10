@@ -237,11 +237,11 @@ class FindReplaceBarState extends State<FindReplaceBar> {
           const SingleActivator(LogicalKeyboardKey.escape): () {
             widget.onClose?.call();
           },
-          // Ctrl+H：切换替换区域展开/收起（Windows 习惯）
+          // Ctrl+H：切换替换区域展开/收起（外接键盘）
           const SingleActivator(LogicalKeyboardKey.keyH, control: true): () {
             _toggleReplace();
           },
-          // Cmd+Option+F：切换替换区域展开/收起（macOS 习惯）
+          // Cmd+Option+F：切换替换区域展开/收起（外接键盘）
           const SingleActivator(LogicalKeyboardKey.keyF, meta: true, alt: true): () {
             _toggleReplace();
           },

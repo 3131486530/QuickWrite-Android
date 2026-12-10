@@ -14,7 +14,7 @@ String joinRelativePath(List<String> parts) =>
 
 /// 将数据库中保存的相对路径转换为当前平台的本地路径
 ///
-/// 例如 Windows 上会把 "分卷名/章节名.txt" 转换为 "分卷名\章节名.txt"
+/// 例如分隔符不一致时，会把 "分卷名/章节名.txt" 转换为当前系统的路径分隔符形式
 String relativePathToPlatform(String relativePath) {
   if (Platform.pathSeparator == kRelativePathSeparator) return relativePath;
   return relativePath

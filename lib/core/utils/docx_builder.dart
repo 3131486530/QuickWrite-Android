@@ -88,7 +88,7 @@ class DocxBuilder {
 
       // 编码完成后替换正式文件，避免中断时留下半截文档。
       // 先直接改名（POSIX 下是原子替换），改名失败再退回「删除后改名」，
-      // 兼容 Windows 上目标已存在时 rename 报错的行为
+      // 兼容目标文件已存在时 rename 报错的情况
       try {
         await tempFile.rename(filePath);
       } on FileSystemException {

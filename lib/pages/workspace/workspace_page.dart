@@ -304,10 +304,10 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
       bindings: {
         // F11 切换编辑区全屏
         const SingleActivator(LogicalKeyboardKey.f11, includeRepeats: false): _toggleEditorFullscreen,
-        // macOS 键盘没有可用的 F11，改用 Command+Shift+F 切换编辑区全屏
+        // 部分外接键盘没有 F11，改用 Command+Shift+F 切换编辑区全屏
         const SingleActivator(LogicalKeyboardKey.keyF, meta: true, shift: true, includeRepeats: false):
             _toggleEditorFullscreen,
-        // Ctrl+Shift+U 打开插入符号面板，macOS 使用 Command 键
+        // Ctrl+Shift+U 打开插入符号面板，也可用 Command 键
         const SingleActivator(LogicalKeyboardKey.keyU, control: true, shift: true, includeRepeats: false):
             _openSymbolPanel,
         const SingleActivator(LogicalKeyboardKey.keyU, meta: true, shift: true, includeRepeats: false):

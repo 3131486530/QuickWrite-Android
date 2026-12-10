@@ -39,7 +39,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
     if (fonts.isEmpty) {
       // 字体服务未加载时使用默认字体列表
       return [
-        DropdownItem(displayText: '微软雅黑', value: '微软雅黑'),
+        DropdownItem(displayText: '思源黑体', value: 'Source Han Sans SC'),
         DropdownItem(displayText: '宋体', value: '宋体'),
         DropdownItem(displayText: '黑体', value: '黑体'),
         DropdownItem(displayText: '楷体', value: '楷体'),

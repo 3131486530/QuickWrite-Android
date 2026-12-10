@@ -6,9 +6,8 @@ import 'package:re_editor/re_editor.dart';
 /// re_editor 输入法光标上报器
 ///
 /// 按 re_editor 的光标模型算出光标/组合区域矩形，再通过 [ImeCursorFixer] 上报：
-/// Windows 端由原生层劫持 IME 消息覆盖坐标（见 `windows/runner/flutter_window.cpp`），
-/// Linux 端则由引擎依据 `TextInput.setMarkedTextRect` 与编辑区变换定位候选框。
-/// 两者都需要这里持续回填光标矩形；Windows 专用的原生通道在 Linux 会被跳过。
+/// 安卓端由系统输入法依据引擎的 `TextInput.setMarkedTextRect` 与编辑区变换定位候选框，
+/// 这里只保留必要的光标矩形回填，原生通道相关逻辑在安卓端不启用。
 ///
 /// 光标几何直接取自 re_editor 渲染对象提供的坐标换算结果，避免重复实现文本排版。
 /// 取值失败时跳过本次上报，由原生层沿用上一次坐标。

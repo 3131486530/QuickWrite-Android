@@ -121,7 +121,7 @@ class FontService extends ChangeNotifier {
     _loadCompleter = Completer<void>();
     
     try {
-      // 加载系统字体（Linux 走缓存，避免每次启动重复解析几百个字体文件）
+      // 加载系统字体（走已缓存结果，避免每次启动重复解析大量字体文件）
       _systemFonts = await _loadSystemFonts();
       // 加载用户导入的字体，使已保存的自定义字体在启动后依然可用
       await loadUserFonts();

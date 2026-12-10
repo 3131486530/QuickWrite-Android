@@ -11,11 +11,11 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 
 /// 侧边栏组件
 ///
-/// 桌面端的固定侧边栏，可展开/折叠，承载全部主页面入口
+/// 主界面的固定侧边栏，可展开/折叠，承载全部主页面入口
 class SidebarWidget extends StatelessWidget {
   const SidebarWidget({super.key});
 
-  /// macOS 上为窗口红绿灯让出的顶部高度
+  /// 侧边栏顶部安全留白高度
   static const double _macTrafficLightInset = 20;
 
   @override

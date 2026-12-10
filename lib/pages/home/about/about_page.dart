@@ -248,7 +248,7 @@ class AboutPage extends StatelessWidget {
           children: [
             _buildMetaChip(context, 'v${AppInfoService.instance.displayVersion}', emphasized: true),
             _buildMetaChip(context, '$_licenseName 协议'),
-            _buildMetaChip(context, PlatformCapabilities.isMobile ? '移动端' : '桌面端'),
+            _buildMetaChip(context, '安卓端'),
           ],
         ),
         const SizedBox(height: 18),
