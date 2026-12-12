@@ -85,7 +85,6 @@ class _BookshelfPageState extends State<BookshelfPage> {
         provider.beginIntegrityPrompt();
         final resolved = await showIntegrityCheckDialog(
           context,
-          provider.isar,
           result,
         );
         provider.completeIntegrityPrompt(resolved: resolved);
