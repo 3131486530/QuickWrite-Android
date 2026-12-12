@@ -150,7 +150,9 @@ jobs:
           # max.tentatives 控制单次请求的尝试次数，initial.backoff 为首次退避毫秒数（指数增长）
           GRADLE_OPTS: "-Dorg.gradle.internal.repository.max.tentatives=10 -Dorg.gradle.internal.repository.initial.backoff=3000 -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=120000"
         run: |
-          set -uo pipefail
+          # GitHub 默认以 bash -e 运行，必须先关掉 -e，否则首次构建失败就会直接退出，
+          # 下面的重试逻辑根本不会执行。
+          set +e -uo pipefail
           FULL_VERSION="$(awk '/^version:/ {print $2; exit}' pubspec.yaml | tr -d '"')"
           APP_VERSION="${FULL_VERSION%%+*}"
           BASE_CODE="${FULL_VERSION##*+}"

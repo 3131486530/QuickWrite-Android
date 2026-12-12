@@ -58,6 +58,11 @@ subprojects {
         // 这项校验：依赖真正的合并与链接发生在主模块，主模块按 compileSdk 36 仍会做同样校验。
         tasks.matching { it.name.startsWith("check") && it.name.endsWith("AarMetadata") }
             .configureEach { enabled = false }
+        // 关闭上面那项校验后，它产出的 aar_metadata_check 目录不再存在，AGP 的 lint AAR
+        // 打包任务（bundle*LocalLintAar）会因“输入文件不存在”直接让 release 构建失败。
+        // 该任务只用于库自身发布 lint 产物，应用打包不需要，这里一并关闭。
+        tasks.matching { it.name.startsWith("bundle") && it.name.endsWith("LocalLintAar") }
+            .configureEach { enabled = false }
     }
 }
 
