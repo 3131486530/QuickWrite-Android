@@ -11,6 +11,7 @@ import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/utils/relative_path_utils.dart';
 import 'book_folder_service.dart';
+import 'package:quick_write/core/data/drift_store.dart';
 
 /// 分卷数据迁移服务
 class VolumeMigrationService {
@@ -80,14 +81,14 @@ class VolumeMigrationService {
       }
     }
 
-    // 批量写入数据库
-    await _isar.writeTxn(() async {
+    // 批量写入数据库（分卷与章节都在 drift，用 drift 事务保证一次成功）
+    await DriftStore.instance.runTxn(() async {
       for (final volume in newVolumes) {
-        await _isar.volumeModels.put(volume);
+        await DriftStore.instance.saveVolume(volume);
       }
       for (final chapter in chapters) {
         if (chapter.volumeUuid.isNotEmpty) {
-          await _isar.chapterModels.put(chapter);
+          await DriftStore.instance.saveChapter(chapter);
         }
       }
     });

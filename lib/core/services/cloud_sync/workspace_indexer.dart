@@ -265,7 +265,7 @@ class WorkspaceIndexer {
 
     // 按书籍分组，避免每本书都遍历一次全量章节与设定项
     final chaptersByBook = _groupByBookUuid(
-      await isar.chapterModels.where().findAll(),
+      await DriftStore.instance.allChapters(),
       (chapter) => chapter.bookUuid,
     );
     final settingItemsByBook = _groupByBookUuid(

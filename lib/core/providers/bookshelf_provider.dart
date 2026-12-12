@@ -538,11 +538,11 @@ class BookshelfProvider extends ChangeNotifier {
           await DriftStore.instance.saveBooks(_allBooks);
         }
       });
-      await _isar.writeTxn(() async {
+      await DriftStore.instance.runTxn(() async {
         if (importResult.volumes.isNotEmpty) {
-          await _isar.volumeModels.putAll(importResult.volumes);
+          await DriftStore.instance.saveVolumes(importResult.volumes);
         }
-        await _isar.chapterModels.putAll(importResult.chapters);
+        await DriftStore.instance.saveChapters(importResult.chapters);
         debugPrint('章节元数据已存入，耗时: ${stopwatch.elapsedMilliseconds}ms');
       });
     } catch (e) {

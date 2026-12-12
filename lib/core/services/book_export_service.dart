@@ -14,6 +14,7 @@ import 'package:quick_write/core/utils/android_native.dart';
 import 'package:quick_write/core/utils/docx_builder.dart';
 import 'package:quick_write/core/utils/relative_path_utils.dart';
 import 'package:path/path.dart' as p;
+import 'package:quick_write/core/data/drift_store.dart';
 
 /// 导出格式
 enum ExportFormat {
@@ -121,19 +122,9 @@ class BookExportService {
   }) async {
     try {
       // 查询该书籍的所有章节和分卷
-      final chapters = await isar.chapterModels
-          .where()
-          .filter()
-          .bookUuidEqualTo(book.uuid)
-          .sortByOrderIndex()
-          .findAll();
+      final chapters = await DriftStore.instance.chaptersByBook(book.uuid);
 
-      final volumes = await isar.volumeModels
-          .where()
-          .filter()
-          .bookUuidEqualTo(book.uuid)
-          .sortByOrderIndex()
-          .findAll();
+      final volumes = await DriftStore.instance.volumesByBook(book.uuid);
 
       // 查询该书籍的所有设定项和设定分组
       final settingItems = await isar.settingItemModels
@@ -978,12 +969,7 @@ class BookExportService {
       final volumeMap = <String, String>{};
       if (isar != null) {
         final bookUuid = chapters.first.bookUuid;
-        final volumes = await isar.volumeModels
-            .where()
-            .filter()
-            .bookUuidEqualTo(bookUuid)
-            .sortByOrderIndex()
-            .findAll();
+        final volumes = await DriftStore.instance.volumesByBook(bookUuid);
         for (final v in volumes) {
           volumeMap[v.uuid] = v.name;
         }

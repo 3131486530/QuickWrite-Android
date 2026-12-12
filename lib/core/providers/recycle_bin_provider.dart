@@ -8,6 +8,7 @@ import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/models/setting_group.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/services/app_paths.dart';
+import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/services/database_service.dart';
 import 'package:quick_write/core/services/backup_service.dart';
 import 'package:quick_write/core/services/cache_services/chapter_cursor_cache_service.dart';
@@ -166,15 +167,20 @@ class RecycleBinProvider extends ChangeNotifier {
     }
 
     // 从数据库中删除记录和章节
+    //
+    // drift（章节/分卷）与 isar（回收站记录）无法共享事务，按「先删记录再删章节」执行：
+    // 最坏情况是条目已消失、章节记录残留成无主章节，它们没有任何入口可见，
+    // 由完整性校验（removeOrphanChapters）事后清理；
+    // 反过来先删章节会让条目残留成一本点开没有正文的空书。
     try {
       await _db.writeTxn(() async {
-        // 删除该书籍的所有章节
-        await _db.chapterModels.where().bookUuidEqualTo(recycledBook.bookUuid).deleteAll();
-        // 删除该书籍的所有分卷
-        await _db.volumeModels.where().bookUuidEqualTo(recycledBook.bookUuid).deleteAll();
         // 删除回收站记录
         await _db.recycleBinModels.delete(recycledBook.id);
       });
+      // 删除该书籍的所有章节
+      await DriftStore.instance.deleteChaptersByBook(recycledBook.bookUuid);
+      // 删除该书籍的所有分卷
+      await DriftStore.instance.deleteVolumesByBook(recycledBook.bookUuid);
     } catch (e) {
       debugPrint('彻底删除失败（删除数据库记录）: $e');
       return false;
@@ -270,12 +276,12 @@ class RecycleBinProvider extends ChangeNotifier {
 
   /// 查询指定书籍的所有章节（用于恢复时计算排序索引和检测重名）
   Future<List<ChapterModel>> getBookChapters(String bookUuid) async {
-    return await _db.chapterModels.where().bookUuidEqualTo(bookUuid).findAll();
+    return await DriftStore.instance.chaptersByBook(bookUuid);
   }
 
   /// 查询指定书籍的所有分卷（用于恢复时查找分卷名称）
   Future<List<VolumeModel>> getBookVolumes(String bookUuid) async {
-    final volumes = await _db.volumeModels.where().bookUuidEqualTo(bookUuid).findAll();
+    final volumes = await DriftStore.instance.volumesByBook(bookUuid);
     volumes.sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
     return volumes;
   }

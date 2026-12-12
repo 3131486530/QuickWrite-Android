@@ -276,11 +276,11 @@ final MetadataEntityType _volumesType = MetadataEntityType(
   perBook: true,
   keyOf: _uuidKeyOf,
   loadAll: (isar) async {
-    final volumes = await isar.volumeModels.where().findAll();
+    final volumes = await DriftStore.instance.allVolumes();
     return [for (final volume in volumes) volume.toJson()];
   },
   putAll: (isar, entities) async {
-    final localVolumes = await isar.volumeModels.where().findAll();
+    final localVolumes = await DriftStore.instance.allVolumes();
     final idMap = _idMapOf<VolumeModel>(
       localVolumes,
       (volume) => volume.uuid,
@@ -300,13 +300,13 @@ final MetadataEntityType _volumesType = MetadataEntityType(
       if (localExpanded != null) model.isExpanded = localExpanded;
       models.add(model);
     }
-    await isar.volumeModels.putAll(models);
+    await DriftStore.instance.saveVolumes(models);
   },
   deleteByKeys: (isar, keys) async {
     if (keys.isEmpty) return;
     await _deleteEach(
       keys,
-      (key) => isar.volumeModels.where().uuidEqualTo(key).deleteAll(),
+      (key) => DriftStore.instance.deleteVolumeByUuid(key),
     );
   },
 );
@@ -318,12 +318,12 @@ final MetadataEntityType _chaptersType = MetadataEntityType(
   perBook: true,
   keyOf: _uuidKeyOf,
   loadAll: (isar) async {
-    final chapters = await isar.chapterModels.where().findAll();
+    final chapters = await DriftStore.instance.allChapters();
     return [for (final chapter in chapters) chapter.toJson()];
   },
   putAll: (isar, entities) async {
     final idMap = _idMapOf<ChapterModel>(
-      await isar.chapterModels.where().findAll(),
+      await DriftStore.instance.allChapters(),
       (chapter) => chapter.uuid,
       (chapter) => chapter.id,
     );
@@ -334,13 +334,13 @@ final MetadataEntityType _chaptersType = MetadataEntityType(
       model.id = _resolveId(model.uuid, idMap);
       models.add(model);
     }
-    await isar.chapterModels.putAll(models);
+    await DriftStore.instance.saveChapters(models);
   },
   deleteByKeys: (isar, keys) async {
     if (keys.isEmpty) return;
     await _deleteEach(
       keys,
-      (key) => isar.chapterModels.where().uuidEqualTo(key).deleteAll(),
+      (key) => DriftStore.instance.deleteChapterByUuid(key),
     );
   },
 );

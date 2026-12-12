@@ -911,7 +911,7 @@ class MetadataSync {
 
   /// 获取分卷名称映射
   Future<Map<String, String>> _volumeNames(Isar isar) async {
-    final volumes = await isar.volumeModels.where().findAll();
+    final volumes = await DriftStore.instance.allVolumes();
     return {for (final volume in volumes) volume.uuid: volume.name};
   }
 

@@ -12,6 +12,7 @@ import 'package:quick_write/core/models/recycle_item.dart';
 import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/core/utils/relative_path_utils.dart';
+import 'package:quick_write/core/data/drift_store.dart';
 
 /// 章节回收站服务
 ///
@@ -634,10 +635,14 @@ class RecycleItemService {
             ..title = finalTitle
             ..volumeUuid = targetVolumeUuid;
 
-      // 写入数据库：删除回收项记录，存入章节记录
+      // 写入数据库：先存章节记录，再删回收项记录
+      //
+      // drift（章节）与 isar（回收项）无法共享事务，只能分两步。顺序不能反：
+      // 先删回收项时如果章节写库失败，正文已经从回收站搬出来，却没有任何记录指向它，
+      // 变成书籍目录里的孤儿文件；先写章节则最坏只是回收项残留，正文不会丢。
+      await DriftStore.instance.saveChapter(restoredChapter);
       await _db.writeTxn(() async {
         await _db.recycleItemModels.delete(item.id);
-        await _db.chapterModels.put(restoredChapter);
       });
 
       return restoredChapter;
@@ -1055,19 +1060,16 @@ class RecycleItemService {
       }
     }
 
-    // 单事务批量写入：删除回收项记录 + 存入恢复的章节记录
-    if (restoredChapters.isNotEmpty || itemIdsToDelete.isNotEmpty) {
+    // 分两步写入：先存恢复的章节记录，再删回收项记录
+    //
+    // drift（章节）与 isar（回收项）无法共享事务，顺序不能反：
+    // 先删回收项再写章节时，写库失败会让正文已搬出回收站的章节没有任何记录指向，
+    // 成为书籍目录里的孤儿文件；先写章节则最坏只是回收项残留。
+    if (restoredChapters.isNotEmpty) {
       try {
-        await _db.writeTxn(() async {
-          if (itemIdsToDelete.isNotEmpty) {
-            await _db.recycleItemModels.deleteAll(itemIdsToDelete);
-          }
-          if (restoredChapters.isNotEmpty) {
-            await _db.chapterModels.putAll(restoredChapters);
-          }
-        });
+        await DriftStore.instance.saveChapters(restoredChapters);
       } catch (e) {
-        // 事务失败时数据库仍在回收站状态，文件必须搬回，
+        // 章节记录没写成，数据库仍是回收站状态，文件必须搬回，
         // 否则用户看到章节仍在回收站、点开却读不到正文
         await _rollbackMovedFiles(movedFiles);
         debugPrint('批量恢复章节写入失败，已回滚文件移动: $e');
@@ -1076,6 +1078,18 @@ class RecycleItemService {
           fail: items.length,
           restoredUuids: const <String>[],
         );
+      }
+    }
+
+    if (itemIdsToDelete.isNotEmpty) {
+      try {
+        await _db.writeTxn(() async {
+          await _db.recycleItemModels.deleteAll(itemIdsToDelete);
+        });
+      } catch (e) {
+        // 章节记录与正文都已就位，只是回收项没删掉：不回滚文件，
+        // 否则已恢复的章节会指向被搬走的空路径；残留条目再删一次即可
+        debugPrint('批量恢复章节后清理回收项失败: $e');
       }
     }
 

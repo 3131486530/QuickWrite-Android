@@ -10,6 +10,7 @@ import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:quick_write/core/data/drift_store.dart';
 
 /// 显示作品详情弹窗
 ///
@@ -67,16 +68,8 @@ class _BookDetailContentState extends State<_BookDetailContent> {
     final bookUuid = widget.book.uuid;
 
     // 先创建所有查询 Future，再统一 await，实现并行查询
-    final volumesFuture = isar.volumeModels
-        .where()
-        .bookUuidEqualTo(bookUuid)
-        .sortByOrderIndex()
-        .findAll();
-    final chaptersFuture = isar.chapterModels
-        .where()
-        .bookUuidEqualTo(bookUuid)
-        .sortByOrderIndex()
-        .findAll();
+    final volumesFuture = DriftStore.instance.volumesByBook(bookUuid);
+    final chaptersFuture = DriftStore.instance.chaptersByBook(bookUuid);
     final settingsFuture = isar.settingItemModels
         .where()
         .bookUuidEqualTo(bookUuid)

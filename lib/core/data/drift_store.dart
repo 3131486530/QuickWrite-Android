@@ -2,7 +2,9 @@ import 'package:drift/drift.dart';
 import 'package:quick_write/core/data/app_database.dart';
 import 'package:quick_write/core/data/model_drift_mapper.dart';
 import 'package:quick_write/core/models/book.dart';
+import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/group.dart';
+import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/services/database_service.dart';
 
 /// 已迁移到 drift 的业务域读写入口（当前：Books、Groups）。
@@ -128,6 +130,162 @@ class DriftStore {
     if (id <= 0) return;
     final db = await _database();
     await db.customStatement('DELETE FROM groups WHERE id = ?', <Object?>[id]);
+  }
+
+  // ================= 章节表 =================
+
+  /// 全部章节
+  Future<List<ChapterModel>> allChapters() async {
+    final db = await _database();
+    final rows = await db.select(db.chapters).get();
+    return rows.map(chapterFromDrift).toList();
+  }
+
+  /// 某本书的全部章节，按全局序号升序
+  Future<List<ChapterModel>> chaptersByBook(String bookUuid) async {
+    if (bookUuid.isEmpty) return <ChapterModel>[];
+    final db = await _database();
+    final query = db.select(db.chapters)
+      ..where((t) => t.bookUuid.equals(bookUuid))
+      ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]);
+    final rows = await query.get();
+    return rows.map(chapterFromDrift).toList();
+  }
+
+  /// 按 uuid 查章节
+  Future<ChapterModel?> chapterByUuid(String uuid) async {
+    if (uuid.isEmpty) return null;
+    final db = await _database();
+    final query = db.select(db.chapters)
+      ..where((t) => t.uuid.equals(uuid));
+    final row = await query.getSingleOrNull();
+    return row == null ? null : chapterFromDrift(row);
+  }
+
+  /// 写入一个章节（等价 isar put，新章节回填 id）
+  Future<void> saveChapter(ChapterModel chapter) async {
+    final db = await _database();
+    final id = await _write(db, db.chapters, chapterDriftValues(chapter));
+    if (chapter.id <= 0) chapter.id = id;
+  }
+
+  /// 批量写入章节（同一事务内）
+  Future<void> saveChapters(List<ChapterModel> chapters) async {
+    if (chapters.isEmpty) return;
+    final db = await _database();
+    await db.transaction(() async {
+      for (final chapter in chapters) {
+        final id = await _write(db, db.chapters, chapterDriftValues(chapter));
+        if (chapter.id <= 0) chapter.id = id;
+      }
+    });
+  }
+
+  /// 按 id 删除章节
+  Future<void> deleteChapter(int id) async {
+    if (id <= 0) return;
+    final db = await _database();
+    await db.customStatement('DELETE FROM chapters WHERE id = ?', <Object?>[id]);
+  }
+
+  /// 批量按 id 删除章节，返回删除行数
+  Future<int> deleteChapters(List<int> ids) async {
+    final targets = ids.where((id) => id > 0).toList();
+    if (targets.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.chapters)..where((t) => t.id.isIn(targets))).go();
+  }
+
+  /// 按 uuid 删除章节，返回删除行数
+  Future<int> deleteChapterByUuid(String uuid) async {
+    if (uuid.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.chapters)..where((t) => t.uuid.equals(uuid))).go();
+  }
+
+  /// 删除某本书的全部章节，返回删除行数
+  Future<int> deleteChaptersByBook(String bookUuid) async {
+    if (bookUuid.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.chapters)..where((t) => t.bookUuid.equals(bookUuid))).go();
+  }
+
+  // ================= 分卷表 =================
+
+  /// 全部分卷
+  Future<List<VolumeModel>> allVolumes() async {
+    final db = await _database();
+    final rows = await db.select(db.volumes).get();
+    return rows.map(volumeFromDrift).toList();
+  }
+
+  /// 某本书的全部分卷，按排序索引升序
+  Future<List<VolumeModel>> volumesByBook(String bookUuid) async {
+    if (bookUuid.isEmpty) return <VolumeModel>[];
+    final db = await _database();
+    final query = db.select(db.volumes)
+      ..where((t) => t.bookUuid.equals(bookUuid))
+      ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]);
+    final rows = await query.get();
+    return rows.map(volumeFromDrift).toList();
+  }
+
+  /// 按 uuid 查分卷
+  Future<VolumeModel?> volumeByUuid(String uuid) async {
+    if (uuid.isEmpty) return null;
+    final db = await _database();
+    final query = db.select(db.volumes)
+      ..where((t) => t.uuid.equals(uuid));
+    final row = await query.getSingleOrNull();
+    return row == null ? null : volumeFromDrift(row);
+  }
+
+  /// 写入一个分卷（等价 isar put，新分卷回填 id）
+  Future<void> saveVolume(VolumeModel volume) async {
+    final db = await _database();
+    final id = await _write(db, db.volumes, volumeDriftValues(volume));
+    if (volume.id <= 0) volume.id = id;
+  }
+
+  /// 批量写入分卷（同一事务内）
+  Future<void> saveVolumes(List<VolumeModel> volumes) async {
+    if (volumes.isEmpty) return;
+    final db = await _database();
+    await db.transaction(() async {
+      for (final volume in volumes) {
+        final id = await _write(db, db.volumes, volumeDriftValues(volume));
+        if (volume.id <= 0) volume.id = id;
+      }
+    });
+  }
+
+  /// 按 id 删除分卷
+  Future<void> deleteVolume(int id) async {
+    if (id <= 0) return;
+    final db = await _database();
+    await db.customStatement('DELETE FROM volumes WHERE id = ?', <Object?>[id]);
+  }
+
+  /// 批量按 id 删除分卷，返回删除行数
+  Future<int> deleteVolumes(List<int> ids) async {
+    final targets = ids.where((id) => id > 0).toList();
+    if (targets.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.volumes)..where((t) => t.id.isIn(targets))).go();
+  }
+
+  /// 按 uuid 删除分卷，返回删除行数
+  Future<int> deleteVolumeByUuid(String uuid) async {
+    if (uuid.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.volumes)..where((t) => t.uuid.equals(uuid))).go();
+  }
+
+  /// 删除某本书的全部分卷，返回删除行数
+  Future<int> deleteVolumesByBook(String bookUuid) async {
+    if (bookUuid.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.volumes)..where((t) => t.bookUuid.equals(bookUuid))).go();
   }
 
   // ================= 通用写入 =================

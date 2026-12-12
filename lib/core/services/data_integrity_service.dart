@@ -83,10 +83,7 @@ class DataIntegrityService {
         }
 
         // 3. 检查该书籍的章节文件是否存在
-        final chapters = await isar.chapterModels
-            .where()
-            .bookUuidEqualTo(book.uuid)
-            .findAll();
+        final chapters = await DriftStore.instance.chaptersByBook(book.uuid);
 
         final missingChapters = <MissingChapterInfo>[];
 
@@ -113,7 +110,7 @@ class DataIntegrityService {
 
       // 4. 检查无主章节（所属书籍不存在的章节）
       // 注意：需要同时检查书架和回收站中的书籍，避免误报
-      final allChapters = await isar.chapterModels.where().findAll();
+      final allChapters = await DriftStore.instance.allChapters();
       
       // 获取回收站中所有书籍的 bookUuid
       final recycledBooks = await isar.recycleBinModels.where().findAll();
@@ -193,9 +190,9 @@ class DataIntegrityService {
 
     // 书籍记录已切到 drift、章节仍在 isar：先删章节记录再删书，
     // 中途失败最坏是书还在书架、章节已被清掉，比「书没了章节还在」更容易发现
-    await isar.writeTxn(() async {
+    await DriftStore.instance.runTxn(() async {
       for (final uuid in bookUuids) {
-        deletedChaptersCount += await isar.chapterModels.where().bookUuidEqualTo(uuid).deleteAll();
+        deletedChaptersCount += await DriftStore.instance.deleteChaptersByBook(uuid);
       }
     });
     await DriftStore.instance.deleteBooks(bookIds);
@@ -214,8 +211,8 @@ class DataIntegrityService {
 
     final chapterIds = chapters.map((c) => c.id).toList();
 
-    await isar.writeTxn(() async {
-      await isar.chapterModels.deleteAll(chapterIds);
+    await DriftStore.instance.runTxn(() async {
+      await DriftStore.instance.deleteChapters(chapterIds);
     });
 
     debugPrint('已清理 ${chapters.length} 个丢失文件的章节');
@@ -231,8 +228,8 @@ class DataIntegrityService {
 
     final chapterIds = chapters.map((c) => c.id).toList();
 
-    await isar.writeTxn(() async {
-      await isar.chapterModels.deleteAll(chapterIds);
+    await DriftStore.instance.runTxn(() async {
+      await DriftStore.instance.deleteChapters(chapterIds);
     });
 
     debugPrint('已清理 ${chapters.length} 个无主章节');

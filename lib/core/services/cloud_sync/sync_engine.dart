@@ -3,6 +3,7 @@ import 'package:isar/isar.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/recycle_item.dart';
 import 'package:quick_write/core/models/setting_item.dart';
+import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/services/database_service.dart';
 import 'package:quick_write/core/services/cloud_sync/metadata_sync.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
@@ -334,7 +335,7 @@ class SyncEngine {
       return deletedKeys;
     }
 
-    final chapters = await isar.chapterModels.where().findAll();
+    final chapters = await DriftStore.instance.allChapters();
     final settingItems = await isar.settingItemModels.where().findAll();
 
     // 数据库中仍存在的实体不参与云端清理：回收记录可能已因跨设备恢复而失效

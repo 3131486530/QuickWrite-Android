@@ -51,11 +51,7 @@ mixin BookDataMixin on WorkspaceStateBase {
   Future<void> _loadChapters() async {
     if (_currentBook == null) return;
 
-    _chapters = await _isar.chapterModels
-        .where()
-        .bookUuidEqualTo(_currentBook!.uuid)
-        .sortByOrderIndex()
-        .findAll();
+    _chapters = await DriftStore.instance.chaptersByBook(_currentBook!.uuid);
     // 章节列表重载意味着可能出现外部改动（云同步、导入、恢复、删除），
     // 搜索缓存一律作废，宁可重新读盘也不返回过期文本
     _clearSearchTextCache();
@@ -65,11 +61,7 @@ mixin BookDataMixin on WorkspaceStateBase {
   Future<void> _loadVolumes() async {
     if (_currentBook == null) return;
 
-    _volumes = await _isar.volumeModels
-        .where()
-        .bookUuidEqualTo(_currentBook!.uuid)
-        .sortByOrderIndex()
-        .findAll();
+    _volumes = await DriftStore.instance.volumesByBook(_currentBook!.uuid);
   }
 
   /// 加载当前书籍的设定分组列表
@@ -316,8 +308,8 @@ mixin BookDataMixin on WorkspaceStateBase {
       chapter.wordCount = wordCount;
       chapter.updatedAt = DateTime.now();
 
-      await _isar.writeTxn(() async {
-        await _isar.chapterModels.put(chapter);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveChapter(chapter);
 
         // 更新书籍总字数（按增量维护，避免每次保存都全表扫描累加）
         await _applyWordCountDelta(previousWordCount, wordCount);
@@ -378,10 +370,7 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     if (totalWordCount < 0 || _savesSinceFullRecalc >= _fullRecalcSaveInterval) {
       _savesSinceFullRecalc = 0;
-      final allChapters = await _isar.chapterModels
-          .where()
-          .bookUuidEqualTo(book.uuid)
-          .findAll();
+      final allChapters = await DriftStore.instance.chaptersByBook(book.uuid);
       totalWordCount = allChapters.fold<int>(0, (sum, c) => sum + c.wordCount);
     }
 
@@ -534,8 +523,8 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 实际落盘的路径可能因重名追加了序号，回滚时按它搬回
     final String actualFilePath = getChapterFilePath(chapter);
     try {
-      await _isar.writeTxn(() async {
-        await _isar.chapterModels.put(chapter);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveChapter(chapter);
       });
     } catch (e) {
       // 正文已改名、记录没写成：章节仍指向旧路径，打开就读不到内容，
@@ -662,8 +651,8 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 查不到的孤儿正文，下次新建同标题章节还得绕开它
     final DateTime? oldBookUpdatedAt = _currentBook?.updatedAt;
     try {
-      await _isar.writeTxn(() async {
-        await _isar.chapterModels.put(chapter);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveChapter(chapter);
 
         // 更新书籍修改时间
         if (_currentBook != null) {
@@ -841,14 +830,11 @@ mixin BookDataMixin on WorkspaceStateBase {
     final int oldWordCount = bookAtStart.wordCount;
     final DateTime oldUpdatedAt = bookAtStart.updatedAt;
     try {
-      await _isar.writeTxn(() async {
-        await _isar.chapterModels.delete(chapter.id);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.deleteChapter(chapter.id);
 
         // 更新书籍总字数
-        final allChapters = await _isar.chapterModels
-            .where()
-            .bookUuidEqualTo(bookAtStart.uuid)
-            .findAll();
+        final allChapters = await DriftStore.instance.chaptersByBook(bookAtStart.uuid);
         final totalWordCount = allChapters.fold<int>(0, (sum, c) => sum + c.wordCount);
         bookAtStart.wordCount = totalWordCount;
         bookAtStart.updatedAt = DateTime.now();
@@ -969,16 +955,13 @@ mixin BookDataMixin on WorkspaceStateBase {
     final int oldWordCount = bookAtStart.wordCount;
     final DateTime oldBookUpdatedAt = bookAtStart.updatedAt;
     try {
-      await _isar.writeTxn(() async {
+      await DriftStore.instance.runTxn(() async {
         for (final chapter in chaptersToDelete) {
-          await _isar.chapterModels.delete(chapter.id);
+          await DriftStore.instance.deleteChapter(chapter.id);
         }
 
         // 重新查询剩余章节并累计总字数
-        final remainingChapters = await _isar.chapterModels
-            .where()
-            .bookUuidEqualTo(bookAtStart.uuid)
-            .findAll();
+        final remainingChapters = await DriftStore.instance.chaptersByBook(bookAtStart.uuid);
         final totalWordCount = remainingChapters.fold<int>(
           0,
           (sum, c) => sum + c.wordCount,
@@ -1348,8 +1331,8 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 单事务批量更新所有章节记录和书籍修改时间
     final DateTime previousBookUpdatedAt = _currentBook!.updatedAt;
     try {
-      await _isar.writeTxn(() async {
-        await _isar.chapterModels.putAll(chaptersToMove);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveChapters(chaptersToMove);
         _currentBook!.updatedAt = DateTime.now();
       });
       if (_currentBook != null) {
@@ -1455,8 +1438,8 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     // 更新数据库
     try {
-      await _isar.writeTxn(() async {
-        await _isar.chapterModels.put(chapter);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveChapter(chapter);
       });
     } catch (e) {
       // 正文与备份目录已搬进目标分卷，记录却没写成：章节仍指向旧路径，正文读不出来。
@@ -1541,8 +1524,8 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     // 写入数据库：写不进去就把刚建的空目录清掉，避免留下没有记录的空分卷目录
     try {
-      await _isar.writeTxn(() async {
-        await _isar.volumeModels.put(volume);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveVolume(volume);
       });
     } catch (e) {
       debugPrint('写入分卷记录失败: $e');
@@ -1706,8 +1689,8 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     try {
       // 批量写入数据库
-      await _isar.writeTxn(() async {
-        await _isar.chapterModels.putAll(newAllChapters);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveChapters(newAllChapters);
       });
     } catch (error) {
       for (final item in _chapters) {
@@ -1761,8 +1744,8 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     try {
       // 写入数据库，并重建章节的全局 orderIndex（分卷顺序变化会影响章节归组顺序）
-      await _isar.writeTxn(() async {
-        await _isar.volumeModels.putAll(volumes);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveVolumes(volumes);
       });
       await _rebuildGlobalOrderIndex();
     } catch (error) {
@@ -1792,8 +1775,8 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     volume.isExpanded = !volume.isExpanded;
 
-    await _isar.writeTxn(() async {
-      await _isar.volumeModels.put(volume);
+    await DriftStore.instance.runTxn(() async {
+      await DriftStore.instance.saveVolume(volume);
     });
 
     notifyListeners();
@@ -1889,10 +1872,10 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     // 批量更新数据库
     try {
-      await _isar.writeTxn(() async {
-        await _isar.volumeModels.put(volume);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveVolume(volume);
         for (final chapter in volumeChapters) {
-          await _isar.chapterModels.put(chapter);
+          await DriftStore.instance.saveChapter(chapter);
         }
       });
     } catch (e) {
@@ -1991,16 +1974,13 @@ mixin BookDataMixin on WorkspaceStateBase {
       final int oldWordCount = bookAtStart.wordCount;
       final DateTime oldUpdatedAt = bookAtStart.updatedAt;
       try {
-        await _isar.writeTxn(() async {
+        await DriftStore.instance.runTxn(() async {
           for (final chapter in volumeChapters) {
-            await _isar.chapterModels.delete(chapter.id);
+            await DriftStore.instance.deleteChapter(chapter.id);
           }
 
           // 重新查询剩余章节并累计总字数
-          final remainingChapters = await _isar.chapterModels
-              .where()
-              .bookUuidEqualTo(bookAtStart.uuid)
-              .findAll();
+          final remainingChapters = await DriftStore.instance.chaptersByBook(bookAtStart.uuid);
           final totalWordCount = remainingChapters.fold<int>(
             0,
             (sum, c) => sum + c.wordCount,
@@ -2058,8 +2038,8 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 先删记录再删目录：目录删掉后写库失败会留下「分卷还在、正文目录已空」
     // 的不可恢复状态，反过来最坏只是残留一个空目录
     try {
-      await _isar.writeTxn(() async {
-        await _isar.volumeModels.delete(volume.id);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.deleteVolume(volume.id);
       });
     } catch (e) {
       debugPrint('删除分卷记录失败: $e');

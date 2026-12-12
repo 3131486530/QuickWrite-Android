@@ -1,6 +1,8 @@
 import 'package:quick_write/core/data/app_database.dart';
 import 'package:quick_write/core/models/book.dart';
+import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/group.dart';
+import 'package:quick_write/core/models/volume.dart';
 
 // isar 业务模型 ↔ drift 数据行的字段映射。
 //
@@ -60,5 +62,60 @@ GroupModel groupFromDrift(GroupEntity row) => GroupModel()
   ..name = row.name
   ..uuid = row.uuid
   ..orderIndex = row.orderIndex
+  ..createdAt = DateTime.fromMillisecondsSinceEpoch(row.createdAt)
+  ..updatedAt = DateTime.fromMillisecondsSinceEpoch(row.updatedAt);
+
+/// ChapterModel → chapters 表一行（列顺序：id, uuid, bookUuid, title,
+/// volumeUuid, orderIndex, volumeOrderIndex, wordCount, filePath,
+/// createdAt, updatedAt）
+List<Object?> chapterDriftValues(ChapterModel chapter) => <Object?>[
+      chapter.id,
+      chapter.uuid,
+      chapter.bookUuid,
+      chapter.title,
+      chapter.volumeUuid,
+      chapter.orderIndex,
+      chapter.volumeOrderIndex,
+      chapter.wordCount,
+      chapter.filePath,
+      chapter.createdAt.millisecondsSinceEpoch,
+      chapter.updatedAt.millisecondsSinceEpoch,
+    ];
+
+/// chapters 表一行 → ChapterModel
+ChapterModel chapterFromDrift(ChapterEntity row) => ChapterModel()
+  ..id = row.id
+  ..uuid = row.uuid
+  ..bookUuid = row.bookUuid
+  ..title = row.title
+  ..volumeUuid = row.volumeUuid
+  ..orderIndex = row.orderIndex
+  ..volumeOrderIndex = row.volumeOrderIndex
+  ..wordCount = row.wordCount
+  ..filePath = row.filePath
+  ..createdAt = DateTime.fromMillisecondsSinceEpoch(row.createdAt)
+  ..updatedAt = DateTime.fromMillisecondsSinceEpoch(row.updatedAt);
+
+/// VolumeModel → volumes 表一行（列顺序：id, uuid, bookUuid, name,
+/// orderIndex, isExpanded, createdAt, updatedAt）
+List<Object?> volumeDriftValues(VolumeModel volume) => <Object?>[
+      volume.id,
+      volume.uuid,
+      volume.bookUuid,
+      volume.name,
+      volume.orderIndex,
+      volume.isExpanded,
+      volume.createdAt.millisecondsSinceEpoch,
+      volume.updatedAt.millisecondsSinceEpoch,
+    ];
+
+/// volumes 表一行 → VolumeModel
+VolumeModel volumeFromDrift(VolumeEntity row) => VolumeModel()
+  ..id = row.id
+  ..uuid = row.uuid
+  ..bookUuid = row.bookUuid
+  ..name = row.name
+  ..orderIndex = row.orderIndex
+  ..isExpanded = row.isExpanded
   ..createdAt = DateTime.fromMillisecondsSinceEpoch(row.createdAt)
   ..updatedAt = DateTime.fromMillisecondsSinceEpoch(row.updatedAt);
