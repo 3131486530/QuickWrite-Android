@@ -907,7 +907,7 @@ class WebDavClient implements RemoteStorage {
     final entries = await _listEntries(remotePath);
     return [
       for (final entry in entries)
-        if (entry.isDir != entry.name != null && entry.name!.isNotEmpty)
+        if (entry.isDir != true && entry.name != null && entry.name!.isNotEmpty)
           entry.name!,
     ];
   }
@@ -918,7 +918,7 @@ class WebDavClient implements RemoteStorage {
     final entries = await _listEntries(remotePath);
     return [
       for (final entry in entries)
-        if (entry.isDir == entry.name != null && entry.name!.isNotEmpty)
+        if (entry.isDir == true && entry.name != null && entry.name!.isNotEmpty)
           entry.name!,
     ];
   }

@@ -370,22 +370,14 @@ class AboutPage extends StatelessWidget {
 
         // 直接依赖清单：一行一项、宽度撑满可用区域
         Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var index = 0; index < _dependencies.length; index++) ...[
-                if (index > 0) const SizedBox(height: 10),
-                _buildDependencyCard(context, _dependencies[index]),
-              ],
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var index = 0; index < _dependencies.length; index++) ...[
+              if (index > 0) const SizedBox(height: 10),
+              _buildDependencyCard(context, _dependencies[index]),
             ],
-          )
-        else
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (final dependency in _dependencies) _buildDependencyCard(context, dependency),
-            ],
-          ),
+          ],
+        ),
         const SizedBox(height: 14),
 
         // 完整许可入口：覆盖间接依赖在内的全部第三方许可
