@@ -1,0 +1,145 @@
+import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
+import 'package:quick_write/core/data/app_database.dart';
+import 'package:quick_write/core/data/model_drift_mapper.dart';
+import 'package:quick_write/core/models/book.dart';
+import 'package:quick_write/core/models/group.dart';
+import 'package:quick_write/core/services/database_service.dart';
+
+/// 已迁移到 drift 的业务域读写入口（当前：Books、Groups）。
+///
+/// 迁移期 isar 仍承载其它业务域，两条链路共用同一批 isar 业务模型，
+/// 上层逻辑不需要感知底层换了数据库。本类保证 drift 上的读写与原先
+/// isar 语义一致：
+/// - 新对象（id <= 0）交给 SQLite 自增分配主键，并回填到模型；
+/// - 已有对象按 id 覆盖写入，等价于 isar 的 put；
+/// - 时间字段按毫秒时间戳存盘，读写时由 [bookDriftValues] 等负责换算。
+class DriftStore {
+  DriftStore._();
+
+  static final DriftStore instance = DriftStore._();
+
+  /// 取 drift 实例，未打开时先打开（启动预打开失败时兜底）
+  Future<AppDatabase> _database() async {
+    final service = DatabaseService.instance;
+    final opened = service.drift;
+    if (opened != null) return opened;
+    return service.openDrift();
+  }
+
+  /// 在一个事务里执行多条写入，任一失败整体回滚
+  Future<void> runTxn(Future<void> Function() action) async {
+    final db = await _database();
+    await db.transaction(action);
+  }
+
+  // ================= books =================
+
+  /// 查出全部书籍
+  Future<List<BookModel>> allBooks() async {
+    final db = await _database();
+    final rows = await db.select(db.books).get();
+    return rows.map(bookFromDrift).toList(growable: false);
+  }
+
+  /// 写入（或覆盖）一本书
+  Future<void> saveBook(BookModel book) async {
+    final db = await _database();
+    final id = await _write(db, db.books, bookDriftValues(book));
+    if (book.id <= 0) book.id = id;
+  }
+
+  /// 批量写入书籍
+  Future<void> saveBooks(List<BookModel> books) async {
+    if (books.isEmpty) return;
+    final db = await _database();
+    await db.transaction(() async {
+      for (final book in books) {
+        final id = await _write(db, db.books, bookDriftValues(book));
+        if (book.id <= 0) book.id = id;
+      }
+    });
+  }
+
+  /// 按 id 删除一本书（章节保留，与 isar 的 delete 行为一致）
+  Future<void> deleteBook(int id) async {
+    if (id <= 0) return;
+    final db = await _database();
+    await db.customStatement('DELETE FROM books WHERE id = ?', <Object?>[id]);
+  }
+
+  /// 按 id 批量删除书籍
+  Future<void> deleteBooks(List<int> ids) async {
+    final targets = ids.where((id) => id > 0).toList(growable: false);
+    if (targets.isEmpty) return;
+    final db = await _database();
+    await db.delete(db.books).where((t) => t.id.isIn(targets)).go();
+  }
+
+  // ================= groups =================
+
+  /// 查出全部分组
+  Future<List<GroupModel>> allGroups() async {
+    final db = await _database();
+    final rows = await db.select(db.groups).get();
+    return rows.map(groupFromDrift).toList(growable: false);
+  }
+
+  /// 写入（或覆盖）一个分组
+  Future<void> saveGroup(GroupModel group) async {
+    final db = await _database();
+    final id = await _write(db, db.groups, groupDriftValues(group));
+    if (group.id <= 0) group.id = id;
+  }
+
+  /// 批量写入分组
+  Future<void> saveGroups(List<GroupModel> groups) async {
+    if (groups.isEmpty) return;
+    final db = await _database();
+    await db.transaction(() async {
+      for (final group in groups) {
+        final id = await _write(db, db.groups, groupDriftValues(group));
+        if (group.id <= 0) group.id = id;
+      }
+    });
+  }
+
+  /// 按 id 删除一个分组
+  Future<void> deleteGroup(int id) async {
+    if (id <= 0) return;
+    final db = await _database();
+    await db.customStatement('DELETE FROM groups WHERE id = ?', <Object?>[id]);
+  }
+
+  // ================= 通用写入 =================
+
+  /// 按列顺序写入一行
+  ///
+  /// 新对象（第一列 id <= 0）省略 id 列交给 SQLite 自增，
+  /// 已有对象按 id 覆盖；返回该行的 id。
+  Future<int> _write(
+    AppDatabase db,
+    TableInfo<Table, dynamic> table,
+    List<Object?> values,
+  ) async {
+    final columns = table.$columns.map((column) => column.name).toList();
+    final name = table.actualTableName;
+    final rawId = values.first;
+    final existingId = rawId is int ? rawId : 0;
+
+    if (existingId <= 0) {
+      final tail = columns.skip(1).toList();
+      final sql = 'INSERT OR REPLACE INTO $name (${tail.join(', ')}) '
+          'VALUES (${List.filled(tail.length, '?').join(', ')})';
+      return db.customInsert(sql, variables: values.skip(1).toList());
+    }
+
+    final sql = 'INSERT OR REPLACE INTO $name (${columns.join(', ')}) '
+        'VALUES (${List.filled(columns.length, '?').join(', ')})';
+    final id = await db.customInsert(sql, variables: values);
+    if (id != existingId) {
+      debugPrint('drift 写入 $name 返回 id=$id，期望 $existingId');
+    }
+    return existingId;
+  }
+}

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_reorderable_grid_view/widgets/widgets.dart';
+import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/group.dart';
@@ -208,15 +209,15 @@ class BookshelfProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 从 Isar 查出所有书籍
+  /// 从 drift 查出所有书籍
   Future<void> _loadBooks() async {
     // .where().findAll() 瞬间查出所有数据
-    _allBooks = await _isar.bookModels.where().findAll();
+    _allBooks = await DriftStore.instance.allBooks();
   }
 
-  /// 从 Isar 查出所有分组
+  /// 从 drift 查出所有分组
   Future<void> _loadGroups() async {
-    _allGroups = await _isar.groupModels.where().findAll();
+    _allGroups = await DriftStore.instance.allGroups();
   }
 
   /// 刷新书架数据
@@ -351,7 +352,7 @@ class BookshelfProvider extends ChangeNotifier {
     // Isar 事务 (Transaction)：极速批量更新数据库
     // writeTxn 保证写入要么全部成功，要么全部回滚
     try {
-      await _isar.writeTxn(() async {
+      await DriftStore.instance.runTxn(() async {
         for (int i = 0; i < newOrderedBooks.length; i++) {
           final book = newOrderedBooks[i];
           final targetOrderIndex = orderSlots[i];
@@ -369,7 +370,7 @@ class BookshelfProvider extends ChangeNotifier {
             // 更新排序变更时间，使排序结果能被同步识别，避免被远端的旧序号覆盖；
             // 不修改 updatedAt，避免拖动排序影响「最近编辑」的判定
             book.orderUpdatedAt = now;
-            await _isar.bookModels.put(book); // put() 会根据 id 自动更新这一行数据
+            await DriftStore.instance.saveBook(book); // 按 id 覆盖写入这一行
           }
         }
       });
@@ -447,12 +448,12 @@ class BookshelfProvider extends ChangeNotifier {
       ..groupId = groupId // 归属创建时所在的分组
       ..orderIndex = 0; // 新书放在网格的最前面
 
-    // 存入 Isar 数据库（新书 + 更新后的旧书序号）
+    // 存入 drift 数据库（新书 + 更新后的旧书序号）
     try {
-      await _isar.writeTxn(() async {
-        await _isar.bookModels.put(newBook);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveBook(newBook);
         if (_allBooks.isNotEmpty) {
-          await _isar.bookModels.putAll(_allBooks);
+          await DriftStore.instance.saveBooks(_allBooks);
         }
       });
     } catch (e) {
@@ -528,24 +529,21 @@ class BookshelfProvider extends ChangeNotifier {
     
     // 存入数据库（只存元数据，不存内容）
     try {
-        await _isar.writeTxn(() async {
-        // 存入书籍
-        await _isar.bookModels.put(newBook);
+      // 书籍元数据已切到 drift，分卷与章节仍在 isar：拆成两次事务，
+      // 先写书与书架顺序、再写分卷章节，避免章节先落库却没有对应书籍
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveBook(newBook);
         debugPrint('书籍信息已存入，耗时: ${stopwatch.elapsedMilliseconds}ms');
-      
-        // 存入所有分卷
-        if (importResult.volumes.isNotEmpty) {
-        await _isar.volumeModels.putAll(importResult.volumes);
+        if (_allBooks.isNotEmpty) {
+          await DriftStore.instance.saveBooks(_allBooks);
         }
-      
-        // 存入所有章节元数据
+      });
+      await _isar.writeTxn(() async {
+        if (importResult.volumes.isNotEmpty) {
+          await _isar.volumeModels.putAll(importResult.volumes);
+        }
         await _isar.chapterModels.putAll(importResult.chapters);
         debugPrint('章节元数据已存入，耗时: ${stopwatch.elapsedMilliseconds}ms');
-      
-        // 更新其他书籍的序号
-        if (_allBooks.isNotEmpty) {
-          await _isar.bookModels.putAll(_allBooks);
-        }
       });
     } catch (e) {
       // 写库失败：把内存里的序号改回去再上抛，调用方据此提示并清理已落盘目录
@@ -596,14 +594,13 @@ class BookshelfProvider extends ChangeNotifier {
     // 创建回收站记录
     final recycleBinItem = RecycleBinModel.fromBookModel(book, recycleFolderName);
     
-    // 从 Isar 数据库中删除书籍记录（保留章节，恢复时需要）
     try {
+      // 回收站记录仍在 isar、书籍记录已在 drift：先写回收项再删书，
+      // 中途失败时书架仍能看到这本书，不会出现书消失、回收站也没有
       await _isar.writeTxn(() async {
-        // 删除书籍记录（章节保留，恢复时需要）
-        await _isar.bookModels.delete(book.id);
-        // 存入回收站记录
         await _isar.recycleBinModels.put(recycleBinItem);
       });
+      await DriftStore.instance.deleteBook(book.id);
     } catch (e) {
       // 记录没写进去却把文件夹留在回收站，会变成既不在书架也不在回收站的孤儿目录
       if (folderMoved) {
@@ -633,8 +630,8 @@ class BookshelfProvider extends ChangeNotifier {
       book.orderUpdatedAt = reorderTime;
     }
     // 把整理好的新序号存进数据库
-    await _isar.writeTxn(() async {
-      await _isar.bookModels.putAll(_allBooks);
+    await DriftStore.instance.runTxn(() async {
+      await DriftStore.instance.saveBooks(_allBooks);
     });
 
     notifyListeners();
@@ -684,14 +681,13 @@ class BookshelfProvider extends ChangeNotifier {
       recycleBinItems.add(RecycleBinModel.fromBookModel(book, recycleFolderName));
     }
 
-    // 在一个事务中删除所有书籍记录（保留章节，恢复时需要），并存入回收站
     try {
+      // 书籍记录已切到 drift、回收站记录仍在 isar：先落回收项再删书，
+      // 中途失败时书架仍能看到这批书，不会出现书消失且回收站也没有
       await _isar.writeTxn(() async {
-        // 删除书籍记录（章节保留，恢复时需要）
-        await _isar.bookModels.deleteAll(idsToDelete);
-        // 存入回收站记录
         await _isar.recycleBinModels.putAll(recycleBinItems);
       });
+      await DriftStore.instance.deleteBooks(idsToDelete);
     } catch (e) {
       // 事务失败时书籍记录仍在，文件夹必须搬回原位，
       // 否则这批书会变成书架里有记录、磁盘上没有正文的“空壳书”
@@ -722,8 +718,8 @@ class BookshelfProvider extends ChangeNotifier {
     }
 
     // 一次性更新所有剩余书籍的序号
-    await _isar.writeTxn(() async {
-      await _isar.bookModels.putAll(_allBooks);
+    await DriftStore.instance.runTxn(() async {
+      await DriftStore.instance.saveBooks(_allBooks);
     });
 
     notifyListeners();
@@ -798,13 +794,16 @@ class BookshelfProvider extends ChangeNotifier {
         book.orderUpdatedAt = reorderTime;
       }
       
-      // 在一个事务中：删除回收站记录、存入书籍记录、更新其他书籍序号
+      // 书籍已切到 drift、回收站记录仍在 isar：先把书恢复回书架再清回收项，
+      // 中途失败最坏是回收站多留一条记录，不会出现书没回书架又丢了回收项
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveBook(restoredBook);
+        if (_allBooks.isNotEmpty) {
+          await DriftStore.instance.saveBooks(_allBooks);
+        }
+      });
       await _isar.writeTxn(() async {
         await _isar.recycleBinModels.delete(recycledBook.id);
-        await _isar.bookModels.put(restoredBook);
-        if (_allBooks.isNotEmpty) {
-          await _isar.bookModels.putAll(_allBooks);
-        }
       });
       
       // 更新内存数据
@@ -860,8 +859,8 @@ class BookshelfProvider extends ChangeNotifier {
       ..createdAt = now
       ..updatedAt = now;
 
-    await _isar.writeTxn(() async {
-      await _isar.groupModels.put(newGroup);
+    await DriftStore.instance.runTxn(() async {
+      await DriftStore.instance.saveGroup(newGroup);
     });
 
     _allGroups.add(newGroup);
@@ -894,8 +893,8 @@ class BookshelfProvider extends ChangeNotifier {
 
     group.name = newName;
     group.updatedAt = DateTime.now();
-    await _isar.writeTxn(() async {
-      await _isar.groupModels.put(group);
+    await DriftStore.instance.runTxn(() async {
+      await DriftStore.instance.saveGroup(group);
     });
 
     notifyListeners();
@@ -914,9 +913,7 @@ class BookshelfProvider extends ChangeNotifier {
     if (group == null) return;
 
     // 删除分组
-    await _isar.writeTxn(() async {
-      await _isar.groupModels.delete(group.id);
-    });
+    await DriftStore.instance.deleteGroup(group.id);
 
     _allGroups.removeWhere((g) => g.uuid == groupUuid);
 
@@ -928,9 +925,9 @@ class BookshelfProvider extends ChangeNotifier {
         book.groupId = '';
         book.updatedAt = now;
       }
-      await _isar.writeTxn(() async {
+      await DriftStore.instance.runTxn(() async {
         for (final book in _allBooks.where((b) => b.groupId == '')) {
-          await _isar.bookModels.put(book);
+          await DriftStore.instance.saveBook(book);
         }
       });
     }
@@ -941,8 +938,8 @@ class BookshelfProvider extends ChangeNotifier {
       _allGroups[i].orderIndex = i;
       _allGroups[i].updatedAt = reorderTime;
     }
-    await _isar.writeTxn(() async {
-      await _isar.groupModels.putAll(_allGroups);
+    await DriftStore.instance.runTxn(() async {
+      await DriftStore.instance.saveGroups(_allGroups);
     });
 
     notifyListeners();
@@ -969,8 +966,8 @@ class BookshelfProvider extends ChangeNotifier {
     }
     if (movedBooks.isEmpty) return;
 
-    await _isar.writeTxn(() async {
-      await _isar.bookModels.putAll(movedBooks);
+    await DriftStore.instance.runTxn(() async {
+      await DriftStore.instance.saveBooks(movedBooks);
     });
 
     notifyListeners();
@@ -1019,8 +1016,8 @@ class BookshelfProvider extends ChangeNotifier {
       }
     }
 
-    await _isar.writeTxn(() async {
-      await _isar.bookModels.put(book);
+    await DriftStore.instance.runTxn(() async {
+      await DriftStore.instance.saveBook(book);
     });
 
     notifyListeners();
@@ -1037,8 +1034,8 @@ class BookshelfProvider extends ChangeNotifier {
       newOrderedGroups[i].updatedAt = now;
     }
 
-    await _isar.writeTxn(() async {
-      await _isar.groupModels.putAll(newOrderedGroups);
+    await DriftStore.instance.runTxn(() async {
+      await DriftStore.instance.saveGroups(newOrderedGroups);
     });
 
     _allGroups = newOrderedGroups;
