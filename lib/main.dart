@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:isar/isar.dart';
 import 'package:quick_write/app.dart';
+import 'package:quick_write/core/data/app_database.dart';
+import 'package:quick_write/core/data/isar_to_drift_migrator.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/services/app_info_service.dart';
 import 'package:quick_write/core/services/backup_service.dart';
@@ -113,15 +115,29 @@ void main(List<String> args) async {
   _openWorkspaceForSmokeTest();
 }
 
-/// 预打开 drift（SQLite）新库
+/// 预打开 drift（SQLite）新库并搬运 isar 现有数据
 ///
-/// 迁移期间 isar 仍是唯一读写来源，这里只负责建好表结构；
+/// 迁移期间 isar 仍是唯一读写来源，这里只负责建好表结构并把旧库数据同步到新库；
 /// 失败仅记录日志，绝不阻塞启动，避免新库问题拖垮旧链路。
 Future<void> _preopenDriftDatabase() async {
   try {
-    await DatabaseService.instance.openDrift();
+    final db = await DatabaseService.instance.openDrift();
+    await _migrateIsarToDrift(db);
   } catch (e) {
     debugPrint('drift 数据库预打开失败（不影响启动）: $e');
+  }
+}
+
+/// 把 isar 旧库数据搬到 drift 新库
+///
+/// 只读 isar，不改动旧库；目标表已有数据时整表跳过，可反复执行。
+Future<void> _migrateIsarToDrift(AppDatabase db) async {
+  try {
+    final isar = await DatabaseService.instance.open();
+    final report = await IsarToDriftMigrator.run(isar: isar, db: db);
+    debugPrint(report.describe());
+  } catch (e) {
+    debugPrint('isar→drift 数据搬运失败（旧库仍在承载业务读写）: $e');
   }
 }
 

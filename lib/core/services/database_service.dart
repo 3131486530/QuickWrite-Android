@@ -59,30 +59,47 @@ class DatabaseService {
     return '$directory$separator$name.isar.compact';
   }
 
+  /// 打开中的动作（并发调用共用，避免同一库被重复打开）
+  Future<Isar>? _opening;
+
   /// 获取数据库实例
   ///
   /// 已打开时直接复用，否则按完整集合定义打开。
-  /// 各处统一走此方法，可避免因打开顺序不同而拿到缺少集合声明的实例
-  Future<Isar> open() async {
-    // 确保 AppPaths 已初始化
-    if (!AppPaths.instance.isInitialized) {
-      await AppPaths.instance.initialize();
+  /// 各处统一走此方法，可避免因打开顺序不同而拿到缺少集合声明的实例；
+  /// 并发调用会共用同一次打开动作，防止启动期多处初始化重复打开同一个库
+  Future<Isar> open() {
+    if (AppPaths.instance.isInitialized) {
+      final existing = Isar.getInstance(AppPaths.instance.databaseName);
+      if (existing != null) return Future.value(existing);
     }
+    return _opening ??= _openFresh();
+  }
 
-    final name = AppPaths.instance.databaseName;
-    final existing = Isar.getInstance(name);
-    if (existing != null) return existing;
-
-    // 清理上次压缩中断留下的残留文件，否则会阻碍本次的启动压缩
-    await _removeCompactLeftover();
-
+  /// 实际打开流程，结束后清空「打开中」标记
+  Future<Isar> _openFresh() async {
     try {
-      return await _open(name, compactOnLaunch: _compactCondition);
-    } catch (e) {
-      // 启动压缩失败时降级为不压缩重新打开，保证数据库始终能正常启动
-      debugPrint('数据库启动压缩失败，降级为不压缩重试: $e');
+      // 确保 AppPaths 已初始化
+      if (!AppPaths.instance.isInitialized) {
+        await AppPaths.instance.initialize();
+      }
+
+      final name = AppPaths.instance.databaseName;
+      final existing = Isar.getInstance(name);
+      if (existing != null) return existing;
+
+      // 清理上次压缩中断留下的残留文件，否则会阻碍本次的启动压缩
       await _removeCompactLeftover();
-      return await _open(name);
+
+      try {
+        return await _open(name, compactOnLaunch: _compactCondition);
+      } catch (e) {
+        // 启动压缩失败时降级为不压缩重新打开，保证数据库始终能正常启动
+        debugPrint('数据库启动压缩失败，降级为不压缩重试: $e');
+        await _removeCompactLeftover();
+        return await _open(name);
+      }
+    } finally {
+      _opening = null;
     }
   }
 

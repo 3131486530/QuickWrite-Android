@@ -305,8 +305,8 @@ class RecycleItems extends Table {
   /// 记录唯一 ID
   TextColumn get uuid => text()();
 
-  /// 回收项类型：0 = 章节，1 = 设定（对应原 RecycleItemType 的 value）
-  IntColumn get itemType => integer().withDefault(const Constant(0))();
+  /// 回收项类型：'chapter' 或 'setting'（与 Isar 端 RecycleItemType.value 一致）
+  TextColumn get itemType => text().withDefault(const Constant('chapter'))();
 
   /// 被删除对象的 UUID
   TextColumn get itemUuid => text().withDefault(const Constant(''))();
@@ -395,12 +395,21 @@ class AppDatabase extends _$AppDatabase {
   /// 单元测试用内存库。
   AppDatabase.memory() : super(NativeDatabase.memory());
 
+  /// 迁移期新库只承载搬运数据，表结构变化直接重建，不做逐版本迁移
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async => m.createAll(),
+        onUpgrade: (m, from, to) async {
+          // 表结构与 isar 对齐，版本升级时整库重建：
+          // 新库数据全部来自 isar 搬运，重建后下次启动会自动重新搬运，不会丢数据
+          for (final table in allTables) {
+            await m.deleteTable(table.actualTableName);
+          }
+          await m.createAll();
+        },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = OFF');
           await customStatement('PRAGMA journal_mode = WAL');
