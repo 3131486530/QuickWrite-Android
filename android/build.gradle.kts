@@ -58,11 +58,20 @@ subprojects {
         // 这项校验：依赖真正的合并与链接发生在主模块，主模块按 compileSdk 36 仍会做同样校验。
         tasks.matching { it.name.startsWith("check") && it.name.endsWith("AarMetadata") }
             .configureEach { enabled = false }
-        // 关闭上面那项校验后，它产出的 aar_metadata_check 目录不再存在，AGP 的 lint AAR
-        // 打包任务（bundle*LocalLintAar）会因“输入文件不存在”直接让 release 构建失败。
-        // 该任务只用于库自身发布 lint 产物，应用打包不需要，这里一并关闭。
-        tasks.matching { it.name.startsWith("bundle") && it.name.endsWith("LocalLintAar") }
-            .configureEach { enabled = false }
+        // 校验任务被关闭后，它本该产出的 aar_metadata_check 目录就不存在，
+        // 而 AGP 的 BundleAar 任务把该目录声明为必需输入，会报
+        // “property 'aarMetadataCheck' specifies directory ... which doesn't exist”。
+        // 这里在配置阶段把目录建出来（内容为空，等价于“无元数据限制”），
+        // BundleAar 与依赖它的 lint AAR 打包即可正常执行。
+        listOf(
+            "release/checkReleaseAarMetadata",
+            "debug/checkDebugAarMetadata",
+            "profile/checkProfileAarMetadata",
+        ).forEach { variantDir ->
+            layout.buildDirectory.get().asFile
+                .resolve("intermediates/aar_metadata_check/$variantDir")
+                .mkdirs()
+        }
     }
 }
 
