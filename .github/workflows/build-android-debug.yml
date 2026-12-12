@@ -128,6 +128,8 @@ jobs:
 
       - name: Fetch packages
         run: flutter pub get
+      - name: Generate code (build_runner / drift)
+        run: dart run build_runner build --delete-conflicting-outputs
 
       # 打包前先跑单元测试：断言失败就不出包，避免把错误逻辑打进 apk
       - name: Run unit tests

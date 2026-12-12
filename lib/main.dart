@@ -99,6 +99,15 @@ void main(List<String> args) async {
 
   // 后台异步清理过期备份
   BackupService.instance.cleanupExpiredBackups();
+
+  // 预打开 drift 数据库：新的 SQLite 存储在启动阶段完成建表，
+  // 失败不阻塞启动（尚未迁移的模块继续走 isar）
+  try {
+    await DatabaseService.instance.openDrift();
+  } catch (e) {
+    debugPrint('drift 数据库初始化失败: $e');
+  }
+
   runApp(const MyWriterApp());
 
   // 启动时按设置自动打开上一次编辑的作品（不阻塞首帧渲染）
