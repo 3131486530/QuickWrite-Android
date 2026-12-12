@@ -1,5 +1,4 @@
 import 'package:drift/drift.dart';
-import 'package:flutter/foundation.dart';
 import 'package:quick_write/core/data/app_database.dart';
 import 'package:quick_write/core/data/model_drift_mapper.dart';
 import 'package:quick_write/core/models/book.dart';
@@ -73,7 +72,7 @@ class DriftStore {
     final targets = ids.where((id) => id > 0).toList(growable: false);
     if (targets.isEmpty) return;
     final db = await _database();
-    await db.delete(db.books).where((t) => t.id.isIn(targets)).go();
+    await (db.delete(db.books)..where((t) => t.id.isIn(targets))).go();
   }
 
   // ================= groups =================
@@ -127,19 +126,25 @@ class DriftStore {
     final rawId = values.first;
     final existingId = rawId is int ? rawId : 0;
 
-    if (existingId <= 0) {
-      final tail = columns.skip(1).toList();
-      final sql = 'INSERT OR REPLACE INTO $name (${tail.join(', ')}) '
-          'VALUES (${List.filled(tail.length, '?').join(', ')})';
-      return db.customInsert(sql, variables: values.skip(1).toList());
+    // 新记录不写 id 列，让 SQLite 自增分配
+    final start = existingId <= 0 ? 1 : 0;
+
+    // 可空列直接内联 NULL，其余值作为绑定变量
+    final placeholders = <String>[];
+    final variables = <Variable<Object>>[];
+    for (var i = start; i < values.length; i++) {
+      final value = values[i];
+      if (value == null) {
+        placeholders.add('NULL');
+      } else {
+        placeholders.add('?');
+        variables.add(Variable<Object>(value));
+      }
     }
 
-    final sql = 'INSERT OR REPLACE INTO $name (${columns.join(', ')}) '
-        'VALUES (${List.filled(columns.length, '?').join(', ')})';
-    final id = await db.customInsert(sql, variables: values);
-    if (id != existingId) {
-      debugPrint('drift 写入 $name 返回 id=$id，期望 $existingId');
-    }
-    return existingId;
+    final sql = 'INSERT OR REPLACE INTO $name (${columns.skip(start).join(', ')}) '
+        'VALUES (${placeholders.join(', ')})';
+    final rowId = await db.customInsert(sql, variables: variables);
+    return existingId <= 0 ? rowId : existingId;
   }
 }
