@@ -207,6 +207,12 @@ jobs:
             # 停掉残留 gradle daemon，避免下次尝试被文件锁挡住而再次卡死
             ( cd android && timeout 60 ./gradlew --stop >/dev/null 2>&1 ) || true
 
+            # 只有超时/卡死才重试；真实编译错误重试也没用，立即失败尽快暴露问题
+            if [ "${rc}" -ne 124 ] && [ "${rc}" -ne 137 ]; then
+              echo "::error::构建出现真实错误（rc=${rc}），不重试"
+              exit 1
+            fi
+
             if [ "${attempt}" -eq 3 ]; then
               echo "::error::连续 3 次构建失败"
               exit 1

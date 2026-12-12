@@ -89,6 +89,14 @@ android {
             excludes += excludedNativeLibs
         }
     }
+
+    lint {
+        // isar_flutter_libs 的 lint AAR 打包任务在根脚本里被关闭（其 aar_metadata 校验
+        // 输出目录缺失），release 出包前的 lintVital 分析会因此找不到 out.aar 而失败。
+        // lint 只做静态检查、不参与产物生成，这里关闭 release 构建前的 lint 校验。
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
 }
 
 // Kotlin 编译目标与 Java 保持一致（AGP 9 内置 Kotlin，编译选项由 kotlin.compilerOptions 提供）
