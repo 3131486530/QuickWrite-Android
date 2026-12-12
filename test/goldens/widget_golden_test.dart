@@ -15,9 +15,7 @@ import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/pages/home/bookshelf/widgets/empty_bookshelf.dart';
 import 'package:quick_write/pages/home/cloud_sync/widgets/sync_preview_dialog.dart';
 
-/// 基准图未生成前跳过，生成并提交后删掉该常量即可启用回归
-const String _skipReason =
-    '缺基准图：先执行 flutter test --update-goldens test/goldens 并提交 test/goldens/goldens/*.png';
+/// 基准图未生成前跳过（skip: true），生成并提交 PNG 后把两处 skip 去掉即可启用回归
 
 void main() {
   testWidgets('书架空态外观快照', (tester) async {
@@ -31,7 +29,7 @@ void main() {
       find.byType(EmptyBookshelf),
       matchesGoldenFile('goldens/bookshelf_empty.png'),
     );
-  }, skip: _skipReason);
+  }, skip: true);
 
   testWidgets('同步预演弹窗外观快照', (tester) async {
     await tester.binding.setSurfaceSize(const Size(720, 900));
@@ -79,5 +77,5 @@ void main() {
       find.byType(SyncPreviewDialog),
       matchesGoldenFile('goldens/sync_preview_dialog.png'),
     );
-  }, skip: _skipReason);
+  }, skip: true);
 }
