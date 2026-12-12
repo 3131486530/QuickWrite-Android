@@ -742,9 +742,12 @@ class RecycleItemService {
           )
           ..title = finalTitle
           ..groupUuid = targetGroupUuid;
+    // 先写 drift 设定项、再删 isar 回收项：跨库无法共享原子性。
+    // 反序（先删回收项）最坏会让记录没写成而回收项已消失、正文成孤儿文件；
+    // 正序最坏只残留一条回收项，用户可在回收站再次清理，按 uuid 覆盖不会重复。
+    await DriftStore.instance.saveSettingItem(restoredItem);
     await _db.writeTxn(() async {
       await _db.recycleItemModels.delete(item.id);
-      await _db.settingItemModels.put(restoredItem);
     });
     return restoredItem;
   }
@@ -1324,19 +1327,14 @@ class RecycleItemService {
       }
     }
 
-    // 单事务批量写入：删除回收项记录 + 存入恢复的设定项记录
+    // 先写 drift 设定项，再删 isar 回收项：跨库无法共享原子性，拆成两步。
     if (restoredItems.isNotEmpty || itemIdsToDelete.isNotEmpty) {
       try {
-        await _db.writeTxn(() async {
-          if (itemIdsToDelete.isNotEmpty) {
-            await _db.recycleItemModels.deleteAll(itemIdsToDelete);
-          }
-          if (restoredItems.isNotEmpty) {
-            await _db.settingItemModels.putAll(restoredItems);
-          }
-        });
+        if (restoredItems.isNotEmpty) {
+          await DriftStore.instance.saveSettingItems(restoredItems);
+        }
       } catch (e) {
-        // 事务失败时数据库仍是回收站状态，文件必须搬回保持两边一致
+        // 设定项没写成，数据库仍是回收站状态，文件必须搬回保持两边一致
         await _rollbackMovedFiles(movedFiles);
         debugPrint('批量恢复设定项写入失败，已回滚文件移动: $e');
         return (
@@ -1344,6 +1342,17 @@ class RecycleItemService {
           fail: items.length,
           restoredUuids: const <String>[],
         );
+      }
+      try {
+        if (itemIdsToDelete.isNotEmpty) {
+          await _db.writeTxn(() async {
+            await _db.recycleItemModels.deleteAll(itemIdsToDelete);
+          });
+        }
+      } catch (e) {
+        // 设定项已恢复可见；回收项残留只是一条可再次清理的记录，
+        // 不回滚文件（回滚会让正文与记录都指向空），再次恢复会按 uuid 覆盖
+        debugPrint('批量恢复设定项后清理回收项失败，回收项将残留: $e');
       }
     }
 

@@ -288,12 +288,12 @@ class RecycleBinProvider extends ChangeNotifier {
 
   /// 查询指定书籍的所有设定项（用于恢复时计算排序索引和检测重名）
   Future<List<SettingItemModel>> getBookSettingItems(String bookUuid) async {
-    return await _db.settingItemModels.where().bookUuidEqualTo(bookUuid).findAll();
+    return await DriftStore.instance.settingItemsByBook(bookUuid);
   }
 
   /// 查询指定书籍的所有设定分组（用于恢复时查找分组名称）
   Future<List<SettingGroupModel>> getBookSettingGroups(String bookUuid) async {
-    final groups = await _db.settingGroupModels.where().bookUuidEqualTo(bookUuid).findAll();
+    final groups = await DriftStore.instance.settingGroupsByBook(bookUuid);
     groups.sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
     return groups;
   }

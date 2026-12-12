@@ -269,7 +269,7 @@ class WorkspaceIndexer {
       (chapter) => chapter.bookUuid,
     );
     final settingItemsByBook = _groupByBookUuid(
-      await isar.settingItemModels.where().findAll(),
+      await DriftStore.instance.allSettingItems(),
       (item) => item.bookUuid,
     );
 

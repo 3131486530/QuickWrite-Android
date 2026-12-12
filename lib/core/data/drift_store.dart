@@ -4,6 +4,8 @@ import 'package:quick_write/core/data/model_drift_mapper.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/group.dart';
+import 'package:quick_write/core/models/setting_group.dart';
+import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/services/database_service.dart';
 
@@ -286,6 +288,162 @@ class DriftStore {
     if (bookUuid.isEmpty) return 0;
     final db = await _database();
     return (db.delete(db.volumes)..where((t) => t.bookUuid.equals(bookUuid))).go();
+  }
+
+  // ================= 设定分组表 =================
+
+  /// 全部设定分组
+  Future<List<SettingGroupModel>> allSettingGroups() async {
+    final db = await _database();
+    final rows = await db.select(db.settingGroups).get();
+    return rows.map(settingGroupFromDrift).toList();
+  }
+
+  /// 某本书的全部设定分组，按排序索引升序
+  Future<List<SettingGroupModel>> settingGroupByBook(String bookUuid) async {
+    if (bookUuid.isEmpty) return <SettingGroupModel>[];
+    final db = await _database();
+    final query = db.select(db.settingGroups)
+      ..where((t) => t.bookUuid.equals(bookUuid))
+      ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]);
+    final rows = await query.get();
+    return rows.map(settingGroupFromDrift).toList();
+  }
+
+  /// 按 uuid 查设定分组
+  Future<SettingGroupModel?> settingGroupByUuid(String uuid) async {
+    if (uuid.isEmpty) return null;
+    final db = await _database();
+    final query = db.select(db.settingGroups)
+      ..where((t) => t.uuid.equals(uuid));
+    final row = await query.getSingleOrNull();
+    return row == null ? null : settingGroupFromDrift(row);
+  }
+
+  /// 写入一个设定分组（等价 isar put，新记录回填 id）
+  Future<void> saveSettingGroup(SettingGroupModel value) async {
+    final db = await _database();
+    final id = await _write(db, db.settingGroups, settingGroupDriftValues(value));
+    if (value.id <= 0) value.id = id;
+  }
+
+  /// 批量写入设定分组（同一事务内）
+  Future<void> saveSettingGroups(List<SettingGroupModel> values) async {
+    if (values.isEmpty) return;
+    final db = await _database();
+    await db.transaction(() async {
+      for (final value in values) {
+        final id = await _write(db, db.settingGroups, settingGroupDriftValues(value));
+        if (value.id <= 0) value.id = id;
+      }
+    });
+  }
+
+  /// 按 id 删除单个设定分组
+  Future<void> deleteSettingGroup(int id) async {
+    if (id <= 0) return;
+    final db = await _database();
+    await db.customStatement('DELETE FROM setting_groups WHERE id = ?', <Object?>[id]);
+  }
+
+  /// 批量按 id 删除设定分组，返回删除行数
+  Future<int> deleteSettingGroups(List<int> ids) async {
+    final targets = ids.where((id) => id > 0).toList();
+    if (targets.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.settingGroups)..where((t) => t.id.isIn(targets))).go();
+  }
+
+  /// 按 uuid 删除设定分组，返回删除行数
+  Future<int> deleteSettingGroupByUuid(String uuid) async {
+    if (uuid.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.settingGroups)..where((t) => t.uuid.equals(uuid))).go();
+  }
+
+  /// 删除某本书的全部设定分组，返回删除行数
+  Future<int> deleteSettingGroupsByBook(String bookUuid) async {
+    if (bookUuid.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.settingGroups)..where((t) => t.bookUuid.equals(bookUuid))).go();
+  }
+
+  // ================= 设定项表 =================
+
+  /// 全部设定项
+  Future<List<SettingItemModel>> allSettingItems() async {
+    final db = await _database();
+    final rows = await db.select(db.settingItems).get();
+    return rows.map(settingItemFromDrift).toList();
+  }
+
+  /// 某本书的全部设定项，按排序索引升序
+  Future<List<SettingItemModel>> settingItemByBook(String bookUuid) async {
+    if (bookUuid.isEmpty) return <SettingItemModel>[];
+    final db = await _database();
+    final query = db.select(db.settingItems)
+      ..where((t) => t.bookUuid.equals(bookUuid))
+      ..orderBy([(t) => OrderingTerm.asc(t.orderIndex)]);
+    final rows = await query.get();
+    return rows.map(settingItemFromDrift).toList();
+  }
+
+  /// 按 uuid 查设定项
+  Future<SettingItemModel?> settingItemByUuid(String uuid) async {
+    if (uuid.isEmpty) return null;
+    final db = await _database();
+    final query = db.select(db.settingItems)
+      ..where((t) => t.uuid.equals(uuid));
+    final row = await query.getSingleOrNull();
+    return row == null ? null : settingItemFromDrift(row);
+  }
+
+  /// 写入一个设定项（等价 isar put，新记录回填 id）
+  Future<void> saveSettingItem(SettingItemModel value) async {
+    final db = await _database();
+    final id = await _write(db, db.settingItems, settingItemDriftValues(value));
+    if (value.id <= 0) value.id = id;
+  }
+
+  /// 批量写入设定项（同一事务内）
+  Future<void> saveSettingItems(List<SettingItemModel> values) async {
+    if (values.isEmpty) return;
+    final db = await _database();
+    await db.transaction(() async {
+      for (final value in values) {
+        final id = await _write(db, db.settingItems, settingItemDriftValues(value));
+        if (value.id <= 0) value.id = id;
+      }
+    });
+  }
+
+  /// 按 id 删除单个设定项
+  Future<void> deleteSettingItem(int id) async {
+    if (id <= 0) return;
+    final db = await _database();
+    await db.customStatement('DELETE FROM setting_items WHERE id = ?', <Object?>[id]);
+  }
+
+  /// 批量按 id 删除设定项，返回删除行数
+  Future<int> deleteSettingItems(List<int> ids) async {
+    final targets = ids.where((id) => id > 0).toList();
+    if (targets.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.settingItems)..where((t) => t.id.isIn(targets))).go();
+  }
+
+  /// 按 uuid 删除设定项，返回删除行数
+  Future<int> deleteSettingItemByUuid(String uuid) async {
+    if (uuid.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.settingItems)..where((t) => t.uuid.equals(uuid))).go();
+  }
+
+  /// 删除某本书的全部设定项，返回删除行数
+  Future<int> deleteSettingItemsByBook(String bookUuid) async {
+    if (bookUuid.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.settingItems)..where((t) => t.bookUuid.equals(bookUuid))).go();
   }
 
   // ================= 通用写入 =================

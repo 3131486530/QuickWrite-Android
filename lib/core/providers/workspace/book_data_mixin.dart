@@ -68,22 +68,14 @@ mixin BookDataMixin on WorkspaceStateBase {
   Future<void> _loadSettingGroups() async {
     if (_currentBook == null) return;
 
-    _settingGroups = await _isar.settingGroupModels
-        .where()
-        .bookUuidEqualTo(_currentBook!.uuid)
-        .sortByOrderIndex()
-        .findAll();
+    _settingGroups = await DriftStore.instance.settingGroupsByBook(_currentBook!.uuid);
   }
 
   /// 加载当前书籍的设定项列表
   Future<void> _loadSettingItems() async {
     if (_currentBook == null) return;
 
-    _settingItems = await _isar.settingItemModels
-        .where()
-        .bookUuidEqualTo(_currentBook!.uuid)
-        .sortByOrderIndex()
-        .findAll();
+    _settingItems = await DriftStore.instance.settingItemsByBook(_currentBook!.uuid);
   }
 
   // ================= 路径辅助 =================
@@ -2126,8 +2118,8 @@ mixin BookDataMixin on WorkspaceStateBase {
       item.wordCount = wordCount;
       item.updatedAt = DateTime.now();
 
-      await _isar.writeTxn(() async {
-        await _isar.settingItemModels.put(item);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveSettingItem(item);
 
         // 更新书籍修改时间
         if (_currentBook != null) {
@@ -2173,8 +2165,8 @@ mixin BookDataMixin on WorkspaceStateBase {
       ..createdAt = DateTime.now()
       ..updatedAt = DateTime.now();
 
-    await _isar.writeTxn(() async {
-      await _isar.settingGroupModels.put(group);
+    await DriftStore.instance.runTxn(() async {
+      await DriftStore.instance.saveSettingGroup(group);
 
       // 更新书籍修改时间
       if (_currentBook != null) {
@@ -2266,8 +2258,8 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 写入数据库：失败时删掉刚建的空文件，避免留下列表里查不到的孤儿正文
     final DateTime? oldBookUpdatedAt = _currentBook?.updatedAt;
     try {
-      await _isar.writeTxn(() async {
-        await _isar.settingItemModels.put(item);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveSettingItem(item);
 
         // 更新书籍修改时间
         if (_currentBook != null) {
@@ -2366,10 +2358,10 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     // 批量更新数据库
     try {
-      await _isar.writeTxn(() async {
-        await _isar.settingGroupModels.put(group);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveSettingGroup(group);
         for (final item in groupItems) {
-          await _isar.settingItemModels.put(item);
+          await DriftStore.instance.saveSettingItem(item);
         }
       });
     } catch (e) {
@@ -2490,8 +2482,8 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 更新数据库
     final DateTime previousBookUpdatedAt = bookAtStart.updatedAt;
     try {
-      await _isar.writeTxn(() async {
-        await _isar.settingItemModels.put(item);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveSettingItem(item);
 
         bookAtStart.updatedAt = DateTime.now();
       });
@@ -2577,9 +2569,9 @@ mixin BookDataMixin on WorkspaceStateBase {
       // 删除所有设定项记录、更新书籍修改时间
       final DateTime oldUpdatedAt = bookAtStart.updatedAt;
       try {
-        await _isar.writeTxn(() async {
+        await DriftStore.instance.runTxn(() async {
           for (final item in groupItems) {
-            await _isar.settingItemModels.delete(item.id);
+            await DriftStore.instance.deleteSettingItem(item.id);
           }
 
           bookAtStart.updatedAt = DateTime.now();
@@ -2624,8 +2616,8 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 先删记录再删目录：目录删掉后写库失败会留下「分组还在、目录已空」
     // 的不可恢复状态，反过来最坏只残留一个空目录
     try {
-      await _isar.writeTxn(() async {
-        await _isar.settingGroupModels.delete(group.id);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.deleteSettingGroup(group.id);
       });
     } catch (e) {
       debugPrint('删除设定分组记录失败: $e');
@@ -2695,8 +2687,8 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 从数据库中删除设定项记录
     final DateTime oldUpdatedAt = bookAtStart.updatedAt;
     try {
-      await _isar.writeTxn(() async {
-        await _isar.settingItemModels.delete(item.id);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.deleteSettingItem(item.id);
 
         bookAtStart.updatedAt = DateTime.now();
       });
@@ -2819,8 +2811,8 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     group.isExpanded = !group.isExpanded;
 
-    await _isar.writeTxn(() async {
-      await _isar.settingGroupModels.put(group);
+    await DriftStore.instance.runTxn(() async {
+      await DriftStore.instance.saveSettingGroup(group);
     });
 
     notifyListeners();
@@ -2950,8 +2942,8 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     try {
       // 批量写入数据库
-      await _isar.writeTxn(() async {
-        await _isar.settingItemModels.putAll(newAllItems);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveSettingItems(newAllItems);
       });
     } catch (error) {
       for (final entry in _settingItems) {
@@ -3005,9 +2997,7 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     try {
       // 写入数据库，并重建设定项的全局 orderIndex（分组顺序变化会影响设定项归组顺序）
-      await _isar.writeTxn(() async {
-        await _isar.settingGroupModels.putAll(groups);
-      });
+      await DriftStore.instance.saveSettingGroups(groups);
       await _rebuildGlobalSettingOrderIndex();
     } catch (error) {
       for (final entry in groups) {
@@ -3118,8 +3108,8 @@ mixin BookDataMixin on WorkspaceStateBase {
     final BookModel bookAtStart = _currentBook!;
     final DateTime previousBookUpdatedAt = bookAtStart.updatedAt;
     try {
-      await _isar.writeTxn(() async {
-        await _isar.settingItemModels.put(item);
+      await DriftStore.instance.runTxn(() async {
+        await DriftStore.instance.saveSettingItem(item);
 
         bookAtStart.updatedAt = DateTime.now();
       });
@@ -3211,9 +3201,9 @@ mixin BookDataMixin on WorkspaceStateBase {
     // 删除所有设定项记录、更新书籍修改时间
     final DateTime oldBookUpdatedAt = bookAtStart.updatedAt;
     try {
-      await _isar.writeTxn(() async {
+      await DriftStore.instance.runTxn(() async {
         for (final item in itemsToDelete) {
-          await _isar.settingItemModels.delete(item.id);
+          await DriftStore.instance.deleteSettingItem(item.id);
         }
 
         bookAtStart.updatedAt = DateTime.now();
@@ -3342,11 +3332,11 @@ mixin BookDataMixin on WorkspaceStateBase {
       await _moveSettingFoldStateFile(oldFilePath, newFilePath);
     }
 
-    // 单事务批量更新所有设定项记录和书籍修改时间
-    await _isar.writeTxn(() async {
-      await _isar.settingItemModels.putAll(itemsToMove);
-      _currentBook!.updatedAt = DateTime.now();
-    });
+    // 批量更新所有设定项记录（内部单事务），书籍修改时间随后单独回写：
+    // 设定项与书籍已同为 drift 表，仍分两步写，最坏只出现「记录已存、书籍时间未更新」，
+    // 下次任意保存会重新刷新书籍时间，不影响正文
+    await DriftStore.instance.saveSettingItems(itemsToMove);
+    _currentBook!.updatedAt = DateTime.now();
     if (_currentBook != null) {
       await DriftStore.instance.saveBook(_currentBook!);
     }

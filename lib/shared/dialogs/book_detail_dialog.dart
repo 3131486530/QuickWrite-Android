@@ -70,11 +70,7 @@ class _BookDetailContentState extends State<_BookDetailContent> {
     // 先创建所有查询 Future，再统一 await，实现并行查询
     final volumesFuture = DriftStore.instance.volumesByBook(bookUuid);
     final chaptersFuture = DriftStore.instance.chaptersByBook(bookUuid);
-    final settingsFuture = isar.settingItemModels
-        .where()
-        .bookUuidEqualTo(bookUuid)
-        .sortByOrderIndex()
-        .findAll();
+    final settingsFuture = DriftStore.instance.settingItemsByBook(bookUuid);
 
     final volumes = await volumesFuture;
     final chapters = await chaptersFuture;

@@ -336,7 +336,7 @@ class SyncEngine {
     }
 
     final chapters = await DriftStore.instance.allChapters();
-    final settingItems = await isar.settingItemModels.where().findAll();
+    final settingItems = await DriftStore.instance.allSettingItems();
 
     // 数据库中仍存在的实体不参与云端清理：回收记录可能已因跨设备恢复而失效
     final chapterUuids = {for (final chapter in chapters) chapter.uuid};

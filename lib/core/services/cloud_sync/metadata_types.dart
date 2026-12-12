@@ -352,11 +352,11 @@ final MetadataEntityType _settingGroupsType = MetadataEntityType(
   perBook: true,
   keyOf: _uuidKeyOf,
   loadAll: (isar) async {
-    final groups = await isar.settingGroupModels.where().findAll();
+    final groups = await DriftStore.instance.allSettingGroups();
     return [for (final group in groups) group.toJson()];
   },
   putAll: (isar, entities) async {
-    final localGroups = await isar.settingGroupModels.where().findAll();
+    final localGroups = await DriftStore.instance.allSettingGroups();
     final idMap = _idMapOf<SettingGroupModel>(
       localGroups,
       (group) => group.uuid,
@@ -376,13 +376,13 @@ final MetadataEntityType _settingGroupsType = MetadataEntityType(
       if (localExpanded != null) model.isExpanded = localExpanded;
       models.add(model);
     }
-    await isar.settingGroupModels.putAll(models);
+    await DriftStore.instance.saveSettingGroups(models);
   },
   deleteByKeys: (isar, keys) async {
     if (keys.isEmpty) return;
     await _deleteEach(
       keys,
-      (key) => isar.settingGroupModels.where().uuidEqualTo(key).deleteAll(),
+      (key) => DriftStore.instance.deleteSettingGroupByUuid(key),
     );
   },
 );
@@ -394,12 +394,12 @@ final MetadataEntityType _settingItemsType = MetadataEntityType(
   perBook: true,
   keyOf: _uuidKeyOf,
   loadAll: (isar) async {
-    final items = await isar.settingItemModels.where().findAll();
+    final items = await DriftStore.instance.allSettingItems();
     return [for (final item in items) item.toJson()];
   },
   putAll: (isar, entities) async {
     final idMap = _idMapOf<SettingItemModel>(
-      await isar.settingItemModels.where().findAll(),
+      await DriftStore.instance.allSettingItems(),
       (item) => item.uuid,
       (item) => item.id,
     );
@@ -410,13 +410,13 @@ final MetadataEntityType _settingItemsType = MetadataEntityType(
       model.id = _resolveId(model.uuid, idMap);
       models.add(model);
     }
-    await isar.settingItemModels.putAll(models);
+    await DriftStore.instance.saveSettingItems(models);
   },
   deleteByKeys: (isar, keys) async {
     if (keys.isEmpty) return;
     await _deleteEach(
       keys,
-      (key) => isar.settingItemModels.where().uuidEqualTo(key).deleteAll(),
+      (key) => DriftStore.instance.deleteSettingItemByUuid(key),
     );
   },
 );

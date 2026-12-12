@@ -2,6 +2,8 @@ import 'package:quick_write/core/data/app_database.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/group.dart';
+import 'package:quick_write/core/models/setting_group.dart';
+import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
 
 // isar 业务模型 ↔ drift 数据行的字段映射。
@@ -117,5 +119,60 @@ VolumeModel volumeFromDrift(VolumeEntity row) => VolumeModel()
   ..name = row.name
   ..orderIndex = row.orderIndex
   ..isExpanded = row.isExpanded
+  ..createdAt = DateTime.fromMillisecondsSinceEpoch(row.createdAt)
+  ..updatedAt = DateTime.fromMillisecondsSinceEpoch(row.updatedAt);
+
+/// SettingGroupModel → setting_groups 表一行（列顺序：id, uuid, bookUuid, name,
+/// orderIndex, isExpanded, createdAt, updatedAt）
+List<Object?> settingGroupDriftValues(SettingGroupModel group) => <Object?>[
+      group.id,
+      group.uuid,
+      group.bookUuid,
+      group.name,
+      group.orderIndex,
+      group.isExpanded,
+      group.createdAt.millisecondsSinceEpoch,
+      group.updatedAt.millisecondsSinceEpoch,
+    ];
+
+/// setting_groups 表一行 → SettingGroupModel
+SettingGroupModel settingGroupFromDrift(SettingGroupEntity row) => SettingGroupModel()
+  ..id = row.id
+  ..uuid = row.uuid
+  ..bookUuid = row.bookUuid
+  ..name = row.name
+  ..orderIndex = row.orderIndex
+  ..isExpanded = row.isExpanded
+  ..createdAt = DateTime.fromMillisecondsSinceEpoch(row.createdAt)
+  ..updatedAt = DateTime.fromMillisecondsSinceEpoch(row.updatedAt);
+
+/// SettingItemModel → setting_items 表一行（列顺序：id, uuid, bookUuid, title,
+/// groupUuid, orderIndex, groupOrderIndex, wordCount, filePath,
+/// createdAt, updatedAt）
+List<Object?> settingItemDriftValues(SettingItemModel item) => <Object?>[
+      item.id,
+      item.uuid,
+      item.bookUuid,
+      item.title,
+      item.groupUuid,
+      item.orderIndex,
+      item.groupOrderIndex,
+      item.wordCount,
+      item.filePath,
+      item.createdAt.millisecondsSinceEpoch,
+      item.updatedAt.millisecondsSinceEpoch,
+    ];
+
+/// setting_items 表一行 → SettingItemModel
+SettingItemModel settingItemFromDrift(SettingItemEntity row) => SettingItemModel()
+  ..id = row.id
+  ..uuid = row.uuid
+  ..bookUuid = row.bookUuid
+  ..title = row.title
+  ..groupUuid = row.groupUuid
+  ..orderIndex = row.orderIndex
+  ..groupOrderIndex = row.groupOrderIndex
+  ..wordCount = row.wordCount
+  ..filePath = row.filePath
   ..createdAt = DateTime.fromMillisecondsSinceEpoch(row.createdAt)
   ..updatedAt = DateTime.fromMillisecondsSinceEpoch(row.updatedAt);

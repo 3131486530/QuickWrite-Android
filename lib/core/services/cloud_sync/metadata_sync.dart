@@ -917,7 +917,7 @@ class MetadataSync {
 
   /// 获取设定分组名称映射
   Future<Map<String, String>> _settingGroupNames(Isar isar) async {
-    final groups = await isar.settingGroupModels.where().findAll();
+    final groups = await DriftStore.instance.allSettingGroups();
     return {for (final group in groups) group.uuid: group.name};
   }
 

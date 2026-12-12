@@ -127,19 +127,9 @@ class BookExportService {
       final volumes = await DriftStore.instance.volumesByBook(book.uuid);
 
       // 查询该书籍的所有设定项和设定分组
-      final settingItems = await isar.settingItemModels
-          .where()
-          .filter()
-          .bookUuidEqualTo(book.uuid)
-          .sortByOrderIndex()
-          .findAll();
+      final settingItems = await DriftStore.instance.settingItemsByBook(book.uuid);
 
-      final settingGroups = await isar.settingGroupModels
-          .where()
-          .filter()
-          .bookUuidEqualTo(book.uuid)
-          .sortByOrderIndex()
-          .findAll();
+      final settingGroups = await DriftStore.instance.settingGroupsByBook(book.uuid);
 
       if (chapters.isEmpty && settingItems.isEmpty) {
         return ExportResult(
@@ -1378,12 +1368,7 @@ class BookExportService {
       final groupMap = <String, String>{};
       if (isar != null) {
         final bookUuid = settingItems.first.bookUuid;
-        final groups = await isar.settingGroupModels
-            .where()
-            .filter()
-            .bookUuidEqualTo(bookUuid)
-            .sortByOrderIndex()
-            .findAll();
+        final groups = await DriftStore.instance.settingGroupsByBook(bookUuid);
         for (final g in groups) {
           groupMap[g.uuid] = g.name;
         }
