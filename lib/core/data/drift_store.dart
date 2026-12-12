@@ -9,6 +9,7 @@ import 'package:quick_write/core/models/recycle_item.dart';
 import 'package:quick_write/core/models/setting_group.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
+import 'package:quick_write/core/models/writing_stat.dart';
 import 'package:quick_write/core/services/database_service.dart';
 
 /// 已迁移到 drift 的业务域读写入口（当前：Books、Groups）。

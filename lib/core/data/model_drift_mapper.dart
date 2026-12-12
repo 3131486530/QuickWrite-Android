@@ -251,3 +251,26 @@ RecycleItemModel recycleItemFromDrift(RecycleItemEntity row) => RecycleItemModel
   ..updatedAt = DateTime.fromMillisecondsSinceEpoch(row.updatedAt)
   ..recycleFilePath = row.recycleFilePath
   ..deletedAt = DateTime.fromMillisecondsSinceEpoch(row.deletedAt);
+
+/// WritingStatModel → writing_stats 表一行
+/// （列顺序：id, bookUuid, date, wordsAdded, typedWords, durationSeconds, updatedAt）
+List<Object?> writingStatDriftValues(WritingStatModel value) => <Object?>[
+      value.id,
+      value.bookUuid,
+      value.date.millisecondsSinceEpoch,
+      value.wordsAdded,
+      value.typedWords,
+      value.durationSeconds,
+      value.updatedAt.millisecondsSinceEpoch,
+    ];
+
+/// writing_stats 表一行 → WritingStatModel
+WritingStatModel writingStatFromDrift(WritingStatEntity row) =>
+    WritingStatModel()
+      ..id = row.id
+      ..bookUuid = row.bookUuid
+      ..date = DateTime.fromMillisecondsSinceEpoch(row.date)
+      ..wordsAdded = row.wordsAdded
+      ..typedWords = row.typedWords
+      ..durationSeconds = row.durationSeconds
+      ..updatedAt = DateTime.fromMillisecondsSinceEpoch(row.updatedAt);
