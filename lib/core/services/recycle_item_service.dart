@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:isar/isar.dart';
 import 'package:uuid/uuid.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/models/chapter.dart';
@@ -23,30 +22,12 @@ import 'package:quick_write/core/data/drift_store.dart';
 /// - 批量操作和清空回收站
 ///
 /// 同时被工作台窗口的 WorkspaceProvider 和主窗口的 RecycleBinProvider 使用，
-/// 通过 Isar 实例访问同一个数据库
 class RecycleItemService {
   // ================= 单例模式 =================
   static final RecycleItemService instance = RecycleItemService._internal();
   RecycleItemService._internal();
 
-  /// Isar 数据库实例（由调用方初始化）
-  Isar? _isar;
-
-  /// 初始化服务，传入 Isar 实例
-  void initialize(Isar isar) {
-    _isar = isar;
-  }
-
-  /// 获取 Isar 实例，未初始化则抛出异常
-  Isar get _db {
-    final db = _isar;
-    if (db == null) {
-      throw StateError('RecycleItemService 未初始化');
-    }
-    return db;
-  }
-
-  // ================= 移入回收站 =================
+    // ================= 移入回收站 =================
 
   /// 将章节移入回收站
   ///
@@ -125,7 +106,7 @@ class RecycleItemService {
 
   /// 撤销刚刚完成的「移入回收站」
   ///
-  /// 删除流程是「先把正文搬进回收站、再删 Isar 记录」，写库那一步失败时，
+  /// 删除流程是「先把正文搬进回收站、再删章节记录」，写库那一步失败时，
   /// 库里章节/设定项记录还在、正文却已经躺在回收站，用户打开只剩空白，
   /// 而且下一次保存会按原路径重新写出一份空正文。调用方据此补偿：把正文搬回
   /// 原路径，并删掉刚刚建出来的回收项记录。

@@ -11,9 +11,6 @@ abstract class WorkspaceStateBase extends ChangeNotifier {
   /// 是否已被释放（防止在 dispose 后继续调用方法导致报错）
   bool _isDisposed = false;
 
-  /// Isar 数据库实例（initialize 中赋值）
-  late Isar _isar;
-
   /// 是否已初始化（整体初始化完成标志，在 initialize 末尾置 true）
   bool _isInitialized = false;
 

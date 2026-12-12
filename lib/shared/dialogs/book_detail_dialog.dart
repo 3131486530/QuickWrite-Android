@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:isar/isar.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
@@ -32,7 +31,7 @@ Future<void> showBookDetailDialog({
 
 /// 作品详情弹窗内容
 ///
-/// 通过 Isar 异步查询作品的分卷、章节、设定等统计数据并展示。
+/// 通过 DriftStore 异步查询作品的分卷、章节、设定等统计数据并展示。
 class _BookDetailContent extends StatefulWidget {
   final BookModel book;
 
@@ -64,7 +63,6 @@ class _BookDetailContentState extends State<_BookDetailContent> {
 
   /// 异步加载作品的统计数据
   Future<void> _loadStatistics() async {
-    final isar = context.read<BookshelfProvider>().isar;
     final bookUuid = widget.book.uuid;
 
     // 先创建所有查询 Future，再统一 await，实现并行查询

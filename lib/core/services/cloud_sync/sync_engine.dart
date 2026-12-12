@@ -1,10 +1,8 @@
 import 'package:flutter/foundation.dart';
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/recycle_item.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/data/drift_store.dart';
-import 'package:quick_write/core/services/database_service.dart';
 import 'package:quick_write/core/services/cloud_sync/metadata_sync.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
@@ -87,13 +85,11 @@ class SyncEngine {
     void Function(int done, int total)? onProgress,
     Future<bool> Function(SyncRiskAssessment risk)? onConfirmRisk,
   }) async {
-    final isar = await _requireIsar();
-
     // 是否首次同步需在元数据合并前判断，合并过程本身会建立实体基线
     final isFirstSync = !_stateStore.hasBaselines;
 
     // 第一阶段：先合并元数据，本地实体结构就绪后再比对正文
-    final metadataResult = await _metadataSync.run(isar: isar);
+    final metadataResult = await _metadataSync.run();
 
     // 被删除的词典需连带清理其远端文件，否则会在下一次同步被重新拉回
     await _applyDictDeletions(metadataResult.deletedDictIds);
@@ -146,7 +142,6 @@ class SyncEngine {
     // 先按回收站记录清理具体文件，再删除整本书的正文目录
     try {
       final removedRemoteKeys = await _deleteRecycledRemoteFiles(
-        isar: isar,
         remoteFiles: {for (final file in remoteFiles) file.key: file},
       );
       // 计划建立在清理前的远端清单上：刚被删掉的残留文件仍留在计划里，
@@ -268,7 +263,6 @@ class SyncEngine {
   /// 下次同步即可跳过未变化章节的内容读取与哈希计算
   Future<WorkspaceIndex> _buildIndex() async {
     final index = await _indexer.scan(
-      isar: await _requireIsar(),
       baselines: _stateStore.baselines,
       cachedHashes: _stateStore.hashCache,
       packChapters: _packChapters,
@@ -326,7 +320,6 @@ class SyncEngine {
   ///
   /// 返回本次确实从远端删除的键：调用方据此从同步计划中剔除已不存在的文件
   Future<Set<String>> _deleteRecycledRemoteFiles({
-    required Isar isar,
     required Map<String, RemoteSyncFile> remoteFiles,
   }) async {
     final deletedKeys = <String>{};
@@ -556,9 +549,4 @@ class SyncEngine {
     await Future.wait(List.generate(workerCount, (_) => worker()));
     return outcomes;
   }
-
-  /// 获取应用数据库实例
-  ///
-  /// 数据库尚未打开时按完整集合定义打开，使同步不依赖其他模块的初始化顺序
-  Future<Isar> _requireIsar() => DatabaseService.instance.open();
 }

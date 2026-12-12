@@ -9,7 +9,6 @@ import 'package:quick_write/core/models/setting_group.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/data/drift_store.dart';
-import 'package:quick_write/core/services/database_service.dart';
 import 'package:quick_write/core/services/backup_service.dart';
 import 'package:quick_write/core/services/cache_services/chapter_cursor_cache_service.dart';
 import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
@@ -19,7 +18,6 @@ import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_state_store.dart';
 import 'package:quick_write/core/services/recycle_item_service.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
-import 'package:isar/isar.dart';
 import 'package:uuid/uuid.dart';
 
 /// 回收站状态管理 Provider
@@ -32,20 +30,10 @@ import 'package:uuid/uuid.dart';
 /// 书籍的移入与恢复均由 BookshelfProvider 负责（moveToRecycleBin / restoreFromRecycleBin），
 /// 二者需同时写 bookModels、调整 orderIndex 并触发云同步，故不在此处重复实现。
 class RecycleBinProvider extends ChangeNotifier {
-  Isar? _isar; // 可空类型，避免 late 初始化错误
   List<RecycleBinModel> _allRecycledBooks = []; // 回收站中的书籍列表
   List<RecycleItemModel> _allRecycledItems = []; // 回收站中的章节/设定项列表
   bool _isInitialized = false;
   bool get isInitialized => _isInitialized;
-
-  /// 获取 Isar 实例，如果未初始化则抛出异常
-  Isar get _db {
-    final db = _isar;
-    if (db == null) {
-      throw StateError('RecycleBinProvider 未初始化，请先调用 refresh()');
-    }
-    return db;
-  }
 
   /// 获取回收站中的所有书籍（按删除时间降序排列）
   List<RecycleBinModel> get recycledBooks {
@@ -79,19 +67,12 @@ class RecycleBinProvider extends ChangeNotifier {
     _initDatabase();
   }
 
-  /// 初始化 Isar 并加载数据
+  /// 加载数据
   Future<void> _initDatabase() async {
     // 确保 AppPaths 已初始化
     if (!AppPaths.instance.isInitialized) {
       await AppPaths.instance.initialize();
     }
-
-    // 打开数据库（已打开时复用现有实例）
-    _isar = await DatabaseService.instance.open();
-
-    // 初始化章节回收站服务
-    RecycleItemService.instance.initialize(_isar!);
-
     // 从数据库中拉取所有回收站数据
     await _loadRecycledBooks();
     await _loadRecycledItems();

@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/setting_group.dart';
@@ -110,14 +109,12 @@ class BookExportService {
   /// [exportDir] 导出目标目录
   /// [format] 导出格式（txt 或 docx）
   /// [mergeIntoOneFile] 是否合并为一个文件导出
-  /// [isar] Isar 数据库实例，用于查询章节和分卷数据
   /// [onProgress] 进度回调
   Future<ExportResult> exportBook({
     required BookModel book,
     required String exportDir,
     required ExportFormat format,
     required bool mergeIntoOneFile,
-    required Isar isar,
     ExportProgressCallback? onProgress,
   }) async {
     try {
@@ -925,7 +922,6 @@ class BookExportService {
   /// [exportDir] 导出目标目录
   /// [format] 导出格式
   /// [mergeIntoOneFile] 是否合并为一个文件导出
-  /// [isar] Isar 数据库实例，用于查询分卷数据
   /// [onProgress] 进度回调
   Future<ExportResult> exportChapters({
     required List<ChapterModel> chapters,
@@ -934,7 +930,6 @@ class BookExportService {
     required String exportDir,
     required ExportFormat format,
     required bool mergeIntoOneFile,
-    Isar? isar,
     ExportProgressCallback? onProgress,
   }) async {
     try {
@@ -957,7 +952,7 @@ class BookExportService {
 
       // 查询分卷映射（volumeUuid -> volumeName）
       final volumeMap = <String, String>{};
-      if (isar != null) {
+      {
         final bookUuid = chapters.first.bookUuid;
         final volumes = await DriftStore.instance.volumesByBook(bookUuid);
         for (final v in volumes) {
@@ -1336,7 +1331,6 @@ class BookExportService {
   /// [exportDir] 导出目标目录
   /// [format] 导出格式
   /// [mergeIntoOneFile] 是否合并为一个文件导出
-  /// [isar] Isar 数据库实例，用于查询分组数据
   /// [onProgress] 进度回调
   Future<ExportResult> exportSettings({
     required List<SettingItemModel> settingItems,
@@ -1345,7 +1339,6 @@ class BookExportService {
     required String exportDir,
     required ExportFormat format,
     required bool mergeIntoOneFile,
-    Isar? isar,
     ExportProgressCallback? onProgress,
   }) async {
     try {
@@ -1366,7 +1359,7 @@ class BookExportService {
 
       // 查询分组映射（groupUuid -> groupName）
       final groupMap = <String, String>{};
-      if (isar != null) {
+      {
         final bookUuid = settingItems.first.bookUuid;
         final groups = await DriftStore.instance.settingGroupsByBook(bookUuid);
         for (final g in groups) {

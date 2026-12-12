@@ -4,7 +4,6 @@
 // 仅在数据库中无分卷记录时执行（首次迁移）。
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:isar/isar.dart';
 import 'package:uuid/uuid.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
@@ -15,9 +14,8 @@ import 'package:quick_write/core/data/drift_store.dart';
 
 /// 分卷数据迁移服务
 class VolumeMigrationService {
-  VolumeMigrationService(this._isar, this._folder);
+  VolumeMigrationService(this._folder);
 
-  final Isar _isar;
 
   final BookFolderService _folder;
 

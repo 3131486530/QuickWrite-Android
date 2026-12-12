@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:isar/isar.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
@@ -13,12 +12,10 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 /// 显示数据完整性校验结果对话框
 ///
 /// [context] 构建上下文
-/// [isar] 数据库实例
 /// [result] 校验结果
 /// 返回用户是否已完成处理（清理或从云端恢复）；选择稍后处理时返回 false
 Future<bool> showIntegrityCheckDialog(
   BuildContext context,
-  Isar isar,
   IntegrityCheckResult result,
 ) async {
   // 如果没有问题，不显示对话框
@@ -35,7 +32,6 @@ Future<bool> showIntegrityCheckDialog(
     height: 500,
     barrierDismissible: false,
     content: _IntegrityCheckDialogContent(
-      isar: isar,
       result: result,
     ),
   );
@@ -45,11 +41,9 @@ Future<bool> showIntegrityCheckDialog(
 
 /// 校验结果对话框内容
 class _IntegrityCheckDialogContent extends StatefulWidget {
-  final Isar isar;
   final IntegrityCheckResult result;
 
   const _IntegrityCheckDialogContent({
-    required this.isar,
     required this.result,
   });
 
@@ -104,7 +98,7 @@ class _IntegrityCheckDialogContentState
       final booksToRemove = await DataIntegrityService.instance
           .filterStillMissingFolderBooks(selectedBooks);
       final chaptersRemovedWithBooks = await DataIntegrityService.instance
-          .removeMissingFolderBooks(widget.isar, booksToRemove);
+          .removeMissingFolderBooks(booksToRemove);
 
       // 2. 清理所有丢失文件的章节（自动处理，清理前复核，跳过期间已被恢复的章节）
       final chapterCandidates = <MissingChapterInfo>[];
@@ -117,11 +111,11 @@ class _IntegrityCheckDialogContentState
       final allMissingChapters = await DataIntegrityService.instance
           .filterStillMissingFileChapters(chapterCandidates);
       await DataIntegrityService.instance
-          .removeMissingFileChapters(widget.isar, allMissingChapters);
+          .removeMissingFileChapters(allMissingChapters);
 
       // 3. 清理孤儿章节（自动处理）
       await DataIntegrityService.instance
-          .removeOrphanChapters(widget.isar, widget.result.orphanChapters);
+          .removeOrphanChapters(widget.result.orphanChapters);
 
       // 4. 刷新书架数据
       if (mounted) {

@@ -339,7 +339,6 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
 
   /// 导出书籍
   Future<_ExportSummary> _exportBooks(BookExportService exportService) async {
-    final isar = context.read<BookshelfProvider>().isar;
     int successCount = 0;
     int failCount = 0;
     String? lastError;
@@ -364,7 +363,6 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
         exportDir: _exportDir!,
         format: _exportFormat,
         mergeIntoOneFile: _mergeIntoOneFile,
-        isar: isar,
         onProgress: (current, total, status) {
           // 已请求中断时不再覆盖成"正在导出"，让"正在停止导出"提示留在界面上
           if (mounted && !_cancelRequested) {
@@ -414,7 +412,6 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       exportDir: _exportDir!,
       format: _exportFormat,
       mergeIntoOneFile: _isSingleChapter ? true : _mergeIntoOneFile,
-      isar: context.read<BookshelfProvider>().isar,
       onProgress: (current, total, status) {
         if (mounted) {
           setState(() {
@@ -451,7 +448,6 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       exportDir: _exportDir!,
       format: _exportFormat,
       mergeIntoOneFile: _isSingleSetting ? true : _mergeIntoOneFile,
-      isar: context.read<BookshelfProvider>().isar,
       onProgress: (current, total, status) {
         if (mounted) {
           setState(() {

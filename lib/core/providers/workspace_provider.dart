@@ -5,7 +5,6 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:isar/isar.dart';
 import 'package:re_editor/re_editor.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -23,7 +22,6 @@ import 'package:quick_write/core/models/outline_link.dart';
 import 'package:quick_write/core/models/outline_note.dart';
 import 'package:quick_write/core/providers/writing_session_tracker.dart';
 import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/services/database_service.dart';
 import 'package:quick_write/core/services/backup_service.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 import 'package:quick_write/core/models/recycle_item.dart';
@@ -176,15 +174,8 @@ class WorkspaceProvider extends WorkspaceStateBase
     if (!AppPaths.instance.isInitialized) {
       await AppPaths.instance.initialize();
     }
-
-    // 打开数据库（已打开时复用现有实例）
-    _isar = await DatabaseService.instance.open();
-
-    // 初始化分卷数据迁移服务（依赖 Isar 与文件夹路径服务）
-    _volumeMigrationService = VolumeMigrationService(_isar, _bookFolderService);
-
-    // 初始化章节回收站服务（工作台窗口需要将删除的章节/设定项移入回收站）
-    RecycleItemService.instance.initialize(_isar);
+    // 初始化分卷数据迁移服务
+    _volumeMigrationService = VolumeMigrationService(_bookFolderService);
 
     // 根据 UUID 查询书籍（书籍域已切到 drift）
     _currentBook = await DriftStore.instance.bookByUuid(bookId);

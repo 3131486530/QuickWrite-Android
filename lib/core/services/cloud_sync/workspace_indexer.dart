@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
@@ -166,7 +165,6 @@ class WorkspaceIndexer {
 
   /// 扫描工作区，生成索引结果
   ///
-  /// [isar] 应用数据库实例
   /// [baselines] 同步基线，用于复用文件哈希并据此判断文件是否变化
   /// [cachedHashes] 上次扫描记录的章节哈希，文件未变化时直接复用
   /// [packChapters] 是否把章节合并为归档包
@@ -174,7 +172,6 @@ class WorkspaceIndexer {
   /// 只有坚果云这类限制请求次数的平台才需要归档包：整包上传用一次请求传输上百章；
   /// 其他平台逐章上传，改动一章只传一章，避免整包重传带来的流量浪费
   Future<WorkspaceIndex> scan({
-    required Isar isar,
     required Map<String, SyncBaselineRecord> baselines,
     required Map<String, LocalHashCacheEntry> cachedHashes,
     bool packChapters = true,
@@ -187,7 +184,6 @@ class WorkspaceIndexer {
     final incompleteChunkBooks = <String>{};
 
     await _collectBooks(
-      isar: isar,
       baselines: baselines,
       cachedHashes: cachedHashes,
       files: files,
@@ -247,7 +243,6 @@ class WorkspaceIndexer {
 
   /// 收集书籍相关的全部同步文件
   Future<void> _collectBooks({
-    required Isar isar,
     required Map<String, SyncBaselineRecord> baselines,
     required Map<String, LocalHashCacheEntry> cachedHashes,
     required List<LocalSyncFile> files,

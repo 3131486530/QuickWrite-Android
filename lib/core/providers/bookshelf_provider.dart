@@ -8,12 +8,10 @@ import 'package:quick_write/core/models/group.dart';
 import 'package:quick_write/core/models/recycle_bin.dart';
 import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/services/database_service.dart';
 import 'package:quick_write/core/services/book_import_service.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 import 'package:quick_write/core/services/data_integrity_service.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
-import 'package:isar/isar.dart';
 import 'package:uuid/uuid.dart';
 import 'package:path/path.dart' as p;
 
@@ -40,7 +38,6 @@ enum _IntegrityPromptState {
 /// - 批量操作（恢复、删除）
 /// - 书籍的拖拽排序
 class BookshelfProvider extends ChangeNotifier {
-  late Isar _isar;
   List<BookModel> _allBooks = []; // 私有数据：书籍列表
   List<GroupModel> _allGroups = []; // 私有数据：分组列表
   bool _isInitialized = false;
@@ -55,10 +52,7 @@ class BookshelfProvider extends ChangeNotifier {
 
   /// 本次拖拽是否已进入排序回调
   bool _reorderCallbackHandled = false;
-  
-  /// 暴露 Isar 实例（用于全文索引服务）
-  Isar get isar => _isar;
-  
+    
   /// 数据完整性校验结果（启动时检测）
   IntegrityCheckResult? _integrityCheckResult;
   IntegrityCheckResult? get integrityCheckResult => _integrityCheckResult;
@@ -95,7 +89,7 @@ class BookshelfProvider extends ChangeNotifier {
     if (_integrityPromptState != _IntegrityPromptState.deferred) return;
 
     _integrityCheckResult =
-        await DataIntegrityService.instance.checkIntegrity(_isar);
+        await DataIntegrityService.instance.checkIntegrity();
     _integrityPromptState = _IntegrityPromptState.ready;
     notifyListeners();
   }
@@ -184,16 +178,12 @@ class BookshelfProvider extends ChangeNotifier {
     _initDatabase();
   }
 
-  /// 初始化 Isar 并加载数据
+  /// 加载数据
   Future<void> _initDatabase() async {
     // 确保 AppPaths 已初始化
     if (!AppPaths.instance.isInitialized) {
       await AppPaths.instance.initialize();
     }
-
-    // 打开数据库（已打开时复用现有实例）
-    _isar = await DatabaseService.instance.open();
-
     // 从数据库中拉取所有数据
     await _loadBooks();
     await _loadGroups();
@@ -205,7 +195,7 @@ class BookshelfProvider extends ChangeNotifier {
     // 否则会读到同步前的过期状态，导致缺失项已被恢复却仍被提示
     await CloudSyncService.instance.awaitStartupSync();
 
-    _integrityCheckResult = await DataIntegrityService.instance.checkIntegrity(_isar);
+    _integrityCheckResult = await DataIntegrityService.instance.checkIntegrity();
     notifyListeners();
   }
 
@@ -349,7 +339,7 @@ class BookshelfProvider extends ChangeNotifier {
     final originals =
         <int, ({int orderIndex, DateTime? orderUpdatedAt})>{};
 
-    // Isar 事务 (Transaction)：极速批量更新数据库
+    // 批量更新数据库
     // writeTxn 保证写入要么全部成功，要么全部回滚
     try {
       await DriftStore.instance.runTxn(() async {

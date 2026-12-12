@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:quick_write/core/data/app_database.dart';
+import 'package:quick_write/core/services/database_service.dart';
 import 'package:quick_write/core/data/model_drift_mapper.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
@@ -10,7 +11,6 @@ import 'package:quick_write/core/models/setting_group.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/models/writing_stat.dart';
-import 'package:quick_write/core/services/database_service.dart';
 
 /// 已迁移到 drift 的业务域读写入口（当前：Books、Groups）。
 ///

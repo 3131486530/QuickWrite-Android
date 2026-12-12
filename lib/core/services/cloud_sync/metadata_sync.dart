@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
@@ -113,7 +112,7 @@ class MetadataSync {
   // ================= 执行入口 =================
 
   /// 执行一次元数据同步
-  Future<MetadataSyncResult> run({required Isar isar}) async {
+  Future<MetadataSyncResult> run() async {
     await _snapshotCache.load();
     // 缓存计数是跨次累计的，这里先记下起点，结束时用差值体现本次省下的请求
     final hitBefore = _snapshotCache.hitCount;
@@ -131,18 +130,17 @@ class MetadataSync {
 
     // 本地书库整体丢失（数据库被重建、初始化未完成）时不能推导删除：
     // 此时本地「没有实体」不是用户删除，推上去就会清空云端全部书籍与章节
-    final bool libraryLooksLost = await _libraryLooksLost(isar);
+    final bool libraryLooksLost = await _libraryLooksLost();
 
     final outcome = await _merger.merge(
-      isar: isar,
       remote: remote.combined,
       baselineKeys: _effectiveBaselineKeys(),
       allowBaselineDeletions: !libraryLooksLost,
     );
 
     // 先安置被移除实体的正文文件，再删除实体本身
-    final removalCount = await _applyRemovals(isar, outcome);
-    await _applyUpserts(isar, outcome);
+    final removalCount = await _applyRemovals(outcome);
+    await _applyUpserts(outcome);
     final uploadedFileCount = await _pushMerged(outcome.merged, remote);
     // 缓存只在同步完整跑完时落盘，失败中断时下轮仍按远端真实内容校正
     await _snapshotCache.save();
@@ -207,7 +205,7 @@ class MetadataSync {
   ///
   /// 只有前者需要跳过删除判定，后者必须照常把删除记录推到云端，否则云端数据
   /// 会在下一轮同步被还原回本地。
-  Future<bool> _libraryLooksLost(Isar isar) async {
+  Future<bool> _libraryLooksLost() async {
     final int bookCount = (await DriftStore.instance.allBooks()).length;
     if (bookCount > 0) return false;
 
@@ -353,7 +351,7 @@ class MetadataSync {
   // ================= 本地落地 =================
 
   /// 将合并结果写回本地
-  Future<void> _applyUpserts(Isar isar, MetadataMergeOutcome outcome) async {
+  Future<void> _applyUpserts(MetadataMergeOutcome outcome) async {
     for (final type in kMetadataEntityTypes) {
       final rawEntities = outcome.localUpserts[type.name];
       if (rawEntities == null || rawEntities.isEmpty) continue;
@@ -370,8 +368,8 @@ class MetadataSync {
       if (byKey.isEmpty) continue;
 
       final entities = byKey.values.toList();
-      await isar.writeTxn(() async {
-        await type.putAll(isar, entities);
+      await DriftStore.instance.runTxn(() async {
+        await type.putAll(entities);
       });
     }
   }
@@ -379,7 +377,7 @@ class MetadataSync {
   /// 移除本地已被删除的实体，并安置其正文文件
   ///
   /// 正文文件统一移入回收站，避免删除动作直接抹掉稿件内容
-  Future<int> _applyRemovals(Isar isar, MetadataMergeOutcome outcome) async {
+  Future<int> _applyRemovals(MetadataMergeOutcome outcome) async {
     var removalCount = 0;
 
     for (final type in kMetadataEntityTypes) {
@@ -390,7 +388,7 @@ class MetadataSync {
       // 无主文件，书架上又看不到，用户既找不回也没法清理。
       // 这类实体保留在本地，下一轮同步会再尝试安置一次。
       final Set<String> strandedKeys =
-          await _disposeRemovedContent(isar, type.name, entities);
+          await _disposeRemovedContent(type.name, entities);
 
       final keys = {
         for (final entity in entities)
@@ -403,8 +401,8 @@ class MetadataSync {
       }
 
       try {
-        await isar.writeTxn(() async {
-          await type.deleteByKeys(isar, keys);
+        await DriftStore.instance.runTxn(() async {
+          await type.deleteByKeys(keys);
         });
       } catch (e) {
         // 正文与文件夹已经安置进回收站，记录却没删掉：库里仍指向原路径，
@@ -412,7 +410,7 @@ class MetadataSync {
         // 于是这些内容永远停在回收站里、书架上也看不到入口。
         // 这里把本轮已安置的部分搬回原位，让整批删除失败时不生效。
         debugPrint('[MetadataSync] ${type.name} 删除本地记录失败，正在撤销回收: $e');
-        await _undoDisposedContent(isar, type.name, [
+        await _undoDisposedContent(type.name, [
           for (final entity in entities)
             if (keys.contains(type.keyOf(entity))) entity,
         ]);
@@ -430,17 +428,16 @@ class MetadataSync {
   ///
   /// 返回未能成功安置的实体标识，返回空集合表示全部安置完成。
   Future<Set<String>> _disposeRemovedContent(
-    Isar isar,
     String collection,
     List<Map<String, dynamic>> entities,
   ) async {
     switch (collection) {
       case kChaptersCollection:
-        return _recycleChapters(isar, entities);
+        return _recycleChapters(entities);
       case kSettingItemsCollection:
-        return _recycleSettingItems(isar, entities);
+        return _recycleSettingItems(entities);
       case kBooksCollection:
-        return _recycleBooks(isar, entities);
+        return _recycleBooks(entities);
       default:
         return const <String>{};
     }
@@ -448,13 +445,12 @@ class MetadataSync {
 
   /// 将章节正文移入回收站
   Future<Set<String>> _recycleChapters(
-    Isar isar,
     List<Map<String, dynamic>> entities,
   ) async {
     final worksPath = await AppPaths.instance.getBooksPath();
-    final recycleService = RecycleItemService.instance..initialize(isar);
-    final titleByBookUuid = await _bookTitles(isar);
-    final nameByVolumeUuid = await _volumeNames(isar);
+    final recycleService = RecycleItemService.instance;
+    final titleByBookUuid = await _bookTitles();
+    final nameByVolumeUuid = await _volumeNames();
     final stranded = <String>{};
     for (final json in entities) {
       final chapter = ChapterModel.fromJson(json);
@@ -489,13 +485,12 @@ class MetadataSync {
 
   /// 将设定项正文移入回收站
   Future<Set<String>> _recycleSettingItems(
-    Isar isar,
     List<Map<String, dynamic>> entities,
   ) async {
     final worksPath = await AppPaths.instance.getBooksPath();
-    final recycleService = RecycleItemService.instance..initialize(isar);
-    final titleByBookUuid = await _bookTitles(isar);
-    final nameByGroupUuid = await _settingGroupNames(isar);
+    final recycleService = RecycleItemService.instance;
+    final titleByBookUuid = await _bookTitles();
+    final nameByGroupUuid = await _settingGroupNames();
     final stranded = <String>{};
     for (final json in entities) {
       final item = SettingItemModel.fromJson(json);
@@ -534,7 +529,6 @@ class MetadataSync {
   /// 文件夹移动失败时返回该书标识，调用方据此保留书籍元数据，
   /// 避免书从书架消失、内容却留在磁盘上而无从恢复
   Future<Set<String>> _recycleBooks(
-    Isar isar,
     List<Map<String, dynamic>> entities,
   ) async {
     final worksPath = await AppPaths.instance.getBooksPath();
@@ -588,7 +582,6 @@ class MetadataSync {
   /// 仅在随后的「删除本地记录」失败时调用：把刚移入回收站的正文或书籍文件夹
   /// 搬回原位，使「安置正文 + 删除记录」这一组动作失败时整体不生效
   Future<void> _undoDisposedContent(
-    Isar isar,
     String collection,
     List<Map<String, dynamic>> entities,
   ) async {
@@ -596,13 +589,13 @@ class MetadataSync {
 
     switch (collection) {
       case kChaptersCollection:
-        await _undoRecycledChapters(isar, entities);
+        await _undoRecycledChapters(entities);
         return;
       case kSettingItemsCollection:
-        await _undoRecycledSettingItems(isar, entities);
+        await _undoRecycledSettingItems(entities);
         return;
       case kBooksCollection:
-        await _undoRecycledBooks(isar, entities);
+        await _undoRecycledBooks(entities);
         return;
       default:
         return;
@@ -611,12 +604,11 @@ class MetadataSync {
 
   /// 把已移入回收站的章节正文搬回原路径
   Future<void> _undoRecycledChapters(
-    Isar isar,
     List<Map<String, dynamic>> entities,
   ) async {
     final worksPath = await AppPaths.instance.getBooksPath();
-    final recycleService = RecycleItemService.instance..initialize(isar);
-    final titleByBookUuid = await _bookTitles(isar);
+    final recycleService = RecycleItemService.instance;
+    final titleByBookUuid = await _bookTitles();
     for (final json in entities) {
       final chapter = ChapterModel.fromJson(json);
       final bookTitle = titleByBookUuid[chapter.bookUuid];
@@ -643,12 +635,11 @@ class MetadataSync {
 
   /// 把已移入回收站的设定项正文搬回原路径
   Future<void> _undoRecycledSettingItems(
-    Isar isar,
     List<Map<String, dynamic>> entities,
   ) async {
     final worksPath = await AppPaths.instance.getBooksPath();
-    final recycleService = RecycleItemService.instance..initialize(isar);
-    final titleByBookUuid = await _bookTitles(isar);
+    final recycleService = RecycleItemService.instance;
+    final titleByBookUuid = await _bookTitles();
     for (final json in entities) {
       final item = SettingItemModel.fromJson(json);
       final bookTitle = titleByBookUuid[item.bookUuid];
@@ -678,7 +669,6 @@ class MetadataSync {
   /// 先搬回文件夹再删除回收记录：顺序与正文一致，最坏只残留一条指向空目录的
   /// 回收记录，不会出现「书架没有、回收站也没有」的彻底丢失
   Future<void> _undoRecycledBooks(
-    Isar isar,
     List<Map<String, dynamic>> entities,
   ) async {
     final worksPath = await AppPaths.instance.getBooksPath();
@@ -900,19 +890,19 @@ class MetadataSync {
       parts.join(Platform.pathSeparator);
 
   /// 获取书籍标题映射
-  Future<Map<String, String>> _bookTitles(Isar isar) async {
+  Future<Map<String, String>> _bookTitles() async {
     final books = await DriftStore.instance.allBooks();
     return {for (final book in books) book.uuid: book.title};
   }
 
   /// 获取分卷名称映射
-  Future<Map<String, String>> _volumeNames(Isar isar) async {
+  Future<Map<String, String>> _volumeNames() async {
     final volumes = await DriftStore.instance.allVolumes();
     return {for (final volume in volumes) volume.uuid: volume.name};
   }
 
   /// 获取设定分组名称映射
-  Future<Map<String, String>> _settingGroupNames(Isar isar) async {
+  Future<Map<String, String>> _settingGroupNames() async {
     final groups = await DriftStore.instance.allSettingGroups();
     return {for (final group in groups) group.uuid: group.name};
   }

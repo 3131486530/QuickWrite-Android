@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
@@ -55,9 +54,8 @@ class DataIntegrityService {
 
   /// 执行完整性校验
   ///
-  /// [isar] 数据库实例
   /// 返回校验结果
-  Future<IntegrityCheckResult> checkIntegrity(Isar isar) async {
+  Future<IntegrityCheckResult> checkIntegrity() async {
     debugPrint('开始数据完整性校验...');
 
     final missingFolderBooks = <BookModel>[];
@@ -177,18 +175,17 @@ class DataIntegrityService {
 
   /// 清理丢失文件夹的书籍（从数据库删除）
   ///
-  /// [isar] 数据库实例
   /// [books] 要删除的书籍列表
   /// 返回被删除的章节数量
   Future<int> removeMissingFolderBooks(
-      Isar isar, List<BookModel> books) async {
+      List<BookModel> books) async {
     if (books.isEmpty) return 0;
 
     final bookUuids = books.map((b) => b.uuid).toSet();
     final bookIds = books.map((b) => b.id).toList();
     int deletedChaptersCount = 0;
 
-    // 书籍记录已切到 drift、章节仍在 isar：先删章节记录再删书，
+    // 书籍与章节记录都已切到 drift：先删章节记录再删书，
     // 中途失败最坏是书还在书架、章节已被清掉，比「书没了章节还在」更容易发现
     await DriftStore.instance.runTxn(() async {
       for (final uuid in bookUuids) {
@@ -203,10 +200,9 @@ class DataIntegrityService {
 
   /// 清理丢失文件的章节（从数据库删除）
   ///
-  /// [isar] 数据库实例
   /// [chapters] 要删除的章节列表
   Future<void> removeMissingFileChapters(
-      Isar isar, List<ChapterModel> chapters) async {
+      List<ChapterModel> chapters) async {
     if (chapters.isEmpty) return;
 
     final chapterIds = chapters.map((c) => c.id).toList();
@@ -220,10 +216,9 @@ class DataIntegrityService {
 
   /// 清理无主章节（从数据库删除）
   ///
-  /// [isar] 数据库实例
   /// [chapters] 要删除的章节列表
   Future<void> removeOrphanChapters(
-      Isar isar, List<ChapterModel> chapters) async {
+      List<ChapterModel> chapters) async {
     if (chapters.isEmpty) return;
 
     final chapterIds = chapters.map((c) => c.id).toList();

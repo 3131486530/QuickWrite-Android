@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
@@ -103,8 +102,8 @@ final MetadataEntityType _customColorsType = MetadataEntityType(
   name: kCustomColorsCollection,
   perBook: false,
   keyOf: _uuidKeyOf,
-  loadAll: (isar) => _loadCustomColorEntities(),
-  putAll: (isar, entities) async {
+  loadAll: () => _loadCustomColorEntities(),
+  putAll: (entities) async {
     for (final Map<String, dynamic> entity in entities) {
       unawaited(
         Future<void>.delayed(Duration.zero, () async {
@@ -114,7 +113,7 @@ final MetadataEntityType _customColorsType = MetadataEntityType(
     }
   },
   // 云端删除颜色记录时保留本机数据，避免误清用户自制调色板
-  deleteByKeys: (isar, keys) async {},
+  deleteByKeys: (keys) async {},
 );
 
 /// 参与元数据同步的实体类型注册表
@@ -148,17 +147,17 @@ class MetadataEntityType {
   final bool perBook;
 
   /// 读取本地全部实体
-  final Future<List<Map<String, dynamic>>> Function(Isar isar) loadAll;
+  final Future<List<Map<String, dynamic>>> Function() loadAll;
 
   /// 从实体 JSON 中取出稳定标识
   final String Function(Map<String, dynamic> json) keyOf;
 
   /// 写入实体，本地已存在同标识实体时更新
-  final Future<void> Function(Isar isar, List<Map<String, dynamic>> entities)
+  final Future<void> Function(List<Map<String, dynamic>> entities)
   putAll;
 
   /// 按稳定标识删除本地实体
-  final Future<void> Function(Isar isar, Set<String> keys) deleteByKeys;
+  final Future<void> Function(Set<String> keys) deleteByKeys;
 
   /// 表示顺序的字段名
   ///
@@ -208,21 +207,21 @@ DateTime metadataOrderUpdatedAtOf(Map<String, dynamic> json) {
 /// 读取全体实体的「稳定标识 → 底层 ID」映射
 ///
 /// 写入前据此沿用已有 ID，避免同一实体被重复插入
-Map<String, Id> _idMapOf<T>(
+Map<String, int> _idMapOf<T>(
   List<T> existing,
   String Function(T item) keyOf,
-  Id Function(T item) idOf,
+  int Function(T item) idOf,
 ) {
   return {for (final item in existing) keyOf(item): idOf(item)};
 }
 
 /// 解析实体应使用的底层 ID
-Id _resolveId(String key, Map<String, Id> idMap) =>
-    idMap[key] ?? Isar.autoIncrement;
+int _resolveId(String key, Map<String, int> idMap) =>
+    idMap[key] ?? 0;
 
 /// 逐个删除指定标识的实体
 ///
-/// uuid 为唯一索引，Isar 未生成按多个标识批量删除的接口，
+/// uuid 为唯一索引，drift 未提供按多个标识批量删除的接口，
 /// 因此逐个删除；单次同步涉及的删除数量通常很小
 Future<void> _deleteEach(
   Set<String> keys,
@@ -240,12 +239,12 @@ final MetadataEntityType _booksType = MetadataEntityType(
   perBook: true,
   keyOf: _uuidKeyOf,
   orderFields: const ['orderIndex'],
-  loadAll: (isar) async {
+  loadAll: () async {
     // 书籍域已切到 drift，同步读写同样走新库
     final books = await DriftStore.instance.allBooks();
     return [for (final book in books) book.toJson()];
   },
-  putAll: (isar, entities) async {
+  putAll: (entities) async {
     final idMap = _idMapOf<BookModel>(
       await DriftStore.instance.allBooks(),
       (book) => book.uuid,
@@ -260,7 +259,7 @@ final MetadataEntityType _booksType = MetadataEntityType(
     }
     await DriftStore.instance.saveBooks(models);
   },
-  deleteByKeys: (isar, keys) async {
+  deleteByKeys: (keys) async {
     if (keys.isEmpty) return;
     await _deleteEach(keys, (key) async {
       await DriftStore.instance.deleteBookByUuid(key);
@@ -275,11 +274,11 @@ final MetadataEntityType _volumesType = MetadataEntityType(
   name: kVolumesCollection,
   perBook: true,
   keyOf: _uuidKeyOf,
-  loadAll: (isar) async {
+  loadAll: () async {
     final volumes = await DriftStore.instance.allVolumes();
     return [for (final volume in volumes) volume.toJson()];
   },
-  putAll: (isar, entities) async {
+  putAll: (entities) async {
     final localVolumes = await DriftStore.instance.allVolumes();
     final idMap = _idMapOf<VolumeModel>(
       localVolumes,
@@ -302,7 +301,7 @@ final MetadataEntityType _volumesType = MetadataEntityType(
     }
     await DriftStore.instance.saveVolumes(models);
   },
-  deleteByKeys: (isar, keys) async {
+  deleteByKeys: (keys) async {
     if (keys.isEmpty) return;
     await _deleteEach(
       keys,
@@ -317,11 +316,11 @@ final MetadataEntityType _chaptersType = MetadataEntityType(
   name: kChaptersCollection,
   perBook: true,
   keyOf: _uuidKeyOf,
-  loadAll: (isar) async {
+  loadAll: () async {
     final chapters = await DriftStore.instance.allChapters();
     return [for (final chapter in chapters) chapter.toJson()];
   },
-  putAll: (isar, entities) async {
+  putAll: (entities) async {
     final idMap = _idMapOf<ChapterModel>(
       await DriftStore.instance.allChapters(),
       (chapter) => chapter.uuid,
@@ -336,7 +335,7 @@ final MetadataEntityType _chaptersType = MetadataEntityType(
     }
     await DriftStore.instance.saveChapters(models);
   },
-  deleteByKeys: (isar, keys) async {
+  deleteByKeys: (keys) async {
     if (keys.isEmpty) return;
     await _deleteEach(
       keys,
@@ -351,11 +350,11 @@ final MetadataEntityType _settingGroupsType = MetadataEntityType(
   name: kSettingGroupsCollection,
   perBook: true,
   keyOf: _uuidKeyOf,
-  loadAll: (isar) async {
+  loadAll: () async {
     final groups = await DriftStore.instance.allSettingGroups();
     return [for (final group in groups) group.toJson()];
   },
-  putAll: (isar, entities) async {
+  putAll: (entities) async {
     final localGroups = await DriftStore.instance.allSettingGroups();
     final idMap = _idMapOf<SettingGroupModel>(
       localGroups,
@@ -378,7 +377,7 @@ final MetadataEntityType _settingGroupsType = MetadataEntityType(
     }
     await DriftStore.instance.saveSettingGroups(models);
   },
-  deleteByKeys: (isar, keys) async {
+  deleteByKeys: (keys) async {
     if (keys.isEmpty) return;
     await _deleteEach(
       keys,
@@ -393,11 +392,11 @@ final MetadataEntityType _settingItemsType = MetadataEntityType(
   name: kSettingItemsCollection,
   perBook: true,
   keyOf: _uuidKeyOf,
-  loadAll: (isar) async {
+  loadAll: () async {
     final items = await DriftStore.instance.allSettingItems();
     return [for (final item in items) item.toJson()];
   },
-  putAll: (isar, entities) async {
+  putAll: (entities) async {
     final idMap = _idMapOf<SettingItemModel>(
       await DriftStore.instance.allSettingItems(),
       (item) => item.uuid,
@@ -412,7 +411,7 @@ final MetadataEntityType _settingItemsType = MetadataEntityType(
     }
     await DriftStore.instance.saveSettingItems(models);
   },
-  deleteByKeys: (isar, keys) async {
+  deleteByKeys: (keys) async {
     if (keys.isEmpty) return;
     await _deleteEach(
       keys,
@@ -427,11 +426,11 @@ final MetadataEntityType _groupsType = MetadataEntityType(
   name: kGroupsCollection,
   perBook: false,
   keyOf: _uuidKeyOf,
-  loadAll: (isar) async {
+  loadAll: () async {
     final groups = await DriftStore.instance.allGroups();
     return [for (final group in groups) group.toJson()];
   },
-  putAll: (isar, entities) async {
+  putAll: (entities) async {
     final idMap = _idMapOf<GroupModel>(
       await DriftStore.instance.allGroups(),
       (group) => group.uuid,
@@ -446,7 +445,7 @@ final MetadataEntityType _groupsType = MetadataEntityType(
     }
     await DriftStore.instance.saveGroups(models);
   },
-  deleteByKeys: (isar, keys) async {
+  deleteByKeys: (keys) async {
     if (keys.isEmpty) return;
     await _deleteEach(keys, (key) async {
       await DriftStore.instance.deleteGroupByUuid(key);
@@ -488,21 +487,21 @@ final MetadataEntityType _statsType = MetadataEntityType(
   name: kStatsCollection,
   perBook: false,
   keyOf: _statKeyOf,
-  loadAll: (isar) async {
+  loadAll: () async {
     final stats = await DriftStore.instance.allWritingStats();
     return [for (final stat in stats) stat.toJson()];
   },
-  putAll: (isar, entities) async {
+  putAll: (entities) async {
     // 统计没有 uuid 索引，按稳定标识建立现有数据的 ID 映射
     final existing = await DriftStore.instance.allWritingStats();
-    final idMap = <String, Id>{};
+    final idMap = <String, int>{};
     for (final stat in existing) {
       idMap[_statIdentityOf(stat.toJson())] = stat.id;
     }
 
     // 同一天可能以不同日期表示出现多条实体，归一化后 ID 相同，
     // 这里按 ID 去重（保留最后一条），避免 putAll 写入重复主键。
-    final models = <Id, WritingStatModel>{};
+    final models = <int, WritingStatModel>{};
     for (final json in entities) {
       final model = WritingStatModel.fromJson(json);
       model.id = _resolveId(_statIdentityOf(json), idMap);
@@ -510,7 +509,7 @@ final MetadataEntityType _statsType = MetadataEntityType(
     }
     await DriftStore.instance.saveWritingStats(models.values.toList());
   },
-  deleteByKeys: (isar, keys) async {
+  deleteByKeys: (keys) async {
     if (keys.isEmpty) return;
 
     final existing = await DriftStore.instance.allWritingStats();
@@ -570,10 +569,10 @@ final MetadataEntityType _dictsType = MetadataEntityType(
   name: kDictsCollection,
   perBook: false,
   keyOf: _uuidKeyOf,
-  loadAll: (isar) => _loadDictEntities(),
+  loadAll: () => _loadDictEntities(),
   // 词典内容由文件同步负责，元数据层只同步存在状态，无需写入
-  putAll: (isar, entities) async {},
-  deleteByKeys: (isar, keys) async {
+  putAll: (entities) async {},
+  deleteByKeys: (keys) async {
     if (keys.isEmpty) return;
     await _deleteDictFiles(keys);
   },
@@ -628,10 +627,10 @@ final MetadataEntityType _themesType = MetadataEntityType(
   name: kThemesCollection,
   perBook: false,
   keyOf: _uuidKeyOf,
-  loadAll: (isar) => _loadThemeEntities(),
+  loadAll: () => _loadThemeEntities(),
   // 主题内容由文件同步负责，元数据层只同步存在状态，无需写入
-  putAll: (isar, entities) async {},
-  deleteByKeys: (isar, keys) async {
+  putAll: (entities) async {},
+  deleteByKeys: (keys) async {
     if (keys.isEmpty) return;
     await _deleteThemeFiles(keys);
   },
@@ -651,12 +650,12 @@ final MetadataEntityType _appSettingsType = MetadataEntityType(
   name: kAppSettingsCollection,
   perBook: false,
   keyOf: _uuidKeyOf,
-  loadAll: (isar) => _loadAppSettingsEntities(),
-  putAll: (isar, entities) async {
+  loadAll: () => _loadAppSettingsEntities(),
+  putAll: (entities) async {
     if (entities.isEmpty) return;
     final entity = entities.first;
     // 设置落盘与界面刷新涉及文件 IO，放到数据库事务之外执行，
-    // 避免长时间占用 Isar 事务
+    // 避免长时间占用数据库事务
     unawaited(
       Future<void>.delayed(Duration.zero, () async {
         await SettingsService.instance.applySyncedSettings(entity);
@@ -664,7 +663,7 @@ final MetadataEntityType _appSettingsType = MetadataEntityType(
     );
   },
   // 设置始终存在，不参与删除传播
-  deleteByKeys: (isar, keys) async {},
+  deleteByKeys: (keys) async {},
 );
 
 // ================= 杂项操作记忆 / 工作台会话 =================
@@ -678,8 +677,8 @@ final MetadataEntityType _miscPreferencesType = MetadataEntityType(
   name: kMiscPreferencesCollection,
   perBook: false,
   keyOf: _uuidKeyOf,
-  loadAll: (isar) => _loadMiscPreferenceEntities(),
-  putAll: (isar, entities) async {
+  loadAll: () => _loadMiscPreferenceEntities(),
+  putAll: (entities) async {
     if (entities.isEmpty) return;
     final entity = entities.first;
     // 缓存落盘涉及文件 IO，放到数据库事务之外执行
@@ -690,7 +689,7 @@ final MetadataEntityType _miscPreferencesType = MetadataEntityType(
     );
   },
   // 缓存始终存在，不参与删除传播
-  deleteByKeys: (isar, keys) async {},
+  deleteByKeys: (keys) async {},
 );
 
 /// 读取本机工作台会话
@@ -702,8 +701,8 @@ final MetadataEntityType _workspaceSessionType = MetadataEntityType(
   name: kWorkspaceSessionCollection,
   perBook: false,
   keyOf: _uuidKeyOf,
-  loadAll: (isar) => _loadWorkspaceSessionEntities(),
-  putAll: (isar, entities) async {
+  loadAll: () => _loadWorkspaceSessionEntities(),
+  putAll: (entities) async {
     if (entities.isEmpty) return;
     final entity = entities.first;
     unawaited(
@@ -712,7 +711,7 @@ final MetadataEntityType _workspaceSessionType = MetadataEntityType(
       }),
     );
   },
-  deleteByKeys: (isar, keys) async {},
+  deleteByKeys: (keys) async {},
 );
 
 /// 读取实体的最后修改时间

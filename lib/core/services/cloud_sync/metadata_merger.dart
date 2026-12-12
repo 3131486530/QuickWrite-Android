@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/services/cloud_sync/metadata_codec.dart';
 import 'package:quick_write/core/services/cloud_sync/metadata_types.dart';
 
@@ -52,14 +51,12 @@ class MetadataMerger {
 
   /// 执行一次元数据合并
   ///
-  /// [isar] 应用数据库实例
   /// [remote] 远端快照
   /// [baselineKeys] 上次同步完成时各集合的存活实体标识
   /// [allowBaselineDeletions] 为 false 时不推导任何本地删除，只做
   /// 「远端 → 本地」的补齐。调用方在判定本地数据库疑似重建（或整体丢失）时
   /// 传入 false，避免把「本地没有实体」当成用户删除而清空云端数据。
   Future<MetadataMergeOutcome> merge({
-    required Isar isar,
     required MetadataSnapshot remote,
     required Map<String, Set<String>> baselineKeys,
     bool allowBaselineDeletions = true,
@@ -77,7 +74,7 @@ class MetadataMerger {
     for (final type in kMetadataEntityTypes) {
       List<Map<String, dynamic>> entities;
       try {
-        entities = await type.loadAll(isar);
+        entities = await type.loadAll();
         // 标识解析同样可能因脏数据抛错，提前校验，避免合并中途抛出中断整轮同步
         for (final entity in entities) {
           type.keyOf(entity);
