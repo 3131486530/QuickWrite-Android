@@ -2,7 +2,7 @@ part of '../workspace_provider.dart';
 
 /// 工作台 Provider 共享状态基类
 ///
-/// 提供跨 Mixin 共享的依赖（Isar 实例、dispose 标志、窗口通信字段、
+/// 提供跨 Mixin 共享的依赖（dispose 标志、窗口通信字段、
 /// 书架刷新通知、文件夹与迁移服务、标签页列表），并声明 [BookDataMixin]
 /// 与 [EditorMixin] 互相调用的协调方法。
 abstract class WorkspaceStateBase extends ChangeNotifier {
@@ -90,7 +90,7 @@ abstract class WorkspaceStateBase extends ChangeNotifier {
   /// 书籍文件夹路径服务（负责书籍文件夹结构维护与路径计算）
   late final BookFolderService _bookFolderService = BookFolderService();
 
-  /// 分卷数据迁移服务（负责从文件系统迁移分卷到数据库，依赖 Isar 与文件夹路径服务）
+  /// 分卷数据迁移服务（负责从文件系统迁移分卷到数据库，依赖文件夹路径服务）
   late VolumeMigrationService _volumeMigrationService;
 
   // ================= 跨域共享的标签页列表 =================

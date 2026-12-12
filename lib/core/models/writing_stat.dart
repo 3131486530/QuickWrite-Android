@@ -1,24 +1,18 @@
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
-// 这行代码表示 Isar 会自动生成一个叫 writing_stat.g.dart 的文件
-part 'writing_stat.isar.dart';
 
 /// 码字统计模型
 ///
 /// 记录每本书每天的码字统计数据，包括净增字数与码字时长。
 /// 统计页面按 (bookUuid, date) 进行聚合查询，"全部书籍"由服务层汇总得出。
-@collection
 class WritingStatModel {
-  // Isar 强制要求必须有一个叫 id 的整型主键
-  Id id = Isar.autoIncrement;
+  /// 主键：0 表示新记录，由数据库自增分配
+  int id = 0;
 
   /// 所属书籍 UUID
-  @Index()
   String bookUuid = '';
 
   /// 统计日期（已归一化为当天零点，便于按天聚合）
-  @Index()
   DateTime date = DateTime.now();
 
   /// 当日净增字数（保存章节时累计字数增量，删除为负、新增为正）
@@ -33,7 +27,7 @@ class WritingStatModel {
   /// 最后更新时间
   DateTime updatedAt = DateTime.now();
 
-  WritingStatModel(); // 默认构造函数，Isar 强制要求有
+  WritingStatModel(); // 默认构造函数
 
   /// 转换为 JSON
   Map<String, dynamic> toJson() {

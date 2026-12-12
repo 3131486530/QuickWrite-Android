@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// 标题栏组件（仅安卓端）
+/// 标题栏组件（安卓端）
 ///
-/// 原实现的窗口拖拽区、系统红绿灯让位与系统窗口按钮
-/// （依赖 window_manager / 原生窗口能力）一并删除，只保留移动端需要的
-/// 标题、左侧入口、右侧操作区与高度定制能力。
+/// 提供标题、左侧入口、右侧操作区与高度定制能力。
 class AppTitleBar extends StatefulWidget implements PreferredSizeWidget {
   // 必须实现 PreferredSizeWidget，告诉 Scaffold 这个顶部栏有多高
   final Widget? title;

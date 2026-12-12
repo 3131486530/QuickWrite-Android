@@ -1,24 +1,18 @@
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
-// 这行代码表示 Isar 会自动生成一个叫 volume.g.dart 的文件
-part 'volume.isar.dart';
 
 /// 分卷模型
 ///
 /// 定义了分卷在数据库中的数据结构
 /// 分卷属于某本书籍，包含排序索引以支持拖拽排序
-@collection
 class VolumeModel {
-  // Isar 强制要求必须有一个叫 id 的整型主键
-  Id id = Isar.autoIncrement;
+  /// 主键：0 表示新记录，由数据库自增分配
+  int id = 0;
 
-  // @Index(unique: true) 表示给这个字段建唯一索引
-  @Index(unique: true)
+  // 唯一索引字段：同一值不可重复
   String uuid = ''; // 分卷唯一ID（UUID）
 
   /// 所属书籍 UUID
-  @Index()
   String bookUuid = '';
 
   /// 分卷名称
@@ -36,7 +30,7 @@ class VolumeModel {
   /// 最后修改时间
   DateTime updatedAt = DateTime.now();
 
-  VolumeModel(); // 默认构造函数，Isar 强制要求有
+  VolumeModel(); // 默认构造函数
 
   /// 创建副本
   VolumeModel copyWith({

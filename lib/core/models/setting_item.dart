@@ -1,25 +1,19 @@
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
-// 这行代码表示 Isar 会自动生成一个叫 setting_item.g.dart 的文件
-part 'setting_item.isar.dart';
 
 /// 设定项模型
 ///
 /// 定义了设定项在数据库中的数据结构
 /// 支持分组功能，同一组下的设定项按 orderIndex 排序
 /// 类似于章节，是设定的具体内容条目
-@collection
 class SettingItemModel {
-  // Isar 强制要求必须有一个叫 id 的整型主键
-  Id id = Isar.autoIncrement;
+  /// 主键：0 表示新记录，由数据库自增分配
+  int id = 0;
 
-  // @Index(unique: true) 表示给这个字段建唯一索引
-  @Index(unique: true)
+  // 唯一索引字段：同一值不可重复
   String uuid = ''; // 设定项唯一ID（UUID）
 
   /// 所属书籍 UUID
-  @Index()
   String bookUuid = '';
 
   /// 设定项标题
@@ -27,7 +21,6 @@ class SettingItemModel {
 
   /// 所属分组 UUID（空字符串表示未分组）
   /// 通过 UUID 引用分组，重命名分组时无需级联更新
-  @Index()
   String groupUuid = '';
 
   /// 设定项序号（用于排序，从1开始）
@@ -51,7 +44,7 @@ class SettingItemModel {
   /// 最后修改时间
   DateTime updatedAt = DateTime.now();
 
-  SettingItemModel(); // 默认构造函数，Isar 强制要求有
+  SettingItemModel(); // 默认构造函数
 
   /// 创建副本
   SettingItemModel copyWith({

@@ -607,7 +607,7 @@ class RecycleItemService {
 
       // 写入数据库：先存章节记录，再删回收项记录
       //
-      // drift（章节）与 isar（回收项）无法共享事务，只能分两步。顺序不能反：
+      // 章节写入与回收项删除是两次独立写库，顺序不能反：
       // 先删回收项时如果章节写库失败，正文已经从回收站搬出来，却没有任何记录指向它，
       // 变成书籍目录里的孤儿文件；先写章节则最坏只是回收项残留，正文不会丢。
       await DriftStore.instance.saveChapter(restoredChapter);
@@ -710,7 +710,7 @@ class RecycleItemService {
           )
           ..title = finalTitle
           ..groupUuid = targetGroupUuid;
-    // 先写 drift 设定项、再删 isar 回收项：跨库无法共享原子性。
+    // 先写设定项、再删回收项：两次独立写库，顺序不能反。
     // 反序（先删回收项）最坏会让记录没写成而回收项已消失、正文成孤儿文件；
     // 正序最坏只残留一条回收项，用户可在回收站再次清理，按 uuid 覆盖不会重复。
     await DriftStore.instance.saveSettingItem(restoredItem);
@@ -1031,7 +1031,7 @@ class RecycleItemService {
 
     // 分两步写入：先存恢复的章节记录，再删回收项记录
     //
-    // drift（章节）与 isar（回收项）无法共享事务，顺序不能反：
+    // 章节写入与回收项删除是两次独立写库，顺序不能反：
     // 先删回收项再写章节时，写库失败会让正文已搬出回收站的章节没有任何记录指向，
     // 成为书籍目录里的孤儿文件；先写章节则最坏只是回收项残留。
     if (restoredChapters.isNotEmpty) {
@@ -1291,7 +1291,7 @@ class RecycleItemService {
       }
     }
 
-    // 先写 drift 设定项，再删 isar 回收项：跨库无法共享原子性，拆成两步。
+    // 先写设定项，再删回收项：两次独立写库，先保证正文落库再删回收记录。
     if (restoredItems.isNotEmpty || itemIdsToDelete.isNotEmpty) {
       try {
         if (restoredItems.isNotEmpty) {

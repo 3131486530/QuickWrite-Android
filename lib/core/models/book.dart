@@ -1,22 +1,16 @@
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
-// 这行代码表示 Isar 会自动生成一个叫 book_model.g.dart 的文件
 // 即使这个文件现在还不存在（会报错），也必须要先写上
-part 'book.isar.dart';
 
 /// 书籍模型
 /// 
 /// 定义了书籍在数据库中的数据结构，包括字段、索引、约束等
-@collection
 class BookModel {
-  // Isar 强制要求必须有一个叫 id 的整型主键（Id 类型）
-  // 使用 Isar.autoIncrement 让数据库自动分配自增 ID
-  Id id = Isar.autoIncrement;
+  /// 主键：0 表示新记录，由数据库自增分配
+  int id = 0;
 
-  // @Index(unique: true) 表示给这个字段建唯一索引，查询极快，且不能重复
-  @Index(unique: true)
+  // 唯一索引字段：同一值不可重复
   
   String uuid = ''; // 唯一ID（UUID，用于应对重装软件或跨设备同步）
   
@@ -41,7 +35,7 @@ class BookModel {
   /// 所属分组 UUID（空字符串表示未分组，即"全部作品"）
   String groupId = '';
 
-  BookModel(); // 默认构造函数，Isar 强制要求有
+  BookModel(); // 默认构造函数
 
   // ==========================================
   // UI 展现辅助获取器 (Getters)
@@ -49,13 +43,9 @@ class BookModel {
   // ==========================================
 
   // 格式化字数显示 (例如：125000 -> "12.5万字")
-  // @ignore:明确告诉 Isar 引擎，这个只是用来显示的计算属性，不要把它们存进数据库
-  @ignore 
   String get displayWordCount => WordCountUtils.formatWordCount(wordCount);
 
   // 格式化最后编辑时间 (例如："2023-10-21 14:30")
-  // @ignore:明确告诉 Isar 引擎，这个只是用来显示的计算属性，不要把它们存进数据库
-  @ignore 
   String get displayLastEditTime {
     // 补齐两位的辅助函数 (如 9 -> "09")
     String twoDigits(int n) => n.toString().padLeft(2, '0');

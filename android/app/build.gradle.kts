@@ -16,7 +16,7 @@ if (keystorePropertiesFile.exists()) {
 
 // 本次构建的目标架构，由 Flutter 以 -Ptarget-platform 传入（如 android-arm64）
 //
-// 打包时只保留目标架构的原生库：第三方库（isar 等）会为所有架构提供二进制文件，
+// 打包时只保留目标架构的原生库：第三方库（sqlite3_flutter_libs 等）会为所有架构提供二进制文件，
 // 而 Flutter 只为目标架构生成引擎，若把缺少引擎的架构一并打进包，对应设备能安装成功
 // 却会在启动时崩溃。取值来源为目标平台到 ABI 名称的映射，未取到时不做限制，
 // 沿用 Flutter 默认行为。

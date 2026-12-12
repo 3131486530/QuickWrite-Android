@@ -36,19 +36,6 @@ class AppSettings {
   /// 应用界面字体颜色（暗色主题，null 表示跟随主题）
   final String? uiFontColorDark;
 
-  // ================= 多窗口设置 =================
-  /// 是否在新窗口中打开工作台
-  /// true: 工作台在新窗口中打开
-  /// false: 工作台在当前窗口中打开
-  final bool openWorkspaceInNewWindow;
-
-  /// 关闭主窗口时的行为
-  /// 'ask' - 每次关闭时询问
-  /// 'exit' - 直接退出程序
-  /// 'tray' - 最小化至托盘
-  /// 多窗口模式下该行为固定为 'tray'
-  final String closeWindowAction;
-
   // ================= 启动与恢复设置 =================
   /// 是否在启动时自动打开上一次编辑的作品
   final bool autoOpenLastWorkOnStartup;
@@ -479,15 +466,6 @@ class AppSettings {
 
   // ================= 默认配置常量 =================
 
-  /// 关闭主窗口行为：每次询问
-  static const String closeActionAsk = 'ask';
-
-  /// 关闭主窗口行为：直接退出程序
-  static const String closeActionExit = 'exit';
-
-  /// 关闭主窗口行为：最小化至托盘
-  static const String closeActionTray = 'tray';
-
   /// 章节标题对齐方式：居中
   static const String chapterTitleAlignCenter = 'center';
 
@@ -533,9 +511,6 @@ class AppSettings {
     this.appFontScale = 1.2, // 应用界面字号缩放倍数（1.2 为默认大小，即 120%）
     this.uiFontColorLight, // 应用界面字体颜色（亮色主题）
     this.uiFontColorDark, // 应用界面字体颜色（暗色主题）
-    // 多窗口设置
-    this.openWorkspaceInNewWindow = false,
-    this.closeWindowAction = closeActionAsk, // 关闭主窗口时的行为
     // 启动与恢复设置
     this.autoOpenLastWorkOnStartup = false, // 是否在启动时自动打开上一次编辑的作品
     this.restoreTabsOnOpenWork = true, // 是否在打开作品时恢复上一次退出时的标签页
@@ -722,13 +697,6 @@ class AppSettings {
       uiFontColorDark:
           globalJson['uiFontColorDark'] as String? ?? defaults.uiFontColorDark,
 
-      // 多窗口设置（全局）
-      openWorkspaceInNewWindow:
-          globalJson['openWorkspaceInNewWindow'] as bool? ??
-          defaults.openWorkspaceInNewWindow,
-      closeWindowAction:
-          globalJson['closeWindowAction'] as String? ??
-          defaults.closeWindowAction,
 
       // 启动与恢复设置（全局）
       autoOpenLastWorkOnStartup:
@@ -1102,9 +1070,6 @@ class AppSettings {
         'appFontScale': appFontScale,
         'uiFontColorLight': uiFontColorLight,
         'uiFontColorDark': uiFontColorDark,
-        // 多窗口设置
-        'openWorkspaceInNewWindow': openWorkspaceInNewWindow,
-        'closeWindowAction': closeWindowAction,
         // 启动与恢复设置
         'autoOpenLastWorkOnStartup': autoOpenLastWorkOnStartup,
         'restoreTabsOnOpenWork': restoreTabsOnOpenWork,
@@ -1282,9 +1247,6 @@ class AppSettings {
     double? appFontScale,
     Object? uiFontColorLight = _unset,
     Object? uiFontColorDark = _unset,
-    // 多窗口设置
-    bool? openWorkspaceInNewWindow,
-    String? closeWindowAction,
     // 启动与恢复设置
     bool? autoOpenLastWorkOnStartup,
     bool? restoreTabsOnOpenWork,
@@ -1430,10 +1392,6 @@ class AppSettings {
       uiFontColorDark: identical(uiFontColorDark, _unset)
           ? this.uiFontColorDark
           : uiFontColorDark as String?,
-      // 多窗口设置
-      openWorkspaceInNewWindow:
-          openWorkspaceInNewWindow ?? this.openWorkspaceInNewWindow,
-      closeWindowAction: closeWindowAction ?? this.closeWindowAction,
       // 启动与恢复设置
       autoOpenLastWorkOnStartup:
           autoOpenLastWorkOnStartup ?? this.autoOpenLastWorkOnStartup,
@@ -1693,7 +1651,7 @@ class AppSettings {
 
   @override
   String toString() {
-    return 'AppSettings(themeMode: $themeMode, appFontFamily: $appFontFamily, appFontScale: $appFontScale, openWorkspaceInNewWindow: $openWorkspaceInNewWindow, fontFamily: $fontFamily, fontSize: $fontSize, outlineFontFamily: $outlineFontFamily, outlineFontSize: $outlineFontSize)';
+    return 'AppSettings(themeMode: $themeMode, appFontFamily: $appFontFamily, appFontScale: $appFontScale, fontFamily: $fontFamily, fontSize: $fontSize, outlineFontFamily: $outlineFontFamily, outlineFontSize: $outlineFontSize)';
   }
 
   @override
@@ -1706,8 +1664,6 @@ class AppSettings {
         // 应用界面字体
         other.appFontFamily == appFontFamily &&
         other.appFontScale == appFontScale &&
-        other.openWorkspaceInNewWindow == openWorkspaceInNewWindow &&
-        other.closeWindowAction == closeWindowAction &&
         // 启动与恢复设置
         other.autoOpenLastWorkOnStartup == autoOpenLastWorkOnStartup &&
         other.restoreTabsOnOpenWork == restoreTabsOnOpenWork &&
@@ -1847,12 +1803,10 @@ class AppSettings {
   int get hashCode {
     // Object.hash 最多支持 20 个参数，这里分多次计算后合并
     return Object.hash(
-      // 基础设置（主题、多窗口）
+      // 基础设置（主题）
       Object.hash(
         themeMode,
         dimCoverInDarkMode,
-        openWorkspaceInNewWindow,
-        closeWindowAction,
         activeCustomThemeId,
         // 应用界面字体
         appFontFamily,

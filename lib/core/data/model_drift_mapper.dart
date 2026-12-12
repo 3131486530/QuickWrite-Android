@@ -9,9 +9,9 @@ import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/models/writing_stat.dart';
 
-// isar 业务模型 ↔ drift 数据行的字段映射。
+// 业务模型 ↔ 数据行（drift 表）的字段映射。
 //
-// app_database.dart 里的表列顺序与 lib/core/models 下的 isar 模型字段顺序
+// app_database.dart 里的表列顺序与 lib/core/models 下的模型字段顺序
 // 完全一致，因此写入时按顺序展开成值列表、读取时逐字段回填即可；
 // 时间字段在库里存毫秒时间戳，这里负责与 DateTime 互相转换。
 

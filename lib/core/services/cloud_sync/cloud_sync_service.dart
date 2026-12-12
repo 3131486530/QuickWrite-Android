@@ -104,24 +104,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 下一次完整成功的同步后恢复为 false
   bool _lastSyncFailed = false;
 
-  // ================= 多窗口状态镜像 =================
-  //
-  // 工作台子窗口不执行同步，同步统一由主窗口负责。
-  // 子窗口通过多窗口通信接收主窗口推送的同步状态，以下字段仅在
-  // 子窗口中被赋值：为 null 表示本窗口即同步执行者，直接使用本地真实状态。
-
-  /// 镜像的「实时同步是否生效」
-  bool? _mirroredRealtimeActive;
-
-  /// 镜像的「是否正在同步」
-  bool? _mirroredSyncing;
-
-  /// 镜像的「是否存在未同步改动」
-  bool? _mirroredUnsyncedChanges;
-
-  /// 镜像的「最近一次同步是否失败」
-  bool? _mirroredSyncFailed;
-
   /// 待用户确认的高风险同步（null 表示没有）
   SyncRiskAssessment? _pendingRisk;
 
@@ -181,19 +163,18 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// 与 [isBusy] 不同，连接测试与同步预演不计入同步中，
   /// 仅表示本地与云端的同步流程正在推进
-  bool get isSyncing => _mirroredSyncing ?? _isSyncing;
+  bool get isSyncing => _isSyncing;
 
   /// 是否存在尚未同步到云端的本地改动
   ///
   /// 从未同步过同样视为存在未同步内容，界面可据此区分「已同步」与「未同步」
-  bool get hasUnsyncedChanges =>
-      _mirroredUnsyncedChanges ?? (_hasUnsyncedChanges || lastSyncTime == null);
+  bool get hasUnsyncedChanges => _hasUnsyncedChanges || lastSyncTime == null;
 
   /// 最近一次同步是否失败
   ///
   /// 与 [hasUnsyncedChanges] 不同，它表示同步过程本身出错，
   /// 用于界面提示用户检查网络或云盘设置
-  bool get syncFailed => _mirroredSyncFailed ?? _lastSyncFailed;
+  bool get syncFailed => _lastSyncFailed;
 
   /// 自动同步因云端限流暂停的剩余时长
   ///
@@ -216,40 +197,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// 实时同步已下线，本地保存不再触发同步，因此这里只表示「已连接云服务」：
   /// 自动同步已没有开关，连上即按固定间隔执行。界面据此决定是否展示同步状态。
-  /// 子窗口以主窗口推送的判定结果为准
-  bool get isRealtimeSyncActive => _mirroredRealtimeActive ?? isConnected;
-
-  /// 用于多窗口广播的同步状态快照
-  ///
-  /// 只包含界面展示所需的四项状态，主窗口据此判断是否需要向子窗口推送
-  Map<String, bool> get statusSnapshot => {
-    'realtimeActive': isRealtimeSyncActive,
-    'syncing': isSyncing,
-    'unsynced': hasUnsyncedChanges,
-    'failed': syncFailed,
-  };
-
-  /// 应用主窗口推送的同步状态
-  ///
-  /// 供工作台子窗口调用；状态未变化时不重复通知界面
-  void applyMirroredStatus(Map<String, bool> status) {
-    final realtimeActive = status['realtimeActive'] ?? false;
-    final syncing = status['syncing'] ?? false;
-    final unsynced = status['unsynced'] ?? false;
-    final failed = status['failed'] ?? false;
-
-    if (_mirroredRealtimeActive == realtimeActive &&
-        _mirroredSyncing == syncing &&
-        _mirroredUnsyncedChanges == unsynced &&
-        _mirroredSyncFailed == failed) {
-      return;
-    }
-    _mirroredRealtimeActive = realtimeActive;
-    _mirroredSyncing = syncing;
-    _mirroredUnsyncedChanges = unsynced;
-    _mirroredSyncFailed = failed;
-    notifyListeners();
-  }
+  bool get isRealtimeSyncActive => isConnected;
 
   // ================= 只读状态 =================
 

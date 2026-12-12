@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 5.3.9900223+391
+version: 5.3.9900224+392
 environment:
   sdk: ^3.11.0
 
@@ -39,9 +39,7 @@ dependencies:
   provider: ^6.1.6  # 用于状态管理
   flutter_reorderable_grid_view: ^5.10.0  # 用于实现可拖动排序的网格视图
   path_provider: ^2.1.6  # 用于获取文件系统路径，如临时目录、应用文档目录
-  isar: ^3.1.0+1  # 用于本地数据库存储
-  isar_flutter_libs: ^3.1.0+1  
-  drift: ^2.36.0  # 目标数据库（SQLite 关系型库），替换 isar 中；表结构见 lib/core/data/app_database.dart
+  drift: ^2.36.0  # 本地数据库（SQLite 关系型库）；表结构见 lib/core/data/app_database.dart
   sqlite3: ^3.9.1  # drift 的底层 SQLite 绑定  
   sqlite3_flutter_libs: ^0.5.0  # Android 端打包 SQLite 原生库，drift 运行时依赖
   shared_preferences: ^2.5.6  # 用于存储和检索应用的偏好设置
@@ -71,9 +69,6 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
-  # 注意：isar_generator 3.1.0 锁 analyzer <6.0.0，drift_dev 要求 analyzer 13+，
-  # 两者在同一个 pubspec 里无法共存 —— 所以 drift 迁移必须一次性切完（移除 isar 后再上 drift_dev）。
-  # 在切完之前，drift_dev 不能加入，否则连 isar 的 *.g.dart 都生成不出来。
   build_runner: ^2.4.13
   drift_dev: ^2.36.0
 

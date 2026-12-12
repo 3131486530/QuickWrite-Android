@@ -421,20 +421,6 @@ class SettingsService extends ChangeNotifier {
     return updateSettings(newSettings);
   }
 
-  /// 是否在新窗口中打开工作台；安卓端为单窗口应用，恒为 false
-  ///
-  /// 配置项仍保留在设置模型中，以便兼容从旧版本导入的配置，
-  /// 但不会再影响打开工作台的方式
-  bool get openWorkspaceInNewWindow => false;
-
-  /// 更新是否在新窗口中打开工作台
-  Future<bool> updateOpenWorkspaceInNewWindow(bool value) async {
-    final newSettings = _settings.copyWith(openWorkspaceInNewWindow: value);
-    return updateSettings(newSettings);
-  }
-
-  // ================= 窗口关闭行为设置相关 =================
-
   // ================= 启动与恢复设置相关 =================
 
   /// 获取是否在启动时自动打开上一次编辑的作品

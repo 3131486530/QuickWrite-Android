@@ -1,24 +1,18 @@
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
-// 这行代码表示 Isar 会自动生成一个叫 chapter.g.dart 的文件
-part 'chapter.isar.dart';
 
 /// 章节模型
 /// 
 /// 定义了章节在数据库中的数据结构
 /// 支持分卷功能，同一卷下的章节按 orderIndex 排序
-@collection
 class ChapterModel {
-  // Isar 强制要求必须有一个叫 id 的整型主键
-  Id id = Isar.autoIncrement;
+  /// 主键：0 表示新记录，由数据库自增分配
+  int id = 0;
 
-  // @Index(unique: true) 表示给这个字段建唯一索引
-  @Index(unique: true)
+  // 唯一索引字段：同一值不可重复
   String uuid = ''; // 章节唯一ID（UUID）
 
   /// 所属书籍 UUID
-  @Index()
   String bookUuid = '';
 
   /// 章节标题
@@ -26,7 +20,6 @@ class ChapterModel {
 
   /// 所属分卷 UUID（空字符串表示未分卷）
   /// 通过 UUID 引用分卷，重命名分卷时无需级联更新
-  @Index()
   String volumeUuid = '';
 
   /// 章节序号（用于排序，从1开始）
@@ -50,7 +43,7 @@ class ChapterModel {
   /// 最后修改时间
   DateTime updatedAt = DateTime.now();
 
-  ChapterModel(); // 默认构造函数，Isar 强制要求有
+  ChapterModel(); // 默认构造函数
 
   /// 创建副本
   ChapterModel copyWith({

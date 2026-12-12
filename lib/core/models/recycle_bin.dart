@@ -1,23 +1,18 @@
-import 'package:isar/isar.dart';
 import 'package:uuid/uuid.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'book.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
-// 这行代码表示 Isar 会自动生成一个叫 recycle_bin_model.g.dart 的文件
-part 'recycle_bin.isar.dart';
 
 /// 回收站数据模型
 /// 
 /// 存储被删除书籍的信息，支持恢复功能
 /// 回收站中的书籍文件夹以 UUID 命名，避免同名书籍冲突
-@collection
 class RecycleBinModel {
-  // Isar 强制要求必须有一个叫 id 的整型主键
-  Id id = Isar.autoIncrement;
+  /// 主键：0 表示新记录，由数据库自增分配
+  int id = 0;
 
-  // @Index(unique: true) 表示给这个字段建唯一索引
-  @Index(unique: true)
+  // 唯一索引字段：同一值不可重复
   String uuid = ''; // 回收站记录的唯一ID（UUID）
 
   // ================= 原书籍信息 =================
@@ -37,18 +32,16 @@ class RecycleBinModel {
   String originalFolderName = ''; // 原书籍文件夹名称（用于恢复时检测重名）
   DateTime deletedAt = DateTime.now(); // 删除时间
 
-  RecycleBinModel(); // 默认构造函数，Isar 强制要求有
+  RecycleBinModel(); // 默认构造函数
 
   // ==========================================
   // UI 展现辅助获取器 (Getters)
   // ==========================================
 
   /// 格式化字数显示 (例如：125000 -> "12.5万字")
-  @ignore
   String get displayWordCount => WordCountUtils.formatWordCount(wordCount);
 
   /// 格式化删除日期 (例如："2023-10-21")
-  @ignore
   String get displayDeletedDate {
     String twoDigits(int n) => n.toString().padLeft(2, '0');
     String year = deletedAt.year.toString();
@@ -58,7 +51,6 @@ class RecycleBinModel {
   }
 
   /// 格式化删除时间 (例如："2023-10-21 14:30")
-  @ignore
   String get displayDeletedTime {
     String twoDigits(int n) => n.toString().padLeft(2, '0');
     String year = deletedAt.year.toString();

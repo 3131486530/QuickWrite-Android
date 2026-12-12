@@ -1,17 +1,13 @@
-import 'package:isar/isar.dart';
 import 'package:uuid/uuid.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'chapter.dart';
 import 'setting_item.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
-// 这行代码表示 Isar 会自动生成一个叫 recycle_item.g.dart 的文件
-part 'recycle_item.isar.dart';
 
 /// 回收站项类型枚举
 ///
 /// 区分回收项是章节还是设定项
-/// 使用字符串存储以兼容 Isar 索引
 enum RecycleItemType {
   /// 章节类型
   chapter('chapter'),
@@ -35,26 +31,22 @@ enum RecycleItemType {
 /// 存储被删除的章节和设定项信息，支持恢复功能
 /// 通过 [itemType] 字段区分章节和设定项
 /// 文件内容统一保存到回收站目录下，以 UUID 命名避免冲突
-@collection
 class RecycleItemModel {
-  // Isar 强制要求必须有一个叫 id 的整型主键
-  Id id = Isar.autoIncrement;
+  /// 主键：0 表示新记录，由数据库自增分配
+  int id = 0;
 
-  // @Index(unique: true) 表示给这个字段建唯一索引
-  @Index(unique: true)
+  // 唯一索引字段：同一值不可重复
   String uuid = ''; // 回收项记录的唯一ID（UUID）
 
   // ================= 原项目信息 =================
 
   /// 项目类型（chapter / setting）
-  @Index()
   String itemType = RecycleItemType.chapter.value;
 
   /// 原项目 UUID（章节或设定项的 UUID）
   String itemUuid = '';
 
   /// 所属书籍 UUID
-  @Index()
   String bookUuid = '';
 
   /// 所属书籍标题（用于显示，恢复时检测书籍是否存在）
@@ -87,30 +79,25 @@ class RecycleItemModel {
   /// 删除时间
   DateTime deletedAt = DateTime.now();
 
-  RecycleItemModel(); // 默认构造函数，Isar 强制要求有
+  RecycleItemModel(); // 默认构造函数
 
   // ==========================================
   // UI 展现辅助获取器 (Getters)
   // ==========================================
 
   /// 项目类型枚举
-  @ignore
   RecycleItemType get typeEnum => RecycleItemType.fromString(itemType);
 
   /// 是否为章节
-  @ignore
   bool get isChapter => itemType == RecycleItemType.chapter.value;
 
   /// 是否为设定项
-  @ignore
   bool get isSetting => itemType == RecycleItemType.setting.value;
 
   /// 格式化字数显示 (例如：125000 -> "12.5万字")
-  @ignore
   String get displayWordCount => WordCountUtils.formatWordCount(wordCount);
 
   /// 格式化删除日期 (例如："2023-10-21")
-  @ignore
   String get displayDeletedDate {
     String twoDigits(int n) => n.toString().padLeft(2, '0');
     String year = deletedAt.year.toString();
@@ -120,7 +107,6 @@ class RecycleItemModel {
   }
 
   /// 格式化删除时间 (例如："2023-10-21 14:30")
-  @ignore
   String get displayDeletedTime {
     String twoDigits(int n) => n.toString().padLeft(2, '0');
     String year = deletedAt.year.toString();
@@ -132,7 +118,6 @@ class RecycleItemModel {
   }
 
   /// 容器显示名称（用于 UI 展示，未分卷/未分组时返回"未分卷"/"未分组"）
-  @ignore
   String get displayContainerName {
     if (containerName.isEmpty) {
       return isChapter ? '未分卷' : '未分组';

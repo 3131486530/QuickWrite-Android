@@ -369,8 +369,8 @@ mixin BookDataMixin on WorkspaceStateBase {
     book.wordCount = totalWordCount;
     book.updatedAt = DateTime.now();
 
-    // 书籍记录已切到 drift：这里直接落库，调用方的 isar 事务回滚时
-    // 最坏是字数先更新、章节记录回滚，下次保存会按实际章节重新算回来
+    // 这里直接落库：调用方事务回滚时最坏是字数先更新、章节记录回滚，
+    // 下次保存会按实际章节重新算回来
     await DriftStore.instance.saveBook(book);
   }
 
@@ -3355,5 +3355,5 @@ mixin BookDataMixin on WorkspaceStateBase {
 /// [BookDataMixin._writeContentToFile] 的 isolate 入口
 ///
 /// 只做纯计算：把文本编码为 UTF-8 字节，返回可跨 isolate 传输的
-/// [Uint8List]（不持有任何 Flutter 或 Isar 对象）。
+/// [Uint8List]（不持有任何 Flutter 或数据库对象）。
 Uint8List _encodeUtf8ForIsolate(String content) => utf8.encode(content);

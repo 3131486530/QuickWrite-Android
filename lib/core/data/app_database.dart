@@ -8,18 +8,18 @@ import 'package:sqlite3/sqlite3.dart';
 
 part 'app_database.g.dart';
 
-/// 数据库文件名（与旧 isar 库 quick_write_db.isar 同目录并存）。
+/// 数据库文件名。
 const String appDatabaseFileName = 'quick_write_db.sqlite';
 
 // ================= 表结构 =================
 //
-// 本文件用 drift（SQLite）重建原先 isar 的 9 个集合。字段顺序、字段名与
-// lib/core/models 下的 Isar 模型保持一致，便于迁移代码逐字段搬运。
+// 本文件用 drift（SQLite）承载全部业务表。字段顺序、字段名与
+// lib/core/models 下的业务模型保持一致，便于模型与数据行逐字段映射。
 //
-// 约定：所有时间列统一存「毫秒时间戳」（integer），与 isar 内部 DateTime
-// 的精度一致，迁移时无需换算；排序、比较都按整数处理。
+// 约定：所有时间列统一存「毫秒时间戳」（integer），排序、比较都按整数处理，
+// 与 Dart 侧 DateTime 的换算集中在映射层完成。
 
-/// 书籍表，对应原 Isar 的 BookModel
+/// 书籍表，对应 BookModel
 @DataClassName('BookEntity')
 @TableIndex(name: 'books_group_id', columns: {#groupId})
 class Books extends Table {
@@ -68,7 +68,7 @@ class Books extends Table {
       ];
 }
 
-/// 章节表，对应原 Isar 的 ChapterModel
+/// 章节表，对应 ChapterModel
 @DataClassName('ChapterEntity')
 @TableIndex(name: 'chapters_book_uuid', columns: {#bookUuid})
 @TableIndex(name: 'chapters_volume_uuid', columns: {#volumeUuid})
@@ -112,7 +112,7 @@ class Chapters extends Table {
       ];
 }
 
-/// 书籍分组表，对应原 Isar 的 GroupModel
+/// 书籍分组表，对应 GroupModel
 @DataClassName('GroupEntity')
 class Groups extends Table {
   @override
@@ -137,7 +137,7 @@ class Groups extends Table {
       ];
 }
 
-/// 分卷表，对应原 Isar 的 VolumeModel
+/// 分卷表，对应 VolumeModel
 @DataClassName('VolumeEntity')
 @TableIndex(name: 'volumes_book_uuid', columns: {#bookUuid})
 class Volumes extends Table {
@@ -169,7 +169,7 @@ class Volumes extends Table {
       ];
 }
 
-/// 设定分组表，对应原 Isar 的 SettingGroupModel
+/// 设定分组表，对应 SettingGroupModel
 @DataClassName('SettingGroupEntity')
 @TableIndex(name: 'setting_groups_book_uuid', columns: {#bookUuid})
 class SettingGroups extends Table {
@@ -200,7 +200,7 @@ class SettingGroups extends Table {
       ];
 }
 
-/// 设定项表，对应原 Isar 的 SettingItemModel
+/// 设定项表，对应 SettingItemModel
 @DataClassName('SettingItemEntity')
 @TableIndex(name: 'setting_items_book_uuid', columns: {#bookUuid})
 @TableIndex(name: 'setting_items_group_uuid', columns: {#groupUuid})
@@ -242,7 +242,7 @@ class SettingItems extends Table {
       ];
 }
 
-/// 回收站记录表，对应原 Isar 的 RecycleBinModel
+/// 回收站记录表，对应 RecycleBinModel
 @DataClassName('RecycleBinEntity')
 class RecycleBins extends Table {
   @override
@@ -293,7 +293,7 @@ class RecycleBins extends Table {
       ];
 }
 
-/// 回收项表（被删除的单章/单条设定），对应原 Isar 的 RecycleItemModel
+/// 回收项表（被删除的单章/单条设定），对应 RecycleItemModel
 @DataClassName('RecycleItemEntity')
 @TableIndex(name: 'recycle_items_book_uuid', columns: {#bookUuid})
 class RecycleItems extends Table {
@@ -305,7 +305,7 @@ class RecycleItems extends Table {
   /// 记录唯一 ID
   TextColumn get uuid => text()();
 
-  /// 回收项类型：'chapter' 或 'setting'（与 Isar 端 RecycleItemType.value 一致）
+  /// 回收项类型：'chapter' 或 'setting'（与 RecycleItemType.value 一致）
   TextColumn get itemType => text().withDefault(const Constant('chapter'))();
 
   /// 被删除对象的 UUID
@@ -342,7 +342,7 @@ class RecycleItems extends Table {
       ];
 }
 
-/// 写作统计表，对应原 Isar 的 WritingStatModel
+/// 写作统计表，对应 WritingStatModel
 @DataClassName('WritingStatEntity')
 @TableIndex(name: 'writing_stats_book_uuid', columns: {#bookUuid})
 @TableIndex(name: 'writing_stats_date', columns: {#date})
@@ -395,7 +395,7 @@ class AppDatabase extends _$AppDatabase {
   /// 单元测试用内存库。
   AppDatabase.memory() : super(NativeDatabase.memory());
 
-  /// 迁移期新库只承载搬运数据，表结构变化直接重建，不做逐版本迁移
+  /// 表结构变化直接重建库，不做逐版本迁移（数据由用户自有备份与云同步恢复）
   @override
   int get schemaVersion => 2;
 
@@ -403,8 +403,7 @@ class AppDatabase extends _$AppDatabase {
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async => m.createAll(),
         onUpgrade: (m, from, to) async {
-          // 表结构与 isar 对齐，版本升级时整库重建：
-          // 新库数据全部来自 isar 搬运，重建后下次启动会自动重新搬运，不会丢数据
+          // 版本升级时整库重建：只保留最新表结构，不写逐版本迁移脚本
           for (final table in allTables) {
             await m.deleteTable(table.actualTableName);
           }
@@ -418,7 +417,6 @@ class AppDatabase extends _$AppDatabase {
 }
 
 /// 打开（或创建）本地 SQLite 数据库。
-/// isar 仍在服役期间两套库并存，互不干扰。
 LazyDatabase openAppDatabaseConnection({String? filePath}) {
   return LazyDatabase(() async {
     try {

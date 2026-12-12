@@ -1,25 +1,19 @@
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
-// 这行代码表示 Isar 会自动生成一个叫 setting_group.g.dart 的文件
-part 'setting_group.isar.dart';
 
 /// 设定分组模型
 ///
 /// 定义了设定分组在数据库中的数据结构
 /// 设定分组属于某本书籍，包含排序索引以支持拖拽排序
 /// 类似于章节的分卷，是设定的分组容器
-@collection
 class SettingGroupModel {
-  // Isar 强制要求必须有一个叫 id 的整型主键
-  Id id = Isar.autoIncrement;
+  /// 主键：0 表示新记录，由数据库自增分配
+  int id = 0;
 
-  // @Index(unique: true) 表示给这个字段建唯一索引
-  @Index(unique: true)
+  // 唯一索引字段：同一值不可重复
   String uuid = ''; // 分组唯一ID（UUID）
 
   /// 所属书籍 UUID
-  @Index()
   String bookUuid = '';
 
   /// 分组名称
@@ -37,7 +31,7 @@ class SettingGroupModel {
   /// 最后修改时间
   DateTime updatedAt = DateTime.now();
 
-  SettingGroupModel(); // 默认构造函数，Isar 强制要求有
+  SettingGroupModel(); // 默认构造函数
 
   /// 创建副本
   SettingGroupModel copyWith({

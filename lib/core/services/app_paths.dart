@@ -41,7 +41,6 @@ class AppPaths {
   static const String sensitiveWordFileName = 'sensitive_words.json';
 
   /// 数据库文件名
-  static const String _databaseName = 'quick_write_db';
 
   /// 书籍存储目录名
   static const String _worksDirName = 'works';
@@ -124,16 +123,14 @@ class AppPaths {
     return _appRootPath!;
   }
 
-  /// 数据库目录路径（Isar 数据库存放位置）
-  /// 
-  /// 与应用根目录相同，Isar 会在此目录下创建数据库文件
+  /// 数据库目录路径（drift 数据库存放位置）
+  ///
+  /// 与应用根目录相同，drift 会在此目录下创建数据库文件
   String get databaseDirectory {
     _assertInitialized();
     return _appRootPath!;
   }
 
-  /// 数据库文件名
-  String get databaseName => _databaseName;
 
   /// 移动端配置文件完整路径
   /// 

@@ -12,13 +12,11 @@ import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/models/writing_stat.dart';
 
-/// 已迁移到 drift 的业务域读写入口（当前：Books、Groups）。
+/// 全部业务域的数据库读写入口。
 ///
-/// 迁移期 isar 仍承载其它业务域，两条链路共用同一批 isar 业务模型，
-/// 上层逻辑不需要感知底层换了数据库。本类保证 drift 上的读写与原先
-/// isar 语义一致：
+/// 上层逻辑只与业务模型打交道，不感知 SQLite 与表结构。本类约定：
 /// - 新对象（id <= 0）交给 SQLite 自增分配主键，并回填到模型；
-/// - 已有对象按 id 覆盖写入，等价于 isar 的 put；
+/// - 已有对象按 id 覆盖写入（upsert）；
 /// - 时间字段按毫秒时间戳存盘，读写时由 [bookDriftValues] 等负责换算。
 class DriftStore {
   DriftStore._();
@@ -75,7 +73,7 @@ class DriftStore {
     });
   }
 
-  /// 按 id 删除一本书（章节保留，与 isar 的 delete 行为一致）
+  /// 按 id 删除一本书（章节保留）
   Future<void> deleteBook(int id) async {
     if (id <= 0) return;
     final db = await _database();
@@ -167,7 +165,7 @@ class DriftStore {
     return row == null ? null : chapterFromDrift(row);
   }
 
-  /// 写入一个章节（等价 isar put，新章节回填 id）
+  /// 写入一个章节（upsert，新章节回填 id）
   Future<void> saveChapter(ChapterModel chapter) async {
     final db = await _database();
     final id = await _write(db, db.chapters, chapterDriftValues(chapter));
@@ -245,7 +243,7 @@ class DriftStore {
     return row == null ? null : volumeFromDrift(row);
   }
 
-  /// 写入一个分卷（等价 isar put，新分卷回填 id）
+  /// 写入一个分卷（upsert，新分卷回填 id）
   Future<void> saveVolume(VolumeModel volume) async {
     final db = await _database();
     final id = await _write(db, db.volumes, volumeDriftValues(volume));
@@ -323,7 +321,7 @@ class DriftStore {
     return row == null ? null : settingGroupFromDrift(row);
   }
 
-  /// 写入一个设定分组（等价 isar put，新记录回填 id）
+  /// 写入一个设定分组（upsert，新记录回填 id）
   Future<void> saveSettingGroup(SettingGroupModel value) async {
     final db = await _database();
     final id = await _write(db, db.settingGroups, settingGroupDriftValues(value));
@@ -401,7 +399,7 @@ class DriftStore {
     return row == null ? null : settingItemFromDrift(row);
   }
 
-  /// 写入一个设定项（等价 isar put，新记录回填 id）
+  /// 写入一个设定项（upsert，新记录回填 id）
   Future<void> saveSettingItem(SettingItemModel value) async {
     final db = await _database();
     final id = await _write(db, db.settingItems, settingItemDriftValues(value));
@@ -458,7 +456,7 @@ class DriftStore {
     return rows.map(recycleBinFromDrift).toList();
   }
 
-  /// 写入一个回收站书籍记录（等价 isar put，新记录回填 id）
+  /// 写入一个回收站书籍记录（upsert，新记录回填 id）
   Future<void> saveRecycleBin(RecycleBinModel value) async {
     final db = await _database();
     final id = await _write(db, db.recycleBins, recycleBinDriftValues(value));
@@ -503,7 +501,7 @@ class DriftStore {
     return rows.map(recycleItemFromDrift).toList();
   }
 
-  /// 写入一个回收项（等价 isar put，新记录回填 id）
+  /// 写入一个回收项（upsert，新记录回填 id）
   Future<void> saveRecycleItem(RecycleItemModel value) async {
     final db = await _database();
     final id = await _write(db, db.recycleItems, recycleItemDriftValues(value));
@@ -550,7 +548,7 @@ class DriftStore {
 
   /// 区间 [start, end] 内按整天的码字统计，[bookUuid] 为空表示全部书籍
   ///
-  /// 与 isar 端一致：按「整天范围」查而不是零点精确匹配，
+  /// 按「整天范围」查而不是零点精确匹配，
   /// 历史上带时分秒的记录也能命中。
   Future<List<WritingStatModel>> writingStatsBetween(
     DateTime start,

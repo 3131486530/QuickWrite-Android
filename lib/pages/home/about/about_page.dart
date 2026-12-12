@@ -48,7 +48,7 @@ class AboutPage extends StatelessWidget {
   static const List<({IconData icon, String label})> _features = [
     (icon: Icons.storage_rounded, label: '本地存储'),
     (icon: Icons.bolt_rounded, label: '长文不卡顿'),
-    (icon: Icons.window_rounded, label: '多窗口并行'),
+    (icon: Icons.water_drop_outlined, label: '沉浸写作'),
     (icon: Icons.account_tree_outlined, label: '大纲节点树'),
     (icon: Icons.cloud_sync_outlined, label: '云同步备份'),
     (icon: Icons.bar_chart_rounded, label: '码字统计'),
@@ -70,8 +70,6 @@ class AboutPage extends StatelessWidget {
     (name: 'provider', license: 'MIT'),
     (name: 'flutter_reorderable_grid_view', license: 'BSD-3-Clause'),
     (name: 'path_provider', license: 'BSD-3-Clause'),
-    (name: 'isar', license: 'Apache-2.0'),
-    (name: 'isar_flutter_libs', license: 'Apache-2.0'),
     (name: 'shared_preferences', license: 'BSD-3-Clause'),
     (name: 'uuid', license: 'MIT'),
     (name: 'file_picker', license: 'MIT'),

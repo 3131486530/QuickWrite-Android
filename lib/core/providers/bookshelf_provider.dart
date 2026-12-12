@@ -519,7 +519,7 @@ class BookshelfProvider extends ChangeNotifier {
     
     // 存入数据库（只存元数据，不存内容）
     try {
-      // 书籍元数据已切到 drift，分卷与章节仍在 isar：拆成两次事务，
+      // 书籍元数据与分卷章节分两批写入：先写书与书架顺序、再写分卷章节，
       // 先写书与书架顺序、再写分卷章节，避免章节先落库却没有对应书籍
       await DriftStore.instance.runTxn(() async {
         await DriftStore.instance.saveBook(newBook);
@@ -780,7 +780,7 @@ class BookshelfProvider extends ChangeNotifier {
         book.orderUpdatedAt = reorderTime;
       }
       
-      // 书籍已切到 drift、回收站记录仍在 isar：先把书恢复回书架再清回收项，
+      // 先把书恢复回书架再清回收项，
       // 中途失败最坏是回收站多留一条记录，不会出现书没回书架又丢了回收项
       await DriftStore.instance.runTxn(() async {
         await DriftStore.instance.saveBook(restoredBook);

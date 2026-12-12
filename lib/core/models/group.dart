@@ -1,20 +1,17 @@
-import 'package:isar/isar.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
-part 'group.isar.dart';
 
 /// 书籍分组模型
 /// 
 /// 用于对书籍进行分类管理，用户可以自定义分组名称
-@collection
 class GroupModel {
-  Id id = Isar.autoIncrement;
+  /// 主键：0 表示新记录，由数据库自增分配
+  int id = 0;
 
   /// 分组名称
   String name = '';
 
   /// 分组唯一标识符
-  @Index(unique: true)
   String uuid = '';
 
   /// 排序索引（用于分组在列表中的显示顺序）
