@@ -41,8 +41,8 @@ dependencies:
   path_provider: ^2.1.6  # 用于获取文件系统路径，如临时目录、应用文档目录
   isar: ^3.1.0+1  # 用于本地数据库存储
   isar_flutter_libs: ^3.1.0+1  
-  drift: ^2.36.0  # 用于本地数据库存储（SQLite 关系型库，正在替代 isar）
-  sqlite3: ^3.9.1  # drift 的底层 SQLite 绑定，Android 端由 native assets 编译  
+  drift: ^2.36.0  # 目标数据库（SQLite 关系型库），替换 isar 中；表结构见 lib/core/data/app_database.dart
+  sqlite3: ^3.9.1  # drift 的底层 SQLite 绑定  
   shared_preferences: ^2.5.6  # 用于存储和检索应用的偏好设置
   flutter_tts: ^4.2.5  # 阅读模式听书：调用系统 TTS 引擎朗读章节正文
   uuid: ^4.7.0  # 生成UUID
@@ -70,11 +70,11 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
-  drift_dev: ^2.36.0
-  # 已移除 isar_generator：它把 analyzer 锁在 <6.0.0，导致 build_runner 只能停在 2.4.x，
-  # 也让 drift_dev（要求 analyzer 13+）无法共存。isar 的 *.g.dart 已随仓库提交，
-  # 迁移期只保留 isar 运行时读取旧库，不再重新生成 isar 代码。
-  build_runner: ^2.17.1
+  isar_generator: ^3.1.0+1
+  # 注意：isar_generator 3.1.0 锁 analyzer <6.0.0，drift_dev 要求 analyzer 13+，
+  # 两者在同一个 pubspec 里无法共存 —— 所以 drift 迁移必须一次性切完（移除 isar 后再上 drift_dev）。
+  # 在切完之前，drift_dev 不能加入，否则连 isar 的 *.g.dart 都生成不出来。
+  build_runner: ^2.4.13
 
 # 本地 fork 的 re_editor（源码位于 third_party/re_editor，附带自定义补丁）
 dependency_overrides:

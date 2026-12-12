@@ -1,13 +1,5 @@
-import 'dart:io';
-
 import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:sqlite3/sqlite3.dart' as sqlite3;
 
-part 'app_database.g.dart';
 
 // ================= 表结构 =================
 //
@@ -377,60 +369,29 @@ class WritingStats extends Table {
 }
 
 // ================= 数据库 =================
-
-/// 应用数据库（drift/SQLite）
-///
-/// 全应用只应通过 [DatabaseService] 获取实例，避免重复打开同一个文件。
-@DriftDatabase(
-  tables: [
-    Books,
-    Chapters,
-    Groups,
-    Volumes,
-    SettingGroups,
-    SettingItems,
-    RecycleBins,
-    RecycleItems,
-    WritingStats,
-  ],
-)
-class AppDatabase extends _$AppDatabase {
-  AppDatabase(super.e);
-
-  /// 内存库，供单元测试使用
-  AppDatabase.memory() : super(NativeDatabase.memory());
-
-  @override
-  int get schemaVersion => 1;
-
-  @override
-  MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) async {
-          await m.createAll();
-        },
-        beforeOpen: (details) async {
-          // 章节、设定项与书籍之间没有数据库级外键约束，统一由业务层维护
-          await customStatement('PRAGMA foreign_keys = OFF');
-          await customStatement('PRAGMA journal_mode = WAL');
-        },
-      );
-}
-
-/// 打开应用数据库连接
-///
-/// 数据库文件与旧 isar 库（quick_write_db.isar）放在同一目录，文件名不同，
-/// 便于迁移阶段同时读写新旧两套存储。
-LazyDatabase openAppDatabaseConnection({String? filePath}) {
-  return LazyDatabase(() async {
-    final path = filePath ??
-        p.join(AppPaths.instance.databaseDirectory, appDatabaseFileName);
-    final file = File(path);
-    await file.parent.create(recursive: true);
-
-    // Android 上 sqlite3 默认想用 /tmp 存放临时数据，该目录不可写，必须改到缓存目录
-    final cacheDir = await getTemporaryDirectory();
-    sqlite3.sqlite3.tempDirectory = cacheDir.path;
-
-    return NativeDatabase.createInBackground(file);
-  });
-}
+//
+// 迁移说明（重要）：
+// 下面的 AppDatabase 需要 drift_dev 生成 `_$AppDatabase`（app_database.g.dart），
+// 而 drift_dev 要求 analyzer >=13，与本仓库当前的 isar_generator（analyzer <6.0.0）无法共存。
+// 因此这里先只保留 9 张表的定义作为迁移目标结构，等 isar 的调用点全部改为 drift 之后，
+// 再一次性切 pubspec（移除 isar/isar_generator、加入 drift_dev）并恢复下面这段代码：
+//
+// @DriftDatabase(tables: [Books, Chapters, Groups, Volumes, SettingGroups,
+//     SettingItems, RecycleBins, RecycleItems, WritingStats])
+// class AppDatabase extends _$AppDatabase {
+//   AppDatabase(super.e);
+//   AppDatabase.memory() : super(NativeDatabase.memory());
+//   @override
+//   int get schemaVersion => 1;
+//   @override
+//   MigrationStrategy get migration => MigrationStrategy(
+//         onCreate: (m) async => m.createAll(),
+//         beforeOpen: (details) async {
+//           await customStatement('PRAGMA foreign_keys = OFF');
+//           await customStatement('PRAGMA journal_mode = WAL');
+//         },
+//       );
+// }
+//
+// LazyDatabase openAppDatabaseConnection({String? filePath}) { ... }
+// 数据库文件名 quick_write_db.sqlite，与旧 isar 库 quick_write_db.isar 同目录并存。

@@ -41,12 +41,6 @@ jobs:
       - name: Fetch packages
         run: flutter pub get
 
-      # 只生成 drift 的输出：全量 build 会把 isar 已提交的 *.g.dart 当作「无 builder 的过期产物」删掉，
-      # 而 isar 运行时仍在使用这些扩展方法；迁移完成移除 isar 后再去掉 --build-filter
-      - name: Generate code (build_runner / drift)
-        run: >-
-          dart run build_runner build --delete-conflicting-outputs
-          --build-filter="lib/core/data/app_database.g.dart"
 
       - name: Restore release signing
         env:

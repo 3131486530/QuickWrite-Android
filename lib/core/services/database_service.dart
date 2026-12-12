@@ -113,40 +113,4 @@ class DatabaseService {
     }
   }
 
-  // ================= drift（SQLite） =================
-
-  AppDatabase? _appDatabase;
-
-  /// drift 数据库是否已打开
-  bool get isDriftOpen => _appDatabase != null;
-
-  /// 获取 drift 数据库实例
-  ///
-  /// 迁移期与 isar 并存：新库承载新的读写路径，旧 isar 库保留用于导入历史数据。
-  /// 首次调用会触发建表，因此返回值可直接用于查询。
-  Future<AppDatabase> openDrift() async {
-    final existing = _appDatabase;
-    if (existing != null) return existing;
-
-    if (!AppPaths.instance.isInitialized) {
-      await AppPaths.instance.initialize();
-    }
-
-    final db = AppDatabase(openAppDatabaseConnection());
-    _appDatabase = db;
-
-    // 执行一次真实查询，确保文件、表结构与 PRAGMA 设置均已落地
-    await db.customSelect('SELECT 1').get();
-    return db;
-  }
-
-  /// 关闭 drift 数据库
-  ///
-  /// 供退出流程与测试使用；关闭后再次调用 [openDrift] 会重新打开。
-  Future<void> closeDrift() async {
-    final existing = _appDatabase;
-    if (existing == null) return;
-    _appDatabase = null;
-    await existing.close();
-  }
 }
