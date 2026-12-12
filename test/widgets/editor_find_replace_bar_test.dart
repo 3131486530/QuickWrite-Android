@@ -128,8 +128,8 @@ void main() {
 
     expect(_buttonWithTooltip('展开替换'), findsNothing);
     expect(_buttonWithTooltip('收起替换'), findsNothing);
-    // 查找本身仍然可用
-    expect(_buttonWithTooltip('区分大小写'), findsOneWidget);
+    // 查找本身仍然可用（区分大小写走 ToggleToolButton，不生成 Flutter Tooltip，按图标断言）
+    expect(find.byIcon(Icons.text_fields_rounded), findsOneWidget);
     expect(find.text('?/3'), findsOneWidget);
   });
 
