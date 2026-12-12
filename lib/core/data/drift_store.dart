@@ -41,6 +41,14 @@ class DriftStore {
     return rows.map(bookFromDrift).toList(growable: false);
   }
 
+  /// 按 uuid 查一本书（uuid 唯一，最多一条）
+  Future<BookModel?> bookByUuid(String uuid) async {
+    final db = await _database();
+    final row = await (db.select(db.books)..where((t) => t.uuid.equals(uuid)))
+        .getSingleOrNull();
+    return row == null ? null : bookFromDrift(row);
+  }
+
   /// 写入（或覆盖）一本书
   Future<void> saveBook(BookModel book) async {
     final db = await _database();

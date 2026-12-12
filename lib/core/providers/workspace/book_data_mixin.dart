@@ -387,7 +387,6 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     book.wordCount = totalWordCount;
     book.updatedAt = DateTime.now();
-    await _isar.bookModels.put(book);
   }
 
   // ================= 章节 CRUD =================
@@ -534,6 +533,7 @@ mixin BookDataMixin on WorkspaceStateBase {
       await _isar.writeTxn(() async {
         await _isar.chapterModels.put(chapter);
       });
+      await DriftStore.instance.saveBook(book);
     } catch (e) {
       // 正文已改名、记录没写成：章节仍指向旧路径，打开就读不到内容，
       // 下次保存还会往旧路径写一份新正文。这里把正文与备份目录搬回旧名，
@@ -665,9 +665,11 @@ mixin BookDataMixin on WorkspaceStateBase {
         // 更新书籍修改时间
         if (_currentBook != null) {
           _currentBook!.updatedAt = DateTime.now();
-          await _isar.bookModels.put(_currentBook!);
         }
       });
+      if (_currentBook != null) {
+        await DriftStore.instance.saveBook(_currentBook!);
+      }
     } catch (e) {
       debugPrint('写入章节记录失败: $e');
       final String? path = createdFilePath;
@@ -847,8 +849,8 @@ mixin BookDataMixin on WorkspaceStateBase {
         final totalWordCount = allChapters.fold<int>(0, (sum, c) => sum + c.wordCount);
         bookAtStart.wordCount = totalWordCount;
         bookAtStart.updatedAt = DateTime.now();
-        await _isar.bookModels.put(bookAtStart);
       });
+      await DriftStore.instance.saveBook(bookAtStart);
     } catch (e) {
       // 正文已经搬进回收站，记录却还在库里：不搬回来就会变成「记录在、
       // 正文空白」的状态，用户下次保存还会按原路径写出一份空正文
@@ -980,8 +982,8 @@ mixin BookDataMixin on WorkspaceStateBase {
         );
         bookAtStart.wordCount = totalWordCount;
         bookAtStart.updatedAt = DateTime.now();
-        await _isar.bookModels.put(bookAtStart);
       });
+      await DriftStore.instance.saveBook(bookAtStart);
     } catch (e) {
       // 正文已经整批搬进回收站，记录却还在库里：逐条搬回来再把书籍统计还原，
       // 否则这批章节打开都是空白，用户重试还会在回收站里留下重复条目
@@ -1346,8 +1348,10 @@ mixin BookDataMixin on WorkspaceStateBase {
       await _isar.writeTxn(() async {
         await _isar.chapterModels.putAll(chaptersToMove);
         _currentBook!.updatedAt = DateTime.now();
-        await _isar.bookModels.put(_currentBook!);
       });
+      if (_currentBook != null) {
+        await DriftStore.instance.saveBook(_currentBook!);
+      }
     } catch (e) {
       // 文件都已经搬进目标分卷，记录却没写成：章节仍指向旧路径，正文读不出来。
       // 逆序把每条章节的正文与备份目录搬回原分卷，再还原内存模型，整批不生效
@@ -2000,8 +2004,8 @@ mixin BookDataMixin on WorkspaceStateBase {
           );
           bookAtStart.wordCount = totalWordCount;
           bookAtStart.updatedAt = DateTime.now();
-          await _isar.bookModels.put(bookAtStart);
         });
+        await DriftStore.instance.saveBook(bookAtStart);
       } catch (e) {
         // 整卷正文已经在回收站、章节记录还在库里：逐条搬回来再把书籍统计还原，
         // 否则整卷章节打开都是空白
@@ -2145,9 +2149,11 @@ mixin BookDataMixin on WorkspaceStateBase {
         // 更新书籍修改时间
         if (_currentBook != null) {
           _currentBook!.updatedAt = DateTime.now();
-          await _isar.bookModels.put(_currentBook!);
         }
       });
+      if (_currentBook != null) {
+        await DriftStore.instance.saveBook(_currentBook!);
+      }
 
       // 刷新设定项列表
       await _loadSettingItems();
@@ -2190,9 +2196,11 @@ mixin BookDataMixin on WorkspaceStateBase {
       // 更新书籍修改时间
       if (_currentBook != null) {
         _currentBook!.updatedAt = DateTime.now();
-        await _isar.bookModels.put(_currentBook!);
       }
     });
+    if (_currentBook != null) {
+      await DriftStore.instance.saveBook(_currentBook!);
+    }
 
     await _loadSettingGroups();
     notifyListeners();
@@ -2281,9 +2289,11 @@ mixin BookDataMixin on WorkspaceStateBase {
         // 更新书籍修改时间
         if (_currentBook != null) {
           _currentBook!.updatedAt = DateTime.now();
-          await _isar.bookModels.put(_currentBook!);
         }
       });
+      if (_currentBook != null) {
+        await DriftStore.instance.saveBook(_currentBook!);
+      }
     } catch (e) {
       debugPrint('写入设定项记录失败: $e');
       final String? path = createdFilePath;
@@ -2501,8 +2511,8 @@ mixin BookDataMixin on WorkspaceStateBase {
         await _isar.settingItemModels.put(item);
 
         bookAtStart.updatedAt = DateTime.now();
-        await _isar.bookModels.put(bookAtStart);
       });
+      await DriftStore.instance.saveBook(bookAtStart);
     } catch (e) {
       // 文件已经改名，记录却没写成：设定项仍指向旧路径，正文读不出来。
       // 这里把正文、伴生文件、折叠状态一并搬回旧位置，再还原内存模型
@@ -2590,8 +2600,8 @@ mixin BookDataMixin on WorkspaceStateBase {
           }
 
           bookAtStart.updatedAt = DateTime.now();
-          await _isar.bookModels.put(bookAtStart);
         });
+        await DriftStore.instance.saveBook(bookAtStart);
       } catch (e) {
         // 组内正文已整批进回收站、记录还在库里，逐条搬回来
         debugPrint('删除分组内设定项记录失败，正在撤销回收: $e');
@@ -2706,8 +2716,8 @@ mixin BookDataMixin on WorkspaceStateBase {
         await _isar.settingItemModels.delete(item.id);
 
         bookAtStart.updatedAt = DateTime.now();
-        await _isar.bookModels.put(bookAtStart);
       });
+      await DriftStore.instance.saveBook(bookAtStart);
     } catch (e) {
       // 正文已经搬进回收站、记录还在库里，必须搬回来，否则设定项打开是空白
       debugPrint('删除设定项记录失败，正在撤销回收: $e');
@@ -3129,8 +3139,8 @@ mixin BookDataMixin on WorkspaceStateBase {
         await _isar.settingItemModels.put(item);
 
         bookAtStart.updatedAt = DateTime.now();
-        await _isar.bookModels.put(bookAtStart);
       });
+      await DriftStore.instance.saveBook(bookAtStart);
     } catch (e) {
       // 正文已搬进目标分组，记录却没写成：设定项仍指向旧路径，正文读不出来。
       // 把正文、伴生文件、折叠状态一并搬回旧位置，再还原内存模型
@@ -3224,8 +3234,8 @@ mixin BookDataMixin on WorkspaceStateBase {
         }
 
         bookAtStart.updatedAt = DateTime.now();
-        await _isar.bookModels.put(bookAtStart);
       });
+      await DriftStore.instance.saveBook(bookAtStart);
     } catch (e) {
       // 正文已经整批搬进回收站、记录却还在库里：逐条搬回来再把书籍时间还原，
       // 否则这批设定项打开都是空白，用户重试还会在回收站里留下重复条目
@@ -3353,8 +3363,10 @@ mixin BookDataMixin on WorkspaceStateBase {
     await _isar.writeTxn(() async {
       await _isar.settingItemModels.putAll(itemsToMove);
       _currentBook!.updatedAt = DateTime.now();
-      await _isar.bookModels.put(_currentBook!);
     });
+    if (_currentBook != null) {
+      await DriftStore.instance.saveBook(_currentBook!);
+    }
 
     // 重建全局 orderIndex 并刷新设定项列表
     await _rebuildGlobalSettingOrderIndex();

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:isar/isar.dart';
+import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/setting_item.dart';
@@ -257,7 +258,7 @@ class WorkspaceIndexer {
     required Set<String> incompleteChunkBooks,
     required bool packChapters,
   }) async {
-    final books = await isar.bookModels.where().findAll();
+    final books = await DriftStore.instance.allBooks();
     if (books.isEmpty) return;
 
     final worksPath = await AppPaths.instance.getBooksPath();

@@ -12,6 +12,7 @@ import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/chapter_number_utils.dart';
 import 'package:quick_write/core/utils/editor_focus_keep.dart';
 import 'package:uuid/uuid.dart';
+import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/volume.dart';
@@ -185,11 +186,8 @@ class WorkspaceProvider extends WorkspaceStateBase
     // 初始化章节回收站服务（工作台窗口需要将删除的章节/设定项移入回收站）
     RecycleItemService.instance.initialize(_isar);
 
-    // 根据 UUID 查询书籍
-    _currentBook = await _isar.bookModels
-        .where()
-        .uuidEqualTo(bookId)
-        .findFirst();
+    // 根据 UUID 查询书籍（书籍域已切到 drift）
+    _currentBook = await DriftStore.instance.bookByUuid(bookId);
 
     // 加载书籍数据（章节、分卷、设定分组、设定项）
     await _loadChapters();

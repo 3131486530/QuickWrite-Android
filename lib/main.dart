@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:isar/isar.dart';
 import 'package:quick_write/app.dart';
 import 'package:quick_write/core/data/app_database.dart';
+import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/data/isar_to_drift_migrator.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/services/app_info_service.dart';
@@ -149,18 +150,16 @@ Future<void> _openWorkspaceForSmokeTest() async {
   await WidgetsBinding.instance.endOfFrame;
 
   try {
-    final isar = await DatabaseService.instance.open();
-    final existing = await isar.bookModels.where().uuidEqualTo(smokeBookUuid).findFirst();
+    // 书籍域已切到 drift，冒烟书必须写新库，否则书架读不到
+    final existing = await DriftStore.instance.bookByUuid(smokeBookUuid);
     if (existing == null) {
-      await isar.writeTxn(() async {
-        await isar.bookModels.put(
-          BookModel()
-            ..uuid = smokeBookUuid
-            ..title = '冒烟测试作品'
-            ..latestChapter = '第一章 序章'
-            ..wordCount = 1234,
-        );
-      });
+      await DriftStore.instance.saveBook(
+        BookModel()
+          ..uuid = smokeBookUuid
+          ..title = '冒烟测试作品'
+          ..latestChapter = '第一章 序章'
+          ..wordCount = 1234,
+      );
     }
     // 安卓端为单窗口应用，直接跳转到工作台
     appRouter.go('/workspace/$smokeBookUuid');

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:isar/isar.dart';
+import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/recycle_bin.dart';
@@ -207,7 +208,7 @@ class MetadataSync {
   /// 只有前者需要跳过删除判定，后者必须照常把删除记录推到云端，否则云端数据
   /// 会在下一轮同步被还原回本地。
   Future<bool> _libraryLooksLost(Isar isar) async {
-    final int bookCount = await isar.bookModels.count();
+    final int bookCount = (await DriftStore.instance.allBooks()).length;
     if (bookCount > 0) return false;
 
     final String booksPath = await AppPaths.instance.getBooksPath();
@@ -904,7 +905,7 @@ class MetadataSync {
 
   /// 获取书籍标题映射
   Future<Map<String, String>> _bookTitles(Isar isar) async {
-    final books = await isar.bookModels.where().findAll();
+    final books = await DriftStore.instance.allBooks();
     return {for (final book in books) book.uuid: book.title};
   }
 

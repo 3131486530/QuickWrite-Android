@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:isar/isar.dart';
+import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/recycle_bin.dart';
@@ -67,7 +68,7 @@ class DataIntegrityService {
       final worksPath = await AppPaths.instance.getBooksPath();
 
       // 1. 获取所有书籍
-      final books = await isar.bookModels.where().findAll();
+      final books = await DriftStore.instance.allBooks();
       final bookUuidSet = books.map((b) => b.uuid).toSet();
 
       // 2. 检查每本书的文件夹是否存在
@@ -190,14 +191,14 @@ class DataIntegrityService {
     final bookIds = books.map((b) => b.id).toList();
     int deletedChaptersCount = 0;
 
+    // 书籍记录已切到 drift、章节仍在 isar：先删章节记录再删书，
+    // 中途失败最坏是书还在书架、章节已被清掉，比「书没了章节还在」更容易发现
     await isar.writeTxn(() async {
-      // 删除书籍记录
-      await isar.bookModels.deleteAll(bookIds);
-      // 删除相关章节
       for (final uuid in bookUuids) {
         deletedChaptersCount += await isar.chapterModels.where().bookUuidEqualTo(uuid).deleteAll();
       }
     });
+    await DriftStore.instance.deleteBooks(bookIds);
 
     debugPrint('已清理 ${books.length} 本丢失文件夹的书籍，同时清理 $deletedChaptersCount 个章节');
     return deletedChaptersCount;
