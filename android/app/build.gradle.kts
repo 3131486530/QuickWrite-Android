@@ -40,12 +40,13 @@ val excludedNativeLibs = targetAbis
 
 android {
     namespace = "com.quickwrite.app"
-    compileSdk = flutter.compileSdkVersion
+    // Android 17（API 37）：AGP 9.5 支持的最高 API 级别
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     defaultConfig {
@@ -54,7 +55,7 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        targetSdk = 37
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -95,13 +96,13 @@ android {
 // Kotlin 编译目标与 Java 保持一致（AGP 9 内置 Kotlin，编译选项由 kotlin.compilerOptions 提供）
 kotlin {
     compilerOptions {
-        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
     }
 }
 
 dependencies {
     // 安卓端拉起安装包需要借助 androidx 的 FileProvider 提供 content:// 形式的文件地址
-    implementation("androidx.core:core:1.13.1")
+    implementation("androidx.core:core:1.19.1")
 }
 
 flutter {
