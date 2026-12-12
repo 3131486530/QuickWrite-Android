@@ -387,6 +387,10 @@ mixin BookDataMixin on WorkspaceStateBase {
 
     book.wordCount = totalWordCount;
     book.updatedAt = DateTime.now();
+
+    // 书籍记录已切到 drift：这里直接落库，调用方的 isar 事务回滚时
+    // 最坏是字数先更新、章节记录回滚，下次保存会按实际章节重新算回来
+    await DriftStore.instance.saveBook(book);
   }
 
   // ================= 章节 CRUD =================
@@ -533,7 +537,6 @@ mixin BookDataMixin on WorkspaceStateBase {
       await _isar.writeTxn(() async {
         await _isar.chapterModels.put(chapter);
       });
-      await DriftStore.instance.saveBook(book);
     } catch (e) {
       // 正文已改名、记录没写成：章节仍指向旧路径，打开就读不到内容，
       // 下次保存还会往旧路径写一份新正文。这里把正文与备份目录搬回旧名，
