@@ -183,8 +183,7 @@ Future<void> _autoOpenLastEditedWorkOnStartup() async {
   await CloudSyncService.instance.awaitStartupSync();
 
   // 查询最近编辑的作品（updatedAt 最大者）
-  final isar = await DatabaseService.instance.open();
-  final books = await isar.bookModels.where().findAll();
+  final books = await DriftStore.instance.allBooks();
   if (books.isEmpty) return;
 
   final recentBook = books.reduce(

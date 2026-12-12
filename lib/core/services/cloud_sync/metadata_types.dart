@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:isar/isar.dart';
+import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/group.dart';
@@ -240,12 +241,13 @@ final MetadataEntityType _booksType = MetadataEntityType(
   keyOf: _uuidKeyOf,
   orderFields: const ['orderIndex'],
   loadAll: (isar) async {
-    final books = await isar.bookModels.where().findAll();
+    // 书籍域已切到 drift，同步读写同样走新库
+    final books = await DriftStore.instance.allBooks();
     return [for (final book in books) book.toJson()];
   },
   putAll: (isar, entities) async {
     final idMap = _idMapOf<BookModel>(
-      await isar.bookModels.where().findAll(),
+      await DriftStore.instance.allBooks(),
       (book) => book.uuid,
       (book) => book.id,
     );
@@ -256,14 +258,14 @@ final MetadataEntityType _booksType = MetadataEntityType(
       model.id = _resolveId(model.uuid, idMap);
       models.add(model);
     }
-    await isar.bookModels.putAll(models);
+    await DriftStore.instance.saveBooks(models);
   },
   deleteByKeys: (isar, keys) async {
     if (keys.isEmpty) return;
-    await _deleteEach(
-      keys,
-      (key) => isar.bookModels.where().uuidEqualTo(key).deleteAll(),
-    );
+    await _deleteEach(keys, (key) async {
+      await DriftStore.instance.deleteBookByUuid(key);
+      return 1;
+    });
   },
 );
 
@@ -426,12 +428,12 @@ final MetadataEntityType _groupsType = MetadataEntityType(
   perBook: false,
   keyOf: _uuidKeyOf,
   loadAll: (isar) async {
-    final groups = await isar.groupModels.where().findAll();
+    final groups = await DriftStore.instance.allGroups();
     return [for (final group in groups) group.toJson()];
   },
   putAll: (isar, entities) async {
     final idMap = _idMapOf<GroupModel>(
-      await isar.groupModels.where().findAll(),
+      await DriftStore.instance.allGroups(),
       (group) => group.uuid,
       (group) => group.id,
     );
@@ -442,14 +444,14 @@ final MetadataEntityType _groupsType = MetadataEntityType(
       model.id = _resolveId(model.uuid, idMap);
       models.add(model);
     }
-    await isar.groupModels.putAll(models);
+    await DriftStore.instance.saveGroups(models);
   },
   deleteByKeys: (isar, keys) async {
     if (keys.isEmpty) return;
-    await _deleteEach(
-      keys,
-      (key) => isar.groupModels.where().uuidEqualTo(key).deleteAll(),
-    );
+    await _deleteEach(keys, (key) async {
+      await DriftStore.instance.deleteGroupByUuid(key);
+      return 1;
+    });
   },
 );
 

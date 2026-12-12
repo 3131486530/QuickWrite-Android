@@ -75,6 +75,12 @@ class DriftStore {
     await db.customStatement('DELETE FROM books WHERE id = ?', <Object?>[id]);
   }
 
+  /// 按 uuid 删除一本书（云同步按稳定标识删记录时使用）
+  Future<void> deleteBookByUuid(String uuid) async {
+    final db = await _database();
+    await (db.delete(db.books)..where((t) => t.uuid.equals(uuid))).go();
+  }
+
   /// 按 id 批量删除书籍
   Future<void> deleteBooks(List<int> ids) async {
     final targets = ids.where((id) => id > 0).toList(growable: false);
@@ -90,6 +96,12 @@ class DriftStore {
     final db = await _database();
     final rows = await db.select(db.groups).get();
     return rows.map(groupFromDrift).toList(growable: false);
+  }
+
+  /// 按 uuid 删除一个分组
+  Future<void> deleteGroupByUuid(String uuid) async {
+    final db = await _database();
+    await (db.delete(db.groups)..where((t) => t.uuid.equals(uuid))).go();
   }
 
   /// 写入（或覆盖）一个分组
