@@ -1,0 +1,97 @@
+<div align="center">
+
+<img src="assets/icon/icon1.png" width="96" alt="快码字 Logo" />
+
+# 快码字 QuickWrite
+
+**专注于小说创作的本地写作工具**
+
+把作品、章节、大纲设定与码字工具集中在一处，帮你专注地把故事写下去。
+
+[![平台](https://img.shields.io/badge/平台-Android-blue)](#-下载与安装)
+[![License](https://img.shields.io/badge/License-GPL--3.0-green)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/yic77455/QuickWrite)](https://github.com/yic77455/QuickWrite/releases)
+[![Last Commit](https://img.shields.io/github/last-commit/yic77455/QuickWrite)](https://github.com/yic77455/QuickWrite/commits)
+
+</div>
+
+<div align="center">
+  <img src="docs/images/00-overview.png" alt="快码字主界面" width="880" />
+</div>
+
+---
+
+## 目录
+
+- [项目简介](#项目简介)
+- [功能特性](#功能特性)
+- [界面预览](#界面预览)
+- [下载与安装](#下载与安装)
+- [反馈与贡献](#反馈与贡献)
+- [开源许可](#开源许可)
+
+## 项目简介
+
+快码字（QuickWrite）是一款面向**小说**、**网文**、**剧本**作者开发的文字创作工具，界面干净，功能齐全，只为码字而生。
+除稳定的长文本编辑器外，还有节点式大纲编辑器，帮助作者记录自己的灵感，整理作品的设定。
+
+- **本地优先&&云备份可选**：所有创作数据默认保存在本机，支持自选 WebDAV 协议做云端备份，不绑定账号、不采集内容。
+- **安卓端优先**：客户端聚焦 Android，针对手机与平板的触控操作做了专门适配。
+- **完全免费**：没有会员制，没有任何功能限制，无需购买、无需注册、无需支付任何费用。
+- **项目开源**：基于 GPL-3.0 协议开源，代码安全透明，不收集任何用户数据，无广告、无跟踪、无隐私问题。
+
+## 功能特性
+
+- 支持从 **docx / txt** 等文本文件**导入**作品，快速把已有作品搬进来。
+- **正文编辑器**：十万字级章节依旧流畅，滚动、输入、编辑不卡顿。支持调整文字格式、页面布局、自定义高亮，可绑定设点中的关键词，快速预览设定节点信息。
+- **大纲编辑器**：像 Workflowy 或 幕布 那样处理你的大纲与角色、地点、势力、世界背景等设定条目，支持无限层级、折叠展开、关联其他条目、**绑定关键词**、插入图片或表格。
+- 另外，除基本的**查找替换**、**全文搜索**、**段落整理**、**自动备份**和**历史版本**等功能外，快码字还具备**码字统计**、**云同步**、**外观自定义**、**随机取名**等等功能，一款文字工具该有的功能它全都有。
+
+## 界面预览
+
+### 书架首页
+
+<div align="center">
+  <img src="docs/images/01-bookshelf.png" alt="书架首页" width="880" />
+</div>
+
+### 工作台
+
+<div align="center">
+  <img src="docs/images/02-workspace.png" alt="工作台" width="880" />
+</div>
+
+### 大纲与设定
+
+<div align="center">
+  <img src="docs/images/03-outline.png" alt="大纲节点树" width="880" />
+</div>
+
+### 码字统计
+
+<div align="center">
+  <img src="docs/images/04-stats.png" alt="码字统计" width="880" />
+</div>
+
+## 下载与安装
+
+应用发布在 [GitHub Releases](https://github.com/yic77455/QuickWrite/releases)，国内用户也可访问 [Gitee Releases](https://gitee.com/yic77455/quick-write/releases) 获得更稳定的下载速度。
+
+### Android
+
+1. 在 Releases 页面下载最新版 `.apk` 安装包，文件名形如 `quick-write-1.x.x-android.apk`。
+2. 在手机允许「安装未知来源应用」后完成安装。
+3. 首次启动后可在「工具 → 云同步」中配置 WebDAV 服务器地址进行数据同步。
+
+## 反馈与贡献
+
+- 遇到问题或有建议，欢迎在 [Issues](https://github.com/yic77455/QuickWrite/issues) 中反馈。
+- 提交代码请遵循仓库既有的代码风格与注释规范，并在 PR 中说明改动目的与验证方式。
+
+## 开源许可
+
+本项目基于 [GPL-3.0](LICENSE) 协议开源。你可以自由地使用、修改与分发，但基于本项目的衍生作品须以相同协议开源，并保留原始版权声明。软件按“原样”提供，不附带任何明示或暗示的担保。
+
+<p align="center">
+  <sub>© 2026 yic77455 · 保留所有权利</sub>
+</p>

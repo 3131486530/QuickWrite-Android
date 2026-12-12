@@ -1,0 +1,295 @@
+name: Build Android debug
+# trigger: chapter undo focus handoff 2026-11-30
+# trigger-refresh: 关系图二期，思维导图自动布局（左右树/折叠/Tab 加子节点）
+# trigger-refresh: 节点行构建拆分（_buildNodeTile 子逻辑抽出）
+# trigger-refresh: 重跑 CI（上一轮 Build release APK 卡住 30 分钟被取消）5.3.9900026+170
+# trigger-refresh: 字数统计弹窗改为自定义浮动卡片 5.3.9900027+171
+# trigger-refresh: 白板眼睛图标详情弹窗改为自定义浮动卡片 5.3.9900028+172
+# trigger-refresh: 白板详情卡片标题跟随白板字体设置 5.3.9900029+173
+# trigger-refresh: 白板设定名/白板名跟随标题字体、敏感词命中结果放大并完整展示 5.3.9900039+185
+# trigger-refresh: 云同步移除自动同步开关，冲突副本批量处理与云端副本清理 5.3.9900098+252
+# trigger-refresh: 大纲编辑器专注模式（当前节点）+ 移动端格式卡片开关 5.3.9900115+270；单轮构建超 10 分钟即视为卡死
+# trigger-refresh: 图片清理避开撤销栈引用、合并节点保留备注图片表格 5.3.9900129+286（上一轮 Build release APK 触达 25 分钟上限被取消）
+# trigger-refresh: 同步预演点同步后的阻断原因提示 5.3.9900175+337（上一轮 run 48221622264 超 10 分钟未完成，判定卡死重跑）
+# trigger-refresh: 查找栏选区越界收敛、备注图片选择空列表加固 5.3.9900191+353；章节标题程序化插入选区收敛 5.3.9900192+354（run 48280062853 超 10 分钟判定卡死，已重跑通过）
+# trigger-refresh: 平台残留字体与注释清理 5.3.9900215+381；构建步骤加 12 分钟硬超时（正常 6-7 分钟，超 10 分钟按卡死处理）
+
+# 零 Secrets 出包：仓库里不配置任何签名材料，build.gradle.kts 会自动回退到
+# key.properties 指向的调试签名。本工作流自己生成一把固定的测试用密钥，
+# 保证每次构建签名一致（可以直接覆盖安装），产物仅用于自测，不能上架、
+# 也不能覆盖已安装的正式签名版本。
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      # 编辑器内核在 third_party/re_editor，漏掉这一条会让内核修复推上去不出包
+      - 'third_party/**'
+      - 'android/**'
+      - 'assets/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/build-android-debug.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-debug-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    # 正常 4~5 分钟；依赖冷缓存时单次 flutter build 内部限时 15 分钟，
+    # job 级上限必须大于该值，否则构建还在跑就被整轮取消（历史上多次因此丢包）
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Prepare fixed test signing key
+        # 仓库内 android/ci/quickwrite-ci-test.p12.b64 保存了一把固定不变的测试密钥
+        # （公开、口令固定，只用于 CI 出的自测包，与正式发布签名无关）。
+        # 每次构建都复用同一把密钥，签名指纹一致，因此新包可以直接覆盖安装旧包。
+        # 仅在密钥文件缺失时才退回临时生成的密钥（此时签名不固定）。
+        run: |
+          set -euo pipefail
+          B64_FILE=android/ci/quickwrite-ci-test.p12.b64
+          if [ -f "$B64_FILE" ]; then
+            base64 -d "$B64_FILE" > android/app/quickwrite-ci-test.p12
+            STORE_FILE=quickwrite-ci-test.p12
+            STORE_TYPE=PKCS12
+            KEY_ALIAS=quickwrite-ci
+          else
+            echo "::warning::未找到固定测试密钥，退回临时生成（本次签名不固定）"
+            keytool -genkeypair -v \
+              -keystore android/app/quickwrite-test.jks \
+              -storetype JKS \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias quickwrite-test \
+              -storepass quickwrite2014 \
+              -keypass quickwrite2014 \
+              -dname "CN=QuickWrite CI Test,O=QuickWrite,C=CN"
+            STORE_FILE=quickwrite-test.jks
+            STORE_TYPE=JKS
+            KEY_ALIAS=quickwrite-test
+          fi
+
+          cat > android/key.properties <<EOF
+          storeFile=$STORE_FILE
+          storePassword=quickwrite2014
+          keyAlias=$KEY_ALIAS
+          keyPassword=quickwrite2014
+          storeType=$STORE_TYPE
+          EOF
+          cat android/key.properties
+
+      - name: Cache Gradle and pub
+        # 缓存命中时依赖不再走网络，既提速也避开 Maven Central 的 429 限流
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.pub-cache
+          key: gradle-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Install Gradle mirror init script
+        # Maven Central 会针对共享出口 IP 返回 429，把镜像前置后再走依赖解析
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.gradle/init.d
+          cp android/ci/gradle-mirror-init.gradle ~/.gradle/init.d/ci-mirror.gradle
+          cat ~/.gradle/init.d/ci-mirror.gradle | head -5
+
+      - name: Fetch packages
+        run: flutter pub get
+      - name: Generate drift code
+        run: |
+          flutter pub run build_runner build --build-filter="lib/core/data/app_database.g.dart"
+          ls -l lib/core/data/app_database.g.dart
+
+      # 打包前先跑单元测试：断言失败就不出包，避免把错误逻辑打进 apk
+      - name: Run unit tests
+        run: flutter test --reporter expanded
+
+      # 静态检查只做信息输出，不阻断打包：用于快速暴露编译期错误位置
+      - name: Analyze (informational)
+        continue-on-error: true
+        run: flutter analyze --no-pub lib 2>&1 | tail -120
+
+      # 正常构建 6-7 分钟即可完成；超过 10 分钟还在跑基本都是拉依赖/Gradle 卡死。
+      # 这里单次尝试硬上限 9 分钟，超时立刻杀掉（timeout -k）并自动重试，
+      # 不再靠 step 级 12 分钟超时白等到上限。
+      - name: Build release APK (debug signed)
+        timeout-minutes: 30
+        # 只打 arm64，与正式包保持一致；versionCode 用 pubspec 基数 + 运行号，
+        # 保证每次递增，能直接覆盖安装上一次的测试包。
+        env:
+          # 依赖下载失败时由 Gradle 自身重试，缓解仓库限流导致的偶发失败
+          # max.tentatives 控制单次请求的尝试次数，initial.backoff 为首次退避毫秒数（指数增长）
+          GRADLE_OPTS: "-Dorg.gradle.internal.repository.max.tentatives=10 -Dorg.gradle.internal.repository.initial.backoff=3000 -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=120000"
+        run: |
+          # GitHub 默认以 bash -e 运行，必须先关掉 -e，否则首次构建失败就会直接退出，
+          # 下面的重试逻辑根本不会执行。
+          set +e -uo pipefail
+          FULL_VERSION="$(awk '/^version:/ {print $2; exit}' pubspec.yaml | tr -d '"')"
+          APP_VERSION="${FULL_VERSION%%+*}"
+          BASE_CODE="${FULL_VERSION##*+}"
+          CODE=$((BASE_CODE + GITHUB_RUN_NUMBER))
+          echo "构建 ${APP_VERSION}+${CODE}"
+
+          # gradlew 在 Windows 侧提交时可能丢执行位，先补上，避免预热与构建直接失败
+          chmod +x android/gradlew 2>/dev/null || true
+
+          # 预热 gradle wrapper：把 Gradle 发行包下载/插件解析放到正式构建之外，
+          # 这样“卡在下载”不会吃掉构建时间预算，也不会被误判成编译卡死。
+          echo "::group::预热 Gradle"
+          for warm in 1 2; do
+            if ( cd android && timeout 240 ./gradlew --version >/tmp/gradlew-warm.log 2>&1 ); then
+              echo "Gradle 预热完成（第 ${warm} 次）"
+              break
+            fi
+            echo "Gradle 预热第 ${warm} 次失败或超时，尾部日志："
+            tail -15 /tmp/gradlew-warm.log || true
+            sleep 10
+          done
+          echo "::endgroup::"
+
+          ATTEMPT_TIMEOUT=540   # 单次尝试硬上限 9 分钟，正常 6-7 分钟完成
+          STALL_KILL=15         # 超时后宽限 15s 再强杀
+
+          for attempt in 1 2 3; do
+            echo "::group::构建尝试 ${attempt}"
+            attempt_start=$SECONDS
+            timeout -k "${STALL_KILL}" "${ATTEMPT_TIMEOUT}" \
+              flutter build apk --release \
+                --target-platform android-arm64 \
+                --build-name "${APP_VERSION}" \
+                --build-number "${CODE}" 2>&1 | tee -a /tmp/build.log
+            rc=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            echo "第 ${attempt} 次尝试结束：rc=${rc}，用时 $((SECONDS - attempt_start))s，累计日志 $(wc -c < /tmp/build.log) 字节"
+
+            if [ "${rc}" -eq 0 ] && [ -f build/app/outputs/flutter-apk/app-release.apk ]; then
+              exit 0
+            fi
+
+            if [ "${rc}" -eq 124 ] || [ "${rc}" -eq 137 ]; then
+              echo "::warning::单次构建超过 ${ATTEMPT_TIMEOUT}s，判定卡死，已强杀并重试"
+            fi
+
+            # 失败时把编译日志尾部直接打到当前步骤，避免只能靠下载日志定位
+            echo "::group::构建日志尾部"
+            tail -80 /tmp/build.log || true
+            echo "::endgroup::"
+
+            # 停掉残留 gradle daemon，避免下次尝试被文件锁挡住而再次卡死
+            ( cd android && timeout 60 ./gradlew --stop >/dev/null 2>&1 ) || true
+
+            # 只有超时/卡死才重试；真实编译错误重试也没用，立即失败尽快暴露问题
+            if [ "${rc}" -ne 124 ] && [ "${rc}" -ne 137 ]; then
+              echo "::error::构建出现真实错误（rc=${rc}），不重试"
+              exit 1
+            fi
+
+            if [ "${attempt}" -eq 3 ]; then
+              echo "::error::连续 3 次构建失败"
+              exit 1
+            fi
+            echo "第 ${attempt} 次失败，20s 后重试"
+            sleep 20
+          done
+
+      - name: Dump build log on failure
+        # 构建失败时把输出推到 ci-log 分支，便于不进 GitHub 页面直接定位编译错误
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cp /tmp/build.log ci-build.log 2>/dev/null || echo "no log captured" > ci-build.log
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git checkout --orphan ci-log-tmp 2>/dev/null || git checkout ci-log-tmp
+          git add -f ci-build.log
+          git commit -m "ci build log for ${GITHUB_SHA:0:7}" || true
+          git push -f origin HEAD:ci-log
+
+      - name: Rename artifact
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -f "$APK"
+          FULL_VERSION="$(awk '/^version:/ {print $2; exit}' pubspec.yaml | tr -d '"')"
+          APP_VERSION="${FULL_VERSION%%+*}"
+          cp "$APK" "quick-write-${APP_VERSION}-android-debug.apk"
+          ls -lh quick-write-*-android-debug.apk
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: quick-write-android-debug
+          path: quick-write-*-android-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish to debug release
+        # 固定 tag，手机端打开 releases 页就能直接下载 apk，不必登录下 artifact。
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="android-debug"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "安卓自测包（自动构建）" \
+              --notes "由 GitHub Actions 自动构建，测试签名，可直接安装；装过正式版需先卸载。"
+          fi
+          gh release upload "$TAG" quick-write-*-android-debug.apk --clobber
+          gh release edit "$TAG" --notes "最近一次构建：$(date -u +%Y-%m-%dT%H:%M:%SZ)，commit ${GITHUB_SHA:0:7}"
+# build trigger 5.3.44
+
+# retrigger 1796062903
+
+# retrigger 1796500123
+
+# retrigger 1796500999
+
+# retrigger 1796368980
+# trigger-refresh: 重跑 CI 产出 5.3.9900040+186（上一轮 Build release APK 卡住被取消）
+# trigger-refresh: 段落整理默认断行标点调整 5.3.9900043+189
+# retrigger 1796523000 assembleRelease 卡住重跑 5.3.9900043+189
+# trigger-refresh: 快捷符号栏顺序与成对符号只显示右符号 5.3.9900044+190
+# trigger-refresh: 快捷符号栏成对符号改为显示左符号 5.3.9900045+191
+# trigger-refresh: 正文编辑器新增蓝鲸光标 5.3.9900046+192
+# trigger-refresh: 光标改为像素风勇者之剑 5.3.9900047+193，修正压字与像素密度
+# trigger-refresh: 云同步与保存链路五处缺陷修复重跑构建 5.3.9900120+275（上轮 Build release APK 触达 job 10 分钟上限被取消）
+# ci-retrigger: 20261209T183520Z 上一轮 NDK 28.2.13676358 下载损坏导致 InstallFailedException，重跑一次
+# android build retrigger 2026-12-10：重新触发构建
+# ci-retrigger: 20261210T1955Z 第二批平台代码删除后重跑，并加静态检查与失败日志尾部输出
+# trigger-refresh: isar 生成代码改为 .isar.dart 脱离 build_runner 管辖，接入 drift_dev 生成 app_database.g.dart

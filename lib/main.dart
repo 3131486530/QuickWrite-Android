@@ -1,0 +1,204 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:isar/isar.dart';
+import 'package:quick_write/app.dart';
+import 'package:quick_write/core/data/app_database.dart';
+import 'package:quick_write/core/data/drift_store.dart';
+import 'package:quick_write/core/data/isar_to_drift_migrator.dart';
+import 'package:quick_write/core/models/book.dart';
+import 'package:quick_write/core/services/app_info_service.dart';
+import 'package:quick_write/core/services/backup_service.dart';
+import 'package:quick_write/core/services/database_service.dart';
+import 'package:quick_write/core/services/cache_services/chapter_cursor_cache_service.dart';
+import 'package:quick_write/core/services/cache_services/custom_color_cache_service.dart';
+import 'package:quick_write/core/services/cache_services/outline_last_edit_cache_service.dart';
+import 'package:quick_write/core/services/cache_services/workspace_session_cache_service.dart';
+import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
+import 'package:quick_write/core/services/font_service.dart';
+import 'package:quick_write/core/services/settings_service.dart';
+import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
+import 'package:quick_write/core/services/cache_services/name_gen_cache_service.dart';
+import 'package:quick_write/core/services/workspace/sensitive_word_service.dart';
+import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
+import 'package:quick_write/core/router/router.dart';
+import 'package:quick_write/pages/home/cloud_sync/widgets/sync_conflict_dialog.dart';
+import 'package:quick_write/pages/home/cloud_sync/widgets/sync_risk_dialog.dart';
+import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+
+void main(List<String> args) async {
+  // 必须确保 Flutter 绑定初始化完成，在 main() 函数中，如果需要在 runApp() 之前调用任何异步方法或原生插件，就必须先调用ensureInitialized()这个方法
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // 移动端开启边到边显示：应用界面延伸到状态栏与系统导航栏后方，
+  // 由各页面通过安全区避开系统栏，保证系统栏与界面颜色统一
+  {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
+
+  // 初始化设置服务（必须在其他服务初始化之前）
+  // 这会创建配置目录并加载用户设置
+  await SettingsService.instance.initialize();
+
+  // 读取应用包信息，缓存版本号供关于页与更新检查使用
+  await AppInfoService.instance.initialize();
+
+  // 初始化窗体缓存服务（用于独立管理窗体的临时性数据）
+  // 包括：窗口大小、位置、最大化状态、侧边栏状态等
+  await WindowCacheService.instance.initialize();
+  
+  // 初始化章节光标缓存服务（用于存储章节编辑时的光标位置）
+  await ChapterCursorCacheService.instance.initialize();
+
+  // 初始化大纲上次编辑节点缓存服务（用于「打开文件时」定位到上一次编辑的节点）
+  await OutlineLastEditCacheService.instance.initialize();
+  
+  // 初始化杂项缓存服务（用于存储分组展开状态、书架分组选择等零散数据）
+  await MiscCacheService.instance.initialize();
+
+  // 初始化自定义颜色缓存服务（字体颜色、字底颜色等自定义色块共用一份缓存）
+  await CustomColorCacheService.instance.initialize();
+  
+  // 初始化全局敏感词服务（加载共用词库与标红开关）
+  await SensitiveWordService.instance.initialize();
+  
+  // 初始化随机取名缓存服务（用于存储词典选中、生成参数与生成历史）
+  await NameGenCacheService.instance.initialize();
+
+  // 初始化工作台会话缓存服务（用于恢复上次退出时打开的标签页）
+  await WorkspaceSessionCacheService.instance.initialize();
+  
+  // 初始化字体服务，加载系统字体列表
+  await FontService().initialize();
+
+  // 校验字体设置引用的字体在本机是否可用，避免云同步带入本机不存在的字体
+  await SettingsService.instance.validateFontAvailability();
+
+  // 初始化云同步服务，读取本机保存的连接配置与同步设置
+  // 仅在主窗口初始化，自动同步统一由主窗口负责，避免多个窗口重复执行
+  await CloudSyncService.instance.initialize();
+
+  // 注入全局同步风险确认，使自动同步、启动同步等任意时机被风险预检拦截时
+  // 都能立刻弹窗告知用户，而不再只依赖云同步页面的角标提示
+  CloudSyncService.instance.setRiskConfirmHandler(
+    (risk) => showSyncRiskDialog(appNavigatorKey, risk),
+  );
+
+  // 注入全局同步提示，使自动同步失败等情况能立即以浮动提示告知用户
+  CloudSyncService.instance.setNoticeHandler(_showSyncNotice);
+
+  // 注入全局冲突副本提示，使同步为本机版本另存出的冲突副本能立即弹窗告知用户
+  // 当场处理掉的副本同样要从报告里去掉，否则设置页会一直留着
+  // 这批已经确认过的文件
+  CloudSyncService.instance.setConflictNoticeHandler(
+    (conflicts) => showSyncConflictDialog(
+      appNavigatorKey,
+      conflicts,
+      onHandled: (conflict) => CloudSyncService.instance
+          .markConflictCopiesHandled([conflict.copyPath]),
+    ),
+  );
+
+  // 后台异步清理过期备份
+  BackupService.instance.cleanupExpiredBackups();
+
+  // 预打开 drift（SQLite）新库：只建表，不参与业务读写
+  // isar → drift 迁移期间两库并存，这里提前把表结构准备好，方便后续分批切换调用点
+  _preopenDriftDatabase();
+
+  runApp(const MyWriterApp());
+
+  // 启动时按设置自动打开上一次编辑的作品（不阻塞首帧渲染）
+  _autoOpenLastEditedWorkOnStartup();
+
+  // CI 冒烟测试：由环境变量触发，seed 测试书并进入工作台以便截图
+  _openWorkspaceForSmokeTest();
+}
+
+/// 预打开 drift（SQLite）新库并搬运 isar 现有数据
+///
+/// 迁移期间 isar 仍是唯一读写来源，这里只负责建好表结构并把旧库数据同步到新库；
+/// 失败仅记录日志，绝不阻塞启动，避免新库问题拖垮旧链路。
+Future<void> _preopenDriftDatabase() async {
+  try {
+    final db = await DatabaseService.instance.openDrift();
+    await _migrateIsarToDrift(db);
+  } catch (e) {
+    debugPrint('drift 数据库预打开失败（不影响启动）: $e');
+  }
+}
+
+/// 把 isar 旧库数据搬到 drift 新库
+///
+/// 只读 isar，不改动旧库；目标表已有数据时整表跳过，可反复执行。
+Future<void> _migrateIsarToDrift(AppDatabase db) async {
+  try {
+    final isar = await DatabaseService.instance.open();
+    final report = await IsarToDriftMigrator.run(isar: isar, db: db);
+    debugPrint(report.describe());
+  } catch (e) {
+    debugPrint('isar→drift 数据搬运失败（旧库仍在承载业务读写）: $e');
+  }
+}
+
+/// CI 冒烟测试：仅 QUICKWRITE_SMOKE_TEST=1 时 seed 测试书并进入工作台
+Future<void> _openWorkspaceForSmokeTest() async {
+  if (Platform.environment['QUICKWRITE_SMOKE_TEST'] != '1') return;
+
+  const smokeBookUuid = 'smoke-test-book';
+  await WidgetsBinding.instance.endOfFrame;
+
+  try {
+    // 书籍域已切到 drift，冒烟书必须写新库，否则书架读不到
+    final existing = await DriftStore.instance.bookByUuid(smokeBookUuid);
+    if (existing == null) {
+      await DriftStore.instance.saveBook(
+        BookModel()
+          ..uuid = smokeBookUuid
+          ..title = '冒烟测试作品'
+          ..latestChapter = '第一章 序章'
+          ..wordCount = 1234,
+      );
+    }
+    // 安卓端为单窗口应用，直接跳转到工作台
+    appRouter.go('/workspace/$smokeBookUuid');
+  } catch (e) {
+    debugPrint('冒烟测试打开工作台失败: $e');
+  }
+}
+
+/// 启动时按设置自动打开上一次编辑的作品
+///
+/// 在界面完成首帧渲染后触发：若开启了相关设置，先等待启动同步补齐本地文件，
+/// 再查询最近编辑的作品并跳转到其工作台。
+/// 多窗口模式下该跳转会被路由重定向拦截，改为在新窗口中打开。
+Future<void> _autoOpenLastEditedWorkOnStartup() async {
+  if (!SettingsService.instance.autoOpenLastWorkOnStartup) return;
+
+  // 等待首帧渲染完成，确保路由器已挂载
+  await WidgetsBinding.instance.endOfFrame;
+
+  // 等待启动同步结束，避免在作品文件尚未补齐时打开
+  await CloudSyncService.instance.awaitStartupSync();
+
+  // 查询最近编辑的作品（updatedAt 最大者）
+  final books = await DriftStore.instance.allBooks();
+  if (books.isEmpty) return;
+
+  final recentBook = books.reduce(
+    (a, b) => a.updatedAt.isAfter(b.updatedAt) ? a : b,
+  );
+
+  // 跳转到该作品的工作台
+  appRouter.go('/workspace/${recentBook.uuid}');
+}
+
+/// 在根导航器的浮层上显示同步提示
+///
+/// 提示由服务层在任意时机发起，没有页面上下文，因此直接使用根导航器的 Overlay
+void _showSyncNotice(String message) {
+  final overlay = appNavigatorKey.currentState?.overlay;
+  if (overlay == null) return;
+  SnackBarService.showOnOverlay(overlay, message);
+}
