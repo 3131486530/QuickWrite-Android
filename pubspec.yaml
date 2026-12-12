@@ -70,10 +70,11 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
-  isar_generator: ^3.1.0+1
-  # isar_generator 3.1.0 锁 analyzer <6.0.0，build_runner 2.5+ 的 build_runner_core 要求 analyzer 6.9+，
-  # 故 build_runner 只能停在 2.4.x；要突破需先迁移 isar（已停更）
-  build_runner: ^2.4.13
+  drift_dev: ^2.36.0
+  # 已移除 isar_generator：它把 analyzer 锁在 <6.0.0，导致 build_runner 只能停在 2.4.x，
+  # 也让 drift_dev（要求 analyzer 13+）无法共存。isar 的 *.g.dart 已随仓库提交，
+  # 迁移期只保留 isar 运行时读取旧库，不再重新生成 isar 代码。
+  build_runner: ^2.17.1
 
 # 本地 fork 的 re_editor（源码位于 third_party/re_editor，附带自定义补丁）
 dependency_overrides:
