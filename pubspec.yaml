@@ -69,9 +69,9 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   isar_generator: ^3.1.0+1
-  # isar_generator 仍锁 analyzer <6.0.0 / dart_style 2.x，build_runner 2.6+ 起要求 analyzer 8+，
-  # 故封顶在 2.5.4（最后一个兼容 isar_generator 的版本）
-  build_runner: ">=2.5.4 <2.6.0"
+  # isar_generator 3.1.0 锁 analyzer <6.0.0，build_runner 2.5+ 的 build_runner_core 要求 analyzer 6.9+，
+  # 故 build_runner 只能停在 2.4.x；要突破需先迁移 isar（已停更）
+  build_runner: ^2.4.13
 
 # 本地 fork 的 re_editor（源码位于 third_party/re_editor，附带自定义补丁）
 dependency_overrides:
