@@ -888,9 +888,9 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
     // 先重建下拉框，避免其把「选择字体文件」当作已选项停留在触发器上
     setState(() => _fontDropdownNonce++);
 
-    FilePickerResult? result;
+    PlatformFile? result;
     try {
-      result = await FilePicker.platform.pickFiles(
+      result = await FilePicker.pickFile(
         type: FileType.custom,
         allowedExtensions: const ['ttf', 'otf', 'ttc'],
       );
@@ -901,7 +901,7 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
 
     // 选择器可能返回空列表，此时取 single 会抛 StateError，按「未选择」处理
     final path =
-        (result == null || result.files.isEmpty) ? null : result.files.first.path;
+        result?.path;
     if (path == null) return null; // 用户取消了选择
 
     final info = await FontService().importFontFile(path);

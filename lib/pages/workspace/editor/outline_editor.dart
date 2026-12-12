@@ -2666,11 +2666,10 @@ class OutlineEditorState extends State<OutlineEditor>
     if (widget.filePath == null || widget.filePath!.isEmpty) return;
     if (_findNode(nodeId) == null) return;
 
-    FilePickerResult? result;
+    PlatformFile? result;
     try {
-      result = await FilePicker.platform.pickFiles(
+      result = await FilePicker.pickFile(
         type: FileType.image,
-        allowMultiple: false,
       );
     } catch (e) {
       debugPrint('选择备注图片失败: $e');
@@ -2680,7 +2679,7 @@ class OutlineEditorState extends State<OutlineEditor>
     // 取消选择时返回 null，个别平台会回传空列表；统一按空处理，
     // 不用 single，避免空列表或多文件时抛 StateError
     final String? sourcePath =
-        (result == null || result.files.isEmpty) ? null : result.files.first.path;
+        result?.path;
     if (sourcePath == null || !mounted) return;
 
     final String? imageFileName = await _noteService.importImage(

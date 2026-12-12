@@ -74,11 +74,12 @@ class ExportSaverService {
       final bytes = await file.readAsBytes();
       if (isCancelled?.call() ?? false) throw const ExportCancelledException();
       onProgress?.call(0.8, '正在保存...');
-      return FilePicker.platform.saveFile(
+      final Uri? savedUri = await FilePicker.saveFile(
         dialogTitle: '选择保存位置',
         fileName: _sanitizeFileName(p.basename(file.path)),
         bytes: bytes,
       );
+      return _savedUriToPath(savedUri);
     }
 
     // 多个文件或目录结构：打包成一个 zip 便于保存
@@ -140,13 +141,12 @@ class ExportSaverService {
       return nativeZipPath;
     }
 
-    return FilePicker.platform.saveFile(
+    final Uri? savedUri = await FilePicker.saveFile(
       dialogTitle: '选择保存位置',
       fileName: p.basename(zipFile.path),
-      type: FileType.custom,
-      allowedExtensions: ['zip'],
       bytes: await zipFile.readAsBytes(),
     );
+    return _savedUriToPath(savedUri);
   }
 
   /// 尝试通过系统文档保存选择器落盘
@@ -155,6 +155,18 @@ class ExportSaverService {
   /// 结束；只有保存通道不可用（定制系统上偶发）才返回 null 交给文件选择器
   /// 兜底。此前取消与不可用都映射成 null，用户取消后会被再弹一次保存框，
   /// 几十兆的导出包还要整包读进内存。
+  /// file_picker 13 的 saveFile 返回 Uri：file scheme 转本地路径，
+  /// 其它（如 Android content://）保留原始字符串，与升级前行为一致
+  String? _savedUriToPath(Uri? uri) {
+    if (uri == null) return null;
+    if (uri.scheme == 'file' || uri.scheme.isEmpty) {
+      try {
+        return uri.toFilePath();
+      } catch (_) {}
+    }
+    return uri.toString();
+  }
+
   Future<String?> _tryNativeSave(File file, String fileName) async {
     
     final isZip = fileName.toLowerCase().endsWith('.zip');

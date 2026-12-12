@@ -110,14 +110,13 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
   /// 选择封面图片
   Future<void> _pickCoverImage() async {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final result = await FilePicker.pickFile(
         type: FileType.image,
-        allowMultiple: false,
       );
 
       // 选择器可能返回空列表，取 single 会抛 StateError，这里显式判空
       final pickedPath =
-          (result == null || result.files.isEmpty) ? null : result.files.first.path;
+          result?.path;
       if (pickedPath != null && mounted) {
         setState(() {
           _coverPath = pickedPath;
