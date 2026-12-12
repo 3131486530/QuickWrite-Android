@@ -2,6 +2,8 @@ import 'package:quick_write/core/data/app_database.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/group.dart';
+import 'package:quick_write/core/models/recycle_bin.dart';
+import 'package:quick_write/core/models/recycle_item.dart';
 import 'package:quick_write/core/models/setting_group.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
@@ -176,3 +178,75 @@ SettingItemModel settingItemFromDrift(SettingItemEntity row) => SettingItemModel
   ..filePath = row.filePath
   ..createdAt = DateTime.fromMillisecondsSinceEpoch(row.createdAt)
   ..updatedAt = DateTime.fromMillisecondsSinceEpoch(row.updatedAt);
+
+/// recycle_bins 表一行 ← RecycleBinModel
+List<Object?> recycleBinDriftValues(RecycleBinModel value) => <Object?>[
+      value.id,
+      value.uuid,
+      value.bookUuid,
+      value.title,
+      value.coverFileName,
+      value.synopsis,
+      value.wordCount,
+      value.latestChapter,
+      value.updatedAt.millisecondsSinceEpoch,
+      value.createdAt.millisecondsSinceEpoch,
+      value.orderIndex,
+      value.groupId,
+      value.recycleFolderName,
+      value.originalFolderName,
+      value.deletedAt.millisecondsSinceEpoch,
+    ];
+
+/// recycle_bins 表一行 → RecycleBinModel
+RecycleBinModel recycleBinFromDrift(RecycleBinEntity row) => RecycleBinModel()
+  ..id = row.id
+  ..uuid = row.uuid
+  ..bookUuid = row.bookUuid
+  ..title = row.title
+  ..coverFileName = row.coverFileName
+  ..synopsis = row.synopsis
+  ..wordCount = row.wordCount
+  ..latestChapter = row.latestChapter
+  ..updatedAt = DateTime.fromMillisecondsSinceEpoch(row.updatedAt)
+  ..createdAt = DateTime.fromMillisecondsSinceEpoch(row.createdAt)
+  ..orderIndex = row.orderIndex
+  ..groupId = row.groupId
+  ..recycleFolderName = row.recycleFolderName
+  ..originalFolderName = row.originalFolderName
+  ..deletedAt = DateTime.fromMillisecondsSinceEpoch(row.deletedAt);
+
+/// recycle_items 表一行 ← RecycleItemModel
+List<Object?> recycleItemDriftValues(RecycleItemModel value) => <Object?>[
+      value.id,
+      value.uuid,
+      value.itemType,
+      value.itemUuid,
+      value.bookUuid,
+      value.bookTitle,
+      value.title,
+      value.containerName,
+      value.containerUuid,
+      value.wordCount,
+      value.createdAt.millisecondsSinceEpoch,
+      value.updatedAt.millisecondsSinceEpoch,
+      value.recycleFilePath,
+      value.deletedAt.millisecondsSinceEpoch,
+    ];
+
+/// recycle_items 表一行 → RecycleItemModel
+RecycleItemModel recycleItemFromDrift(RecycleItemEntity row) => RecycleItemModel()
+  ..id = row.id
+  ..uuid = row.uuid
+  ..itemType = row.itemType
+  ..itemUuid = row.itemUuid
+  ..bookUuid = row.bookUuid
+  ..bookTitle = row.bookTitle
+  ..title = row.title
+  ..containerName = row.containerName
+  ..containerUuid = row.containerUuid
+  ..wordCount = row.wordCount
+  ..createdAt = DateTime.fromMillisecondsSinceEpoch(row.createdAt)
+  ..updatedAt = DateTime.fromMillisecondsSinceEpoch(row.updatedAt)
+  ..recycleFilePath = row.recycleFilePath
+  ..deletedAt = DateTime.fromMillisecondsSinceEpoch(row.deletedAt);

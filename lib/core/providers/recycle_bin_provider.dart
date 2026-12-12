@@ -100,14 +100,14 @@ class RecycleBinProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 从 Isar 查出所有回收站书籍
+  /// 从 drift 查出所有回收站书籍
   Future<void> _loadRecycledBooks() async {
-    _allRecycledBooks = await _db.recycleBinModels.where().findAll();
+    _allRecycledBooks = await DriftStore.instance.allRecycleBins();
   }
 
-  /// 从 Isar 查出所有回收项（章节/设定项）
+  /// 从 drift 查出所有回收项（章节/设定项）
   Future<void> _loadRecycledItems() async {
-    _allRecycledItems = await _db.recycleItemModels.where().findAll();
+    _allRecycledItems = await DriftStore.instance.allRecycleItems();
   }
 
   /// 刷新回收站数据（同时刷新书籍和章节回收站）
@@ -173,10 +173,8 @@ class RecycleBinProvider extends ChangeNotifier {
     // 由完整性校验（removeOrphanChapters）事后清理；
     // 反过来先删章节会让条目残留成一本点开没有正文的空书。
     try {
-      await _db.writeTxn(() async {
-        // 删除回收站记录
-        await _db.recycleBinModels.delete(recycledBook.id);
-      });
+      // 删除回收站记录
+      await DriftStore.instance.deleteRecycleBin(recycledBook.id);
       // 删除该书籍的所有章节
       await DriftStore.instance.deleteChaptersByBook(recycledBook.bookUuid);
       // 删除该书籍的所有分卷

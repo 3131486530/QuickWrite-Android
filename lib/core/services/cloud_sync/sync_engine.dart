@@ -330,7 +330,7 @@ class SyncEngine {
     required Map<String, RemoteSyncFile> remoteFiles,
   }) async {
     final deletedKeys = <String>{};
-    final recycleItems = await isar.recycleItemModels.where().findAll();
+    final recycleItems = await DriftStore.instance.allRecycleItems();
     if (recycleItems.isEmpty && _stateStore.pendingRemoteDeletes.isEmpty) {
       return deletedKeys;
     }

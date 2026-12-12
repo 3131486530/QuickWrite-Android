@@ -113,7 +113,7 @@ class DataIntegrityService {
       final allChapters = await DriftStore.instance.allChapters();
       
       // 获取回收站中所有书籍的 bookUuid
-      final recycledBooks = await isar.recycleBinModels.where().findAll();
+      final recycledBooks = await DriftStore.instance.allRecycleBins();
       final recycledBookUuidSet = recycledBooks.map((b) => b.bookUuid).toSet();
       
       for (final chapter in allChapters) {

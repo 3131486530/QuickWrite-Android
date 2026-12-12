@@ -103,9 +103,7 @@ class RecycleItemService {
       );
 
       // 存入数据库
-      await _db.writeTxn(() async {
-        await _db.recycleItemModels.put(recycleItem);
-      });
+      await DriftStore.instance.saveRecycleItem(recycleItem);
 
       return true;
     } catch (e) {
@@ -144,11 +142,10 @@ class RecycleItemService {
     try {
       // 回收站条目规模有限，全量取回后在内存中按 UUID 与类型筛选，
       // 不依赖 itemUuid 建索引（该字段没有 @Index）
-      final List<RecycleItemModel> candidates = (await _db.recycleItemModels
-              .where()
-              .findAll())
-          .where((r) => r.itemUuid == itemUuid && r.itemType == itemType)
-          .toList();
+      final List<RecycleItemModel> candidates =
+          (await DriftStore.instance.allRecycleItems())
+              .where((r) => r.itemUuid == itemUuid && r.itemType == itemType)
+              .toList();
       if (candidates.isEmpty) return false;
       candidates.sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
       final RecycleItemModel record = candidates.first;
@@ -175,9 +172,7 @@ class RecycleItemService {
       }
       await recycled.rename(originalFilePath);
 
-      await _db.writeTxn(() async {
-        await _db.recycleItemModels.delete(record.id);
-      });
+      await DriftStore.instance.deleteRecycleItem(record.id);
       return true;
     } catch (e) {
       debugPrint('撤销回收项失败: $e');
@@ -251,9 +246,7 @@ class RecycleItemService {
       );
 
       // 存入数据库
-      await _db.writeTxn(() async {
-        await _db.recycleItemModels.put(recycleItem);
-      });
+      await DriftStore.instance.saveRecycleItem(recycleItem);
 
       return true;
     } catch (e) {
@@ -352,9 +345,7 @@ class RecycleItemService {
 
       // 单事务批量写入所有回收项记录（正文全缺失时无可写入内容）
       if (recycleItems.isNotEmpty) {
-        await _db.writeTxn(() async {
-          await _db.recycleItemModels.putAll(recycleItems);
-        });
+        await DriftStore.instance.saveRecycleItems(recycleItems);
       }
 
       // 正文缺失的章节不产生回收项，但删除本身已完成，按处理总数返回，
@@ -464,9 +455,7 @@ class RecycleItemService {
 
       // 单事务批量写入所有回收项记录（正文全缺失时无可写入内容）
       if (recycleItems.isNotEmpty) {
-        await _db.writeTxn(() async {
-          await _db.recycleItemModels.putAll(recycleItems);
-        });
+        await DriftStore.instance.saveRecycleItems(recycleItems);
       }
 
       // 正文缺失的设定项不产生回收项，但删除本身已完成，按处理总数返回，
@@ -504,7 +493,7 @@ class RecycleItemService {
 
   /// 加载所有回收项（按删除时间降序）
   Future<List<RecycleItemModel>> loadAllItems() async {
-    final items = await _db.recycleItemModels.where().findAll();
+    final items = await DriftStore.instance.allRecycleItems();
     items.sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
     return items;
   }
@@ -641,9 +630,7 @@ class RecycleItemService {
       // 先删回收项时如果章节写库失败，正文已经从回收站搬出来，却没有任何记录指向它，
       // 变成书籍目录里的孤儿文件；先写章节则最坏只是回收项残留，正文不会丢。
       await DriftStore.instance.saveChapter(restoredChapter);
-      await _db.writeTxn(() async {
-        await _db.recycleItemModels.delete(item.id);
-      });
+      await DriftStore.instance.deleteRecycleItem(item.id);
 
       return restoredChapter;
     } catch (e) {
@@ -746,9 +733,7 @@ class RecycleItemService {
     // 反序（先删回收项）最坏会让记录没写成而回收项已消失、正文成孤儿文件；
     // 正序最坏只残留一条回收项，用户可在回收站再次清理，按 uuid 覆盖不会重复。
     await DriftStore.instance.saveSettingItem(restoredItem);
-    await _db.writeTxn(() async {
-      await _db.recycleItemModels.delete(item.id);
-    });
+    await DriftStore.instance.deleteRecycleItem(item.id);
     return restoredItem;
   }
 
@@ -1086,9 +1071,7 @@ class RecycleItemService {
 
     if (itemIdsToDelete.isNotEmpty) {
       try {
-        await _db.writeTxn(() async {
-          await _db.recycleItemModels.deleteAll(itemIdsToDelete);
-        });
+        await DriftStore.instance.deleteRecycleItems(itemIdsToDelete);
       } catch (e) {
         // 章节记录与正文都已就位，只是回收项没删掉：不回滚文件，
         // 否则已恢复的章节会指向被搬走的空路径；残留条目再删一次即可
@@ -1345,9 +1328,7 @@ class RecycleItemService {
       }
       try {
         if (itemIdsToDelete.isNotEmpty) {
-          await _db.writeTxn(() async {
-            await _db.recycleItemModels.deleteAll(itemIdsToDelete);
-          });
+          await DriftStore.instance.deleteRecycleItems(itemIdsToDelete);
         }
       } catch (e) {
         // 设定项已恢复可见；回收项残留只是一条可再次清理的记录，
@@ -1385,9 +1366,7 @@ class RecycleItemService {
       }
 
       // 删除数据库记录
-      await _db.writeTxn(() async {
-        await _db.recycleItemModels.delete(item.id);
-      });
+      await DriftStore.instance.deleteRecycleItem(item.id);
       return true;
     } catch (e) {
       debugPrint('彻底删除回收项失败: $e');
@@ -1445,9 +1424,7 @@ class RecycleItemService {
 
     // 批量删除数据库记录
     try {
-      await _db.writeTxn(() async {
-        await _db.recycleItemModels.deleteAll(idsToDelete);
-      });
+      await DriftStore.instance.deleteRecycleItems(idsToDelete);
     } catch (e) {
       debugPrint('批量彻底删除回收项记录失败: $e');
       return const <String>[];

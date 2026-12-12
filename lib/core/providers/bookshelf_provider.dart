@@ -595,11 +595,9 @@ class BookshelfProvider extends ChangeNotifier {
     final recycleBinItem = RecycleBinModel.fromBookModel(book, recycleFolderName);
     
     try {
-      // 回收站记录仍在 isar、书籍记录已在 drift：先写回收项再删书，
+      // 回收项与书籍记录都在 drift，但两次写入不在同一事务：先写回收项再删书，
       // 中途失败时书架仍能看到这本书，不会出现书消失、回收站也没有
-      await _isar.writeTxn(() async {
-        await _isar.recycleBinModels.put(recycleBinItem);
-      });
+      await DriftStore.instance.saveRecycleBin(recycleBinItem);
       await DriftStore.instance.deleteBook(book.id);
     } catch (e) {
       // 记录没写进去却把文件夹留在回收站，会变成既不在书架也不在回收站的孤儿目录
@@ -682,11 +680,9 @@ class BookshelfProvider extends ChangeNotifier {
     }
 
     try {
-      // 书籍记录已切到 drift、回收站记录仍在 isar：先落回收项再删书，
+      // 回收项与书籍记录都在 drift，但批量写入不在同一事务：先落回收项再删书，
       // 中途失败时书架仍能看到这批书，不会出现书消失且回收站也没有
-      await _isar.writeTxn(() async {
-        await _isar.recycleBinModels.putAll(recycleBinItems);
-      });
+      await DriftStore.instance.saveRecycleBins(recycleBinItems);
       await DriftStore.instance.deleteBooks(idsToDelete);
     } catch (e) {
       // 事务失败时书籍记录仍在，文件夹必须搬回原位，
@@ -802,9 +798,7 @@ class BookshelfProvider extends ChangeNotifier {
           await DriftStore.instance.saveBooks(_allBooks);
         }
       });
-      await _isar.writeTxn(() async {
-        await _isar.recycleBinModels.delete(recycledBook.id);
-      });
+      await DriftStore.instance.deleteRecycleBin(recycledBook.id);
       
       // 更新内存数据
       _allBooks.insert(0, restoredBook);

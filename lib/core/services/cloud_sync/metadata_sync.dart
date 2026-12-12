@@ -553,11 +553,9 @@ class MetadataSync {
           moved = true;
         }
         try {
-          await isar.writeTxn(() async {
-            await isar.recycleBinModels.put(
-              RecycleBinModel.fromBookModel(book, recycleFolderName),
-            );
-          });
+          await DriftStore.instance.saveRecycleBin(
+            RecycleBinModel.fromBookModel(book, recycleFolderName),
+          );
         } catch (_) {
           // 目录已搬进回收站但回收项没写成：书架上还留着这本书的记录，
           // 内容却已经离开作品目录，回收站里又没有入口，等于彻底不可见。
@@ -691,7 +689,7 @@ class MetadataSync {
       try {
         // bookUuid 没有索引，无法用 where 过滤；回收站条目规模有限，
         // 全量取回后在内存中筛选即可
-        final records = (await isar.recycleBinModels.where().findAll())
+        final records = (await DriftStore.instance.allRecycleBins())
             .where((record) => record.bookUuid == book.uuid)
             .toList();
         if (records.isEmpty) {
@@ -715,9 +713,7 @@ class MetadataSync {
           continue;
         }
         await source.rename(target.path);
-        await isar.writeTxn(() async {
-          await isar.recycleBinModels.delete(record.id);
-        });
+        await DriftStore.instance.deleteRecycleBin(record.id);
       } catch (e) {
         debugPrint('撤销书籍回收失败: ${book.uuid}，$e');
       }

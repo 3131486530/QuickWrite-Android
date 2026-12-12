@@ -4,6 +4,8 @@ import 'package:quick_write/core/data/model_drift_mapper.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/group.dart';
+import 'package:quick_write/core/models/recycle_bin.dart';
+import 'package:quick_write/core/models/recycle_item.dart';
 import 'package:quick_write/core/models/setting_group.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
@@ -444,6 +446,94 @@ class DriftStore {
     if (bookUuid.isEmpty) return 0;
     final db = await _database();
     return (db.delete(db.settingItems)..where((t) => t.bookUuid.equals(bookUuid))).go();
+  }
+
+  // ================= 回收站书籍表 =================
+
+  /// 全部回收站书籍记录
+  Future<List<RecycleBinModel>> allRecycleBins() async {
+    final db = await _database();
+    final rows = await db.select(db.recycleBins).get();
+    return rows.map(recycleBinFromDrift).toList();
+  }
+
+  /// 写入一个回收站书籍记录（等价 isar put，新记录回填 id）
+  Future<void> saveRecycleBin(RecycleBinModel value) async {
+    final db = await _database();
+    final id = await _write(db, db.recycleBins, recycleBinDriftValues(value));
+    if (value.id <= 0) value.id = id;
+  }
+
+  /// 批量写入回收站书籍记录（同一事务内）
+  Future<void> saveRecycleBins(List<RecycleBinModel> values) async {
+    if (values.isEmpty) return;
+    final db = await _database();
+    await db.transaction(() async {
+      for (final value in values) {
+        final id = await _write(db, db.recycleBins, recycleBinDriftValues(value));
+        if (value.id <= 0) value.id = id;
+      }
+    });
+  }
+
+  /// 按 id 删除回收站书籍记录，返回删除行数
+  Future<int> deleteRecycleBin(int id) async {
+    if (id <= 0) return 0;
+    final db = await _database();
+    return (db.delete(db.recycleBins)..where((t) => t.id.equals(id))).go();
+  }
+
+  /// 批量按 id 删除回收站书籍记录，返回删除行数
+  Future<int> deleteRecycleBins(List<int> ids) async {
+    final targets = ids.where((id) => id > 0).toList();
+    if (targets.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.recycleBins)..where((t) => t.id.isIn(targets))).go();
+  }
+
+  // ================= 回收项表 =================
+
+  /// 全部回收项（按删除时间降序）
+  Future<List<RecycleItemModel>> allRecycleItems() async {
+    final db = await _database();
+    final query = db.select(db.recycleItems)
+      ..orderBy([(t) => OrderingTerm.desc(t.deletedAt)]);
+    final rows = await query.get();
+    return rows.map(recycleItemFromDrift).toList();
+  }
+
+  /// 写入一个回收项（等价 isar put，新记录回填 id）
+  Future<void> saveRecycleItem(RecycleItemModel value) async {
+    final db = await _database();
+    final id = await _write(db, db.recycleItems, recycleItemDriftValues(value));
+    if (value.id <= 0) value.id = id;
+  }
+
+  /// 批量写入回收项（同一事务内）
+  Future<void> saveRecycleItems(List<RecycleItemModel> values) async {
+    if (values.isEmpty) return;
+    final db = await _database();
+    await db.transaction(() async {
+      for (final value in values) {
+        final id = await _write(db, db.recycleItems, recycleItemDriftValues(value));
+        if (value.id <= 0) value.id = id;
+      }
+    });
+  }
+
+  /// 按 id 删除回收项，返回删除行数
+  Future<int> deleteRecycleItem(int id) async {
+    if (id <= 0) return 0;
+    final db = await _database();
+    return (db.delete(db.recycleItems)..where((t) => t.id.equals(id))).go();
+  }
+
+  /// 批量按 id 删除回收项，返回删除行数
+  Future<int> deleteRecycleItems(List<int> ids) async {
+    final targets = ids.where((id) => id > 0).toList();
+    if (targets.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.recycleItems)..where((t) => t.id.isIn(targets))).go();
   }
 
   // ================= 通用写入 =================
