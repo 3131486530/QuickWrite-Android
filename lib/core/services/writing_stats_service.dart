@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:isar/isar.dart';
+import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/models/writing_stat.dart';
-import 'package:quick_write/core/services/database_service.dart';
 
 /// 单日码字统计结果
 class DailyStat {
@@ -96,18 +95,6 @@ class WritingStatsService {
   static final WritingStatsService instance = WritingStatsService._internal();
   WritingStatsService._internal();
 
-  /// 缓存的 Isar 实例，避免并发调用时重复打开数据库
-  Isar? _isar;
-
-  /// 获取 Isar 实例
-  ///
-  /// 优先使用缓存；其次复用已打开的实例；若不存在则打开数据库
-  Future<Isar> _getIsar() async {
-    if (_isar != null) return _isar!;
-
-    _isar = await DatabaseService.instance.open();
-    return _isar!;
-  }
 
   // ================= 写入方法 =================
 
@@ -118,22 +105,17 @@ class WritingStatsService {
   /// [typedDelta] 键盘输入字数增量（不含粘贴，可为负值）
   Future<void> recordWordsAdded(String bookUuid, int totalDelta, int typedDelta) async {
     if (bookUuid.isEmpty) return;
-    final isar = await _getIsar();
     final today = _normalizeDate(DateTime.now());
 
-    await isar.writeTxn(() async {
-      final existing = await isar.writingStatModels
-          .where()
-          .bookUuidEqualTo(bookUuid)
-          .filter()
-          .dateBetween(_dayStartOf(today), _dayEndOf(today))
-          .findFirst();
+    await DriftStore.instance.runTxn(() async {
+      final existing =
+          await DriftStore.instance.writingStatOfDay(bookUuid, today);
 
       if (existing != null) {
         existing.wordsAdded += totalDelta;
         existing.typedWords += typedDelta;
         existing.updatedAt = DateTime.now();
-        await isar.writingStatModels.put(existing);
+        await DriftStore.instance.saveWritingStat(existing);
       } else {
         final stat = WritingStatModel()
           ..bookUuid = bookUuid
@@ -142,7 +124,7 @@ class WritingStatsService {
           ..typedWords = typedDelta
           ..durationSeconds = 0
           ..updatedAt = DateTime.now();
-        await isar.writingStatModels.put(stat);
+        await DriftStore.instance.saveWritingStat(stat);
       }
     });
   }
@@ -152,21 +134,16 @@ class WritingStatsService {
   /// [bookUuid] 书籍 UUID；[seconds] 时长增量（秒）。
   Future<void> addDuration(String bookUuid, int seconds) async {
     if (seconds <= 0 || bookUuid.isEmpty) return;
-    final isar = await _getIsar();
     final today = _normalizeDate(DateTime.now());
 
-    await isar.writeTxn(() async {
-      final existing = await isar.writingStatModels
-          .where()
-          .bookUuidEqualTo(bookUuid)
-          .filter()
-          .dateBetween(_dayStartOf(today), _dayEndOf(today))
-          .findFirst();
+    await DriftStore.instance.runTxn(() async {
+      final existing =
+          await DriftStore.instance.writingStatOfDay(bookUuid, today);
 
       if (existing != null) {
         existing.durationSeconds += seconds;
         existing.updatedAt = DateTime.now();
-        await isar.writingStatModels.put(existing);
+        await DriftStore.instance.saveWritingStat(existing);
       } else {
         final stat = WritingStatModel()
           ..bookUuid = bookUuid
@@ -174,7 +151,7 @@ class WritingStatsService {
           ..wordsAdded = 0
           ..durationSeconds = seconds
           ..updatedAt = DateTime.now();
-        await isar.writingStatModels.put(stat);
+        await DriftStore.instance.saveWritingStat(stat);
       }
     });
   }
@@ -183,10 +160,7 @@ class WritingStatsService {
   ///
   /// 删除全部书籍的历史统计记录，操作不可恢复
   Future<void> clearAllStats() async {
-    final isar = await _getIsar();
-    await isar.writeTxn(() async {
-      await isar.writingStatModels.clear();
-    });
+    await DriftStore.instance.clearWritingStats();
     debugPrint('已清空所有码字统计数据');
   }
 
@@ -196,15 +170,12 @@ class WritingStatsService {
   ///
   /// [bookUuid] 为空字符串时汇总全部书籍。
   Future<DailyStat> getDailyStat(String bookUuid, DateTime date) async {
-    final isar = await _getIsar();
     final normalized = _normalizeDate(date);
 
     if (bookUuid.isEmpty) {
       // 全部书籍：汇总当日所有记录
-      final stats = await isar.writingStatModels
-          .where()
-          .dateBetween(_dayStartOf(normalized), _dayEndOf(normalized))
-          .findAll();
+      final stats =
+          await DriftStore.instance.writingStatsBetween(normalized, normalized);
       return DailyStat(
         date: normalized,
         wordsAdded: stats.fold(0, (s, e) => s + e.wordsAdded),
@@ -213,17 +184,10 @@ class WritingStatsService {
       );
     }
 
-    final dayStart = normalized;
-    final dayEnd = _dayEndOf(normalized);
-
     // 历史数据中可能存在未归一化的同日多条记录（如旧版本或跨设备同步写入），
     // 此处统一按整天范围查询并累加，避免只取第一条导致与日历/总览数字不一致。
-    final stats = await isar.writingStatModels
-        .where()
-        .bookUuidEqualTo(bookUuid)
-        .filter()
-        .dateBetween(dayStart, dayEnd)
-        .findAll();
+    final stats = await DriftStore.instance
+        .writingStatsBetween(normalized, normalized, bookUuid: bookUuid);
 
     if (stats.isEmpty) return DailyStat.empty(normalized);
     return DailyStat(
@@ -243,17 +207,15 @@ class WritingStatsService {
     DateTime start,
     DateTime end,
   ) async {
-    final isar = await _getIsar();
     final normalizedStart = _normalizeDate(start);
     final normalizedEnd = _normalizeDate(end);
 
     // 拉取区间内的原始记录
-    final rawStats = await isar.writingStatModels
-        .where()
-        .dateBetween(_dayStartOf(normalizedStart), _dayEndOf(normalizedEnd))
-        .filter()
-        .optional(bookUuid.isNotEmpty, (q) => q.bookUuidEqualTo(bookUuid))
-        .findAll();
+    final rawStats = await DriftStore.instance.writingStatsBetween(
+      normalizedStart,
+      normalizedEnd,
+      bookUuid: bookUuid,
+    );
 
     // 按日期聚合（全部书籍场景下同一天可能有多条记录）
     final Map<DateTime, DailyStat> aggregated = {};
@@ -304,10 +266,8 @@ class WritingStatsService {
   ///
   /// [bookUuid] 为空字符串时汇总全部书籍。
   Future<OverviewStats> getOverviewStats(String bookUuid) async {
-    final isar = await _getIsar();
-
     // 累计创作书籍数：统计历史所有有过码字记录的书籍（含已删除的书）
-    final allStats = await isar.writingStatModels.where().findAll();
+    final allStats = await DriftStore.instance.allWritingStats();
     final totalBooks = allStats.map((s) => s.bookUuid).toSet().length;
 
     final stats = allStats
@@ -387,18 +347,13 @@ class WritingStatsService {
   /// 从今日向前回溯，遇到无活动的日期即停止。
   /// [bookUuid] 为空字符串时汇总全部书籍。
   Future<int> getConsecutiveWritingDays(String bookUuid) async {
-    final isar = await _getIsar();
     final today = _normalizeDate(DateTime.now());
 
     // 一次性拉取最近三年的记录用于回溯，避免逐日查询；
     // 仅回溯 365 天会让连续写作满一年的用户被截断在 365。
     final start = _addDays(today, -365 * 3);
-    final stats = await isar.writingStatModels
-        .where()
-        .dateBetween(_dayStartOf(start), _dayEndOf(today))
-        .filter()
-        .optional(bookUuid.isNotEmpty, (q) => q.bookUuidEqualTo(bookUuid))
-        .findAll();
+    final stats = await DriftStore.instance
+        .writingStatsBetween(start, today, bookUuid: bookUuid);
 
     final Map<DateTime, bool> activeDays = {};
     for (final stat in stats) {
@@ -428,11 +383,6 @@ class WritingStatsService {
   DateTime _normalizeDate(DateTime date) => DateTime(date.year, date.month, date.day);
 }
 
-/// 当天起点（零点）
-///
-/// 统计查询统一使用「整天范围」而非零点精确匹配：
-/// 历史数据或跨设备同步的数据可能带时分秒，零点精确匹配会漏查或重复插入。
-DateTime _dayStartOf(DateTime date) => DateTime(date.year, date.month, date.day);
 
 /// 在本地日历上加减天数
 ///
@@ -441,8 +391,3 @@ DateTime _dayStartOf(DateTime date) => DateTime(date.year, date.month, date.day)
 /// 结果是区间查询漏掉当天尾部记录、连续天数在切换日断链。
 DateTime _addDays(DateTime date, int days) =>
     DateTime(date.year, date.month, date.day + days);
-
-/// 当天终点（次日零点前 1 微秒），用于闭区间查询
-DateTime _dayEndOf(DateTime date) =>
-    _addDays(DateTime(date.year, date.month, date.day), 1)
-        .subtract(const Duration(microseconds: 1));

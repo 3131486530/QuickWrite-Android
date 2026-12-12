@@ -7,6 +7,7 @@ import 'package:quick_write/core/models/recycle_item.dart';
 import 'package:quick_write/core/models/setting_group.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
+import 'package:quick_write/core/models/writing_stat.dart';
 
 // isar 业务模型 ↔ drift 数据行的字段映射。
 //

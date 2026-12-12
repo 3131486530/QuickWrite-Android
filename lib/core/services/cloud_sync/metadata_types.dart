@@ -489,12 +489,12 @@ final MetadataEntityType _statsType = MetadataEntityType(
   perBook: false,
   keyOf: _statKeyOf,
   loadAll: (isar) async {
-    final stats = await isar.writingStatModels.where().findAll();
+    final stats = await DriftStore.instance.allWritingStats();
     return [for (final stat in stats) stat.toJson()];
   },
   putAll: (isar, entities) async {
     // 统计没有 uuid 索引，按稳定标识建立现有数据的 ID 映射
-    final existing = await isar.writingStatModels.where().findAll();
+    final existing = await DriftStore.instance.allWritingStats();
     final idMap = <String, Id>{};
     for (final stat in existing) {
       idMap[_statIdentityOf(stat.toJson())] = stat.id;
@@ -508,18 +508,18 @@ final MetadataEntityType _statsType = MetadataEntityType(
       model.id = _resolveId(_statIdentityOf(json), idMap);
       models[model.id] = model;
     }
-    await isar.writingStatModels.putAll(models.values.toList());
+    await DriftStore.instance.saveWritingStats(models.values.toList());
   },
   deleteByKeys: (isar, keys) async {
     if (keys.isEmpty) return;
 
-    final existing = await isar.writingStatModels.where().findAll();
+    final existing = await DriftStore.instance.allWritingStats();
     final ids = [
       for (final stat in existing)
         if (keys.contains(_statKeyOf(stat.toJson()))) stat.id,
     ];
     if (ids.isEmpty) return;
-    await isar.writingStatModels.deleteAll(ids);
+    await DriftStore.instance.deleteWritingStats(ids);
   },
 );
 

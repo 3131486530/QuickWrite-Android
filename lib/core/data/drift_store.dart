@@ -536,6 +536,86 @@ class DriftStore {
     return (db.delete(db.recycleItems)..where((t) => t.id.isIn(targets))).go();
   }
 
+  // ================= 码字统计表 =================
+
+  /// 全部码字统计（按日期升序）
+  Future<List<WritingStatModel>> allWritingStats() async {
+    final db = await _database();
+    final query = db.select(db.writingStats)
+      ..orderBy([(t) => OrderingTerm.asc(t.date)]);
+    final rows = await query.get();
+    return rows.map(writingStatFromDrift).toList();
+  }
+
+  /// 区间 [start, end] 内按整天的码字统计，[bookUuid] 为空表示全部书籍
+  ///
+  /// 与 isar 端一致：按「整天范围」查而不是零点精确匹配，
+  /// 历史上带时分秒的记录也能命中。
+  Future<List<WritingStatModel>> writingStatsBetween(
+    DateTime start,
+    DateTime end, {
+    String bookUuid = '',
+  }) async {
+    final db = await _database();
+    final lower =
+        DateTime(start.year, start.month, start.day).millisecondsSinceEpoch;
+    final upper =
+        DateTime(end.year, end.month, end.day + 1).millisecondsSinceEpoch;
+    final query = db.select(db.writingStats)
+      ..where((t) =>
+          t.date.isBiggerOrEqualValue(lower) &
+          t.date.isSmallerThanValue(upper))
+      ..orderBy([(t) => OrderingTerm.asc(t.date)]);
+    if (bookUuid.isNotEmpty) {
+      query.where((t) => t.bookUuid.equals(bookUuid));
+    }
+    final rows = await query.get();
+    return rows.map(writingStatFromDrift).toList();
+  }
+
+  /// 查某本书某天的第一条统计（整天范围），未命中返回 null
+  Future<WritingStatModel?> writingStatOfDay(
+    String bookUuid,
+    DateTime day,
+  ) async {
+    final stats = await writingStatsBetween(day, day, bookUuid: bookUuid);
+    return stats.isEmpty ? null : stats.first;
+  }
+
+  /// 写入（或覆盖）一条码字统计，新记录回填 id
+  Future<void> saveWritingStat(WritingStatModel value) async {
+    final db = await _database();
+    final id = await _write(db, db.writingStats, writingStatDriftValues(value));
+    if (value.id <= 0) value.id = id;
+  }
+
+  /// 批量写入码字统计（同一事务内）
+  Future<void> saveWritingStats(List<WritingStatModel> values) async {
+    if (values.isEmpty) return;
+    final db = await _database();
+    await db.transaction(() async {
+      for (final value in values) {
+        final id =
+            await _write(db, db.writingStats, writingStatDriftValues(value));
+        if (value.id <= 0) value.id = id;
+      }
+    });
+  }
+
+  /// 清空全部码字统计，返回删除行数
+  Future<int> clearWritingStats() async {
+    final db = await _database();
+    return db.delete(db.writingStats).go();
+  }
+
+  /// 批量按 id 删除码字统计，返回删除行数
+  Future<int> deleteWritingStats(List<int> ids) async {
+    final targets = ids.where((id) => id > 0).toList();
+    if (targets.isEmpty) return 0;
+    final db = await _database();
+    return (db.delete(db.writingStats)..where((t) => t.id.isIn(targets))).go();
+  }
+
   // ================= 通用写入 =================
 
   /// 按列顺序写入一行
