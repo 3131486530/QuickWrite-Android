@@ -14,6 +14,15 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+// 签名是否真的可用：既要 key.properties 存在，也要它指向的密钥库文件真实存在。
+// 密钥库通常只在 CI 由 Secrets 注入、本地并不存放，缺文件时按“未配置签名”处理，
+// 退回调试签名，避免本地一执行构建就因找不到密钥库直接失败。
+val releaseKeystoreFile: File? =
+    (keystoreProperties["storeFile"] as String?)?.let { file(it) }
+val hasReleaseSigning = keystorePropertiesFile.exists() &&
+    releaseKeystoreFile != null &&
+    releaseKeystoreFile.exists()
+
 // 本次构建的目标架构，由 Flutter 以 -Ptarget-platform 传入（如 android-arm64）
 //
 // 打包时只保留目标架构的原生库：第三方库（sqlite3_flutter_libs 等）会为所有架构提供二进制文件，
@@ -61,11 +70,11 @@ android {
     }
 
     signingConfigs {
-        if (keystorePropertiesFile.exists()) {
+        if (hasReleaseSigning) {
             create("release") {
                 keyAlias = keystoreProperties["keyAlias"] as String
                 keyPassword = keystoreProperties["keyPassword"] as String
-                storeFile = file(keystoreProperties["storeFile"] as String)
+                storeFile = releaseKeystoreFile
                 storePassword = keystoreProperties["storePassword"] as String
                 // 密钥库格式按 key.properties 指定（JKS / PKCS12），未指定时由 Gradle 自行推断
                 (keystoreProperties["storeType"] as String?)?.let { storeType = it }
@@ -75,8 +84,8 @@ android {
 
     buildTypes {
         release {
-            // 已配置 key.properties 时使用正式签名，否则回退到调试签名以便在未配置签名的机器上打包测试
-            signingConfig = if (keystorePropertiesFile.exists()) {
+            // 已配置可用的正式签名时使用正式签名，否则回退到调试签名以便在未配置签名的机器上打包测试
+            signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
