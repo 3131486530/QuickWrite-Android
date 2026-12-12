@@ -70,11 +70,11 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
-  isar_generator: ^3.1.0+1
   # 注意：isar_generator 3.1.0 锁 analyzer <6.0.0，drift_dev 要求 analyzer 13+，
   # 两者在同一个 pubspec 里无法共存 —— 所以 drift 迁移必须一次性切完（移除 isar 后再上 drift_dev）。
   # 在切完之前，drift_dev 不能加入，否则连 isar 的 *.g.dart 都生成不出来。
   build_runner: ^2.4.13
+  drift_dev: ^2.36.0
 
 # 本地 fork 的 re_editor（源码位于 third_party/re_editor，附带自定义补丁）
 dependency_overrides:

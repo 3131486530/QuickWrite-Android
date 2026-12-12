@@ -4,7 +4,7 @@ import 'package:quick_write/core/utils/safe_time.dart';
 
 // 这行代码表示 Isar 会自动生成一个叫 book_model.g.dart 的文件
 // 即使这个文件现在还不存在（会报错），也必须要先写上
-part 'book.g.dart';
+part 'book.isar.dart';
 
 /// 书籍模型
 /// 

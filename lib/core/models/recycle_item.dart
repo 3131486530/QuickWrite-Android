@@ -6,7 +6,7 @@ import 'setting_item.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
 // 这行代码表示 Isar 会自动生成一个叫 recycle_item.g.dart 的文件
-part 'recycle_item.g.dart';
+part 'recycle_item.isar.dart';
 
 /// 回收站项类型枚举
 ///

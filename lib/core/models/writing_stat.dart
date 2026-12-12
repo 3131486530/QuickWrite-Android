@@ -2,7 +2,7 @@ import 'package:isar/isar.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
 // 这行代码表示 Isar 会自动生成一个叫 writing_stat.g.dart 的文件
-part 'writing_stat.g.dart';
+part 'writing_stat.isar.dart';
 
 /// 码字统计模型
 ///

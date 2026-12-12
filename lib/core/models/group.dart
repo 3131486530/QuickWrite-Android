@@ -1,7 +1,7 @@
 import 'package:isar/isar.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
-part 'group.g.dart';
+part 'group.isar.dart';
 
 /// 书籍分组模型
 /// 

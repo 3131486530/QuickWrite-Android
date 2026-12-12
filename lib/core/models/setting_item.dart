@@ -2,7 +2,7 @@ import 'package:isar/isar.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
 // 这行代码表示 Isar 会自动生成一个叫 setting_item.g.dart 的文件
-part 'setting_item.g.dart';
+part 'setting_item.isar.dart';
 
 /// 设定项模型
 ///

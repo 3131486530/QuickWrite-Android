@@ -5,7 +5,7 @@ import 'book.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
 // 这行代码表示 Isar 会自动生成一个叫 recycle_bin_model.g.dart 的文件
-part 'recycle_bin.g.dart';
+part 'recycle_bin.isar.dart';
 
 /// 回收站数据模型
 /// 

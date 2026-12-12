@@ -2,7 +2,7 @@ import 'package:isar/isar.dart';
 import 'package:quick_write/core/utils/safe_time.dart';
 
 // 这行代码表示 Isar 会自动生成一个叫 volume.g.dart 的文件
-part 'volume.g.dart';
+part 'volume.isar.dart';
 
 /// 分卷模型
 ///

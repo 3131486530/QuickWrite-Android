@@ -128,6 +128,10 @@ jobs:
 
       - name: Fetch packages
         run: flutter pub get
+      - name: Generate drift code
+        run: |
+          flutter pub run build_runner build --build-filter="lib/core/data/app_database.g.dart"
+          ls -l lib/core/data/app_database.g.dart
 
       # 打包前先跑单元测试：断言失败就不出包，避免把错误逻辑打进 apk
       - name: Run unit tests
@@ -288,3 +292,4 @@ jobs:
 # ci-retrigger: 20261209T183520Z 上一轮 NDK 28.2.13676358 下载损坏导致 InstallFailedException，重跑一次
 # android build retrigger 2026-12-10：重新触发构建
 # ci-retrigger: 20261210T1955Z 第二批平台代码删除后重跑，并加静态检查与失败日志尾部输出
+# trigger-refresh: isar 生成代码改为 .isar.dart 脱离 build_runner 管辖，接入 drift_dev 生成 app_database.g.dart

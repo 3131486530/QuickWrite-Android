@@ -1,5 +1,15 @@
-import 'package:drift/drift.dart';
+import 'dart:io';
 
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqlite3/sqlite3.dart';
+
+part 'app_database.g.dart';
+
+/// 数据库文件名（与旧 isar 库 quick_write_db.isar 同目录并存）。
+const String appDatabaseFileName = 'quick_write_db.sqlite';
 
 // ================= 表结构 =================
 //
@@ -8,8 +18,6 @@ import 'package:drift/drift.dart';
 //
 // 约定：所有时间列统一存「毫秒时间戳」（integer），与 isar 内部 DateTime
 // 的精度一致，迁移时无需换算；排序、比较都按整数处理。
-
-const String appDatabaseFileName = 'quick_write_db.sqlite';
 
 /// 书籍表，对应原 Isar 的 BookModel
 @DataClassName('BookEntity')
@@ -369,29 +377,53 @@ class WritingStats extends Table {
 }
 
 // ================= 数据库 =================
-//
-// 迁移说明（重要）：
-// 下面的 AppDatabase 需要 drift_dev 生成 `_$AppDatabase`（app_database.g.dart），
-// 而 drift_dev 要求 analyzer >=13，与本仓库当前的 isar_generator（analyzer <6.0.0）无法共存。
-// 因此这里先只保留 9 张表的定义作为迁移目标结构，等 isar 的调用点全部改为 drift 之后，
-// 再一次性切 pubspec（移除 isar/isar_generator、加入 drift_dev）并恢复下面这段代码：
-//
-// @DriftDatabase(tables: [Books, Chapters, Groups, Volumes, SettingGroups,
-//     SettingItems, RecycleBins, RecycleItems, WritingStats])
-// class AppDatabase extends _$AppDatabase {
-//   AppDatabase(super.e);
-//   AppDatabase.memory() : super(NativeDatabase.memory());
-//   @override
-//   int get schemaVersion => 1;
-//   @override
-//   MigrationStrategy get migration => MigrationStrategy(
-//         onCreate: (m) async => m.createAll(),
-//         beforeOpen: (details) async {
-//           await customStatement('PRAGMA foreign_keys = OFF');
-//           await customStatement('PRAGMA journal_mode = WAL');
-//         },
-//       );
-// }
-//
-// LazyDatabase openAppDatabaseConnection({String? filePath}) { ... }
-// 数据库文件名 quick_write_db.sqlite，与旧 isar 库 quick_write_db.isar 同目录并存。
+
+@DriftDatabase(tables: [
+  Books,
+  Chapters,
+  Groups,
+  Volumes,
+  SettingGroups,
+  SettingItems,
+  RecycleBins,
+  RecycleItems,
+  WritingStats,
+])
+class AppDatabase extends _$AppDatabase {
+  AppDatabase(super.e);
+
+  /// 单元测试用内存库。
+  AppDatabase.memory() : super(NativeDatabase.memory());
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (m) async => m.createAll(),
+        beforeOpen: (details) async {
+          await customStatement('PRAGMA foreign_keys = OFF');
+          await customStatement('PRAGMA journal_mode = WAL');
+        },
+      );
+}
+
+/// 打开（或创建）本地 SQLite 数据库。
+/// isar 仍在服役期间两套库并存，互不干扰。
+LazyDatabase openAppDatabaseConnection({String? filePath}) {
+  return LazyDatabase(() async {
+    try {
+      sqlite3.tempDirectory = (await getTemporaryDirectory()).path;
+    } catch (_) {
+      // 临时目录不可用时交给 sqlite3 默认值
+    }
+    final String target;
+    if (filePath != null) {
+      target = filePath;
+    } else {
+      final dir = await getApplicationDocumentsDirectory();
+      target = p.join(dir.path, appDatabaseFileName);
+    }
+    return NativeDatabase.createInBackground(File(target));
+  });
+}
