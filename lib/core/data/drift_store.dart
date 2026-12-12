@@ -300,7 +300,7 @@ class DriftStore {
   }
 
   /// 某本书的全部设定分组，按排序索引升序
-  Future<List<SettingGroupModel>> settingGroupByBook(String bookUuid) async {
+  Future<List<SettingGroupModel>> settingGroupsByBook(String bookUuid) async {
     if (bookUuid.isEmpty) return <SettingGroupModel>[];
     final db = await _database();
     final query = db.select(db.settingGroups)
@@ -378,7 +378,7 @@ class DriftStore {
   }
 
   /// 某本书的全部设定项，按排序索引升序
-  Future<List<SettingItemModel>> settingItemByBook(String bookUuid) async {
+  Future<List<SettingItemModel>> settingItemsByBook(String bookUuid) async {
     if (bookUuid.isEmpty) return <SettingItemModel>[];
     final db = await _database();
     final query = db.select(db.settingItems)
