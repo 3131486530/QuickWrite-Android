@@ -139,8 +139,8 @@ jobs:
         run: flutter analyze --no-pub lib 2>&1 | tail -120
 
       # 正常构建 6-7 分钟即可完成；超过 10 分钟还在跑基本都是拉依赖/Gradle 卡死。
-      # 本步骤内置看门狗：单次尝试硬上限 8 分钟，连续 150 秒无新输出即判定卡死，
-      # 立刻杀掉进程并自动重试，不再等 step 超时白等 12 分钟。
+      # 这里单次尝试硬上限 9 分钟，超时立刻杀掉（timeout -k）并自动重试，
+      # 不再靠 step 级 12 分钟超时白等到上限。
       - name: Build release APK (debug signed)
         timeout-minutes: 30
         # 只打 arm64，与正式包保持一致；versionCode 用 pubspec 基数 + 运行号，
@@ -157,90 +157,60 @@ jobs:
           CODE=$((BASE_CODE + GITHUB_RUN_NUMBER))
           echo "构建 ${APP_VERSION}+${CODE}"
 
-          # 预热 gradle wrapper：把发行包/插件解析放到正式构建之外，
-          # 卡在下载时不会吃掉构建时间预算，也不会被误判成编译卡死。
+          # gradlew 在 Windows 侧提交时可能丢执行位，先补上，避免预热与构建直接失败
+          chmod +x android/gradlew 2>/dev/null || true
+
+          # 预热 gradle wrapper：把 Gradle 发行包下载/插件解析放到正式构建之外，
+          # 这样“卡在下载”不会吃掉构建时间预算，也不会被误判成编译卡死。
           echo "::group::预热 Gradle"
           for warm in 1 2; do
             if ( cd android && timeout 240 ./gradlew --version >/tmp/gradlew-warm.log 2>&1 ); then
               echo "Gradle 预热完成（第 ${warm} 次）"
               break
             fi
-            echo "Gradle 预热第 ${warm} 次失败或超时，10s 后重试"
+            echo "Gradle 预热第 ${warm} 次失败或超时，尾部日志："
+            tail -15 /tmp/gradlew-warm.log || true
             sleep 10
           done
           echo "::endgroup::"
 
-          ATTEMPT_TIMEOUT=480   # 单次尝试硬上限（秒），正常 6-7 分钟完成
-          STALL=150             # 连续无新输出多少秒判定卡死
-          : > /tmp/build.log
+          ATTEMPT_TIMEOUT=540   # 单次尝试硬上限 9 分钟，正常 6-7 分钟完成
+          STALL_KILL=15         # 超时后宽限 15s 再强杀
 
           for attempt in 1 2 3; do
             echo "::group::构建尝试 ${attempt}"
-            : > /tmp/attempt.log
             attempt_start=$SECONDS
-            stalled=0
-
-            # setsid 让 flutter 及其 gradle 子进程落在独立进程组，卡死时可整组杀掉
-            setsid flutter build apk --release \
-              --target-platform android-arm64 \
-              --build-name "${APP_VERSION}" \
-              --build-number "${CODE}" >> /tmp/attempt.log 2>&1 &
-            pid=$!
-
-            last_size=0
-            quiet_since=$SECONDS
-            while kill -0 "${pid}" 2>/dev/null; do
-              sleep 10
-              size=$(stat -c %s /tmp/attempt.log 2>/dev/null || echo 0)
-              if [ "${size}" -gt "${last_size}" ]; then
-                last_size="${size}"
-                quiet_since=$SECONDS
-              fi
-              if [ $((SECONDS - quiet_since)) -ge "${STALL}" ]; then
-                echo "::warning::连续 ${STALL}s 无新输出，判定卡死，杀掉本次构建"
-                stalled=1
-                break
-              fi
-              if [ $((SECONDS - attempt_start)) -ge "${ATTEMPT_TIMEOUT}" ]; then
-                echo "::warning::单次构建超过 ${ATTEMPT_TIMEOUT}s，判定卡死，杀掉本次构建"
-                stalled=1
-                break
-              fi
-            done
-
-            if [ "${stalled}" -eq 1 ] || kill -0 "${pid}" 2>/dev/null; then
-              kill -TERM -"${pid}" 2>/dev/null || kill -TERM "${pid}" 2>/dev/null || true
-              sleep 5
-              kill -KILL -"${pid}" 2>/dev/null || kill -KILL "${pid}" 2>/dev/null || true
-              wait "${pid}" 2>/dev/null || true
-              rc=124
-            else
-              wait "${pid}"
-              rc=$?
-            fi
+            timeout -k "${STALL_KILL}" "${ATTEMPT_TIMEOUT}" \
+              flutter build apk --release \
+                --target-platform android-arm64 \
+                --build-name "${APP_VERSION}" \
+                --build-number "${CODE}" 2>&1 | tee -a /tmp/build.log
+            rc=${PIPESTATUS[0]}
             echo "::endgroup::"
+            echo "第 ${attempt} 次尝试结束：rc=${rc}，用时 $((SECONDS - attempt_start))s，累计日志 $(wc -c < /tmp/build.log) 字节"
 
-            cat /tmp/attempt.log >> /tmp/build.log
             if [ "${rc}" -eq 0 ] && [ -f build/app/outputs/flutter-apk/app-release.apk ]; then
-              echo "构建成功（第 ${attempt} 次尝试，用时 $((SECONDS - attempt_start))s）"
               exit 0
+            fi
+
+            if [ "${rc}" -eq 124 ] || [ "${rc}" -eq 137 ]; then
+              echo "::warning::单次构建超过 ${ATTEMPT_TIMEOUT}s，判定卡死，已强杀并重试"
             fi
 
             # 失败时把编译日志尾部直接打到当前步骤，避免只能靠下载日志定位
             echo "::group::构建日志尾部"
-            tail -100 /tmp/attempt.log || true
+            tail -80 /tmp/build.log || true
             echo "::endgroup::"
 
-            # 杀掉残留 gradle daemon，避免下次尝试被文件锁挡住而再次卡死
+            # 停掉残留 gradle daemon，避免下次尝试被文件锁挡住而再次卡死
             ( cd android && timeout 60 ./gradlew --stop >/dev/null 2>&1 ) || true
-            pkill -f GradleDaemon 2>/dev/null || true
 
             if [ "${attempt}" -eq 3 ]; then
               echo "::error::连续 3 次构建失败"
               exit 1
             fi
-            echo "第 ${attempt} 次失败，30s 后重试"
-            sleep 30
+            echo "第 ${attempt} 次失败，20s 后重试"
+            sleep 20
           done
 
       - name: Dump build log on failure
