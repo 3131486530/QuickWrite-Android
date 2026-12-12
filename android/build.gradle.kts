@@ -50,6 +50,14 @@ subprojects {
         tasks.matching { it.name == "verifyReleaseResources" }.configureEach {
             enabled = false
         }
+        // AGP 9 为每个模块单独执行 AAR 元数据校验（check*ReleaseAarMetadata）
+        //
+        // 该校验按模块自身声明的编译 SDK 判断依赖是否可用；isar_flutter_libs 仍声明
+        // compileSdkVersion 30，而其传递依赖 androidx.fragment 1.7.1 要求 API 34+，
+        // 必然报错。编译 SDK 无法从外部改写（模块脚本自身声明会覆盖），因此对该模块关闭
+        // 这项校验：依赖真正的合并与链接发生在主模块，主模块按 compileSdk 36 仍会做同样校验。
+        tasks.matching { it.name.startsWith("check") && it.name.endsWith("AarMetadata") }
+            .configureEach { enabled = false }
     }
 }
 
