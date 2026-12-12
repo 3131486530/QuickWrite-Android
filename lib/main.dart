@@ -100,6 +100,10 @@ void main(List<String> args) async {
   // 后台异步清理过期备份
   BackupService.instance.cleanupExpiredBackups();
 
+  // 预打开 drift（SQLite）新库：只建表，不参与业务读写
+  // isar → drift 迁移期间两库并存，这里提前把表结构准备好，方便后续分批切换调用点
+  _preopenDriftDatabase();
+
   runApp(const MyWriterApp());
 
   // 启动时按设置自动打开上一次编辑的作品（不阻塞首帧渲染）
@@ -107,6 +111,18 @@ void main(List<String> args) async {
 
   // CI 冒烟测试：由环境变量触发，seed 测试书并进入工作台以便截图
   _openWorkspaceForSmokeTest();
+}
+
+/// 预打开 drift（SQLite）新库
+///
+/// 迁移期间 isar 仍是唯一读写来源，这里只负责建好表结构；
+/// 失败仅记录日志，绝不阻塞启动，避免新库问题拖垮旧链路。
+Future<void> _preopenDriftDatabase() async {
+  try {
+    await DatabaseService.instance.openDrift();
+  } catch (e) {
+    debugPrint('drift 数据库预打开失败（不影响启动）: $e');
+  }
 }
 
 /// CI 冒烟测试：仅 QUICKWRITE_SMOKE_TEST=1 时 seed 测试书并进入工作台

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:isar/isar.dart';
+import 'package:quick_write/core/data/app_database.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/group.dart';
@@ -113,4 +114,53 @@ class DatabaseService {
     }
   }
 
+  // ================= drift（SQLite）=================
+  //
+  // isar → drift 迁移进行中：两套存储并行存在，旧库 quick_write_db.isar 继续承载
+  // 现有读写，新库 quick_write_db.sqlite 只做建表与数据搬运，待各业务域调用点
+  // 全部改写完成后 isar 再整体下线。
+
+  AppDatabase? _drift;
+
+  /// drift 实例；未打开时为 null
+  AppDatabase? get drift => _drift;
+
+  /// drift 是否已打开
+  bool get isDriftOpen => _drift != null;
+
+  /// drift 数据库文件路径（与 isar 库同目录）
+  String get driftFilePath {
+    final separator = Platform.pathSeparator;
+    return '${AppPaths.instance.databaseDirectory}$separator$appDatabaseFileName';
+  }
+
+  /// 打开 drift 数据库并确保建表完成
+  ///
+  /// 已打开时直接复用。首次调用会触发 onCreate 建出 9 张表。
+  Future<AppDatabase> openDrift() async {
+    final existing = _drift;
+    if (existing != null) return existing;
+
+    if (!AppPaths.instance.isInitialized) {
+      await AppPaths.instance.initialize();
+    }
+
+    final db = AppDatabase(openAppDatabaseConnection(filePath: driftFilePath));
+    // 触发懒加载连接，确保表结构与 PRAGMA 在本次调用内完成
+    await db.customSelect('SELECT 1').get();
+    _drift = db;
+    return db;
+  }
+
+  /// 关闭 drift 数据库
+  Future<void> closeDrift() async {
+    final db = _drift;
+    _drift = null;
+    if (db == null) return;
+    try {
+      await db.close();
+    } catch (e) {
+      debugPrint('关闭 drift 数据库失败: $e');
+    }
+  }
 }
