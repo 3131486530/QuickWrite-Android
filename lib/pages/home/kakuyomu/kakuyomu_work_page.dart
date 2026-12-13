@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/models/kakuyomu_models.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:quick_write/pages/home/kakuyomu/kakuyomu_status_badge.dart';
 import 'package:quick_write/pages/workspace/reader/reading_mode_page.dart';
 
 /// カクヨム作品详情页
@@ -141,11 +142,11 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     final List<String> metas = <String>[
       detail.authorName,
       detail.genreLabel,
-      detail.serialStatusLabel,
       '全${detail.episodeCount}話',
       '${detail.characterCount}字',
     ];
     final String updatedAt = _formatDate(detail.updatedAt);
+    final bool hasStatus = detail.serialStatusLabel.isNotEmpty && detail.serialStatusLabel != '状態不明';
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
@@ -162,11 +163,32 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
             metas.where((String item) => item.isNotEmpty).join(' · '),
             style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
           ),
-          if (updatedAt.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 4),
-            Text(
-              '最近更新 $updatedAt',
-              style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+          // 连载状态与最近更新单独占一行并放大加粗，进详情页第一眼就能看到
+          if (hasStatus || updatedAt.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 10,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                if (hasStatus) KakuyomuStatusBadge(label: detail.serialStatusLabel),
+                if (updatedAt.isNotEmpty)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(Icons.schedule_rounded, size: 15, color: colorScheme.primary),
+                      const SizedBox(width: 4),
+                      Text(
+                        '最近更新 $updatedAt',
+                        style: context.bodyMedium?.copyWith(
+                          fontSize: 15,
+                          color: colorScheme.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
             ),
           ],
           if (detail.introduction.isNotEmpty) ...<Widget>[

@@ -4,6 +4,7 @@ import 'package:quick_write/core/models/kakuyomu_models.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:quick_write/pages/home/kakuyomu/kakuyomu_status_badge.dart';
 import 'package:quick_write/pages/home/kakuyomu/kakuyomu_work_page.dart';
 
 /// カクヨム（kakuyomu.jp）入口页
@@ -385,12 +386,22 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
     );
   }
 
+  /// 列表卡片里的最近更新时间，卡片空间有限只留月日
+  String _updatedText(DateTime value) {
+    final DateTime local = value.toLocal();
+    return '更新 ${local.month}/${local.day}';
+  }
+
   Widget _buildWorkTile(BuildContext context, KakuyomuWorkSummary work) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    // 状态未知的条目不塞徽标，避免整列表都是灰标
+    final bool hasStatus = work.serialStatusLabel.isNotEmpty && work.serialStatusLabel != '状態不明';
     final List<String> metas = <String>[
       work.authorName,
+      if (work.genreLabel.isNotEmpty) work.genreLabel,
       '全${work.episodeCount}話',
       '${work.characterCount}字',
+      if (work.updatedAt != null) _updatedText(work.updatedAt!),
     ];
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -409,9 +420,22 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(
-                work.title,
-                style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      work.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  if (hasStatus) ...<Widget>[
+                    const SizedBox(width: 8),
+                    KakuyomuStatusBadge(label: work.serialStatusLabel, compact: true),
+                  ],
+                ],
               ),
               const SizedBox(height: 6),
               Text(
