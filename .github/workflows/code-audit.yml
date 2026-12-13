@@ -46,6 +46,8 @@ jobs:
           grep -E 'error •' "$RUNNER_TEMP/a.log" | head -200
           echo "===== WARNINGS ALL ====="
           grep -E 'warning •' "$RUNNER_TEMP/a.log" | head -400
+          echo "===== INFOS ALL ====="
+          grep -E 'info •' "$RUNNER_TEMP/a.log" | head -400
           echo "===== END ====="
           exit 0
 

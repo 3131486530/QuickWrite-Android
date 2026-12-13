@@ -101,7 +101,7 @@ class MiscCacheData {
         ?.map((e) => e as String)
         .toList();
     final functionOrder = <String>[
-      ...?rawFunctionOrder ?? const <String>['nameGen', 'sensitiveWord', 'graph'],
+      ...(rawFunctionOrder ?? const <String>['nameGen', 'sensitiveWord', 'graph']),
     ];
     if (rawFunctionOrder != null &&
         (json['toolsSchemaVersion'] as int? ?? 0) < 1 &&
