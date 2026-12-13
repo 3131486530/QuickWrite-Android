@@ -21,18 +21,24 @@ class _IsolateTasker<Req, Res> {
     if (_closed) {
       return;
     }
-    _isolateManager?.compute(req, callback: (message) async {
-      if (_closed) {
-        return false;
-      }
-      callback(message);
-      return true;
-    });
+    try {
+      await _isolateManager?.compute(req, callback: (message) async {
+        if (_closed) {
+          return false;
+        }
+        callback(message);
+        return true;
+      });
+    } catch (_) {
+      // 管理器已停止或任务被丢弃时不向上抛，避免把异步异常打到全局
+    }
   }
 
   void close() {
     _closed = true;
-    _isolateManager?.stop();
+    final IsolateManager<Res, Req>? manager = _isolateManager;
     _isolateManager = null;
+    // isolate_manager 6.x 的 stop 在管理器已停止时会抛异常，关闭动作不该波及调用方
+    manager?.stop().catchError((Object _) {});
   }
 }

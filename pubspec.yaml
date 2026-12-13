@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 5.3.9900241+409
+version: 5.3.9900242+410
 environment:
   sdk: ^3.14.0
 
@@ -44,7 +44,7 @@ dependencies:
   shared_preferences: ^2.5.6  # 用于存储和检索应用的偏好设置
   flutter_tts: ^4.2.5  # 阅读模式听书：调用系统 TTS 引擎朗读章节正文
   uuid: ^4.7.0  # 生成UUID
-  file_picker: ^13.6.1   # 文件选择器
+  file_picker: ^13.6.2   # 文件选择器（13.6.2 修补 13.6.1 的选取回退问题）
   path: ^1.9.1  # 路径处理工具
   archive: ^4.7.1  # 用于 zip 打包（章节归档与导出保存）
   flex_color_picker: ^4.0.0  # 颜色选择器（上游依赖 material_ui/cupertino_ui 拆包版，源码 vendor 进 third_party 并改回 flutter/material）
