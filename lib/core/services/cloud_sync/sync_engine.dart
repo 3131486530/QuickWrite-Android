@@ -1,7 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/models/recycle_item.dart';
-import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/services/cloud_sync/metadata_sync.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';

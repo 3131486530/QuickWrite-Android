@@ -132,15 +132,11 @@ class WorkspaceProvider extends WorkspaceStateBase
 
   /// 纸张相对整个窗口水平居中所需的横向偏移量（像素）
   ///
-  /// 编辑区夹在左右边栏之间，两侧边栏宽度不等时编辑区中心会偏离窗口中心，
-  /// 纸张需沿偏差的反方向平移才能相对整个窗口居中。正值表示向右平移。
-  /// 移动端与编辑区全屏时都没有侧边栏参与布局，无需偏移。
-  double get paperCenterOffset {
-    if (true || _isEditorFullscreen) return 0.0;
-    final double leftWidth = _isLeftSidebarExpanded ? _leftSidebarWidth : 0.0;
-    final double rightWidth = _isRightSidebarExpanded ? _rightSidebarWidth : 0.0;
-    return (rightWidth - leftWidth) / 2;
-  }
+  /// 历史上编辑区夹在左右边栏之间，两侧边栏宽度不等时编辑区中心会偏离窗口中心，
+  /// 纸张需沿偏差的反方向平移才能相对整个窗口居中。
+  /// 安卓端没有常驻侧边栏参与布局，编辑区本身就占满窗口，纸张天然居中，
+  /// 因此该偏移恒为 0；保留 getter 是为了让编辑器的绘制代码维持同一套接口。
+  double get paperCenterOffset => 0.0;
 
   /// 获取自定义高亮服务
   CustomHighlightService get customHighlightService => _customHighlightService;

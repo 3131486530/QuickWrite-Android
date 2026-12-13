@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/cloud_sync_provider.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
 
 /// 云同步 - 同步设置分组
 ///

@@ -1,10 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/models/setting_item.dart';
-import 'package:quick_write/core/models/volume.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';

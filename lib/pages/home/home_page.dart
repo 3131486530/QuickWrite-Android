@@ -4,8 +4,6 @@ import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/core/providers/cloud_sync_provider.dart';
 import 'package:quick_write/core/providers/recycle_bin_provider.dart';
-import 'package:quick_write/core/providers/home_sidebar_provider.dart';
-import 'package:quick_write/core/providers/theme_provider.dart';
 import 'package:quick_write/core/providers/update_provider.dart';
 import 'package:quick_write/core/services/home_navigation_service.dart';
 import 'package:quick_write/pages/home/about/about_page.dart';
@@ -18,7 +16,6 @@ import 'package:quick_write/pages/home/statistics/stats_page.dart';
 import 'package:quick_write/pages/home/tools/tools_page.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
-import 'sidebar/sidebar.dart';
 
 /// 主页面
 class HomePage extends StatefulWidget {

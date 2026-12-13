@@ -1,11 +1,13 @@
 name: Code audit
-# 一次性全量静态审计：先生成 drift 代码，再把 analyze 的 warning/info 全量落到日志，供人工分诊
-# 不参与出包链路
+# 全量静态审计：先生成 drift 代码，再把 analyze 的 warning/info 全量落到日志，供人工分诊
+# 只做检测与测试，不产出安装包，不进发布链路
 on:
   workflow_dispatch:
   push:
     paths:
       - '.github/workflows/code-audit.yml'
+      - 'lib/**'
+      - 'test/**'
 
 jobs:
   audit:
@@ -19,6 +21,10 @@ jobs:
           flutter-version: '3.50.3'
           channel: stable
           cache: true
+
+      # drift 的内存数据库测试要在宿主上加载 sqlite3 动态库
+      - name: Install sqlite3 runtime
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
 
       - name: Pub get
         run: flutter pub get
@@ -47,7 +53,9 @@ jobs:
         run: |
           set +e
           flutter test --reporter expanded > "$RUNNER_TEMP/t.log" 2>&1
+          echo "===== FAILED TESTS ====="
+          grep -E '\[E\]|Some tests failed|All tests passed' "$RUNNER_TEMP/t.log" | head -60
           echo "===== TEST TAIL ====="
-          tail -60 "$RUNNER_TEMP/t.log"
+          tail -80 "$RUNNER_TEMP/t.log"
           echo "===== TEST END ====="
           exit 0

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
 
 /// 浮卡与屏幕边缘的最小留白，与工具卡片、目录卡片一致
 const double _cardFloatMargin = 16;

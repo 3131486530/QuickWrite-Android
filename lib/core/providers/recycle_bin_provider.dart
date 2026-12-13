@@ -18,7 +18,6 @@ import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_state_store.dart';
 import 'package:quick_write/core/services/recycle_item_service.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
-import 'package:uuid/uuid.dart';
 
 /// 回收站状态管理 Provider
 ///

@@ -1,12 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/setting_item.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/services/book_export_service.dart';
 import 'package:quick_write/core/services/export_saver_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';

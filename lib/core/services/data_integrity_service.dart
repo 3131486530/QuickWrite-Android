@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/models/recycle_bin.dart';
 import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/utils/relative_path_utils.dart';
 

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/shared/widgets/qw_switch.dart';
-import 'package:quick_write/shared/widgets/segmented_control.dart';
 
 /// 大纲编辑器布局设置卡片
 ///

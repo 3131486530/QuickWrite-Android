@@ -52,7 +52,6 @@ import 'widgets/outline_color_swatch_menu.dart';
 import 'widgets/outline_connection_painter.dart';
 import 'widgets/outline_keyword_card.dart';
 import 'widgets/outline_link_dialog.dart';
-import 'widgets/outline_node_attachment.dart';
 import 'widgets/outline_node_widgets.dart';
 import 'widgets/outline_editor_widgets.dart';
 import 'widgets/outline_settings_card.dart';
