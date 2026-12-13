@@ -1119,6 +1119,13 @@ class WebDavClient implements RemoteStorage {
     final cached = _cachedEntryOf(key);
     if (cached != null) return cached;
     final file = await _withRetry(() => _client.readProps(remotePathOf(key)));
+    if (file == null) {
+      throw DioException(
+        requestOptions: RequestOptions(),
+        type: DioExceptionType.badResponse,
+        error: '未读取到远端文件属性',
+      );
+    }
     return RemoteSyncFile(
       key: key,
       etag: file.eTag ?? '',
