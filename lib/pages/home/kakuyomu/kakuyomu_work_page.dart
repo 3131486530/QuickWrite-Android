@@ -282,15 +282,20 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
               runSpacing: 6,
               children: detail.tags
                   .map(
-                    (String tag) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        color: colorScheme.secondaryContainer,
-                      ),
-                      child: Text(
-                        tag,
-                        style: context.bodySmall?.copyWith(color: colorScheme.onSecondaryContainer),
+                    (String tag) => InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      // 把标签交回列表页，由列表页按这个标签搜索
+                      onTap: () => Navigator.of(context).pop<String>(tag),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          color: colorScheme.secondaryContainer,
+                        ),
+                        child: Text(
+                          tag,
+                          style: context.bodySmall?.copyWith(color: colorScheme.onSecondaryContainer),
+                        ),
                       ),
                     ),
                   )

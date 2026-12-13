@@ -59,6 +59,20 @@ class KakuyomuProgressStore {
     return KakuyomuProgress(episodeId: parts[0], index: index, readAt: readAt);
   }
 
+  /// 所有留下过进度的作品 ID
+  ///
+  /// 列表页只想知道「哪些作品读过」，不必逐个作品读值，直接按前缀扫键。
+  Future<Set<String>> readWorkIds() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final Set<String> ids = <String>{};
+    for (final String key in prefs.getKeys()) {
+      if (!key.startsWith(_prefix)) continue;
+      final String id = key.substring(_prefix.length);
+      if (id.isNotEmpty) ids.add(id);
+    }
+    return ids;
+  }
+
   /// 清掉某部作品的进度
   Future<void> clear(String workId) async {
     if (workId.isEmpty) return;

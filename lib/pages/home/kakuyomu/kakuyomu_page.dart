@@ -3,16 +3,21 @@ import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/kakuyomu_models.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_api.dart';
+import 'package:quick_write/core/services/kakuyomu/kakuyomu_progress.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/home/kakuyomu/kakuyomu_status_badge.dart';
 import 'package:quick_write/pages/home/kakuyomu/kakuyomu_work_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// カクヨム（kakuyomu.jp）入口页
 ///
 /// 顶部关键词搜索，下方展示搜索结果；关键词为空时展示站点周榜。
-/// 列表滚动到接近底部时自动加载下一页。
+/// 列表滚动到接近底部时自动加载下一页，支持下拉刷新。
 class KakuyomuPage extends StatefulWidget {
-  const KakuyomuPage({super.key});
+  const KakuyomuPage({super.key, this.initialKeyword = ''});
+
+  /// 从详情页点标签回跳时带过来的关键词，优先于上次搜索的记忆
+  final String initialKeyword;
 
   @override
   State<KakuyomuPage> createState() => _KakuyomuPageState();
@@ -34,13 +39,92 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
   bool _loading = false;
   bool _loadingMore = false;
   bool _hasNextPage = true;
+
+  /// 首次进入时先恢复上次的搜索条件，这期间不闪空列表
+  bool _restoring = true;
   String? _error;
+
+  /// 本地留下过阅读进度的作品，用于列表「已读」角标
+  Set<String> _readWorkIds = <String>{};
+
+  /// 上次的关键词与筛选条件，存 shared_preferences
+  static const String _prefKeyword = 'kakuyomu.search.keyword';
+  static const String _prefGenre = 'kakuyomu.search.genre';
+  static const String _prefPeriod = 'kakuyomu.search.period';
+  static const String _prefLength = 'kakuyomu.search.length';
+  static const String _prefOrder = 'kakuyomu.search.order';
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_handleScroll);
-    _loadFirstPage();
+    // 带着标签进来的关键词先落位，避免恢复上次搜索时把它覆盖掉
+    final String pinned = widget.initialKeyword.trim();
+    if (pinned.isNotEmpty) {
+      _keyword = pinned;
+      _searchController.text = pinned;
+    }
+    _restoreSearchState();
+  }
+
+  /// 恢复上次的关键词与筛选条件，然后拉第一页并同步已读作品
+  Future<void> _restoreSearchState() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    if (widget.initialKeyword.trim().isEmpty) {
+      final String keyword = prefs.getString(_prefKeyword) ?? '';
+      _keyword = keyword;
+      _searchController.text = keyword;
+    }
+    _genre = _enumByName(
+      KakuyomuRankingGenre.values,
+      prefs.getString(_prefGenre),
+      KakuyomuRankingGenre.all,
+    );
+    _period = _enumByName(
+      KakuyomuRankingPeriod.values,
+      prefs.getString(_prefPeriod),
+      KakuyomuRankingPeriod.weekly,
+    );
+    _length = _enumByName(
+      KakuyomuRankingLength.values,
+      prefs.getString(_prefLength),
+      KakuyomuRankingLength.long,
+    );
+    _order = _enumByName(
+      KakuyomuSearchOrder.values,
+      prefs.getString(_prefOrder),
+      KakuyomuSearchOrder.relevance,
+    );
+    setState(() => _restoring = false);
+    await Future.wait(<Future<void>>[
+      _loadFirstPage(saveState: false),
+      _refreshReadIds(),
+    ]);
+  }
+
+  /// 存档里的枚举名可能来自老版本，认不出来就退回默认值
+  T _enumByName<T extends Enum>(List<T> values, String? name, T fallback) {
+    if (name == null || name.isEmpty) return fallback;
+    for (final T value in values) {
+      if (value.name == name) return value;
+    }
+    return fallback;
+  }
+
+  Future<void> _saveSearchState() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefKeyword, _keyword);
+    await prefs.setString(_prefGenre, _genre.name);
+    await prefs.setString(_prefPeriod, _period.name);
+    await prefs.setString(_prefLength, _length.name);
+    await prefs.setString(_prefOrder, _order.name);
+  }
+
+  Future<void> _refreshReadIds() async {
+    final Set<String> ids = await KakuyomuProgressStore.instance.readWorkIds();
+    if (!mounted) return;
+    setState(() => _readWorkIds = ids);
   }
 
   @override
@@ -58,17 +142,18 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
     _loadNextPage();
   }
 
-  Future<void> _loadFirstPage() async {
+  Future<void> _loadFirstPage({bool showLoading = true, bool saveState = true}) async {
     // 换关键词或换筛选条件后回到顶部，避免沿用上一次的滚动位置
     if (_scrollController.hasClients) {
       _scrollController.jumpTo(0);
     }
     setState(() {
-      _loading = true;
+      if (showLoading) _loading = true;
       _error = null;
       _page = 1;
       _hasNextPage = true;
     });
+    if (saveState) await _saveSearchState();
     try {
       final KakuyomuFeedPage feed = await KakuyomuApi.instance.fetchWorks(
         keyword: _keyword,
@@ -128,6 +213,34 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
   void _submitSearch(String value) {
     _keyword = value.trim();
     _loadFirstPage();
+  }
+
+  /// 下拉刷新：重拉第一页并同步已读状态，不整屏转圈
+  Future<void> _handleRefresh() async {
+    await Future.wait(<Future<void>>[
+      _loadFirstPage(showLoading: false),
+      _refreshReadIds(),
+    ]);
+  }
+
+  /// 从详情页返回：点了标签就按标签搜，否则只刷新已读角标
+  Future<void> _openWork(KakuyomuWorkSummary work) async {
+    final String? tag = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (BuildContext context) =>
+            KakuyomuWorkPage(workId: work.id, initialTitle: work.title),
+      ),
+    );
+    if (!mounted) return;
+    final String picked = (tag ?? '').trim();
+    if (picked.isEmpty) {
+      await _refreshReadIds();
+      return;
+    }
+    _searchController.text = picked;
+    _keyword = picked;
+    _order = KakuyomuSearchOrder.relevance;
+    await _loadFirstPage();
   }
 
   @override
@@ -319,24 +432,45 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
   }
 
   Widget _buildBody(BuildContext context) {
-    if (_loading) {
+    if (_restoring || _loading) {
       return const Center(child: CircularProgressIndicator());
     }
+    return RefreshIndicator(
+      onRefresh: _handleRefresh,
+      child: _buildList(context),
+    );
+  }
+
+  Widget _buildList(BuildContext context) {
     final String? error = _error;
     if (error != null) {
-      return _buildMessage(context, error, retryable: true);
+      return _fillViewport(context, _buildMessage(context, error, retryable: true));
     }
     if (_works.isEmpty) {
-      return _buildMessage(context, '没有找到作品，换个关键词试试', retryable: false);
+      return _fillViewport(context, _buildMessage(context, '没有找到作品，换个关键词试试', retryable: false));
     }
     return ListView.builder(
       controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       itemCount: _works.length + 1,
       itemBuilder: (BuildContext context, int index) {
         if (index >= _works.length) return _buildFooter(context);
         return _buildWorkTile(context, _works[index]);
       },
+    );
+  }
+
+  /// 空态和错误态也撑满一屏，保证仍可下拉刷新
+  Widget _fillViewport(BuildContext context, Widget child) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) => ListView(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: <Widget>[
+          SizedBox(height: constraints.maxHeight.isFinite ? constraints.maxHeight : 320, child: child),
+        ],
+      ),
     );
   }
 
@@ -392,10 +526,30 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
     return '更新 ${local.month}/${local.day}';
   }
 
+  /// 本地有阅读进度就在标题旁标一个「已读」，点进去能接着读
+  Widget _buildReadBadge(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        color: colorScheme.primaryContainer,
+      ),
+      child: Text(
+        '已读',
+        style: context.bodySmall?.copyWith(
+          color: colorScheme.onPrimaryContainer,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
   Widget _buildWorkTile(BuildContext context, KakuyomuWorkSummary work) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     // 状态未知的条目不塞徽标，避免整列表都是灰标
     final bool hasStatus = work.serialStatusLabel.isNotEmpty && work.serialStatusLabel != '状態不明';
+    final bool isRead = _readWorkIds.contains(work.id);
     final List<String> metas = <String>[
       work.authorName,
       if (work.genreLabel.isNotEmpty) work.genreLabel,
@@ -407,14 +561,7 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
       margin: const EdgeInsets.only(bottom: 12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (BuildContext context) =>
-                  KakuyomuWorkPage(workId: work.id, initialTitle: work.title),
-            ),
-          );
-        },
+        onTap: () => _openWork(work),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -431,6 +578,10 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
                       style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
+                  if (isRead) ...<Widget>[
+                    const SizedBox(width: 8),
+                    _buildReadBadge(context),
+                  ],
                   if (hasStatus) ...<Widget>[
                     const SizedBox(width: 8),
                     KakuyomuStatusBadge(label: work.serialStatusLabel, compact: true),
