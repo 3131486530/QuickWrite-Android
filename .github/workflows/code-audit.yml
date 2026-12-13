@@ -1,6 +1,6 @@
 name: Code audit
-# 一次性全量静态审计：把 analyze 的 warning/info 全量落到日志，供人工分诊
-# 只手动触发，不参与出包链路
+# 一次性全量静态审计：先生成 drift 代码，再把 analyze 的 warning/info 全量落到日志，供人工分诊
+# 不参与出包链路
 on:
   workflow_dispatch:
   push:
@@ -23,6 +23,9 @@ jobs:
       - name: Pub get
         run: flutter pub get
 
+      - name: Generate drift code
+        run: flutter pub run build_runner build --build-filter="lib/core/data/app_database.g.dart"
+
       - name: Analyze all
         run: |
           set +e
@@ -32,11 +35,11 @@ jobs:
           echo "===== BY CODE ====="
           grep -oE '• [a-z_]+$' "$RUNNER_TEMP/a.log" | sort | uniq -c | sort -rn | head -40
           echo "===== BY SEVERITY ====="
-          grep -oE '^ *(error|warning|info) •' "$RUNNER_TEMP/a.log" | sort | uniq -c
-          echo "===== WARNINGS ALL ====="
-          grep -E '^ *warning •' "$RUNNER_TEMP/a.log" | head -300
+          grep -oE '(error|warning|info) •' "$RUNNER_TEMP/a.log" | sort | uniq -c
           echo "===== ERRORS ALL ====="
-          grep -E '^ *error •' "$RUNNER_TEMP/a.log" | head -200
+          grep -E 'error •' "$RUNNER_TEMP/a.log" | head -200
+          echo "===== WARNINGS ALL ====="
+          grep -E 'warning •' "$RUNNER_TEMP/a.log" | head -400
           echo "===== END ====="
           exit 0
 
@@ -45,6 +48,6 @@ jobs:
           set +e
           flutter test --reporter expanded > "$RUNNER_TEMP/t.log" 2>&1
           echo "===== TEST TAIL ====="
-          tail -40 "$RUNNER_TEMP/t.log"
+          tail -60 "$RUNNER_TEMP/t.log"
           echo "===== TEST END ====="
           exit 0
