@@ -39,6 +39,12 @@ class RichTextEditingController extends TextEditingController {
     notifyListeners();
   }
 
+  /// 主动触发一次重建
+  ///
+  /// [notifyListeners] 对外受保护，编辑器改写 [sentenceLeadEnabled]、[dimmed]
+  /// 等渲染属性后需要立刻重绘，统一由本方法代发通知。
+  void refresh() => notifyListeners();
+
   /// 查找匹配范围列表（相对于本节点控制器文本的偏移量）
   ///
   /// 由外部（大纲编辑器）设置，用于在节点文本上叠加查找匹配高亮。

@@ -767,7 +767,7 @@ class OutlineEditorState extends State<OutlineEditor>
       if (controller is! RichTextEditingController) continue;
       if (controller.sentenceLeadEnabled == leadEnabled) continue;
       controller.sentenceLeadEnabled = leadEnabled;
-      controller.notifyListeners();
+      controller.refresh();
     }
     if (mounted) {
       setState(() {
@@ -798,7 +798,7 @@ class OutlineEditorState extends State<OutlineEditor>
       final bool dimmed = _isFocusDimmed(entry.key, activeNodeId);
       if (controller.dimmed == dimmed) continue;
       controller.dimmed = dimmed;
-      controller.notifyListeners();
+      controller.refresh();
     }
   }
 

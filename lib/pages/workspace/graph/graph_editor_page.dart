@@ -631,7 +631,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
         : isSelected
         ? theme.colorScheme.primary
         : theme.colorScheme.outlineVariant;
-    final TextStyle? labelStyle = _nodeTextStyle(theme)
+    final TextStyle labelStyle = _nodeTextStyle(theme)
         .copyWith(fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400);
 
     // 高度随文本实测：连线锚点与卡片用同一高度，长文本不再被省略号截断
