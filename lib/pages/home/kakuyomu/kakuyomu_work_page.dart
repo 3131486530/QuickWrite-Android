@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/models/kakuyomu_models.dart';
+import 'package:quick_write/core/services/dictionary/offline_dictionary.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_progress.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
@@ -90,10 +91,16 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
           title: episode.title,
           loadContent: () async {
             await _saveProgress(detail.id, episode, episodeIndex);
-            return KakuyomuApi.instance.fetchEpisodeText(
+            // 离线词典开关打开时，正文取出后先按词表替换为中文；
+            // 首次调用会顺带加载词表，避免刚装好应用时读到未翻译的原文
+            final OfflineDictionaryService dictionary =
+                OfflineDictionaryService.instance;
+            await dictionary.ensureLoaded();
+            final String text = await KakuyomuApi.instance.fetchEpisodeText(
               workId: detail.id,
               episodeId: episode.id,
             );
+            return dictionary.translate(text);
           },
         ),
       );

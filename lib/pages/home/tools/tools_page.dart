@@ -52,6 +52,14 @@ class ToolsPage extends StatelessWidget {
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
           context,
+          icon: HomePageEnum.dictionary.icon,
+          title: HomePageEnum.dictionary.title,
+          subtitle: '本地日文词表，把カクヨム正文替换成中文',
+          onTap: () => homeState.setPage(HomePageEnum.dictionary),
+        ),
+        const SizedBox(height: _itemSpacing),
+        _buildToolTile(
+          context,
           icon: HomePageEnum.help.icon,
           title: HomePageEnum.help.title,
           subtitle: '使用指南与常见问题解答',
