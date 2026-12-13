@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -462,7 +461,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
           tooltip: '返回',
           onPressed: () async {
             await _saveNow();
-            if (mounted) Navigator.of(context).pop(true);
+            if (context.mounted) Navigator.of(context).pop(true);
           },
         ),
         title: InkWell(

@@ -678,7 +678,7 @@ class _ChapterPanelState extends State<ChapterPanel>
       try {
         await context.read<WorkspaceProvider>().reorderVolumes(oldDataIndex, newDataIndex);
       } catch (_) {
-        if (!context.mounted) return;
+        if (!mounted) return;
         SnackBarService.show(context, '保存分卷排序失败，顺序已还原，请重试');
       }
     }();
@@ -713,7 +713,7 @@ class _ChapterPanelState extends State<ChapterPanel>
             indices.dataNewIndex,
           );
         } catch (_) {
-          if (!context.mounted) return;
+          if (!mounted) return;
           SnackBarService.show(context, '保存章节排序失败，顺序已还原，请重试');
         }
       }();
@@ -728,7 +728,7 @@ class _ChapterPanelState extends State<ChapterPanel>
       );
       if (!moved) {
         // 移动失败多为目标分卷已有同名章节，静默返回会让用户以为拖拽未生效
-        if (!context.mounted) return;
+        if (!mounted) return;
         SnackBarService.show(context, '移动失败，目标分卷下可能存在同名章节');
         return;
       }
@@ -749,7 +749,7 @@ class _ChapterPanelState extends State<ChapterPanel>
           indices.dataNewIndex,
         );
       } catch (_) {
-        if (!context.mounted) return;
+        if (!mounted) return;
         SnackBarService.show(context, '保存章节排序失败，顺序已还原，请重试');
       }
     }();
@@ -1265,6 +1265,7 @@ class _ChapterPanelState extends State<ChapterPanel>
         // 打开新建的章节
         workspaceProvider.openTab(EditorTab(id: chapter.uuid, title: chapter.title, type: EditorTabType.chapter));
         // 对话框关闭后收起目录卡片
+        if (!mounted) return null;
         closeMobileContentsPanelAfterDialog(context);
         return null;
       },

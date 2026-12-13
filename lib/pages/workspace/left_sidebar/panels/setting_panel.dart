@@ -688,7 +688,7 @@ class _SettingPanelState extends State<SettingPanel>
             .read<WorkspaceProvider>()
             .reorderSettingGroups(oldDataIndex, newDataIndex);
       } catch (_) {
-        if (!context.mounted) return;
+        if (!mounted) return;
         SnackBarService.show(context, '保存分组排序失败，顺序已还原，请重试');
       }
     }();
@@ -723,7 +723,7 @@ class _SettingPanelState extends State<SettingPanel>
             indices.dataNewIndex,
           );
         } catch (_) {
-          if (!context.mounted) return;
+          if (!mounted) return;
           SnackBarService.show(context, '保存设定项排序失败，顺序已还原，请重试');
         }
       }();
@@ -738,7 +738,7 @@ class _SettingPanelState extends State<SettingPanel>
       );
       if (!moved) {
         // 移动失败多为目标分组已有同名设定项，静默返回会让用户以为拖拽未生效
-        if (!context.mounted) return;
+        if (!mounted) return;
         SnackBarService.show(context, '移动失败，目标分组下可能存在同名设定项');
         return;
       }
@@ -759,7 +759,7 @@ class _SettingPanelState extends State<SettingPanel>
           indices.dataNewIndex,
         );
       } catch (_) {
-        if (!context.mounted) return;
+        if (!mounted) return;
         SnackBarService.show(context, '保存设定项排序失败，顺序已还原，请重试');
       }
     }();

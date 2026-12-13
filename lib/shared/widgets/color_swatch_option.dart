@@ -69,7 +69,6 @@ class ColorSwatchOption extends StatelessWidget {
     const double ringWidth = 2;
     const double ringExtra = 3;
     const double innerShrink = 6;
-    const Duration animationDuration = Duration.zero;
     final double outerSize = selected ? innerSize + ringExtra : size;
     final double effectiveInnerSize = selected ? innerSize - innerShrink : innerSize;
     final double effectiveCheckSize = selected ? checkSize - 4 : checkSize;

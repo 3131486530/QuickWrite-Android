@@ -97,10 +97,6 @@ class OutlineEditorSettingsCard extends StatelessWidget {
         listenable: SettingsService.instance,
         builder: (context, _) {
           final settings = SettingsService.instance;
-          // 页面视图模式在分段选择器中的当前索引
-          final selectedIndex = _pageViewModes
-              .indexOf(settings.outlinePageViewMode)
-              .clamp(0, _pageViewModes.length - 1);
 
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(_padding, _padding, _padding, _padding + 2),

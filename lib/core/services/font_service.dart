@@ -137,7 +137,7 @@ class FontService extends ChangeNotifier {
   /// 加载系统字体
   ///
   /// 安卓端只解析应用自带与可读的系统字体文件，无需平台专属缓存层
-  Future<List<FontInfo>> _loadSystemFonts({bool forceRefresh = false}) async {
+  Future<List<FontInfo>> _loadSystemFonts() async {
     return SystemFontParser.getSystemFonts();
   }
 

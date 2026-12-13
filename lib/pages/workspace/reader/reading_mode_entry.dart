@@ -155,6 +155,7 @@ Future<void> copyChapterContentToClipboard(
   }
 
   if (text.isEmpty) {
+    if (!context.mounted) return;
     SnackBarService.show(context, '当前章节没有可复制的正文');
     return;
   }

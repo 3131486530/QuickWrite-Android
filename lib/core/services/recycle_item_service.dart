@@ -561,7 +561,6 @@ class RecycleItemService {
       // 打开回收站中的回收文件
       final source = await _openRecycleItemFile(item);
       if (source == null) return null;
-      final recycleBinPath = source.recycleBinPath;
       final recycleFile = source.recycleFile;
 
       // 处理 UUID 冲突与重名后缀

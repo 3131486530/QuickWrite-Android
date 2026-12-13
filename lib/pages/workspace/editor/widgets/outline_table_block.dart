@@ -2193,8 +2193,8 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     return Positioned(
       key: _rowHandleLayerKey,
       left: 0,
-      top: mobileRect!.top,
-      height: mobileRect!.height,
+      top: mobileRect.top,
+      height: mobileRect.height,
       width: OutlineTableBlock.handleGutter + _rowHandleHitWidth,
       // 拖动过程中让出指针，避免表格内的悬停反馈干扰拖拽
       child: IgnorePointer(
@@ -2221,8 +2221,8 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
     return Positioned(
       key: _columnHandleLayerKey,
-      left: mobileRect!.left,
-      width: mobileRect!.width,
+      left: mobileRect.left,
+      width: mobileRect.width,
       top: 0,
       height: OutlineTableBlock.handleGutter + _columnHandleHitHeight,
       // 拖动过程中让出指针，避免表格内的悬停反馈干扰拖拽

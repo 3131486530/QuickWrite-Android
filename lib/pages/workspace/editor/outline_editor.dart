@@ -45,7 +45,6 @@ import 'package:quick_write/core/models/outline_note.dart';
 import 'package:quick_write/core/models/outline_table.dart';
 import 'package:quick_write/pages/workspace/graph/outline_board_page.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
-import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 import 'outline_editor_keyboard.dart';
 import 'widgets/outline_color_palette.dart';
 import 'widgets/outline_color_swatch_menu.dart';
@@ -2124,7 +2123,6 @@ class OutlineEditorState extends State<OutlineEditor>
     // 关键词未发生变化时只返回校验结果，避免产生无意义的撤销记录与保存
     if (_isSameKeywords(node.keywords, accepted)) return rejected;
 
-    final TextSelection? selection = _controllers[nodeId]?.selection;
     setState(() {
       node.keywords = accepted;
     });
@@ -2337,7 +2335,6 @@ class OutlineEditorState extends State<OutlineEditor>
     final controller = _controllers[nodeId];
     if (node == null || controller == null) return;
 
-    final TextSelection selection = controller.selection;
     setState(() {
       _links[target.id] = target;
 
@@ -5754,8 +5751,6 @@ class OutlineEditorState extends State<OutlineEditor>
     final nodes = nodeIds.map((id) => _findNode(id)).whereType<OutlineNode>().toList();
     if (nodes.isEmpty) return;
 
-    final TextSelection? selection = nodes.length == 1 ? _controllers[nodeIds.first]?.selection : null;
-
     setState(() {
       for (final node in nodes) {
         node.headingLevel = level;
@@ -5778,7 +5773,6 @@ class OutlineEditorState extends State<OutlineEditor>
 
     // 合并当前节点整个文本的样式，作为同级节点的统一样式
     final sourceFlags = _getSelectionFlags([sourceNode], null);
-    final TextSelection? selection = _controllers[nodeId]?.selection;
 
     setState(() {
       for (final siblingId in siblingIds) {
@@ -6352,7 +6346,7 @@ class OutlineEditorState extends State<OutlineEditor>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         // 批量选择模式下不聚焦输入框，避免误唤起输入法
         if (!_isBatchSelectionMode) {
-          _focusNodeWithSelection(targetId!, moveCursorToEnd: true);
+_focusNodeWithSelection(targetId, moveCursorToEnd: true);
         }
         _endBatchAndNotify(description: '删除选中节点');
       });

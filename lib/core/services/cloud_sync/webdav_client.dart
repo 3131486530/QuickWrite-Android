@@ -335,7 +335,7 @@ class WebDavClient implements RemoteStorage {
       final entries = await _withRetry(() => _client.readDir(remotePath));
       for (final entry in entries) {
         final name = entry.name;
-        if (name == null || name.isEmpty) continue;
+        if (name.isEmpty) continue;
 
         final relativePath = relativeDir.isEmpty ? name : '$relativeDir/$name';
         if (entry.isDir == true) {
@@ -860,11 +860,9 @@ class WebDavClient implements RemoteStorage {
     final entries = await _listEntries(remotePath);
     return [
       for (final entry in entries)
-        if (entry.isDir != true &&
-            entry.name != null &&
-            entry.name!.isNotEmpty)
+        if (entry.isDir != true && entry.name.isNotEmpty)
           RemoteSyncFile(
-            key: entry.name!,
+            key: entry.name,
             etag: _normalizeEtag(entry.eTag ?? ''),
             size: entry.size ?? 0,
             modifiedAt: entry.modified,
@@ -890,8 +888,8 @@ class WebDavClient implements RemoteStorage {
     final entries = await _listEntries(remotePath);
     return [
       for (final entry in entries)
-        if (entry.isDir != true && entry.name != null && entry.name!.isNotEmpty)
-          entry.name!,
+        if (entry.isDir != true && entry.name.isNotEmpty)
+          entry.name,
     ];
   }
 
@@ -901,8 +899,8 @@ class WebDavClient implements RemoteStorage {
     final entries = await _listEntries(remotePath);
     return [
       for (final entry in entries)
-        if (entry.isDir == true && entry.name != null && entry.name!.isNotEmpty)
-          entry.name!,
+        if (entry.isDir == true && entry.name.isNotEmpty)
+          entry.name,
     ];
   }
 
@@ -922,7 +920,7 @@ class WebDavClient implements RemoteStorage {
     final entries = await _listEntries(remotePath);
     for (final entry in entries) {
       final name = entry.name;
-      if (name == null || name.isEmpty) continue;
+      if (name.isEmpty) continue;
 
       final childPath = '$remotePath/$name';
       if (entry.isDir == true) {
@@ -952,7 +950,7 @@ class WebDavClient implements RemoteStorage {
     final entries = await _listEntries(remotePath);
     for (final entry in entries) {
       final name = entry.name;
-      if (name == null || name.isEmpty) continue;
+      if (name.isEmpty) continue;
 
       final childPath = '$remotePath/$name';
       if (entry.isDir == true) {

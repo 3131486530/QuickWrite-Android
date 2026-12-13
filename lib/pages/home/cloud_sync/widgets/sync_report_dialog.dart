@@ -549,7 +549,6 @@ class _CollapsibleMessage extends StatefulWidget {
   const _CollapsibleMessage({
     required this.text,
     this.style,
-    this.collapsedLines = 3,
   });
 
   /// 完整文案
@@ -559,7 +558,7 @@ class _CollapsibleMessage extends StatefulWidget {
   final TextStyle? style;
 
   /// 折起时保留的行数
-  final int collapsedLines;
+  final int collapsedLines = 3;
 
   @override
   State<_CollapsibleMessage> createState() => _CollapsibleMessageState();

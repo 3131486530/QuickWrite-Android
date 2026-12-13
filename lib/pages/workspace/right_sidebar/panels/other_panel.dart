@@ -79,7 +79,6 @@ class _OtherPanelState extends State<OtherPanel> {
     final colorScheme = Theme.of(context).colorScheme;
     
     // 从 SettingsService 读取当前设置值
-    final autoSaveEnabled = settingsService.autoSaveEnabled;
     final autoBackupEnabled = settingsService.autoBackupEnabled;
     final backupInterval = settingsService.backupInterval;
     final historyRetentionDays = settingsService.historyRetentionDays;

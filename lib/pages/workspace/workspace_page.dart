@@ -1115,7 +1115,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
 
     // 获取详细字数统计（长章节在后台 isolate 计算，避免点击后界面卡顿）
     final result = await WordCountUtils.countWordsDetailAsync(text);
-    if (!mounted) return;
+    if (!context.mounted) return;
 
     await showWordCountCard(
       context: context,

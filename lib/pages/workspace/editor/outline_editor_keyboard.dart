@@ -98,7 +98,6 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
 
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
 
-    final isShift = HardwareKeyboard.instance.isShiftPressed;
     // 主修饰键：Ctrl 与 Command 均视为快捷键前缀（外接键盘）
     final isCommand =
         HardwareKeyboard.instance.isControlPressed ||
