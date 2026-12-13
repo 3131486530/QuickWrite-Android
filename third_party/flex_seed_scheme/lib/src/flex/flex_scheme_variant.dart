@@ -572,7 +572,7 @@ enum FlexSchemeVariant {
   );
 
   /// The constructor for the [FlexSchemeVariant] enum.
-  FlexSchemeVariant({
+  const FlexSchemeVariant({
     required this.variantName,
     required this.description,
     required this.configDetails,

@@ -81,7 +81,7 @@ enum Variant {
   fruitSalad('fruit salad', "A playful theme - the source color's hue does not appear in the theme.");
 
   /// Enum constructor
-  Variant(this.label, this.description);
+  const Variant(this.label, this.description);
 
   /// The label of the variant color scheme.
   final String label;

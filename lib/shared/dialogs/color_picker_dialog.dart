@@ -151,8 +151,8 @@ class _ColorPickerDialogContentState extends State<_ColorPickerDialogContent> {
               textAlignVertical: TextAlignVertical.center,
               maxLength: 6,
               inputFormatters: [
-                UpperCaseTextFormatter(),
-                FilteringTextInputFormatter.allow(RegExp(kValidHexPattern)),
+                _UpperCaseTextFormatter(),
+                FilteringTextInputFormatter.allow(RegExp(_kValidHexPattern)),
               ],
               decoration: InputDecoration(
                 isDense: true,
@@ -192,3 +192,14 @@ class _ColorPickerDialogContentState extends State<_ColorPickerDialogContent> {
     );
   }
 }
+
+/// 把输入的十六进制色值统一转成大写，避免与色板回写值大小写不一致
+class _UpperCaseTextFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    return newValue.copyWith(text: newValue.text.toUpperCase());
+  }
+}
+
+/// 十六进制色值允许的字符集（不含 # 号，长度由 maxLength 限制）
+const String _kValidHexPattern = r'[0-9a-fA-F]';
