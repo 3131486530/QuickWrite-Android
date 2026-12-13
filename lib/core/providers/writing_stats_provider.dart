@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/services/chapter_word_count_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/services/writing_stats_service.dart';

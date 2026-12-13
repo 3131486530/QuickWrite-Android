@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show FlutterView;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/utils/editor_focus_keep.dart';
 

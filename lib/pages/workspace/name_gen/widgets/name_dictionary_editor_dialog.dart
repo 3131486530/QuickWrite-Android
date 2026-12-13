@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:quick_write/core/models/name_gen/name_dictionary.dart';
 import 'package:quick_write/pages/workspace/name_gen/name_dictionary_editor_page.dart';

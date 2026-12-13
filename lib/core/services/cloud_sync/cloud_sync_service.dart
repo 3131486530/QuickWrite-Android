@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_result.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
 

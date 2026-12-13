@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/constants/material_icons.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 

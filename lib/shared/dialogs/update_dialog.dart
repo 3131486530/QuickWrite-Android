@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/services/update_service.dart';
 import 'package:quick_write/core/utils/android_native.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';

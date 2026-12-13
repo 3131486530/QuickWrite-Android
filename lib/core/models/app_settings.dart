@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/constants/word_count_floating_mode.dart';
 import 'package:quick_write/core/models/quick_phrase.dart';
 import 'package:quick_write/core/models/text_replacement_rule.dart';

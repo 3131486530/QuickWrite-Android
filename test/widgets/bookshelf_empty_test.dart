@@ -3,7 +3,7 @@
 // 空书架是用户第一次打开应用看到的第一屏，文案与两个入口按钮不能缺失；
 // 这里只做渲染与按钮可用性验证，不触发弹窗（弹窗依赖数据库与 provider）。
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quick_write/pages/home/bookshelf/widgets/empty_bookshelf.dart';
 

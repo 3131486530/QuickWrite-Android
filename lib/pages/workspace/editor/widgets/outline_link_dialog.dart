@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/outline_link.dart';
 import 'package:quick_write/core/models/setting_item.dart';

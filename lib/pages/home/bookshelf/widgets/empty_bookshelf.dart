@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/dialogs/import_book_dialog.dart';
 import 'package:quick_write/shared/dialogs/new_book_dialog.dart';

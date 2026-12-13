@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
 
 /// 侧边栏状态管理 Provider

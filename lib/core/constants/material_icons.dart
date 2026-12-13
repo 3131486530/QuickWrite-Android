@@ -1,6 +1,6 @@
 // ignore_for_file: constant_identifier_names
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MaterialIcons {
   static const IconData format_h1 = IconData(0xf85d, fontFamily: 'MaterialIconsOutlined');

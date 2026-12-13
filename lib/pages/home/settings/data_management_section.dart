@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/writing_session_tracker.dart';
 import 'package:quick_write/core/providers/writing_stats_provider.dart';

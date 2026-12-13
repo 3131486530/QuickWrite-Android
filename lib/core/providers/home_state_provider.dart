@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/constants/material_icons.dart';
 
 // 应用页面枚举，定义所有可用的页面及其导航标题、图标

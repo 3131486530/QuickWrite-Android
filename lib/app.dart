@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter_localizations/flutter_localizations.dart' as flutter_l10n;
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
@@ -81,7 +82,7 @@ class MyWriterApp extends StatelessWidget {
             // 本地化代理
             localizationsDelegates: const [
               GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
+              flutter_l10n.GlobalWidgetsLocalizations.delegate,
               GlobalCupertinoLocalizations.delegate,
             ],
             // 支持的语言

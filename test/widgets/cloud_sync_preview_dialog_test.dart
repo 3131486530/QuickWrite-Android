@@ -4,7 +4,7 @@
 // 需要传输的字节量、按动作分组的分组标题，以及能不能就地发起同步，
 // 都直接影响用户会不会误删或误传，这里逐条固定下来。
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/pages/home/cloud_sync/widgets/sync_preview_dialog.dart';

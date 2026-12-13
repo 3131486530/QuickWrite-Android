@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 白板节点详情浮动卡片的外框尺寸，与字数统计卡片保持一致
 const double _cardFloatMargin = 16;

@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../services/settings_service.dart';
 import '../utils/color_utils.dart';
 import '../theme/app_theme.dart';

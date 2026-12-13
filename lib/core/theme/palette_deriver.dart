@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'custom_theme.dart';
 import 'theme_palette.dart';

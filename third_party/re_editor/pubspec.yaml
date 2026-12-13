@@ -10,6 +10,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Flutter 3.47 起 Material/Cupertino 拆分为独立包，随宿主应用统一使用
+  material_ui: ^1.13.0
+  cupertino_ui: ^1.1.8
   re_highlight: ^0.0.3
   # 6.x 不再依赖已废弃的 isolate_contactor 包；上游 ^4.1.5+1 会把废弃传递依赖带进应用
   isolate_manager: ^6.3.2

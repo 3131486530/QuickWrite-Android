@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/shared/widgets/qw_switch.dart';
 
