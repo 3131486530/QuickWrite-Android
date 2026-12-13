@@ -4,12 +4,21 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:sqlite3/sqlite3.dart';
+import 'package:sqlite3/sqlite3.dart' as sq;
 
 part 'app_database.g.dart';
 
 /// 数据库文件名。
 const String appDatabaseFileName = 'quick_write_db.sqlite';
+
+/// 当前表结构版本。整库重建策略下，每次改动表结构都需要把它 +1。
+const int appDatabaseSchemaVersion = 2;
+
+/// 升级前备份的存放目录名（与数据库文件同级）。
+const String appDatabaseBackupDirName = 'db_backups';
+
+/// 最多保留的备份份数，超出后淘汰最旧的一份。
+const int appDatabaseMaxBackups = 3;
 
 // ================= 表结构 =================
 //
@@ -395,15 +404,18 @@ class AppDatabase extends _$AppDatabase {
   /// 单元测试用内存库。
   AppDatabase.memory() : super(NativeDatabase.memory());
 
-  /// 表结构变化直接重建库，不做逐版本迁移（数据由用户自有备份与云同步恢复）
+  /// 表结构变化直接重建库，不做逐版本迁移（重建前会先把旧库整份备份到
+  /// [appDatabaseBackupDirName]，数据仍可由用户自有备份与云同步恢复）
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => appDatabaseSchemaVersion;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async => m.createAll(),
         onUpgrade: (m, from, to) async {
-          // 版本升级时整库重建：只保留最新表结构，不写逐版本迁移脚本
+          // 版本升级时整库重建：只保留最新表结构，不写逐版本迁移脚本。
+          // 打开连接前已由 [_backupDatabaseBeforeUpgrade] 备份旧库文件，
+          // 这里即使中途失败也能回滚到备份。
           for (final table in allTables) {
             await m.deleteTable(table.actualTableName);
           }
@@ -417,10 +429,14 @@ class AppDatabase extends _$AppDatabase {
 }
 
 /// 打开（或创建）本地 SQLite 数据库。
+///
+/// 打开前若发现本地库版本低于 [appDatabaseSchemaVersion]，会先把旧库整份
+/// 复制到数据库同级的 [appDatabaseBackupDirName] 目录，再交给 drift 做整库重建，
+/// 避免版本升级直接抹掉用户数据。
 LazyDatabase openAppDatabaseConnection({String? filePath}) {
   return LazyDatabase(() async {
     try {
-      sqlite3.tempDirectory = (await getTemporaryDirectory()).path;
+      sq.sqlite3.tempDirectory = (await getTemporaryDirectory()).path;
     } catch (_) {
       // 临时目录不可用时交给 sqlite3 默认值
     }
@@ -431,6 +447,87 @@ LazyDatabase openAppDatabaseConnection({String? filePath}) {
       final dir = await getApplicationDocumentsDirectory();
       target = p.join(dir.path, appDatabaseFileName);
     }
-    return NativeDatabase.createInBackground(File(target));
+    final dbFile = File(target);
+    await _backupDatabaseBeforeUpgrade(dbFile);
+    return NativeDatabase.createInBackground(dbFile);
   });
+}
+
+/// 升级前的数据库安全网：库文件存在且版本低于当前 schema 版本时，
+/// 把主库与 `-wal`/`-shm` 附属文件整份复制到备份目录。
+///
+/// 备份只是兜底手段，任何异常都吞掉，绝不阻塞启动。
+Future<void> _backupDatabaseBeforeUpgrade(File dbFile) async {
+  try {
+    if (!await dbFile.exists()) return;
+    final oldVersion = _readDatabaseUserVersion(dbFile.path);
+    if (oldVersion == null ||
+        oldVersion <= 0 ||
+        oldVersion >= appDatabaseSchemaVersion) {
+      return;
+    }
+    final now = DateTime.now();
+    String two(int value) => value.toString().padLeft(2, '0');
+    final stamp = '${now.year}${two(now.month)}${two(now.day)}'
+        '_${two(now.hour)}${two(now.minute)}${two(now.second)}';
+    final backupDir = Directory(
+      p.join(
+        dbFile.parent.path,
+        appDatabaseBackupDirName,
+        'v${oldVersion}_$stamp',
+      ),
+    );
+    await backupDir.create(recursive: true);
+    final fileName = p.basename(dbFile.path);
+    for (final suffix in const ['', '-wal', '-shm']) {
+      final source = File('${dbFile.path}$suffix');
+      if (!await source.exists()) continue;
+      await source.copy(p.join(backupDir.path, '$fileName$suffix'));
+    }
+    await _pruneDatabaseBackups(dbFile.parent);
+  } catch (_) {
+    // 备份失败不影响正常打开；下一次版本升级会重新尝试
+  }
+}
+
+/// 读取库文件当前的 schema 版本（对应 `PRAGMA user_version`），读不到返回 null。
+int? _readDatabaseUserVersion(String path) {
+  sq.Database? rawDb;
+  try {
+    try {
+      rawDb = sq.sqlite3.open(path, mode: sq.OpenMode.readOnly);
+    } on sq.SqliteException {
+      // 只读模式打不开 WAL 库时退回普通打开
+      rawDb = sq.sqlite3.open(path);
+    }
+    final db = rawDb!;
+    final rows = db.select('PRAGMA user_version');
+    if (rows.isEmpty) return null;
+    final value = rows.first.columnAt(0);
+    return value is int ? value : null;
+  } catch (_) {
+    return null;
+  } finally {
+    rawDb?.dispose();
+  }
+}
+
+/// 备份目录只保留最近 [appDatabaseMaxBackups] 份，避免无限增长。
+Future<void> _pruneDatabaseBackups(Directory dbDir) async {
+  try {
+    final root = Directory(p.join(dbDir.path, appDatabaseBackupDirName));
+    if (!await root.exists()) return;
+    final backups = <Directory>[];
+    await for (final entity in root.list()) {
+      if (entity is Directory) backups.add(entity);
+    }
+    if (backups.length <= appDatabaseMaxBackups) return;
+    backups.sort((a, b) => a.path.compareTo(b.path));
+    final stale = backups.take(backups.length - appDatabaseMaxBackups).toList();
+    for (final dir in stale) {
+      await dir.delete(recursive: true);
+    }
+  } catch (_) {
+    // 清理失败不影响主流程
+  }
 }
