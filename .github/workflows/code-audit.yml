@@ -3,6 +3,9 @@ name: Code audit
 # 只手动触发，不参与出包链路
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/code-audit.yml'
 
 jobs:
   audit:
