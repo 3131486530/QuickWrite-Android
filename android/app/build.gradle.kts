@@ -90,6 +90,12 @@ android {
             } else {
                 signingConfigs.getByName("debug")
             }
+            // 永久关闭 R8 代码混淆与资源收缩。
+            // 这是自用测试包：混淆换来的体积和防反编译收益有限，代价是构建变慢、
+            // 崩溃堆栈与资源名被改写后现场排查困难，历史上还出现过 R8 误裁反射类的事故。
+            // 显式写死（而不是依赖 AGP 默认值），避免换 AGP 版本时行为被悄悄改回去。
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 
