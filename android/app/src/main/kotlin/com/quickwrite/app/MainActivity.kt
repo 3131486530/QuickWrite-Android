@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
@@ -72,6 +73,9 @@ class MainActivity : FlutterActivity() {
 
     /** 当前正在朗读的语句标识，用于过滤已被顶掉的旧语句回调 */
     private var ttsActiveUtterance: String? = null
+
+    /** 朗读音量（引擎没有 setVolume，只能随每段朗读参数下发） */
+    private var ttsVolume = 1.0f
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -772,15 +776,16 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** 设置音量 */
+    /**
+     * 记录朗读音量。
+     *
+     * 系统引擎没有提供设置音量的接口，音量只能随每段朗读的 params 一起下发，
+     * 因此这里只做记录，在 [ttsSpeak] 组装 Bundle 时读取。
+     */
     private fun ttsSetVolume(volume: Double?): Boolean {
-        val engine = ttsEngine ?: return false
         if (volume == null) return false
-        return try {
-            engine.setVolume(volume.toFloat()) == TextToSpeech.SUCCESS
-        } catch (e: Exception) {
-            false
-        }
+        ttsVolume = volume.toFloat().coerceIn(0f, 1f)
+        return true
     }
 
     /** 朗读一段文本，新的朗读会顶掉尚未读完的旧段落 */
@@ -791,9 +796,12 @@ class MainActivity : FlutterActivity() {
         val utteranceId = "qw-${System.nanoTime()}"
         ttsActiveUtterance = utteranceId
         return try {
+            val params = Bundle().apply {
+                putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, ttsVolume)
+            }
             // QUEUE_FLUSH：阅读模式一次只念一段，新段落应立刻接替上一段
             val started =
-                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) ==
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId) ==
                     TextToSpeech.SUCCESS
             if (!started) ttsActiveUtterance = null
             started
