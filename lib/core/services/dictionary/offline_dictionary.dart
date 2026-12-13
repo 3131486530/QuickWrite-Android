@@ -79,7 +79,7 @@ class OfflineDictionaryService extends ChangeNotifier {
 
   bool _loaded = false;
   bool _loading = false;
-  bool _enabled = false;
+  bool _enabled = true;
   String _rawText = '';
   DictionaryParseResult _parsed = DictionaryParseResult.empty;
 
@@ -162,7 +162,7 @@ class OfflineDictionaryService extends ChangeNotifier {
     _loading = true;
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
-      _enabled = prefs.getBool(_enabledKey) ?? false;
+      _enabled = prefs.getBool(_enabledKey) ?? true;
       final String? stored = prefs.getString(_textKey);
       _rawText = stored ?? seedText;
       _parsed = parse(_rawText);
