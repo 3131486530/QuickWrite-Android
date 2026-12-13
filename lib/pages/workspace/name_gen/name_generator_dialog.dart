@@ -236,8 +236,8 @@ class _NameGeneratorDialogState extends State<_NameGeneratorDialog> {
   ///
   /// 列表顺序变化后立即刷新界面，并把新顺序写回缓存与磁盘。
   Future<void> _reorderDictionaries(int oldIndex, int newIndex) async {
+    // onReorderItem 的 newIndex 已是移除旧项后的最终插入位置，无需补偿
     var target = newIndex;
-    if (target > oldIndex) target -= 1;
     final list = List<NameDictionary>.of(_dictionaries[_category] ?? const []);
     if (oldIndex < 0 || oldIndex >= list.length) return;
     if (target < 0) target = 0;

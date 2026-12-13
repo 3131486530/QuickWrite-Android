@@ -46,7 +46,8 @@ class _GroupManageContentState extends State<_GroupManageContent> {
         shrinkWrap: true,
         buildDefaultDragHandles: false,
         itemCount: groups.length,
-        onReorder: (oldIndex, newIndex) => _onReorder(groups, oldIndex, newIndex),
+        onReorderItem: (oldIndex, newIndex) =>
+            _onReorder(groups, oldIndex, newIndex),
         // 默认代理会给整个条目（含条目之间预留的间距）铺一层底色，
         // 这里改用透明 Material 仅提供绘制环境，避免拖动时多出一块背景
         proxyDecorator: (child, index, animation) {
@@ -71,9 +72,6 @@ class _GroupManageContentState extends State<_GroupManageContent> {
 
   /// 处理拖拽排序
   void _onReorder(List<GroupModel> groups, int oldIndex, int newIndex) {
-    if (oldIndex < newIndex) {
-      newIndex -= 1;
-    }
     final newGroups = List<GroupModel>.from(groups);
     final item = newGroups.removeAt(oldIndex);
     newGroups.insert(newIndex, item);

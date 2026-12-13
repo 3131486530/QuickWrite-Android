@@ -100,12 +100,11 @@ class _QuickPhraseManagerContentState extends State<_QuickPhraseManagerContent> 
 
   /// 调整短语的显示顺序
   ///
-  /// 新版 Flutter 的 [ReorderableListView] 在下移时给出的目标位置包含原位置，
-  /// 因此向前移动时需要先减去一，再插入到正确位置。
+  /// [ReorderableListView.onReorderItem] 给出的 newIndex 已是移除旧项后的
+  /// 最终插入位置，可直接插入。
   void _handleReorder(int oldIndex, int newIndex) {
     final List<QuickPhrase> reordered = List<QuickPhrase>.of(_phrases);
-    final int targetIndex = newIndex > oldIndex ? newIndex - 1 : newIndex;
-    reordered.insert(targetIndex, reordered.removeAt(oldIndex));
+    reordered.insert(newIndex, reordered.removeAt(oldIndex));
     setState(() => _phrases = reordered);
     _persist();
   }
@@ -149,7 +148,7 @@ class _QuickPhraseManagerContentState extends State<_QuickPhraseManagerContent> 
                         proxyDecorator: _buildDragProxy,
                         padding: const EdgeInsets.symmetric(horizontal: _horizontalPadding),
                         itemCount: _phrases.length,
-                        onReorder: _handleReorder,
+                        onReorderItem: _handleReorder,
                         itemBuilder: (context, index) => _buildPhraseTile(context, index),
                       ),
                     ),

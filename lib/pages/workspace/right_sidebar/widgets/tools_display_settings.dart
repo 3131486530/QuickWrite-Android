@@ -214,7 +214,7 @@ class ToolsDisplaySettings extends StatelessWidget {
               physics: const NeverScrollableScrollPhysics(),
               buildDefaultDragHandles: false,
               itemCount: visibleSections.length,
-              onReorder: (oldIndex, newIndex) => _reorderVisible(
+              onReorderItem: (oldIndex, newIndex) => _reorderVisible(
                 oldIndex,
                 newIndex,
                 order,
@@ -336,8 +336,6 @@ class ToolsDisplaySettings extends StatelessWidget {
     required List<String> visibleIds,
   }) {
     if (oldIndex < 0 || oldIndex >= visibleIds.length) return;
-    // onReorder 的 newIndex 表示"插入到该位置之前"，向下拖动时需先补偿一位
-    if (oldIndex < newIndex) newIndex -= 1;
     if (newIndex < 0) newIndex = 0;
     if (newIndex >= visibleIds.length) newIndex = visibleIds.length - 1;
     if (newIndex == oldIndex) return;

@@ -83,7 +83,7 @@ class NameDictionaryPanel extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   buildDefaultDragHandles: false,
                   itemCount: dictionaries.length,
-                  onReorder: onReorder,
+                  onReorderItem: onReorder,
                   proxyDecorator: (child, index, animation) => Material(
                     color: Colors.transparent,
                     child: child,

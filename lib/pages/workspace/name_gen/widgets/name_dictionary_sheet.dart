@@ -99,7 +99,6 @@ class _NameDictionarySheetState extends State<_NameDictionarySheet> {
 
   /// 拖动排序结束后写回词典顺序
   Future<void> _handleReorder(int oldIndex, int newIndex) async {
-    if (newIndex > oldIndex) newIndex -= 1;
     if (oldIndex == newIndex) return;
     final moved = _items.removeAt(oldIndex);
     _items.insert(newIndex, moved);
@@ -175,7 +174,7 @@ class _NameDictionarySheetState extends State<_NameDictionarySheet> {
                         borderRadius: BorderRadius.circular(10),
                         child: child,
                       ),
-                      onReorder: _handleReorder,
+                      onReorderItem: _handleReorder,
                       itemBuilder: (context, index) {
                         final dictionary = dictionaries[index];
                         return KeyedSubtree(
