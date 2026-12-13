@@ -67,12 +67,6 @@ class SyncConfigStore {
   /// 登录账号（WebDAV）
   String username = '';
 
-  /// WebDAV 是否允许 http:// 明文连接（内网自建服务）
-  bool allowInsecureHttp = false;
-
-  /// WebDAV 是否忽略证书错误（自签证书）
-  bool ignoreCertificateErrors = false;
-
   /// 云端同步数据存放目录
   String remoteDir = defaultRemoteDir;
 
@@ -164,9 +158,6 @@ class SyncConfigStore {
           );
           serverUrl = _readConfigString(jsonMap, 'serverUrl') ?? '';
           username = _readConfigString(jsonMap, 'username') ?? '';
-          allowInsecureHttp = _readConfigBool(jsonMap, 'allowInsecureHttp') ?? false;
-          ignoreCertificateErrors =
-              _readConfigBool(jsonMap, 'ignoreCertificateErrors') ?? false;
           remoteDir = _readConfigString(jsonMap, 'remoteDir') ?? defaultRemoteDir;
           isConnected = _readConfigBool(jsonMap, 'isConnected') ?? false;
           final String? rawLastSyncTime =
@@ -270,8 +261,6 @@ class SyncConfigStore {
         'storageKind': storageKind.id,
         'serverUrl': serverUrl,
         'username': username,
-        'allowInsecureHttp': allowInsecureHttp,
-        'ignoreCertificateErrors': ignoreCertificateErrors,
         'remoteDir': remoteDir,
         'isConnected': isConnected,
         'lastSyncTime': lastSyncTime?.toIso8601String(),
@@ -324,8 +313,6 @@ class SyncConfigStore {
     account: username,
     secret: password,
     remoteDir: remoteDir,
-    allowInsecureHttp: allowInsecureHttp,
-    ignoreCertificateErrors: ignoreCertificateErrors,
   );
 
   /// 规范化远端目录

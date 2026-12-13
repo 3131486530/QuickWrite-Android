@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
@@ -14,8 +13,7 @@ import 'package:webdav_client/webdav_client.dart' as webdav;
 /// WebDAV 客户端封装
 ///
 /// 在 webdav_client 的基础上提供：
-/// - 服务器地址校验，默认要求 HTTPS，避免账号密码以明文传输；
-///   自建 NAS 等内网环境可显式允许 http:// 与自签证书
+/// - 服务器地址校验，只接受 HTTPS，避免账号密码以明文传输
 /// - 统一的连接与传输超时
 /// - 请求节流与限流退避，避免触发网盘的访问频率限制
 /// - 重试时重新打开本地文件流，避免流被消费后重试上传空内容
@@ -111,8 +109,6 @@ class WebDavClient implements RemoteStorage {
     required this.username,
     required this.password,
     required this.remoteDir,
-    this.allowInsecureHttp = false,
-    this.ignoreCertificateErrors = false,
   });
 
   /// 服务器地址
@@ -127,18 +123,6 @@ class WebDavClient implements RemoteStorage {
   /// 远端同步根目录（已规范化，无首尾斜杠）
   @override
   final String remoteDir;
-
-  /// 是否允许使用未加密的 http:// 地址
-  ///
-  /// 仅用于内网自建服务（NAS、路由器挂载盘等）无法提供 HTTPS 的场景，
-  /// 开启后账号密码会以明文传输
-  final bool allowInsecureHttp;
-
-  /// 是否忽略服务端证书错误
-  ///
-  /// 自建服务常用自签证书，系统的证书链校验会直接拒绝连接；
-  /// 开启后接受任意证书，仅建议在自有服务器上使用
-  final bool ignoreCertificateErrors;
 
   /// 是否直接覆盖写入目标路径
   ///
@@ -197,12 +181,11 @@ class WebDavClient implements RemoteStorage {
 
   /// 判断服务器地址是否合法
   ///
-  /// 要求地址格式正确；默认只接受 HTTPS，[allowHttp] 为 true 时同时接受 HTTP
-  static bool isValidServerUrl(String url, {bool allowHttp = false}) {
+  /// 要求地址格式正确，且只接受 HTTPS：账号密码不能以明文传输
+  static bool isValidServerUrl(String url) {
     final uri = Uri.tryParse(url.trim());
     if (uri == null || uri.host.isEmpty) return false;
-    if (uri.scheme == 'https') return true;
-    return allowHttp && uri.scheme == 'http';
+    return uri.scheme == 'https';
   }
 
   /// 判断异常是否由服务端请求频率限制引起
@@ -1165,12 +1148,8 @@ class WebDavClient implements RemoteStorage {
   webdav.Client get _client {
     if (_rawClient != null) return _rawClient!;
 
-    if (!isValidServerUrl(serverUrl, allowHttp: allowInsecureHttp)) {
-      throw ArgumentError(
-        allowInsecureHttp
-            ? '服务器地址无效，请填写以 http:// 或 https:// 开头的完整地址'
-            : '服务器地址无效，请填写以 https:// 开头的完整地址',
-      );
+    if (!isValidServerUrl(serverUrl)) {
+      throw ArgumentError('服务器地址无效，请填写以 https:// 开头的完整地址');
     }
 
     final client = webdav.newClient(
@@ -1178,14 +1157,6 @@ class WebDavClient implements RemoteStorage {
       user: username,
       password: password,
     );
-    if (ignoreCertificateErrors) {
-      // 自签证书不受系统信任链保护，需要自行放行；连接超时仍在适配器层设置
-      client.c.httpClientAdapter = IOHttpClientAdapter(
-        createHttpClient: () => HttpClient()
-          ..connectionTimeout = const Duration(milliseconds: _connectTimeout)
-          ..badCertificateCallback = (cert, host, port) => true,
-      );
-    }
     client.setConnectTimeout(_connectTimeout);
     client.setSendTimeout(_sendTimeout);
     client.setReceiveTimeout(_receiveTimeout);

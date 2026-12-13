@@ -36,12 +36,6 @@ class _ConnectionSectionState extends State<ConnectionSection> {
     text: 'QuickWrite',
   );
 
-  /// WebDAV 是否允许 http:// 明文连接（内网自建服务）
-  bool _allowInsecureHttp = false;
-
-  /// WebDAV 是否忽略证书错误（自签证书）
-  bool _ignoreCertificateErrors = false;
-
   /// 密码是否以明文显示
   bool _obscurePassword = true;
 
@@ -54,8 +48,6 @@ class _ConnectionSectionState extends State<ConnectionSection> {
     final provider = context.read<CloudSyncProvider>();
     _serverUrlController.text = provider.serverUrl;
     _usernameController.text = provider.username;
-    _allowInsecureHttp = provider.allowInsecureHttp;
-    _ignoreCertificateErrors = provider.ignoreCertificateErrors;
     if (provider.remoteDir.isNotEmpty) {
       _remoteDirController.text = provider.remoteDir;
     }
@@ -93,8 +85,6 @@ class _ConnectionSectionState extends State<ConnectionSection> {
         _buildServerUrlTile(),
         _buildUsernameTile(),
         _buildPasswordTile(),
-        _buildAllowInsecureTile(),
-        _buildIgnoreCertificateTile(),
         _buildRemoteDirTile(),
         _buildStrategyTile(),
         _buildActionRow(context, provider.isConnected, provider.isBusy),
@@ -117,9 +107,7 @@ class _ConnectionSectionState extends State<ConnectionSection> {
     return SettingInputTile(
       icon: Icons.dns_outlined,
       title: '服务器地址',
-      subtitle: _allowInsecureHttp
-          ? 'http:// 或 https:// 开头的完整 WebDAV 地址'
-          : '以 https:// 开头的完整 WebDAV 地址',
+      subtitle: '以 https:// 开头的完整 WebDAV 地址',
       controller: _serverUrlController,
       hintText: 'https://dav.jianguoyun.com/dav/',
     );
@@ -153,32 +141,6 @@ class _ConnectionSectionState extends State<ConnectionSection> {
           size: 18,
         ),
         onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-      ),
-    );
-  }
-
-  /// 允许 HTTP 连接：内网自建服务多数没有 HTTPS
-  Widget _buildAllowInsecureTile() {
-    return SettingTile(
-      icon: Icons.lock_open_outlined,
-      title: '允许 HTTP 连接',
-      subtitle: '内网自建服务（NAS 等）没有 HTTPS 时开启，账号密码将以明文传输',
-      trailing: QwSwitch(
-        value: _allowInsecureHttp,
-        onChanged: (value) => setState(() => _allowInsecureHttp = value),
-      ),
-    );
-  }
-
-  /// 忽略证书错误：自签证书的服务器需要开启
-  Widget _buildIgnoreCertificateTile() {
-    return SettingTile(
-      icon: Icons.verified_user_outlined,
-      title: '忽略证书错误',
-      subtitle: '服务器使用自签证书时开启，仅建议在自有服务器上使用',
-      trailing: QwSwitch(
-        value: _ignoreCertificateErrors,
-        onChanged: (value) => setState(() => _ignoreCertificateErrors = value),
       ),
     );
   }
@@ -265,8 +227,6 @@ class _ConnectionSectionState extends State<ConnectionSection> {
     account: _usernameController.text,
     secret: _passwordController.text,
     remoteDir: _remoteDirController.text,
-    allowInsecureHttp: _allowInsecureHttp,
-    ignoreCertificateErrors: _ignoreCertificateErrors,
   );
 
   /// 测试连接：验证地址与凭据是否可用
@@ -301,8 +261,6 @@ class _ConnectionSectionState extends State<ConnectionSection> {
       account: config.account,
       secret: config.secret,
       remoteDir: SyncConfigStore.normalizeRemoteDir(config.remoteDir),
-      allowInsecureHttp: config.allowInsecureHttp,
-      ignoreCertificateErrors: config.ignoreCertificateErrors,
     );
   }
 

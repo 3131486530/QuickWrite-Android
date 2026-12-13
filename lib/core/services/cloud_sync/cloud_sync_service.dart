@@ -274,12 +274,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 登录账号（WebDAV）
   String get username => _config.username;
 
-  /// WebDAV 是否允许 http:// 明文连接
-  bool get allowInsecureHttp => _config.allowInsecureHttp;
-
-  /// WebDAV 是否忽略证书错误
-  bool get ignoreCertificateErrors => _config.ignoreCertificateErrors;
-
   /// 远端目录
   String get remoteDir => _config.remoteDir;
 
@@ -441,8 +435,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     _config.remoteDir = SyncConfigStore.normalizeRemoteDir(config.remoteDir);
     _config.serverUrl = config.endpoint.trim();
     _config.username = config.account.trim();
-    _config.allowInsecureHttp = config.allowInsecureHttp;
-    _config.ignoreCertificateErrors = config.ignoreCertificateErrors;
     await _config.savePassword(config.secret);
     _config.isConnected = true;
     // 自动同步已没有开关：连上即按固定间隔执行，重连也不会改变这一行为
@@ -1164,8 +1156,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       username: config.account.trim(),
       password: config.secret,
       remoteDir: remoteDir,
-      allowInsecureHttp: config.allowInsecureHttp,
-      ignoreCertificateErrors: config.ignoreCertificateErrors,
     );
   }
 
@@ -1302,11 +1292,8 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     if (config.endpoint.trim().isEmpty) return '请填写服务器地址';
     if (!WebDavClient.isValidServerUrl(
       SyncConfigStore.normalizeServerUrl(config.endpoint),
-      allowHttp: config.allowInsecureHttp,
     )) {
-      return config.allowInsecureHttp
-          ? '服务器地址无效，请填写以 http:// 或 https:// 开头的完整地址'
-          : '服务器地址无效，请填写以 https:// 开头的完整地址（内网 http 服务请先开启「允许 HTTP 连接」）';
+      return '服务器地址无效，请填写以 https:// 开头的完整地址（坚果云为 https://dav.jianguoyun.com/dav/）';
     }
     if (config.account.trim().isEmpty) return '请填写账号';
     if (config.secret.isEmpty) return '请填写密码';

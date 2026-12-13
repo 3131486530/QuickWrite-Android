@@ -62,25 +62,12 @@ class CloudConnectionConfig {
   /// 远端目录
   final String remoteDir;
 
-  /// WebDAV 是否允许 http:// 明文连接
-  ///
-  /// 内网自建服务（NAS、路由器挂载盘）多数没有 HTTPS，开启后才能连接；
-  /// 该开关只对 WebDAV 生效
-  final bool allowInsecureHttp;
-
-  /// WebDAV 是否忽略证书错误
-  ///
-  /// 自建服务常用自签证书，开启后不再校验证书链
-  final bool ignoreCertificateErrors;
-
   const CloudConnectionConfig({
     required this.kind,
     required this.endpoint,
     required this.account,
     required this.secret,
     required this.remoteDir,
-    this.allowInsecureHttp = false,
-    this.ignoreCertificateErrors = false,
   });
 
   /// 是否把章节合并为归档包上传
@@ -275,7 +262,7 @@ String describeRemoteError(Object error) {
     if (text.contains('HandshakeException') ||
         text.contains('CERTIFICATE_VERIFY_FAILED') ||
         text.contains('certificate')) {
-      return '服务器证书校验失败，自建服务可在连接设置中开启「忽略证书错误」';
+      return '服务器证书校验失败，请确认服务器地址正确（坚果云为 https://dav.jianguoyun.com/dav/）';
     }
     // 底层异常的原文是排查网络问题唯一的线索（DNS 失败、网络不可达、被重置、
     // 代理拦截都长得很像），丢掉它等于让用户面对一句无法行动的提示
