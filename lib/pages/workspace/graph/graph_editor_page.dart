@@ -673,7 +673,7 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                 child: Text.rich(
                   SentenceLeadSpan.build(
                     node.text,
-                    baseStyle: labelStyle ?? const TextStyle(),
+                    baseStyle: labelStyle,
                     enabled:
                         SettingsService.instance.outlineSentenceLeadEnabled,
                   ),
