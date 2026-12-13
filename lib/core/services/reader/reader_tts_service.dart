@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 阅读模式语音朗读服务
@@ -8,10 +7,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// 只与系统 TTS 引擎打交道：准备中文语音、设置语速、朗读一段文本，
 /// 并在朗读结束/出错时回调。段落遍历、自动翻页与循环策略都由阅读模式页面决定，
 /// 服务不持有任何界面状态，便于页面随时停止与重入。
+///
+/// 朗读直接调用安卓系统 `TextToSpeech`（见 MainActivity 的同名方法组），
+/// 不再依赖第三方 TTS 插件：所需能力只有「初始化、选语言、调语速、朗读、停止」五项，
+/// 自己封装比引入一个长期无人维护的插件更可控。
 class ReaderTtsService {
   ReaderTtsService();
 
-  final FlutterTts _engine = FlutterTts();
+  /// 与 MainActivity 约定的原生通道（复用应用已有的通道）
+  static const MethodChannel _channel = MethodChannel('com.quickwrite.app/native');
+
+  /// 原生侧朗读事件通道：读完与出错由系统回传
+  static const MethodChannel _events = MethodChannel('com.quickwrite.app/native_tts');
 
   /// 语速档位（Android 引擎 1.0 为最快，0.5 约等于正常语速）
   static const List<double> rateSteps = <double>[0.38, 0.5, 0.65];
@@ -30,6 +37,9 @@ class ReaderTtsService {
   /// 设备无可用 TTS 引擎时置位，避免反复尝试
   bool _unsupported = false;
   bool _prefsLoaded = false;
+
+  /// 事件回调是否已挂到通道上
+  bool _listening = false;
 
   double _rate = 0.5;
   bool _loopChapter = false;
@@ -67,9 +77,7 @@ class ReaderTtsService {
       await prefs.setDouble(_rateKey, _rate);
     } catch (_) {}
     if (!_ready) return;
-    try {
-      await _engine.setSpeechRate(_rate);
-    } catch (_) {}
+    await _applyRate();
   }
 
   /// 设置是否单章循环朗读并持久化
@@ -89,29 +97,47 @@ class ReaderTtsService {
     if (_unsupported) return false;
     await loadPreferences();
     try {
+      final bool initialized =
+          await _channel.invokeMethod<bool>('ttsInit') ?? false;
+      if (!initialized) {
+        // 引擎初始化失败（设备未安装或被禁用），不再重试
+        _unsupported = true;
+        return false;
+      }
+
       bool languageReady = false;
       for (final String language in <String>['zh-CN', 'zh_CN', 'zh']) {
-        final Object? available = await _engine.isLanguageAvailable(language);
-        if (available != true && available != 1 && available != 'true') continue;
-        await _engine.setLanguage(language);
+        final bool available = await _channel.invokeMethod<bool>(
+              'ttsIsLanguageAvailable',
+              <String, Object?>{'language': language},
+            ) ??
+            false;
+        if (!available) continue;
+        final bool applied = await _channel.invokeMethod<bool>(
+              'ttsSetLanguage',
+              <String, Object?>{'language': language},
+            ) ??
+            false;
+        if (!applied) continue;
         languageReady = true;
         break;
       }
       if (!languageReady) {
         // 部分引擎不报告语言可用性，仍按中文尝试一次
-        await _engine.setLanguage('zh-CN');
+        await _channel.invokeMethod<bool>(
+          'ttsSetLanguage',
+          <String, Object?>{'language': 'zh-CN'},
+        );
       }
-      await _engine.setSpeechRate(_rate);
-      await _engine.setPitch(1.0);
-      await _engine.setVolume(1.0);
-      _engine.setCompletionHandler(() => onComplete?.call());
-      _engine.setCancelHandler(() {});
-      _engine.setErrorHandler((dynamic message) => onError?.call(message ?? '未知错误'));
+
+      await _applyRate();
+      _events.setMethodCallHandler(_handleEvent);
+      _listening = true;
       _ready = true;
       return true;
     } on MissingPluginException catch (error) {
-      // 平台侧根本没有注册朗读插件，属于确定的“设备不支持”，不再重试
-      debugPrint('设备缺少语音朗读插件: $error');
+      // 当前平台根本没有注册朗读通道，属于确定的“设备不支持”，不再重试
+      debugPrint('设备缺少语音朗读能力: $error');
       _unsupported = true;
       return false;
     } catch (error) {
@@ -128,7 +154,15 @@ class ReaderTtsService {
     final String trimmed = text.trim();
     if (trimmed.isEmpty) return;
     try {
-      await _engine.speak(trimmed);
+      final bool started = await _channel.invokeMethod<bool>(
+            'ttsSpeak',
+            <String, Object?>{'text': trimmed},
+          ) ??
+          false;
+      if (!started) {
+        // 原生侧拒绝朗读时立刻回调出错，避免页面一直停在「正在朗读」状态
+        onError?.call('语音引擎未能开始朗读');
+      }
     } catch (error) {
       onError?.call(error);
     }
@@ -137,7 +171,7 @@ class ReaderTtsService {
   /// 停止朗读（同时丢弃未播完的队列）
   Future<void> stop() async {
     try {
-      await _engine.stop();
+      await _channel.invokeMethod<bool>('ttsStop');
     } catch (_) {}
   }
 
@@ -145,9 +179,37 @@ class ReaderTtsService {
   Future<void> dispose() async {
     onComplete = null;
     onError = null;
+    if (_listening) {
+      _listening = false;
+      _events.setMethodCallHandler(null);
+    }
     await stop();
     // 引擎已停止，下次进入阅读模式需要重新准备（重设语速与回调）
     _ready = false;
+  }
+
+  /// 语速、音调、音量一起下发（音调与音量固定为 1.0）
+  Future<void> _applyRate() async {
+    try {
+      await _channel.invokeMethod<bool>(
+        'ttsSetSpeechRate',
+        <String, Object?>{'rate': _rate},
+      );
+      await _channel.invokeMethod<bool>('ttsSetPitch', <String, Object?>{'pitch': 1.0});
+      await _channel.invokeMethod<bool>('ttsSetVolume', <String, Object?>{'volume': 1.0});
+    } catch (_) {}
+  }
+
+  /// 处理原生侧回传的朗读事件
+  Future<void> _handleEvent(MethodCall call) async {
+    switch (call.method) {
+      case 'onComplete':
+        onComplete?.call();
+        break;
+      case 'onError':
+        onError?.call(call.arguments ?? '未知错误');
+        break;
+    }
   }
 
   /// 取与给定语速最接近的档位

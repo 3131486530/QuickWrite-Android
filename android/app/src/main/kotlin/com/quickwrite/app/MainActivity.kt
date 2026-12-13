@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.text.Html
 import android.text.Spanned
 import androidx.core.content.FileProvider
@@ -19,6 +21,7 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.charset.Charset
+import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
@@ -32,6 +35,9 @@ class MainActivity : FlutterActivity() {
     companion object {
         /** 与 Dart 侧约定的通道名称 */
         private const val CHANNEL_NAME = "com.quickwrite.app/native"
+
+        /** 朗读事件通道：原生侧向 Dart 回传「读完 / 出错」 */
+        private const val TTS_EVENT_CHANNEL_NAME = "com.quickwrite.app/native_tts"
 
         /** 选择书籍文件夹的请求码 */
         private const val REQUEST_CODE_PICK_BOOK_FOLDER = 4101
@@ -49,8 +55,32 @@ class MainActivity : FlutterActivity() {
     /** 待写入公共存储的本地文件路径 */
     private var pendingDocumentSourcePath: String? = null
 
+    /** 系统 TTS 引擎，首次朗读前惰性创建 */
+    private var ttsEngine: TextToSpeech? = null
+
+    /** 引擎是否已完成初始化 */
+    private var ttsInitialized = false
+
+    /** 引擎初始化失败后不再重试，避免每次点击都重新绑定服务 */
+    private var ttsInitFailed = false
+
+    /** 等待引擎初始化结果的 Dart 侧调用 */
+    private var ttsPendingInitResult: MethodChannel.Result? = null
+
+    /** 向 Dart 回传播读事件的通道 */
+    private var ttsEventChannel: MethodChannel? = null
+
+    /** 当前正在朗读的语句标识，用于过滤已被顶掉的旧语句回调 */
+    private var ttsActiveUtterance: String? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        // 朗读事件只需要原生 -> Dart 单向回传，Dart 侧的调用统一走主通道
+        ttsEventChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            TTS_EVENT_CHANNEL_NAME
+        )
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_NAME)
             .setMethodCallHandler { call, result ->
@@ -91,6 +121,25 @@ class MainActivity : FlutterActivity() {
                         call.argument("charset"),
                         result
                     )
+                    // 以下为阅读模式听书用的系统 TTS 能力
+                    "ttsInit" -> ensureTtsAsync(result)
+                    "ttsIsLanguageAvailable" -> result.success(
+                        ttsIsLanguageAvailable(call.argument("language"))
+                    )
+                    "ttsSetLanguage" -> result.success(
+                        ttsSetLanguage(call.argument("language"))
+                    )
+                    "ttsSetSpeechRate" -> result.success(
+                        ttsSetSpeechRate(call.argument("rate"))
+                    )
+                    "ttsSetPitch" -> result.success(
+                        ttsSetPitch(call.argument("pitch"))
+                    )
+                    "ttsSetVolume" -> result.success(
+                        ttsSetVolume(call.argument("volume"))
+                    )
+                    "ttsSpeak" -> result.success(ttsSpeak(call.argument("text")))
+                    "ttsStop" -> result.success(ttsStop())
                     else -> result.notImplemented()
                 }
             }
@@ -593,5 +642,197 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) {
             false
         }
+    }
+
+    // ================= 听书朗读（系统 TTS） =================
+
+    /**
+     * 惰性初始化系统 TTS 引擎。
+     *
+     * 引擎初始化是异步的，这里把 Dart 侧的调用挂起，等 OnInitListener 回调后再回传结果；
+     * 初始化失败后不再重试，交由 Dart 侧提示「设备不支持朗读」。
+     */
+    private fun ensureTtsAsync(result: MethodChannel.Result) {
+        if (ttsInitialized) {
+            result.success(true)
+            return
+        }
+        if (ttsInitFailed) {
+            result.success(false)
+            return
+        }
+        if (ttsPendingInitResult != null) {
+            result.error("tts_busy", "语音引擎正在初始化", null)
+            return
+        }
+
+        ttsPendingInitResult = result
+        runOnUiThread {
+            try {
+                ttsEngine = TextToSpeech(applicationContext) { status ->
+                    val initialized = status == TextToSpeech.SUCCESS
+                    ttsInitialized = initialized
+                    ttsInitFailed = !initialized
+                    if (initialized) attachTtsListener()
+                    val pending = ttsPendingInitResult
+                    ttsPendingInitResult = null
+                    runOnUiThread { pending?.success(initialized) }
+                }
+            } catch (e: Exception) {
+                ttsInitFailed = true
+                val pending = ttsPendingInitResult
+                ttsPendingInitResult = null
+                pending?.success(false)
+            }
+        }
+    }
+
+    /** 挂上朗读进度回调，把「读完 / 出错」回传给 Dart */
+    private fun attachTtsListener() {
+        ttsEngine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+
+            override fun onDone(utteranceId: String?) {
+                // 只认当前这一段：被新段落顶掉的旧语句读完不算读完
+                if (utteranceId == null || utteranceId != ttsActiveUtterance) return
+                ttsActiveUtterance = null
+                runOnUiThread { ttsEventChannel?.invokeMethod("onComplete", null) }
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                notifyTtsError(utteranceId, "朗读出错")
+            }
+
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                notifyTtsError(utteranceId, "朗读出错：$errorCode")
+            }
+        })
+    }
+
+    /** 只把当前语句的错误回传给 Dart，被顶掉的旧语句保持静默 */
+    private fun notifyTtsError(utteranceId: String?, message: String) {
+        if (utteranceId == null || utteranceId != ttsActiveUtterance) return
+        ttsActiveUtterance = null
+        runOnUiThread { ttsEventChannel?.invokeMethod("onError", message) }
+    }
+
+    /** 把 zh-CN / zh_CN / zh 一类写法解析成 Locale */
+    private fun parseTtsLocale(language: String?): Locale? {
+        if (language.isNullOrBlank()) return null
+        val parts = language.replace('_', '-').split('-')
+        return if (parts.size >= 2 && parts[1].isNotEmpty()) {
+            Locale(parts[0], parts[1])
+        } else {
+            Locale(parts[0])
+        }
+    }
+
+    /** 查询系统是否具备该语言的语音数据 */
+    private fun ttsIsLanguageAvailable(language: String?): Boolean {
+        val engine = ttsEngine ?: return false
+        val locale = parseTtsLocale(language) ?: return false
+        return try {
+            engine.isLanguageAvailable(locale) >= TextToSpeech.LANG_AVAILABLE
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** 设置朗读语言，成功返回 true */
+    private fun ttsSetLanguage(language: String?): Boolean {
+        val engine = ttsEngine ?: return false
+        val locale = parseTtsLocale(language) ?: return false
+        return try {
+            engine.setLanguage(locale) >= TextToSpeech.LANG_AVAILABLE
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** 设置语速，引擎 1.0 为最快 */
+    private fun ttsSetSpeechRate(rate: Double?): Boolean {
+        val engine = ttsEngine ?: return false
+        if (rate == null) return false
+        return try {
+            engine.setSpeechRate(rate.toFloat()) == TextToSpeech.SUCCESS
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** 设置音调 */
+    private fun ttsSetPitch(pitch: Double?): Boolean {
+        val engine = ttsEngine ?: return false
+        if (pitch == null) return false
+        return try {
+            engine.setPitch(pitch.toFloat()) == TextToSpeech.SUCCESS
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** 设置音量 */
+    private fun ttsSetVolume(volume: Double?): Boolean {
+        val engine = ttsEngine ?: return false
+        if (volume == null) return false
+        return try {
+            engine.setVolume(volume.toFloat()) == TextToSpeech.SUCCESS
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** 朗读一段文本，新的朗读会顶掉尚未读完的旧段落 */
+    private fun ttsSpeak(text: String?): Boolean {
+        val engine = ttsEngine ?: return false
+        if (!ttsInitialized || text.isNullOrBlank()) return false
+
+        val utteranceId = "qw-${System.nanoTime()}"
+        ttsActiveUtterance = utteranceId
+        return try {
+            // QUEUE_FLUSH：阅读模式一次只念一段，新段落应立刻接替上一段
+            val started =
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) ==
+                    TextToSpeech.SUCCESS
+            if (!started) ttsActiveUtterance = null
+            started
+        } catch (e: Exception) {
+            ttsActiveUtterance = null
+            false
+        }
+    }
+
+    /** 停止朗读并丢弃未读完的队列 */
+    private fun ttsStop(): Boolean {
+        ttsActiveUtterance = null
+        val engine = ttsEngine ?: return true
+        return try {
+            engine.stop()
+            true
+        } catch (e: Exception) {
+            true
+        }
+    }
+
+    /** 释放 TTS 引擎与回调 */
+    private fun releaseTts() {
+        ttsActiveUtterance = null
+        ttsInitialized = false
+        ttsPendingInitResult = null
+        val engine = ttsEngine
+        ttsEngine = null
+        try {
+            engine?.stop()
+            engine?.shutdown()
+        } catch (_: Exception) {
+            // 引擎已失效时忽略
+        }
+    }
+
+    override fun onDestroy() {
+        releaseTts()
+        ttsEventChannel = null
+        super.onDestroy()
     }
 }

@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 5.3.9900242+410
+version: 5.3.9900243+411
 environment:
   sdk: ^3.14.0
 
@@ -42,7 +42,6 @@ dependencies:
   drift: ^2.36.0  # 本地数据库（SQLite 关系型库）；表结构见 lib/core/data/app_database.dart
   sqlite3: ^3.9.3  # drift 的底层 SQLite 绑定（3.9.3 修补 3.9 线缺陷）
   shared_preferences: ^2.5.6  # 用于存储和检索应用的偏好设置
-  flutter_tts: ^4.2.5  # 阅读模式听书：调用系统 TTS 引擎朗读章节正文
   uuid: ^4.7.0  # 生成UUID
   file_picker: ^13.6.2   # 文件选择器（13.6.2 修补 13.6.1 的选取回退问题）
   path: ^1.9.1  # 路径处理工具
