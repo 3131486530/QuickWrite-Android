@@ -200,12 +200,14 @@ class BookshelfProvider extends ChangeNotifier {
   /// 从 drift 查出所有书籍
   Future<void> _loadBooks() async {
     // .where().findAll() 瞬间查出所有数据
-    _allBooks = await DriftStore.instance.allBooks();
+    // 显式复制成可增长列表：后续新建/删除/恢复都要在原列表上增删，
+    // 若底层返回固定长度列表会抛 Unsupported operation
+    _allBooks = List<BookModel>.of(await DriftStore.instance.allBooks());
   }
 
   /// 从 drift 查出所有分组
   Future<void> _loadGroups() async {
-    _allGroups = await DriftStore.instance.allGroups();
+    _allGroups = List<GroupModel>.of(await DriftStore.instance.allGroups());
   }
 
   /// 刷新书架数据

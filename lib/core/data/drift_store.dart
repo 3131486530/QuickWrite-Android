@@ -43,7 +43,9 @@ class DriftStore {
   Future<List<BookModel>> allBooks() async {
     final db = await _database();
     final rows = await db.select(db.books).get();
-    return rows.map(bookFromDrift).toList(growable: false);
+    // 必须返回可增长列表：调用方（BookshelfProvider）会在结果上做 insert/removeWhere，
+    // 固定长度列表会抛 Unsupported operation: Cannot add to a fixed-length list
+    return rows.map(bookFromDrift).toList();
   }
 
   /// 按 uuid 查一本书（uuid 唯一，最多一条）
@@ -100,7 +102,8 @@ class DriftStore {
   Future<List<GroupModel>> allGroups() async {
     final db = await _database();
     final rows = await db.select(db.groups).get();
-    return rows.map(groupFromDrift).toList(growable: false);
+    // 同上：分组列表调用方也会 add/removeWhere，不能返回固定长度列表
+    return rows.map(groupFromDrift).toList();
   }
 
   /// 按 uuid 删除一个分组
