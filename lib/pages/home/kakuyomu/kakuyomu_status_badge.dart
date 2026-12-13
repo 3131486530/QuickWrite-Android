@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:quick_write/pages/home/kakuyomu/kakuyomu_text.dart';
 
 /// 連載状態の配色
 ///
@@ -50,7 +51,7 @@ class KakuyomuStatusBadge extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Text(
-        label,
+        kakuTranslate(label),
         style: baseStyle?.copyWith(
           color: color,
           fontWeight: FontWeight.w600,

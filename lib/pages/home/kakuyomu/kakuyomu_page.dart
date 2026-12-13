@@ -6,6 +6,7 @@ import 'package:quick_write/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_progress.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/home/kakuyomu/kakuyomu_status_badge.dart';
+import 'package:quick_write/pages/home/kakuyomu/kakuyomu_text.dart';
 import 'package:quick_write/pages/home/kakuyomu/kakuyomu_work_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -65,6 +66,10 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
       _searchController.text = pinned;
     }
     _restoreSearchState();
+    // 词表是异步读出来的，加载完再刷一次，避免首屏还是站点原文
+    warmUpKakuyomuDictionary().then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   /// 恢复上次的关键词与筛选条件，然后拉第一页并同步已读作品
@@ -551,9 +556,9 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
     final bool hasStatus = work.serialStatusLabel.isNotEmpty && work.serialStatusLabel != '状態不明';
     final bool isRead = _readWorkIds.contains(work.id);
     final List<String> metas = <String>[
-      work.authorName,
-      if (work.genreLabel.isNotEmpty) work.genreLabel,
-      '全${work.episodeCount}話',
+      kakuTranslate(work.authorName),
+      if (work.genreLabel.isNotEmpty) kakuTranslate(work.genreLabel),
+      '共${work.episodeCount}话',
       '${work.characterCount}字',
       if (work.updatedAt != null) _updatedText(work.updatedAt!),
     ];
@@ -572,7 +577,7 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      work.title,
+                      kakuTranslate(work.title),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
@@ -596,7 +601,7 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
               if (work.introduction.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 8),
                 Text(
-                  work.introduction,
+                  kakuTranslate(work.introduction),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: context.bodySmall,

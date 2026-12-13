@@ -167,7 +167,7 @@ class _OfflineDictionaryEditorPageState
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '每行一条：日文 分隔符 中文',
+                  '每行「日文 分隔符 中文」，行首加 - 表示谓词',
                   style: context.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),

@@ -5,6 +5,7 @@ import 'package:quick_write/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_progress.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/home/kakuyomu/kakuyomu_status_badge.dart';
+import 'package:quick_write/pages/home/kakuyomu/kakuyomu_text.dart';
 import 'package:quick_write/pages/workspace/reader/reading_mode_page.dart';
 
 /// カクヨム作品详情页
@@ -42,6 +43,10 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   void initState() {
     super.initState();
     _load();
+    // 词表加载完再刷一次，标题与简介才能显示为中文
+    warmUpKakuyomuDictionary().then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   Future<void> _load() async {
@@ -88,7 +93,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
       final int episodeIndex = i;
       chapters.add(
         ReaderChapter(
-          title: episode.title,
+          title: kakuTranslate(episode.title),
           loadContent: () async {
             await _saveProgress(detail.id, episode, episodeIndex);
             // 离线词典开关打开时，正文取出后先按词表替换为中文；
@@ -107,7 +112,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     }
     return showReadingMode(
       context,
-      bookTitle: detail.title,
+      bookTitle: kakuTranslate(detail.title),
       chapters: chapters,
       initialChapterIndex: index,
     );
@@ -151,7 +156,10 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          detail?.title ?? (widget.initialTitle.isEmpty ? '作品详情' : widget.initialTitle),
+          kakuTranslate(
+            detail?.title ??
+                (widget.initialTitle.isEmpty ? '作品详情' : widget.initialTitle),
+          ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -198,9 +206,9 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   Widget _buildIntro(BuildContext context, KakuyomuWorkDetail detail) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final List<String> metas = <String>[
-      detail.authorName,
-      detail.genreLabel,
-      '全${detail.episodeCount}話',
+      kakuTranslate(detail.authorName),
+      kakuTranslate(detail.genreLabel),
+      '共${detail.episodeCount}话',
       '${detail.characterCount}字',
     ];
     final String updatedAt = _formatDate(detail.updatedAt);
@@ -218,7 +226,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
         children: <Widget>[
           if (detail.catchphrase.isNotEmpty) ...<Widget>[
             Text(
-              detail.catchphrase,
+              kakuTranslate(detail.catchphrase),
               style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
@@ -267,7 +275,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
                   onPressed: () => _openReader(detail, resumeIndex),
                   icon: const Icon(Icons.play_arrow_rounded, size: 20),
                   label: Text(
-                    hasProgress ? '继续阅读 · 第${resumeIndex + 1}話' : '开始阅读',
+                    hasProgress ? '继续阅读 · 第${resumeIndex + 1}话' : '开始阅读',
                   ),
                 ),
                 if (hasProgress && resumeIndex > 0)
@@ -280,7 +288,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
           ],
           if (detail.introduction.isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),
-            Text(detail.introduction, style: context.bodyMedium),
+            Text(kakuTranslate(detail.introduction), style: context.bodyMedium),
           ],
           if (detail.tags.isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),
@@ -300,7 +308,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
                           color: colorScheme.secondaryContainer,
                         ),
                         child: Text(
-                          tag,
+                          kakuTranslate(tag),
                           style: context.bodySmall?.copyWith(color: colorScheme.onSecondaryContainer),
                         ),
                       ),
@@ -318,7 +326,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
               ),
               const SizedBox(width: 8),
               Text(
-                '共${detail.episodes.length}話',
+                '共${detail.episodes.length}话',
                 style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
               const Spacer(),
@@ -359,7 +367,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(episode.title, style: context.bodyMedium),
+                  Text(kakuTranslate(episode.title), style: context.bodyMedium),
                   if (publishedAt.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 2),
                     Text(
