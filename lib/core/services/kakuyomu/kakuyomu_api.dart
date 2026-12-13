@@ -212,32 +212,41 @@ class KakuyomuApi {
 
   List<KakuyomuEpisode> _episodesOf(Object? tableOfContents) {
     final List<KakuyomuEpisode> episodes = <KakuyomuEpisode>[];
-    if (tableOfContents is! Map<String, dynamic>) {
-      return episodes;
-    }
-    final Object? unions = tableOfContents['episodeUnions'];
-    if (unions is! List) {
-      return episodes;
-    }
-    for (final Object? entry in unions) {
-      if (entry is! Map<String, dynamic>) {
+    final List<Object?> groups = tableOfContents is List
+        ? tableOfContents
+        : <Object?>[tableOfContents];
+    final Set<String> seen = <String>{};
+    for (final Object? group in groups) {
+      if (group is! Map<String, dynamic>) {
         continue;
       }
-      if (entry['__typename'] != 'Episode') {
+      final Object? unions = group['episodeUnions'];
+      if (unions is! List) {
         continue;
       }
-      final String? id = _text(entry['id']);
-      final String? title = _text(entry['title']);
-      if (id == null || title == null) {
-        continue;
+      for (final Object? entry in unions) {
+        if (entry is! Map<String, dynamic>) {
+          continue;
+        }
+        if (entry['__typename'] != 'Episode') {
+          continue;
+        }
+        final String? id = _text(entry['id']);
+        final String? title = _text(entry['title']);
+        if (id == null || title == null) {
+          continue;
+        }
+        if (!seen.add(id)) {
+          continue;
+        }
+        episodes.add(
+          KakuyomuEpisode(
+            id: id,
+            title: title,
+            publishedAt: _date(entry['publishedAt']),
+          ),
+        );
       }
-      episodes.add(
-        KakuyomuEpisode(
-          id: id,
-          title: title,
-          publishedAt: _date(entry['publishedAt']),
-        ),
-      );
     }
     return episodes;
   }
