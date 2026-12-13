@@ -298,10 +298,17 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
           SnackBarService.show(context, '作品创建成功');
         }
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      // 诊断用：把真实异常与堆栈打到日志，并在弹窗里显示具体原因，
+      // 避免只看到「创建失败，请重试」而无法定位建目录/写库的根因
+      debugPrint('新建作品失败: $e');
+      debugPrint(stackTrace.toString());
       if (mounted) {
+        final detail = e.toString();
         setState(() {
-          _errorMessage = '创建失败，请重试';
+          _errorMessage = detail.length > 200
+              ? '创建失败：${detail.substring(0, 200)}…'
+              : '创建失败：$detail';
           _isLoading = false;
         });
       }
