@@ -88,7 +88,14 @@ class ChapterArchiveManifest {
 
   /// 从清单文件内容反序列化
   factory ChapterArchiveManifest.fromBytes(List<int> bytes) {
-    final jsonMap = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+    Map<String, dynamic> jsonMap;
+    try {
+      jsonMap = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+    } on FormatException {
+      throw const FormatException('章节归档清单格式不正确，归档文件可能已损坏');
+    } on TypeError {
+      throw const FormatException('章节归档清单格式不正确，归档文件可能已损坏');
+    }
     final rawChapters = jsonMap['chapters'];
     final entries = <ChapterManifestEntry>[];
     if (rawChapters is List) {

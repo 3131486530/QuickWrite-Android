@@ -254,7 +254,12 @@ class GraphDocument {
 
   /// 从 JSON 文本还原，格式不合法时抛出 [FormatException]
   factory GraphDocument.decode(String source) {
-    final Object? raw = jsonDecode(source);
+    Object? raw;
+    try {
+      raw = jsonDecode(source);
+    } on FormatException {
+      throw const FormatException('关系图文件格式不正确');
+    }
     if (raw is! Map<String, dynamic>) {
       throw const FormatException('关系图文件格式不正确');
     }

@@ -71,9 +71,11 @@ class NamePoolKeys {
 
   /// 解析词组池键的序号（从 0 开始）
   ///
-  /// 仅用于 [isPartKey] 判定为 true 的键。
-  static int partIndexOf(String key) =>
-      int.parse(key.substring(partPrefix.length)) - 1;
+  /// 非词组池键或序号无法解析时回落为 0，避免脏键导致崩溃。
+  static int partIndexOf(String key) {
+    if (!isPartKey(key)) return 0;
+    return (int.tryParse(key.substring(partPrefix.length)) ?? 1) - 1;
+  }
 
   /// 获取指定类别的分组键列表（按编辑界面的显示顺序）
   ///

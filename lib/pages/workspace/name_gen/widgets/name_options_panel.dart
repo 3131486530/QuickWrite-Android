@@ -132,8 +132,9 @@ class NameOptionsPanel extends StatelessWidget {
             label: '名长',
             value: _lengthValue,
             items: _lengthItems,
-            onChanged: (value) =>
-                onChanged(options.copyWith(givenLength: int.parse(value))),
+            onChanged: (value) => onChanged(
+              options.copyWith(givenLength: int.tryParse(value) ?? options.givenLength),
+            ),
           ),
           _buildTextFieldField(
             context,
@@ -149,8 +150,9 @@ class NameOptionsPanel extends StatelessWidget {
             label: '主体字数',
             value: _lengthValue,
             items: _lengthItems,
-            onChanged: (value) =>
-                onChanged(options.copyWith(stemLength: int.parse(value))),
+            onChanged: (value) => onChanged(
+              options.copyWith(stemLength: int.tryParse(value) ?? options.stemLength),
+            ),
           ),
           _buildTextFieldField(
             context,

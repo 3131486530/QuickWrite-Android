@@ -401,9 +401,10 @@ class ChapterNumberUtils {
     if (n <= 0) return _chineseDigits[0];
 
     String result = '';
-    final str = n.toString();
-    for (final char in str.split('')) {
-      result += _chineseDigits[int.parse(char)];
+    for (final codeUnit in n.toString().codeUnits) {
+      final int digit = codeUnit - 0x30;
+      if (digit < 0 || digit >= _chineseDigits.length) continue;
+      result += _chineseDigits[digit];
     }
     return result;
   }
