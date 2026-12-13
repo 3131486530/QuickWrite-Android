@@ -1130,8 +1130,9 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
       size: _buttonSize,
       iconSize: iconSize,
       onPressed: () {
-        if (currentLevel != level)
+        if (currentLevel != level) {
           _runAction(() => target.setHeadingLevel(level));
+        }
       },
     );
   }

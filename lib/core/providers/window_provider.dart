@@ -22,9 +22,9 @@ class WindowProvider extends ChangeNotifier {
   // ================= 窗口状态 =================
 
   // 安卓端窗口始终铺满屏幕，不存在最大化/最小化状态
-  bool _isMaximized = false;
+  final bool _isMaximized = false;
 
-  bool _isMinimized = false;
+  final bool _isMinimized = false;
 
   // 是否处于系统全屏（沉浸式），用于编辑区全屏写作
   bool _isFullScreen = false;
@@ -113,10 +113,4 @@ class WindowProvider extends ChangeNotifier {
   // 关闭窗口
   // 安卓端没有窗口关闭概念，由系统返回键退出应用，这里不执行操作
   Future<void> close() async {}
-
-  // 销毁 Provider
-  @override
-  void dispose() {
-    super.dispose();
-  }
 }

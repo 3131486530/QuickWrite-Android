@@ -114,13 +114,13 @@ mixin EditorMixin on WorkspaceStateBase, BookDataMixin {
   String _globalSearchQuery = '';
 
   /// 全文搜索是否大小写敏感
-  bool _globalSearchCaseSensitive = false;
+  final bool _globalSearchCaseSensitive = false;
 
   /// 全文搜索是否同时搜索大纲文件
   bool _globalSearchIncludeOutlines = false;
 
   /// 全文搜索结果列表
-  List<GlobalSearchResult> _globalSearchResults = [];
+  final List<GlobalSearchResult> _globalSearchResults = [];
   // 全文搜索结果可能上千条，getter 若每次 List.unmodifiable 都会整表复制，
   // 而列表项构建时会反复取值（每次 notifyListeners 重建 × 每个 item），开销是 O(n) 甚至 O(n²)；
   // 这里改为对同一个内部实例做零拷贝只读视图，赋值处改为 clear + addAll

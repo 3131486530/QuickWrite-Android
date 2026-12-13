@@ -431,7 +431,7 @@ class WorkspaceIndexer {
         baselines: baselines,
         files: files,
         plainPaths: plainPaths,
-        key: '$_booksKeyPrefix${bookUuid}/cover${_extensionOf(coverFileName)}',
+        key: '$_booksKeyPrefix$bookUuid/cover${_extensionOf(coverFileName)}',
         localPath: _joinPath([bookFolder, coverFileName]),
       );
     }
@@ -441,7 +441,7 @@ class WorkspaceIndexer {
       baselines: baselines,
       files: files,
       plainPaths: plainPaths,
-      key: '$_booksKeyPrefix${bookUuid}/$kCustomHighlightFileName',
+      key: '$_booksKeyPrefix$bookUuid/$kCustomHighlightFileName',
       localPath: _joinPath([bookFolder, kCustomHighlightFileName]),
     );
 

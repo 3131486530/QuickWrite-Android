@@ -291,8 +291,9 @@ class _HelpPageState extends State<HelpPage> {
     final keyword = _keyword.toLowerCase();
     if (entry.title.toLowerCase().contains(keyword)) return true;
     if (entry.footnote != null &&
-        entry.footnote!.toLowerCase().contains(keyword))
+        entry.footnote!.toLowerCase().contains(keyword)) {
       return true;
+    }
     return entry.points.any((point) => point.toLowerCase().contains(keyword));
   }
 

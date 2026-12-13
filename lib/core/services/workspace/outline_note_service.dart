@@ -227,7 +227,7 @@ class OutlineNoteService {
       final File candidate = File('${targetDir.path}$separator$candidateName');
       if (!await candidate.exists()) return candidateName;
     }
-    return '${fallbackStem}-${DateTime.now().microsecondsSinceEpoch}$extension';
+    return '$fallbackStem-${DateTime.now().microsecondsSinceEpoch}$extension';
   }
 
   /// 判断图片是否仍被所在目录的其它设定项引用

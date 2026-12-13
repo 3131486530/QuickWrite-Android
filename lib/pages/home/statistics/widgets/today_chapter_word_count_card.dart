@@ -74,7 +74,7 @@ class _TodayChapterWordCountCardState extends State<TodayChapterWordCountCard> {
                       shrinkWrap: true,
                       padding: EdgeInsets.zero,
                       itemCount: items.length,
-                      separatorBuilder: (_, __) => const Divider(height: 12),
+                      separatorBuilder: (_, _) => const Divider(height: 12),
                       itemBuilder: (context, index) {
                         final item = items[index];
                         final title = item.title.trim().isEmpty ? '未命名章节' : item.title;

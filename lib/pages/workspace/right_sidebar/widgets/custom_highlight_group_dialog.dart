@@ -374,7 +374,7 @@ class _CustomHighlightGroupContentState
             borderRadius: BorderRadius.circular(8),
           ),
           child: Text(
-            '${_liveWordCount} 条',
+            '$_liveWordCount 条',
             style: context.bodySmall?.copyWith(color: colorScheme.primary),
           ),
         ),

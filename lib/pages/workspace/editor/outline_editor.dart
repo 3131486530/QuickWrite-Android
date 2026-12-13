@@ -3843,9 +3843,7 @@ class OutlineEditorState extends State<OutlineEditor>
     if (currentNode.table != null) {
       previousNode.table = currentNode.table;
     }
-    if (previousNode.foregroundColor == null) {
-      previousNode.foregroundColor = currentNode.foregroundColor;
-    }
+    previousNode.foregroundColor ??= currentNode.foregroundColor;
     if (currentNode.keywords.isNotEmpty) {
       // 关键词在全书中唯一，按关键词文本去重后再并入上一节点
       final Set<String> existingKeywords = {
@@ -4693,9 +4691,11 @@ class OutlineEditorState extends State<OutlineEditor>
   }
 
   /// 复制批量选中的节点到剪贴板
+  @override
   void copySelectedNodes() => _copySelectedNodes();
 
   /// 删除批量选中的节点
+  @override
   void deleteSelectedNodes() => _deleteSelectedNodes();
 
   /// 选中节点中的顶层节点（父节点未被选中的节点）
@@ -4726,6 +4726,7 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 批量缩进选中的节点
   ///
   /// 仅处理选中的顶层节点，无可缩进节点时不产生撤销记录
+  @override
   void indentSelectedNodes() {
     // 按文档顺序处理，保证缩进后各节点在目标父节点下仍保持原有先后顺序
     final targets = _selectedTopLevelNodeIdsInOrder();
@@ -4751,6 +4752,7 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 批量提升选中节点的层级
   ///
   /// 仅处理选中的顶层节点，无可提升节点时不产生撤销记录
+  @override
   void outdentSelectedNodes() {
     // 主题视图的顶层节点保持在当前主题内，不参与批量提升；
     // 按文档逆序处理，使同级节点依次插入到父节点之后时仍保持原有先后顺序

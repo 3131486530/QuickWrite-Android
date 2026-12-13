@@ -115,7 +115,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 是否禁止弹出风险确认
   ///
   /// 退出阶段界面已隐藏，弹窗无人可见，此时遇到高风险同步直接跳过
-  bool _suppressRiskPrompt = false;
+  final bool _suppressRiskPrompt = false;
 
   /// 后台同步提示回调
   ///

@@ -373,7 +373,7 @@ class _MobileDialogSheet extends StatelessWidget {
             const SizedBox(width: 8),
           ],
           Expanded(child: titleText),
-          if (titleAction != null) titleAction!,
+          ?titleAction,
           if (showCloseButton)
             DialogCloseButton(onPressed: closeAction, large: subtitle != null),
         ],
@@ -545,8 +545,9 @@ class _DraggableDialogState extends State<_DraggableDialog> {
   /// 移动端上限放宽到可用高度，使窄屏下文字换行导致内容变高时弹窗能随之增高；
   /// 其余情况以声明高度为准，仅在高度不足时收窄，避免弹窗超出可视区域
   double _resolveMaxHeight(double available) {
-    if (widget.adaptiveHeight && true)
+    if (widget.adaptiveHeight && true) {
       return available;
+    }
     return math.min(widget.height, available);
   }
 

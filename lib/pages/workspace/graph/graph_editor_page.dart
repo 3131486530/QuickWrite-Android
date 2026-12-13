@@ -801,8 +801,9 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
                 tooltip: '更多',
                 onSelected: (value) {
                   if (value == 'clearEdges') _deleteEdgesOfSelection();
-                  if (value == 'edgeLabel')
+                  if (value == 'edgeLabel') {
                     _editFirstEdgeLabel(selectedNodes.first);
+                  }
                 },
                 itemBuilder: (context) => const [
                   PopupMenuItem(value: 'edgeLabel', child: Text('编辑连线说明')),
