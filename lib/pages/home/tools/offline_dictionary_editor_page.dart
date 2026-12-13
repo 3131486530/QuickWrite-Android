@@ -52,8 +52,12 @@ class _OfflineDictionaryEditorPageState
     }
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 400), () {
-      if (!mounted) return;
-      setState(() => _result = OfflineDictionaryService.parse(value.text));
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _result = OfflineDictionaryService.parse(_controller.text);
+      });
     });
   }
 
