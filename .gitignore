@@ -1,6 +1,8 @@
 # Miscellaneous
 *.class
 *.lock
+# 应用项目必须锁定依赖版本，pubspec.lock 需要入库
+!/pubspec.lock
 *.log
 *.pyc
 *.swp
