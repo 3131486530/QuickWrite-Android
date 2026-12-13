@@ -13,6 +13,7 @@ name: Build Android release
 # trigger-refresh: 同步预演点同步后的阻断原因提示 5.3.9900175+337（上一轮 run 48221622264 超 10 分钟未完成，判定卡死重跑）
 # trigger-refresh: 查找栏选区越界收敛、备注图片选择空列表加固 5.3.9900191+353；章节标题程序化插入选区收敛 5.3.9900192+354（run 48280062853 超 10 分钟判定卡死，已重跑通过）
 # trigger-refresh: 平台残留字体与注释清理 5.3.9900215+381；构建步骤加 12 分钟硬超时（正常 6-7 分钟，超 10 分钟按卡死处理）
+# trigger-refresh: 依赖治理落地（SDK 约束对齐 Dart 3.14.3、pubspec.lock 入库、启用 dependabot）5.3.9900241+409
 
 # 签名两种模式：
 # 1) 仓库 Secrets 里配齐 ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD /
