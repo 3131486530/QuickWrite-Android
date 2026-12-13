@@ -324,16 +324,6 @@ class _AllBooksGridState extends State<AllBooksGrid> {
       );
     }
 
-    return BatchToolbar(
-      selectedCount: _selectedBookUuids.length,
-      hasSelection: _selectedBookUuids.isNotEmpty,
-      onSelectAll: _selectAll,
-      onDeselectAll: _deselectAll,
-      onMoveToGroup: _batchMoveToGroup,
-      onExport: _batchExport,
-      onDelete: _batchDelete,
-      onComplete: _exitBatchMode,
-    );
   }
 
   /// 构建移动端批量操作栏（位于网格下方）
@@ -358,9 +348,6 @@ class _AllBooksGridState extends State<AllBooksGrid> {
           MiscCacheService.instance.saveSelectedGroupId(groupId);
         },
       ),
-      onEnterBatchMode: _enterBatchMode,
-      onImportBook: _handleImportBook,
-      onAddBook: _handleAddBook,
     );
   }
 

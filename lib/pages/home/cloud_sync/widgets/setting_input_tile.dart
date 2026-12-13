@@ -72,19 +72,6 @@ class SettingInputTile extends StatelessWidget {
     }
 
     // 图标、标题与固定宽度输入框同行排列
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-      child: Row(
-        children: [
-          _buildIconBox(effectiveAccent),
-          const SizedBox(width: 14),
-          // 标题与副标题
-          Expanded(child: _buildTitleColumn(context, colorScheme)),
-          // 右侧输入框
-          SizedBox(width: 300, child: _buildInputField()),
-        ],
-      ),
-    );
   }
 
   /// 图标容器：使用强调色的低透明度背景

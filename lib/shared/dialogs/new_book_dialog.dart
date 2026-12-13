@@ -504,28 +504,6 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
             );
           }
 
-          return Column(
-            children: [
-              // 主内容区域
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // 左侧：封面选择区域
-                    _buildCoverSection(colorScheme, availableWidth),
-                    const SizedBox(width: 20),
-                    // 右侧：书名和简介输入区域
-                    Expanded(
-                      child: _buildInputSection(colorScheme),
-                    ),
-                  ],
-                ),
-              ),
-              // 底部按钮区域
-              const SizedBox(height: 16),
-              _buildButtonRow(),
-            ],
-          );
         },
       ),
     );
@@ -563,36 +541,6 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
       );
     }
 
-    return Column(
-      children: [
-        // 封面预览框 - 使用 Expanded 让高度自适应
-        Expanded(
-          child: Container(
-            width: 140,
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: colorScheme.outline.withValues(alpha: 0.3),
-              ),
-            ),
-            // 根据是否选择了封面显示不同内容
-            child: _buildCoverImage(colorScheme),
-          ),
-        ),
-        const SizedBox(height: 12),
-        // 选择封面按钮
-        SizedBox(
-          width: 140,
-          height: 36,
-          child: OutlinedButton.icon(
-            onPressed: _pickCoverImage,
-            icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-            label: const Text('选择封面'),
-          ),
-        ),
-      ],
-    );
   }
 
   /// 构建封面图片
@@ -650,20 +598,6 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
           ],
         ],
       ),
-    );
-  }
-
-  /// 构建输入区域（书名 + 简介）
-  ///
-  /// 横向布局：简介输入框撑满封面右侧的剩余高度
-  Widget _buildInputSection(ColorScheme colorScheme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildTitleField(colorScheme),
-        const SizedBox(height: 16),
-        Expanded(child: _buildSynopsisField()),
-      ],
     );
   }
 

@@ -206,8 +206,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 大纲关键词高亮当前是否生效
   ///
   /// 移动端没有悬停与修饰键，关键词高亮常驻开启，点按关键词即弹出预览卡片；
-  bool get _keywordHighlightActive =>
-      true || _keywordModifierPressed;
+  bool get _keywordHighlightActive => true;
 
   /// 当前悬停的大纲关键词
   String? _hoveredKeyword;
@@ -552,24 +551,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 只读期间获得焦点不会建立输入法连接，需重新失焦再聚焦一次，
     // 否则编辑器没有输入光标、无法直接输入。
     // 移动端不主动聚焦，避免自动弹出输入法，也不改动用户已获得的焦点
-    if (false &&
-        widget.isActive &&
-        oldWidget.readOnly &&
-        !widget.readOnly) {
-      _scrollGuard.protect(const Duration(milliseconds: 150));
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (!_focusNode.hasFocus) {
-          _focusEditor();
-          return;
-        }
-        _focusNode.unfocus();
-        // 失焦与聚焦分两帧执行，确保焦点变化通知触发输入法连接重建
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _focusEditor();
-        });
-      });
-    }
 
     // 当额外顶边距变化时（如查找替换栏显示/隐藏），在 Layout 阶段补偿滚动偏移量防止内容跳动
     if (widget.extraTopPadding != oldWidget.extraTopPadding) {
@@ -682,10 +663,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 请求编辑器获取焦点（统一入口）
   ///
   /// 移动端不主动唤起输入法，需由用户点击编辑区自行聚焦，因此移动端直接忽略
-  void _focusEditor() {
-    return;
-    _focusNode.requestFocus();
-  }
+  void _focusEditor() {}
+
 
   /// 撤销/重做落到正文后把光标从标题交还正文
   ///

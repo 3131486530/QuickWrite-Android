@@ -473,9 +473,6 @@ class OutlineEditorState extends State<OutlineEditor>
   /// 动画结束后移除对应控制器，节点重新按展开状态直接渲染
   final Map<String, AnimationController> _foldAnimations = {};
 
-  /// 底部快捷键提示的高度（为滚动列表预留底部内边距，避免末节点被浮动提示遮挡）
-  double _bottomHintHeight = 0;
-
   /// 是否正在唤起右键菜单（防止 focusNode 获得焦点时清除选区）
   bool _isContextMenuOpening = false;
 
@@ -1620,23 +1617,10 @@ class OutlineEditorState extends State<OutlineEditor>
       return;
     }
 
-    final bool focused = false && widget.isActive;
-    if (!focused) {
-      // 不获取焦点时也按目标节点居中，避免停留在定位过程中的偏下位置
-      _centerOpeningAnchorInViewport(nodeId);
-      _endContentDeferral();
-      return;
-    }
-
-    _focusNodeWithSelection(nodeId, moveCursorToEnd: true, ensureVisible: false);
-    // 延后一帧恢复绘制：输入框获取焦点后可能因光标超出视口而调整滚动位置，
-    // 让该调整在隐藏状态下完成，内容呈现时便不再发生移动
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      // 焦点落定后按光标所在行居中，避免先呈现再滚动
-      _centerOpeningAnchorInViewport(nodeId);
-      _endContentDeferral();
-    });
+    // 移动端不主动获取焦点：仍按目标节点居中，避免停留在定位过程中的
+    // 偏下位置
+    _centerOpeningAnchorInViewport(nodeId);
+    _endContentDeferral();
   }
 
   /// 将打开定位的目标移到视口中间
@@ -8432,8 +8416,6 @@ _focusNodeWithSelection(targetId, moveCursorToEnd: true);
         // 拖拽排序时跟随指针的圆点，模拟被鼠标抓起的圆点
         _buildReorderPointerDot(colorScheme, editorBackgroundColor),
         // 移动端没有物理键盘，隐藏提示，底部预留高度保持为 0
-        if (false && SettingsService.instance.outlineBottomHintEnabled)
-          _buildBottomHint(colorScheme: colorScheme),
         // 快捷键列表面板：浮动在编辑器右侧，覆盖滚动条，不受内容滚动影响
         if (_isShortcutPanelVisible)
           _buildShortcutPanelOverlay(colorScheme: colorScheme, canvasColor: editorAreaColor),
@@ -8537,14 +8519,6 @@ _focusNodeWithSelection(targetId, moveCursorToEnd: true);
     );
 
     return scrollContent;
-    return Scrollbar(
-      key: _scrollbarKey,
-      controller: _scrollController,
-      thumbVisibility: settings.scrollbarAlwaysVisible ? true : null,
-      thickness: editorScrollbarThickness,
-      radius: Radius.circular(editorScrollbarThickness / 2),
-      child: scrollContent,
-    );
   }
 
   /// 构建解析中的加载指示浮层
@@ -8561,25 +8535,6 @@ _focusNodeWithSelection(targetId, moveCursorToEnd: true);
           child: Center(
             child: CircularProgressIndicator(color: colorScheme.primary),
           ),
-        ),
-      ),
-    );
-  }
-
-  /// 构建底部快捷键提示
-  Widget _buildBottomHint({required ColorScheme colorScheme}) {
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: MeasureSize(
-        onSizeChanged: (size) {
-          if (mounted && size.height != _bottomHintHeight) {
-            setState(() => _bottomHintHeight = size.height);
-          }
-        },
-        child: OutlineEditorBottomHint(
-          colorScheme: colorScheme,
-          // 点击关闭按钮时关闭快捷键提示，与设置面板中的开关保持同步
-          onClose: () => SettingsService.instance.updateOutlineBottomHintEnabled(false),
         ),
       ),
     );
@@ -8828,10 +8783,8 @@ _focusNodeWithSelection(targetId, moveCursorToEnd: true);
     final double bottomPadding = marginBasisHeight * (settings.outlineBottomMargin / 100);
     // 记录底边距，供聚焦、定位节点时作为底部安全间距使用
     _bottomContentPadding = bottomPadding;
-    // 底部快捷键提示的预留高度：提示关闭或移动端不显示时不预留
-    final double bottomHintHeight = (false && settings.outlineBottomHintEnabled)
-        ? _bottomHintHeight
-        : 0.0;
+    // 移动端不显示底部快捷键提示，不预留高度
+    const double bottomHintHeight = 0.0;
     // 记录进入滚动内容的底部预留高度，供列表末尾节点的定位使用
     _bottomHintReserved = bottomHintHeight;
 

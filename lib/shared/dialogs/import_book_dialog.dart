@@ -154,9 +154,6 @@ class _ImportBookDialogContentState extends State<_ImportBookDialogContent> {
       return SafFolderSource(treeUri: picked.treeUri, folderName: picked.name);
     }
 
-    final path = await FilePicker.getDirectoryPath();
-    if (path == null) return null;
-    return LocalFolderSource(path);
   }
 
   /// 开始导入

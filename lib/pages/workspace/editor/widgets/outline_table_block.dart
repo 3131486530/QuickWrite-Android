@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/outline_table.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/clean_scroll.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/rich_text_controller.dart';
 import 'package:quick_write/core/utils/text_style_range.dart';
@@ -126,9 +125,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 「+」按钮的直径
   static const double _addControlSize = 22.0;
-
-  /// 横向滚动条与表格底部之间的空隙
-  static const double _scrollbarGap = 2.0;
 
   /// 单元格文本行高倍数
   static const double _lineHeightFactor = 1.35;
@@ -1673,36 +1669,17 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     required double contentWidth,
     required bool hasOverflow,
   }) {
-    final bool reserveScrollbar = hasOverflow && false;
-    final double scrollbarGutter =
-        reserveScrollbar ? editorScrollbarThickness + _scrollbarGap : 0.0;
-
     final Widget scrollView = SingleChildScrollView(
       controller: _horizontalScrollController,
       scrollDirection: Axis.horizontal,
       physics: hasOverflow ? null : const NeverScrollableScrollPhysics(),
-      child: Padding(
-        padding: EdgeInsets.only(bottom: scrollbarGutter),
-        child: SizedBox(width: contentWidth, child: grid),
-      ),
+      child: SizedBox(width: contentWidth, child: grid),
     );
 
     {
       return SizedBox(width: viewportWidth, child: scrollView);
     }
 
-    return SizedBox(
-      width: viewportWidth,
-      child: _TableScrollbar(
-        controller: _horizontalScrollController,
-        colorScheme: widget.colorScheme,
-        thickness: editorScrollbarThickness,
-        radius: Radius.circular(editorScrollbarThickness / 2),
-        // 左侧让出拖拽手柄的预留空白，使滚动条与表格边框对齐
-        padding: const EdgeInsets.only(left: OutlineTableBlock.handleGutter),
-        child: scrollView,
-      ),
-    );
   }
 
   /// 构建表格网格
@@ -2407,79 +2384,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
         ),
       ),
     );
-  }
-}
-
-/// 表格横向滚动条
-///
-/// 在 [RawScrollbar] 的基础上补充悬停与拖动时的颜色反馈，
-/// 并支持只收缩左侧轨道，使滚动条起点与表格左边框对齐。
-class _TableScrollbar extends RawScrollbar {
-  const _TableScrollbar({
-    required super.child,
-    super.controller,
-    super.thickness,
-    super.radius,
-    super.padding,
-    required this.colorScheme,
-  });
-
-  /// 手柄配色使用的颜色方案
-  final ColorScheme colorScheme;
-
-  @override
-  RawScrollbarState<_TableScrollbar> createState() => _TableScrollbarState();
-}
-
-class _TableScrollbarState extends RawScrollbarState<_TableScrollbar> {
-  /// 指针是否悬停在滚动条上
-  bool _isHovered = false;
-
-  /// 是否正在拖动滚动条手柄
-  bool _isDragging = false;
-
-  /// 手柄颜色：拖动时最明显，悬停次之，静止时最淡
-  Color get _thumbColor {
-    final Color onSurface = widget.colorScheme.onSurface;
-    final bool isDark = widget.colorScheme.brightness == Brightness.dark;
-    if (_isDragging) return onSurface.withValues(alpha: isDark ? 0.75 : 0.6);
-    if (_isHovered) return onSurface.withValues(alpha: isDark ? 0.65 : 0.5);
-    return onSurface.withValues(alpha: isDark ? 0.3 : 0.1);
-  }
-
-  @override
-  void updateScrollbarPainter() {
-    super.updateScrollbarPainter();
-    scrollbarPainter.color = _thumbColor;
-  }
-
-  @override
-  void handleHover(PointerHoverEvent event) {
-    super.handleHover(event);
-    final bool hovered = isPointerOverScrollbar(event.position, event.kind, forHover: true);
-    if (hovered == _isHovered) return;
-    setState(() => _isHovered = hovered);
-  }
-
-  @override
-  void handleHoverExit(PointerExitEvent event) {
-    super.handleHoverExit(event);
-    if (!_isHovered) return;
-    setState(() => _isHovered = false);
-  }
-
-  @override
-  void handleThumbPressStart(Offset localPosition) {
-    super.handleThumbPressStart(localPosition);
-    if (_isDragging) return;
-    setState(() => _isDragging = true);
-  }
-
-  @override
-  void handleThumbPressEnd(Offset localPosition, Velocity velocity) {
-    super.handleThumbPressEnd(localPosition, velocity);
-    if (!_isDragging) return;
-    setState(() => _isDragging = false);
   }
 }
 

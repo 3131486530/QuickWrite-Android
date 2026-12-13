@@ -62,16 +62,6 @@ final GoRouter appRouter = GoRouter(
           );
         }
 
-        return MaterialPage<void>(
-          key: state.pageKey,
-          name: state.name ?? state.path,
-          arguments: <String, String>{
-            ...state.pathParameters,
-            ...state.uri.queryParameters,
-          },
-          restorationId: state.pageKey.value,
-          child: page,
-        );
       },
     ),
   ],

@@ -71,11 +71,6 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
   /// 获取当前 Tab 是否有选中项
   bool get _hasSelection => _currentSelectedCount > 0;
 
-  /// 获取当前 Tab 的说明文字
-  String get _currentDescription => _currentTab == 0
-      ? '删除的作品会在这里保留，可随时恢复'
-      : '删除的章节和设定项会在这里保留，可随时恢复';
-
   // ================= 选中状态管理 =================
 
   /// 全选当前视图的所有项
@@ -884,32 +879,5 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(32, 24, 32, 8),
-      child: Row(
-        children: [
-          // 左侧：Tab 切换
-          SizedBox(
-            width: 280,
-            child: SegmentedControl(
-              labels: labels,
-              selectedIndex: _currentTab,
-              onChanged: _switchTab,
-            ),
-          ),
-          const SizedBox(width: 16),
-          // 右侧：说明文字
-          Expanded(
-            child: Text(
-              _currentDescription,
-              style: context.bodySmall?.copyWith(
-                color: colorScheme.onSurface.withValues(alpha: 0.5),
-              ),
-              textAlign: TextAlign.right,
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }

@@ -12,17 +12,11 @@ import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/tab_close_guard.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
-import 'package:quick_write/pages/workspace/left_sidebar/widgets/left_sidebar_expand_btn.dart';
-import 'package:quick_write/pages/workspace/reader/reading_mode_entry.dart';
-import 'package:quick_write/pages/workspace/widgets/quick_phrase_panel.dart';
-import 'package:quick_write/pages/workspace/widgets/quick_symbol_panel.dart';
-import 'package:quick_write/pages/workspace/editor/utils/shortcut_catalog.dart';
 import 'package:quick_write/shared/dialogs/word_count_dialog.dart';
 import 'package:quick_write/shared/widgets/mobile_contents_card_scope.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'left_sidebar/left_sidebar.dart';
 import 'right_sidebar/right_sidebar.dart';
-import 'toolbar/workspace_toolbar.dart';
 import 'editor/editor_container.dart';
 import 'editor/outline_editor.dart';
 import 'widgets/cloud_sync_status_icon.dart';
@@ -226,10 +220,6 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     );
     // 冒烟测试下展开右侧设置面板，便于截图核验设置项
     return;
-    if (!provider.isRightSidebarExpanded ||
-        provider.rightSidebarType != RightSidebarType.other) {
-      provider.toggleRightSidebar(RightSidebarType.other);
-    }
   }
 
   @override
@@ -294,51 +284,6 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
       return _buildMobileLayout(context);
     }
 
-    final bool isEditorFullscreen =
-        context.select<WorkspaceProvider, bool>((provider) => provider.isEditorFullscreen);
-
-    // 在工作台外层统一响应全屏快捷键，焦点位于正文或大纲编辑器时均可触发
-    // ESC 退出全屏由提前拦截回调处理，编辑器会消费该按键，此处不再重复绑定
-    return CallbackShortcuts(
-      bindings: {
-        // F11 切换编辑区全屏
-        const SingleActivator(LogicalKeyboardKey.f11, includeRepeats: false): _toggleEditorFullscreen,
-        // 部分外接键盘没有 F11，改用 Command+Shift+F 切换编辑区全屏
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true, shift: true, includeRepeats: false):
-            _toggleEditorFullscreen,
-        // Ctrl+Shift+U 打开插入符号面板，也可用 Command 键
-        const SingleActivator(LogicalKeyboardKey.keyU, control: true, shift: true, includeRepeats: false):
-            _openSymbolPanel,
-        const SingleActivator(LogicalKeyboardKey.keyU, meta: true, shift: true, includeRepeats: false):
-            _openSymbolPanel,
-        // Ctrl+Shift+P 打开快捷短语面板
-        const SingleActivator(LogicalKeyboardKey.keyP, control: true, shift: true, includeRepeats: false):
-            _openQuickPhrasePanel,
-        const SingleActivator(LogicalKeyboardKey.keyP, meta: true, shift: true, includeRepeats: false):
-            _openQuickPhrasePanel,
-        // Ctrl+Shift+R 进入当前章节的阅读模式
-        const SingleActivator(LogicalKeyboardKey.keyR, control: true, shift: true, includeRepeats: false):
-            _openReadingModePanel,
-        const SingleActivator(LogicalKeyboardKey.keyR, meta: true, shift: true, includeRepeats: false):
-            _openReadingModePanel,
-      },
-      child: _buildEditorLayout(context, isEditorFullscreen: isEditorFullscreen),
-    );
-  }
-
-  /// 打开插入符号面板
-  void _openSymbolPanel() {
-    showQuickSymbolPanel(context);
-  }
-
-  /// 打开快捷短语面板
-  void _openQuickPhrasePanel() {
-    showQuickPhrasePanel(context);
-  }
-
-  /// 进入当前章节的阅读模式
-  void _openReadingModePanel() {
-    openReadingModeForChapter(context, context.read<WorkspaceProvider>());
   }
 
   /// 在焦点分发前拦截按键
@@ -374,94 +319,6 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     if (fullscreen) {
       SnackBarService.show(context, '已进入全屏，按 Esc 或 $editorFullscreenShortcutKeys 退出');
     }
-  }
-
-  /// 构建工作台布局：标题栏 + 顶部工具栏 + 左右侧边栏 + 底部状态栏
-  ///
-  /// 编辑区全屏模式下其余界面元素通过 Offstage 隐藏，
-  /// 保持控件树结构不变，避免编辑区在切换全屏时被重建而丢失编辑状态
-  Widget _buildEditorLayout(BuildContext context, {required bool isEditorFullscreen}) {
-    return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
-      // 全屏时使用零高度占位替代标题栏，保证 Scaffold 子级结构稳定
-      appBar: isEditorFullscreen
-          ? const PreferredSize(preferredSize: Size.zero, child: SizedBox.shrink())
-          : _workspaceTitleBar(context),
-      body: Column(
-        children: [
-          // 顶部工具栏（与标题栏视觉一体）
-          Offstage(offstage: isEditorFullscreen, child: const WorkspaceToolbar()),
-
-          // 主要内容区域
-          Expanded(
-            child: Stack(
-              children: [
-                // 底层布局
-                Row(
-                  children: [
-                    // 左侧边栏（章节目录 + 设定）
-                    Offstage(offstage: isEditorFullscreen, child: const LeftSidebar()),
-
-                    // 中间编辑区（多标签页），全屏模式下收起标签页栏并铺满整窗
-                    Expanded(
-                      child: _buildEditorCard(
-                        context,
-                        hideTabBar: isEditorFullscreen,
-                        isFullscreen: isEditorFullscreen,
-                      ),
-                    ),
-
-                    // 右侧边栏（属性面板）
-                    Offstage(offstage: isEditorFullscreen, child: const RightSidebar()),
-                  ],
-                ),
-
-                // 左侧边栏拖拽分隔条（浮层，不占用布局空间）
-                // 仅在左侧边栏展开时显示
-                // 定位：控制器中心对齐侧边栏边缘
-                if (!isEditorFullscreen && context.watch<WorkspaceProvider>().isLeftSidebarExpanded)
-                  Positioned(
-                    left: context.watch<WorkspaceProvider>().leftSidebarWidth,
-                    top: 0,
-                    bottom: 0,
-                    child: ResizableDivider(
-                      direction: ResizeDirection.left,
-                      getCurrentWidth: () => context.read<WorkspaceProvider>().leftSidebarWidth,
-                      onWidthChanged: (width) {
-                        context.read<WorkspaceProvider>().setLeftSidebarWidth(width);
-                      },
-                    ),
-                  ),
-
-                // 右侧边栏拖拽分隔条（浮层，不占用布局空间）
-                // 定位：控制器中心对齐侧边栏边缘
-                if (!isEditorFullscreen && context.watch<WorkspaceProvider>().isRightSidebarExpanded)
-                  Positioned(
-                    right: context.watch<WorkspaceProvider>().rightSidebarWidth,
-                    top: 0,
-                    bottom: 0,
-                    child: ResizableDivider(
-                      direction: ResizeDirection.right,
-                      getCurrentWidth: () => context.read<WorkspaceProvider>().rightSidebarWidth,
-                      onWidthChanged: (width) {
-                        context.read<WorkspaceProvider>().setRightSidebarWidth(width);
-                      },
-                    ),
-                  ),
-
-                // 左侧边栏收起时的展开按钮（贴边长按钮）
-                if (!isEditorFullscreen && !context.watch<WorkspaceProvider>().isLeftSidebarExpanded)
-                  _buildLeftSidebarExpandButton(context),
-              ],
-            ),
-          ),
-
-          // 底部状态栏（紧凑卡片样式，可在「其他设置」中关闭）
-          if (SettingsService.instance.bottomStatusBarEnabled)
-            Offstage(offstage: isEditorFullscreen, child: _buildBottomStatusBar(context)),
-        ],
-      ),
-    );
   }
 
   /// 在顶部操作栏下方弹出移动端目录浮动卡片
@@ -800,8 +657,6 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     // 移动端与全屏模式都让编辑区铺满可用区域：不保留外边距与圆角。
     // 原左右外边距为 left 2 / right 4，在深色主题下会露出父级底色，
     // 且左右宽度不等，视觉上右侧缝隙约为左侧两倍。
-    final bool fillArea = isFullscreen || true;
-
     // 构建依据未变时复用上一次的实例，使父级因约束变化重建时不连带重建编辑器子树
     if (_cachedEditorCard != null &&
         _cachedEditorCardHideTabBar == hideTabBar &&
@@ -814,94 +669,13 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     _cachedEditorCardSurface = surface;
 
     return _cachedEditorCard = Container(
-      margin: fillArea ? EdgeInsets.zero : const EdgeInsets.only(left: 2, right: 4, top: 2, bottom: 2),
-      decoration: BoxDecoration(
-        color: surface,
-        // 铺满时不保留圆角，否则四角会透出父级底色
-        borderRadius: fillArea ? null : BorderRadius.circular(6),
-      ),
+      margin: EdgeInsets.zero,
+      decoration: BoxDecoration(color: surface),
       // 裁剪子组件，确保圆角生效
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
           Expanded(child: EditorContainer(hideTabBar: hideTabBar)),
-        ],
-      ),
-    );
-  }
-
-  /// 构建左侧边栏展开按钮（贴边按钮）
-  /// 当左侧边栏收起时显示在左侧边缘，点击后展开左侧边栏并隐藏此按钮
-  Widget _buildLeftSidebarExpandButton(BuildContext context) {
-    return const Positioned(left: 0, top: 0, bottom: 0, child: Center(child: LeftSidebarExpandButton()));
-  }
-
-  /// 构建底部状态栏
-  Widget _buildBottomStatusBar(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final workspaceProvider = context.watch<WorkspaceProvider>();
-    final currentTab = workspaceProvider.currentTab;
-
-    return Container(
-      height: 28,
-      margin: const EdgeInsets.fromLTRB(2, 0, 2, 2),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(color: colorScheme.surface, borderRadius: BorderRadius.circular(6)),
-      child: Row(
-        children: [
-          // 左侧：当前文件信息（实时同步开启时图标反映云同步状态，整块信息悬停显示状态说明）
-          // 自动保存完成后全局不再通知，这里单独监听保存状态通知器刷新
-          ListenableBuilder(
-            listenable: workspaceProvider.tabSavedStateNotifier,
-            builder: (context, _) => CloudSyncStatusTooltip(
-              hasPendingLocalEdits: currentTab?.isModified ?? false,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CloudSyncStatusIcon(size: 14, hasPendingLocalEdits: currentTab?.isModified ?? false),
-                  const SizedBox(width: 6),
-                  Text(currentTab?.title ?? '未打开文件', style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
-                ],
-              ),
-            ),
-          ),
-
-          const Spacer(),
-
-          // 大纲标签页额外显示主题数，正文标签页仅显示字数
-          if (currentTab?.usesOutlineEditor ?? false) ...[
-            // 监听专用的字数通知器，主题数变化时仅重建此区域
-            ListenableBuilder(
-              listenable: workspaceProvider.wordCountNotifier,
-              builder: (context, _) {
-                return MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.account_tree_outlined, size: 14),
-                      const SizedBox(width: 4),
-                      Text('主题：${currentTab?.topicCount ?? 0}', style: context.bodySmall),
-                    ],
-                  ),
-                );
-              },
-            ),
-            const SizedBox(width: 16),
-          ],
-
-          // 字数统计
-          _buildWordCountIndicator(context, workspaceProvider, currentTab),
-
-          const SizedBox(width: 16),
-
-          // 右侧：保存状态信息
-          _buildSaveStatusIndicator(context, colorScheme, workspaceProvider, currentTab),
-
-          const SizedBox(width: 12),
-
-          // 最右侧：全屏切换按钮
-          _buildFullScreenButton(context),
         ],
       ),
     );
@@ -988,64 +762,6 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
           );
         },
       ),
-    );
-  }
-
-  /// 构建全屏切换按钮
-  ///
-  /// 图标随编辑区全屏状态切换，点击切换编辑区全屏模式
-  Widget _buildFullScreenButton(BuildContext context) {
-    final bool isEditorFullscreen = context.select<WorkspaceProvider, bool>((provider) => provider.isEditorFullscreen);
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Tooltip(
-      message: isEditorFullscreen
-          ? '退出全屏（$editorFullscreenShortcutKeys / Esc）'
-          : '全屏（$editorFullscreenShortcutKeys）',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: _toggleEditorFullscreen,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: Padding(
-            // 图标两侧留出点击余量，避免过小的点击区域难以命中
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Icon(
-              isEditorFullscreen ? Icons.fullscreen_exit : Icons.fullscreen,
-              size: 14,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// 构建保存状态指示（图标 + 文案，存在未保存修改时用错误色提示）
-  ///
-  /// 自动保存完成后只通过保存状态通知器局部通知，
-  /// 因此这里单独监听，保证「未保存/已保存」文案始终与标签页状态一致。
-  Widget _buildSaveStatusIndicator(
-    BuildContext context,
-    ColorScheme colorScheme,
-    WorkspaceProvider provider,
-    EditorTab? currentTab,
-  ) {
-    return ListenableBuilder(
-      listenable: provider.tabSavedStateNotifier,
-      builder: (context, _) {
-        final isModified = currentTab?.isModified == true;
-        final color = isModified ? colorScheme.error : colorScheme.onSurfaceVariant;
-
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.save_outlined, size: 14, color: color),
-            const SizedBox(width: 4),
-            Text(isModified ? '未保存' : '已保存', style: context.bodySmall?.copyWith(color: color)),
-          ],
-        );
-      },
     );
   }
 
@@ -1184,30 +900,6 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     _handleBackToShelf();
   }
 
-  /// 构建标题栏
-  PreferredSizeWidget _workspaceTitleBar(BuildContext context) {
-    // 判断是否在新窗口中打开（通过 WindowProvider 的窗口类型判断）
-    final windowProvider = context.watch<WindowProvider>();
-    final workspaceProvider = context.watch<WorkspaceProvider>();
-    final isOpenInNewWindow = windowProvider.windowType == WindowType.workspace;
-
-    // 获取书籍标题
-    final bookTitle = workspaceProvider.bookTitle;
-
-    return AppTitleBar(
-      // centerTitle: true,
-      title: Text('《$bookTitle》 - 正在创作', style: Theme.of(context).textTheme.bodyMedium),
-      // 新窗口打开时显示静态 LOGO；否则显示可返回书架的 LOGO 按钮
-      // 统一用 Center 包裹：Center 提供松约束，避免 LOGO 被标题栏的紧约束拉伸放大
-      leading: isOpenInNewWindow
-          ? const Center(child: _AppLogo())
-          : Center(child: _LogoBackButton(onPressed: _handleBackToShelf)),
-      // 收窄左侧区域宽度与标题间距，让标题贴近 LOGO
-      leadingWidth: 40,
-      titleSpacing: 4,
-      height: 40,
-    );
-  }
 }
 
 /// 键盘无关的 MediaQuery 包装

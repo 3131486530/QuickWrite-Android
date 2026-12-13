@@ -84,31 +84,6 @@ class RecycleBinToolbar extends StatelessWidget {
       );
     }
 
-    return Padding(
-      // 顶部增加间距，与 Tab 切换栏保持视觉间距
-      padding: const EdgeInsets.only(left: 32, right: 32, top: 8, bottom: 8),
-      child: Row(
-        children: [
-          // 全选复选框（左侧加 16px 内边距，与下方列表卡片内的复选框对齐）
-          Padding(
-            padding: const EdgeInsets.only(left: 16),
-            child: _buildSelectAllCheckbox(),
-          ),
-          const SizedBox(width: 8),
-          // 选中数量提示
-          _buildSelectedCount(context),
-          const Spacer(),
-          // 批量恢复按钮
-          _buildRecycleRestoreButton(enabled: hasSelection, onPressed: onRestore),
-          const SizedBox(width: 8),
-          // 批量彻底删除按钮
-          _buildRecycleDeleteButton(enabled: hasSelection, onPressed: onDelete),
-          const SizedBox(width: 8),
-          // 清空回收站按钮
-          _buildEmptyButton(),
-        ],
-      ),
-    );
   }
 
   /// 构建全选复选框

@@ -140,10 +140,6 @@ class _OtherPanelState extends State<OtherPanel> {
                   ],
 
                   // 输入习惯设置区块（「备份设置」入口下隐藏）
-                  if (false && widget.scope != OtherPanelScope.backup) ...[
-                    const SizedBox(height: 20),
-                    _buildInputHabitSection(context, pairedSymbolEnterJumpEnabled),
-                  ],
 
                   // 快捷输入设置区块（移动端专属，「备份设置」入口下隐藏）
                   if (widget.scope != OtherPanelScope.backup) ...[
@@ -434,37 +430,6 @@ class _OtherPanelState extends State<OtherPanel> {
         ),
         // 预览模式开关（移动端不提供预览模式，隐藏此项）
         
-      ],
-    );
-  }
-
-  /// 构建输入习惯设置区块
-  ///
-  /// 管理正文输入过程中的行为习惯
-  Widget _buildInputHabitSection(BuildContext context, bool pairedSymbolEnterJumpEnabled) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return SettingsSection(
-      title: '输入习惯',
-      icon: Icons.keyboard_alt_outlined,
-      children: [
-        SwitchSettingItem(
-          icon: Icons.keyboard_return,
-          label: '成对符号回车跳出',
-          value: pairedSymbolEnterJumpEnabled,
-          onChanged: (value) {
-            SettingsService.instance.updatePairedSymbolEnterJumpEnabled(value);
-            setState(() {});
-          },
-        ),
-        // 自动替换规则配置入口
-        InkWellSettingItem(
-          icon: Icons.repeat_rounded,
-          label: '自动替换',
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
-          trailing: Icon(Icons.chevron_right_rounded, size: 18, color: colorScheme.onSurfaceVariant),
-          onTap: () => showAutoReplaceRulesDialog(context: context),
-        ),
       ],
     );
   }

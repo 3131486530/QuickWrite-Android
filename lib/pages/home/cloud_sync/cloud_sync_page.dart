@@ -78,13 +78,5 @@ class CloudSyncPage extends StatelessWidget {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        title,
-        const SizedBox(height: 8),
-        subtitle,
-      ],
-    );
   }
 }
