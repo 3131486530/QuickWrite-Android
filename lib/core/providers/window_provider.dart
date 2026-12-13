@@ -30,13 +30,13 @@ class WindowProvider extends ChangeNotifier {
   bool _isFullScreen = false;
 
   // 窗口类型，默认为主窗口
-  final WindowType _windowType;
+  final WindowType windowType;
 
   // 工作台窗口的书籍ID（仅工作台需要）
-  final String? _bookId;
+  final String? bookId;
 
   // 主窗口的ID（安卓端单窗口，恒为 null）
-  final String? _mainWindowId;
+  final String? mainWindowId;
 
   /// 关闭拦截回调，在 [onBeforeClose] 之前执行
   ///
@@ -65,18 +65,12 @@ class WindowProvider extends ChangeNotifier {
   // 获取窗口最小化状态
   bool get isMinimized => _isMinimized;
 
-  // 获取窗口类型
-  WindowType get windowType => _windowType;
-
-  // 获取书籍ID
-  String? get bookId => _bookId;
-
   // ================= 构造函数 =================
 
   WindowProvider({
-    this._windowType = WindowType.main,
-    this._bookId,
-    this._mainWindowId,
+    this.windowType = WindowType.main,
+    this.bookId,
+    this.mainWindowId,
   });
 
   // ================= 窗口控制方法 =================

@@ -72,16 +72,16 @@ class WorkspaceIndex {
   final List<LocalSyncFile> files;
 
   /// 普通文件逻辑键 → 本地绝对路径
-  final Map<String, String> _plainPaths;
+  final Map<String, String> plainPaths;
 
   /// 章节归档包逻辑键 → 章节成员列表
-  final Map<String, List<ChapterArchiveMember>> _archiveMembers;
+  final Map<String, List<ChapterArchiveMember>> archiveMembers;
 
   /// 目录映射：逻辑键前缀 → 本地目录
   ///
   /// 用于让「远端已存在、本地尚未落盘」的文件也能定位落点。
   /// 这类文件没有本地记录可依据推导路径，只能按键前缀映射到对应目录
-  final Map<String, String> _dirMappings;
+  final Map<String, String> dirMappings;
 
   /// 章节正文哈希缓存，供调用方写回状态存储
   final Map<String, LocalHashCacheEntry> chapterHashCache;
@@ -94,9 +94,9 @@ class WorkspaceIndex {
 
   const WorkspaceIndex({
     required this.files,
-    required this._plainPaths,
-    required this._archiveMembers,
-    required this._dirMappings,
+    required this.plainPaths,
+    required this.archiveMembers,
+    required this.dirMappings,
     required this.chapterHashCache,
     this.incompleteChunkBookUuids = const {},
   });
@@ -105,11 +105,11 @@ class WorkspaceIndex {
   ///
   /// 返回 null 表示无法定位：远端存在该文件，但本地数据库尚未记录对应实体
   String? localPathOf(String key) {
-    final plainPath = _plainPaths[key];
+    final plainPath = plainPaths[key];
     if (plainPath != null) return plainPath;
 
     // 目录映射：远端新增的文件按键前缀还原为本地目录中的路径
-    for (final entry in _dirMappings.entries) {
+    for (final entry in dirMappings.entries) {
       if (key.startsWith(entry.key)) {
         final relativeSegments = key.substring(entry.key.length).split('/');
         return _joinPath([entry.value, ...relativeSegments]);
@@ -117,7 +117,7 @@ class WorkspaceIndex {
     }
 
     // 归档包以章节正文所在目录作为其本地位置
-    final members = _archiveMembers[key];
+    final members = archiveMembers[key];
     if (members != null && members.isNotEmpty) {
       return File(members.first.localPath).parent.path;
     }
@@ -129,11 +129,11 @@ class WorkspaceIndex {
   ///
   /// 返回 null 表示该逻辑键不是归档包
   List<ChapterArchiveMember>? archiveMembersOf(String key) =>
-      _archiveMembers[key];
+      archiveMembers[key];
 
   /// 获取归档包中指定章节的本地路径
   String? chapterPathOf(String key, String chapterUuid) {
-    final members = _archiveMembers[key];
+    final members = archiveMembers[key];
     if (members == null) return null;
     for (final member in members) {
       if (member.uuid == chapterUuid) return member.localPath;
@@ -228,9 +228,9 @@ class WorkspaceIndexer {
 
     return WorkspaceIndex(
       files: files,
-      _plainPaths: plainPaths,
-      _archiveMembers: archiveMembers,
-      _dirMappings: dirMappings,
+      plainPaths: plainPaths,
+      archiveMembers: archiveMembers,
+      dirMappings: dirMappings,
       chapterHashCache: collectedHashes,
       incompleteChunkBookUuids: incompleteChunkBooks,
     );

@@ -28,16 +28,16 @@ class ImportFileEntry {
   final String volumeName;
 
   /// 读取文件字节的实现，由具体来源提供
-  final Future<Uint8List?> Function() _readBytes;
+  final Future<Uint8List?> Function() readBytes;
 
   /// 读取文件大小的实现，来源拿不到大小时为空
-  final Future<int?> Function()? _sizeOf;
+  final Future<int?> Function()? sizeOf;
 
   ImportFileEntry({
     required this.fileName,
     required this.volumeName,
-    required this._readBytes,
-    this._sizeOf,
+    required this.readBytes,
+    this.sizeOf,
   });
 
   /// 章节标题（文件名去掉扩展名）
@@ -47,13 +47,13 @@ class ImportFileEntry {
   String get extension => fileName.split('.').last.toLowerCase();
 
   /// 读取文件全部字节，读取失败返回 null
-  Future<Uint8List?> readBytes() => _readBytes();
+  Future<Uint8List?> readBytes() => readBytes();
 
   /// 文件大小（字节），来源不支持时返回 null
   ///
   /// 供上层在真正读取前判断是否需要跳过超大文件，避免整读后再丢弃
   Future<int?> size() async {
-    final sizeOf = _sizeOf;
+    final sizeOf = sizeOf;
     if (sizeOf == null) return null;
     try {
       return await sizeOf();
@@ -127,7 +127,7 @@ class LocalFolderSource implements ImportFolderSource {
     entries.add(ImportFileEntry(
       fileName: fileName,
       volumeName: volumeName,
-      _readBytes: () async {
+      readBytes: () async {
         try {
           return await File(path).readAsBytes();
         } catch (e) {
@@ -135,7 +135,7 @@ class LocalFolderSource implements ImportFolderSource {
           return null;
         }
       },
-      _sizeOf: () => File(path).length(),
+      sizeOf: () => File(path).length(),
     ));
   }
 }
@@ -163,8 +163,8 @@ class SafFolderSource implements ImportFolderSource {
         .map((file) => ImportFileEntry(
               fileName: file.fileName,
               volumeName: file.volumeName,
-              _readBytes: () => AndroidNative.readFileBytes(file.uri),
-              _sizeOf: file.size == null ? null : () async => file.size,
+              readBytes: () => AndroidNative.readFileBytes(file.uri),
+              sizeOf: file.size == null ? null : () async => file.size,
             ))
         .toList();
 
