@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 5.3.9900234+402
+version: 5.3.9900235+403
 environment:
   sdk: ^3.11.0
 
@@ -69,7 +69,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
-  build_runner: ^2.4.13
+  build_runner: ^2.17.1
   drift_dev: ^2.36.0
 
 # 本地 fork 的 re_editor（源码位于 third_party/re_editor，附带自定义补丁）
