@@ -30,7 +30,6 @@ import 'package:quick_write/pages/workspace/editor/utils/re_editor_indent_policy
 import 'package:quick_write/pages/workspace/editor/utils/text_replacement_policy.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/outline_keyword_hover_card.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/re_editor_ime_reporter.dart';
-import 'package:quick_write/shared/widgets/context_menu.dart';
 import 'package:re_editor/re_editor.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
 
@@ -1644,12 +1643,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   void _copy() {
     widget.controller.copy();
     ClipboardStateCache.markHasContent();
-  }
-
-  /// 删除选中内容
-  void _delete() {
-    if (widget.readOnly) return;
-    _runEdit(NovelEditType.delete, widget.controller.deleteSelection);
   }
 
   /// 在光标处插入文本片段
