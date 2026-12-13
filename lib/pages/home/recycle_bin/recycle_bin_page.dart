@@ -859,7 +859,6 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
 
   /// 构建顶部 Tab 切换栏
   Widget _buildTabBar(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final provider = context.read<RecycleBinProvider>();
     final labels = [
       '书籍回收站 (${provider.recycledBooksCount})',

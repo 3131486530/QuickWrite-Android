@@ -41,24 +41,9 @@ class SegmentedControl extends StatefulWidget {
 class _SegmentedControlState extends State<SegmentedControl> {
   /// 当前悬浮的按钮索引
   int? _hoveredIndex;
-  
-  /// 是否应该使用动画（只在选中项变化时使用）
-  bool _shouldAnimate = false;
-  
   @override
   void initState() {
     super.initState();
-  }
-
-  @override
-  void didUpdateWidget(SegmentedControl oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // 只有当选中索引变化时才启用动画
-    if (oldWidget.selectedIndex != widget.selectedIndex) {
-      setState(() {
-        _shouldAnimate = true;
-      });
-    }
   }
 
   @override
@@ -101,18 +86,6 @@ class _SegmentedControlState extends State<SegmentedControl> {
                 top: 2,
                 width: segmentWidth,
                 height: widget.height - 4,
-                onEnd: () {
-                  // 动画结束后禁用动画，避免宽度变化时触发动画
-                  // 使用 addPostFrameCallback 确保在当前帧构建完成后更新状态
-                  // 避免在 build 阶段调用 setState 导致错误
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) {
-                      setState(() {
-                        _shouldAnimate = false;
-                      });
-                    }
-                  });
-                },
                 child: _buildIndicator(colorScheme),
               ),
               // 顶层：所有分段按钮的文字

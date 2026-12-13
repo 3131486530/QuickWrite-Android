@@ -279,9 +279,6 @@ class OutlineNodeTile extends StatefulWidget {
 }
 
 class _OutlineNodeTileState extends State<OutlineNodeTile> {
-  /// 鼠标是否悬停在节点行上
-  bool _isHovered = false;
-
   /// 鼠标是否悬停在圆点热区上
   bool _isDotHovered = false;
 
@@ -687,8 +684,6 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
           // 拖拽排序时整行变淡，提示该节点正在被移动
           opacity: widget.isDragging ? 0.4 : 1.0,
           child: MouseRegion(
-            onEnter: (_) => setState(() => _isHovered = true),
-            onExit: (_) => setState(() => _isHovered = false),
             child: ColoredBox(
               // 选中节点时显示高亮背景
               color: widget.isSelected ? colorScheme.primary.withValues(alpha: 0.12) : Colors.transparent,

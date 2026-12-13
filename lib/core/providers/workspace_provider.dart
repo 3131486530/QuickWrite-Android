@@ -161,8 +161,7 @@ class WorkspaceProvider extends WorkspaceStateBase
       {String? mainWindowId, VoidCallback? onBookSaved}) async {
     if (_isInitialized) return;
 
-    // 保存主窗口ID和回调
-    _mainWindowId = mainWindowId;
+    // 保存书籍保存回调
     _onBookSaved = onBookSaved;
 
     // 确保 AppPaths 已初始化

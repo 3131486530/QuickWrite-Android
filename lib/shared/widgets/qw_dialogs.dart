@@ -7,21 +7,6 @@ import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
 
-/// 移动端弹窗距离屏幕左右两侧的最小间距
-///
-/// 移动端屏幕较窄，弹窗宽度需据此收窄，避免左右两侧完全贴边
-const double _mobileDialogHorizontalMargin = 20;
-
-/// 弹窗距离安全区上下边缘的最小留白
-///
-/// 弹窗的最大高度据此从安全区高度折算，保证不论窗口大小都能完整显示
-const double _dialogVerticalMargin = 24;
-
-/// 弹窗底部与输入法顶部之间需保持的最小间距
-///
-/// 输入法顶部距弹窗底部不足该间距时即视为过于接近，弹窗需上移避让以保证底部按钮可见
-const double _keyboardDialogGap = 16;
-
 /// 普通标题栏关闭按钮的图标尺寸
 ///
 /// 普通标题栏只有一行标题，使用小号关闭按钮保持标题栏紧凑
@@ -40,11 +25,6 @@ const double _largeCloseIconSize = 22;
 /// 含图标或副标题的标题栏关闭按钮的内边距
 const EdgeInsets _largeClosePadding = EdgeInsets.all(3);
 
-/// 标题栏带副标题时关闭按钮的上移距离
-///
-/// 关闭按钮默认纵向居中，会偏向副标题一侧，上移后与标题首行对齐
-const double _subtitleCloseRise = 6;
-
 /// 通用弹窗外壳
 ///
 /// 提供可拖拽、圆角、阴影的弹窗容器
@@ -56,7 +36,7 @@ const double _subtitleCloseRise = 6;
 /// [titleAction] 标题文字右侧的操作组件（如帮助按钮），为空时不显示
 /// [subtitle] 标题栏副标题，为空时不显示副标题
 ///
-/// 移动端会将弹窗宽度收窄至左右两侧各留出 [_mobileDialogHorizontalMargin] 的间距
+/// 移动端会将弹窗宽度收窄至左右两侧各留出 固定 的间距
 Future<T?> showDialogBase<T>({
   required BuildContext context,
   required String title,

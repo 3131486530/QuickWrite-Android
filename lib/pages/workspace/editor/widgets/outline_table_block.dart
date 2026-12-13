@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -210,28 +209,14 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   /// 当前单元格选区（null 表示没有选区）
   _CellRange? _selection;
 
-  /// 选区基线单元格
-  ///
-  /// Shift+单击时从该单元格扩展到目标单元格。
-  _CellPosition? _selectionAnchor;
-
   /// 当前活动单元格（最近一次点击、聚焦或右键的单元格）
   _CellPosition? _activeCell;
-
-  /// 是否正在从单元格边距拖动选择单元格
-  bool _isSelectingCells = false;
 
   /// 拖拽调宽时的起始列宽
   double _resizeStartWidth = 0.0;
 
   /// 拖拽调宽过程中的累计水平位移
   double _resizeDelta = 0.0;
-
-  /// 当前悬停的行拖拽手柄所在行
-  int? _hoveredRowHandle;
-
-  /// 当前悬停的列拖拽手柄所在列
-  int? _hoveredColumnHandle;
 
   /// 正在拖动的行（null 表示没有拖动行）
   int? _draggingRow;
@@ -246,12 +231,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 列拖拽的落点间隙索引（null 表示暂无落点）
   int? _columnDropGap;
-
-  /// 行手柄层最近一次记录到的指针位置
-  Offset? _rowHandlePointer;
-
-  /// 列手柄层最近一次记录到的指针位置
-  Offset? _columnHandlePointer;
 
   /// 行手柄层的渲染对象键，用于判断指针是否仍停在手柄层内
   final GlobalKey _rowHandleLayerKey = GlobalKey();
@@ -310,7 +289,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
       _pruneCellResources();
       _syncCellTexts();
       _selection = null;
-      _selectionAnchor = null;
       _activeCell = null;
       _resetMobileInteraction();
       _columnWidths = _resolveColumnWidths();
@@ -906,7 +884,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     if (rowCount == 0 || columnCount == 0) return;
 
     _activeCell = (row: 0, col: 0);
-    _selectionAnchor = _activeCell;
     _setSelection(_CellRange.between(0, 0, rowCount - 1, columnCount - 1));
     _tableFocusNode.requestFocus();
   }
@@ -981,9 +958,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     _releaseInputFocus();
     setState(() {
       _activeCell = cell;
-      _selectionAnchor = cell;
       _selection = null;
-      _isSelectingCells = false;
       _mobileStage = _MobileCellStage.selected;
     });
   }
@@ -1062,7 +1037,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
       _mobileBatchAnchor = seed;
       _mobileStage = _MobileCellStage.none;
       _selection = null;
-      _selectionAnchor = null;
       _mobileResizingColumn = null;
     });
   }
@@ -1090,7 +1064,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     _resetMobileInteraction();
     _activeCell = null;
     _selection = null;
-    _selectionAnchor = null;
     _unfocusTableCells();
     MobileTableToolbarBinding.detach(_mobileToolbarController);
     if (hadState) setState(() {});
@@ -1142,8 +1115,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     // 移动端由 LongPressDraggable 触发，其自带的 hapticFeedbackOnStart 已给出触觉反馈
     setState(() {
       _draggingRow = row;
-      _hoveredRowHandle = null;
-      _hoveredColumnHandle = null;
       _rowDropGap = null;
       _columnDropGap = null;
     });
@@ -1151,7 +1122,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 拖动过程中按指针位置更新行落点
   void _updateRowDrag(Offset globalPosition) {
-    _rowHandlePointer = globalPosition;
     _updateRowDropGap(globalPosition);
   }
 
@@ -1174,8 +1144,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     if (col == null || !mounted) return;
     setState(() {
       _draggingColumn = col;
-      _hoveredRowHandle = null;
-      _hoveredColumnHandle = null;
       _rowDropGap = null;
       _columnDropGap = null;
     });
@@ -1183,7 +1151,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
   /// 拖动过程中按指针位置更新列落点
   void _updateColumnDrag(Offset globalPosition) {
-    _columnHandlePointer = globalPosition;
     _updateColumnDropGap(globalPosition);
   }
 
@@ -1253,7 +1220,6 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     final FocusNode? node = _focusNodes[_cellKeyOf(row, col)];
     if (node == null) return;
     _activeCell = (row: row, col: col);
-    _selectionAnchor = _activeCell;
     // 表格可能刚刚新增行列，需要等待对应输入框构建完成后再聚焦
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && node.canRequestFocus) node.requestFocus();
@@ -1437,12 +1403,10 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   void _deleteRow(int row) {
     _resetMobileInteraction();
     _selection = null;
-    _selectionAnchor = null;
     // 行列删除后索引整体前移，仍持有焦点的单元格会跳到别的格上，
     // 先把表格自身的输入焦点收起，避免光标落在错误位置
     _unfocusTableCells();
     _activeCell = null;
-    _hoveredRowHandle = null;
     widget.onBeforeChange?.call();
     setState(() {
       if (widget.table.removeRow(row)) {
@@ -1459,12 +1423,10 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
   void _deleteColumn(int col) {
     _resetMobileInteraction();
     _selection = null;
-    _selectionAnchor = null;
     // 行列删除后索引整体前移，仍持有焦点的单元格会跳到别的格上，
     // 先把表格自身的输入焦点收起，避免光标落在错误位置
     _unfocusTableCells();
     _activeCell = null;
-    _hoveredColumnHandle = null;
     widget.onBeforeChange?.call();
     setState(() {
       if (widget.table.removeColumn(col)) {
@@ -1555,9 +1517,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     _resetMobileInteraction();
 
     _selection = null;
-    _selectionAnchor = null;
     _activeCell = null;
-    _hoveredRowHandle = null;
     _rowDropGap = null;
     widget.onBeforeChange?.call();
     setState(() {
@@ -1577,9 +1537,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
     _resetMobileInteraction();
 
     _selection = null;
-    _selectionAnchor = null;
     _activeCell = null;
-    _hoveredColumnHandle = null;
     _columnDropGap = null;
     widget.onBeforeChange?.call();
     setState(() {

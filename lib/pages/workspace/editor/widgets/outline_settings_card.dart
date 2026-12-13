@@ -31,8 +31,6 @@ class OutlineEditorSettingsCard extends StatelessWidget {
   /// 分组标签与设置项之间的间距
   static const double _labelSpacing = 12;
 
-  /// 页面视图模式取值，与分段选择器的选项顺序一一对应
-  static const List<String> _pageViewModes = ['adaptive', 'default', 'paper'];
 
   const OutlineEditorSettingsCard({super.key});
 

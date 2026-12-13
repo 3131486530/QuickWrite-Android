@@ -104,31 +104,6 @@ class PersistentSelectionOverlayPainter extends RenderEditablePainter {
   }
 }
 
-/// 背景层绘制器组合
-///
-/// RenderEditable 只提供一个自定义 painter 插槽，通过该类把多个绘制器
-/// 按顺序绘制在同一背景层，并把子绘制器的重绘通知转发给宿主。
-class _CompositeBackgroundPainter extends RenderEditablePainter {
-  _CompositeBackgroundPainter(this._painters) {
-    for (final painter in _painters) {
-      painter.addListener(notifyListeners);
-    }
-  }
-
-  /// 按顺序绘制的子绘制器
-  final List<RenderEditablePainter> _painters;
-
-  @override
-  void paint(Canvas canvas, Size size, RenderEditable renderEditable) {
-    for (final painter in _painters) {
-      painter.paint(canvas, size, renderEditable);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant RenderEditablePainter oldDelegate) => true;
-}
-
 // ================= 持久化选区共享工具函数 =================
 //
 // 以下函数供正文编辑器和大纲编辑器共用，避免查找 RenderEditable、计算失焦颜色、

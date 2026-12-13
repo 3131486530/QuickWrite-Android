@@ -19,8 +19,6 @@ abstract class WorkspaceStateBase extends ChangeNotifier {
 
   // ================= 窗口通信与书架刷新 =================
 
-  /// 主窗口ID（用于向主窗口发送消息）
-  String? _mainWindowId;
 
   /// 同窗口模式下的书籍保存回调（保存章节后通知书架刷新）
   VoidCallback? _onBookSaved;

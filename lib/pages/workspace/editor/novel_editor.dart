@@ -1734,59 +1734,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     widget.controller.makeCursorCenterIfInvisible();
   }
 
-  /// 编辑器右键菜单项列表
-  ///
-  /// 根据当前编辑器状态（是否有选区、撤销栈等）动态生成菜单项。
-  /// 撤销/恢复与快捷键 Ctrl+Z / Ctrl+Y 调用的是同一套实现（[undo] / [redo]），
-  /// 只读模式下仅保留复制和全选，禁用所有编辑操作。
-  List<ContextMenuItem> _buildContextMenuItems() {
-    final bool hasSelection = !widget.controller.selection.isCollapsed;
-    final bool isReadOnly = widget.readOnly;
-
-    return [
-      // ===== 撤销 / 恢复组 =====
-      ContextMenuItem(
-        labelText: '撤销',
-        icon: Icons.undo,
-        // 章节标题的改动也在撤销栈内，故统一用编辑器级判定
-        enabled: !isReadOnly && canUndo,
-        onTap: undo,
-      ),
-      ContextMenuItem(
-        labelText: '恢复',
-        icon: Icons.redo,
-        enabled: !isReadOnly && canRedo,
-        onTap: redo,
-      ),
-
-      // ----- 分隔线 -----
-      ContextMenuItem.divider(),
-
-      // ===== 剪切 / 复制 / 粘贴 / 删除组 =====
-      ContextMenuItem(labelText: '剪切', icon: Icons.cut, enabled: !isReadOnly && hasSelection, onTap: _cut),
-      ContextMenuItem(labelText: '复制', icon: Icons.copy, enabled: hasSelection, onTap: _copy),
-      ContextMenuItem(
-        labelText: '粘贴',
-        icon: Icons.paste,
-        enabled: !isReadOnly && ClipboardStateCache.hasContent,
-        onTap: _handleCustomPaste,
-      ),
-      ContextMenuItem(
-        labelText: '删除',
-        icon: Icons.delete_outline,
-        enabled: !isReadOnly && hasSelection,
-        labelColor: Colors.redAccent,
-        onTap: _delete,
-      ),
-
-      // ----- 分隔线 -----
-      ContextMenuItem.divider(),
-
-      // ===== 全选 =====
-      ContextMenuItem(labelText: '全选', icon: Icons.select_all, onTap: widget.controller.selectAll),
-    ];
-  }
-
   /// 构建移动端选择工具栏
   ///
   /// 移动端长按选中文本后回调此方法，返回 Flutter 自适应工具栏，
@@ -2450,32 +2397,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
       ),
     );
   }
-}
-
-/// 正文右键菜单控制器
-///
-/// re_editor 长按或右键触发时通过该控制器回调显示菜单，
-/// 菜单内容与定位交由外部实现，以便复用应用既有的菜单样式。
-class _EditorToolbarController implements SelectionToolbarController {
-  _EditorToolbarController({required this.onShowMenu});
-
-  /// 显示菜单的回调，参数为菜单锚点的屏幕坐标
-  final void Function(Offset position) onShowMenu;
-
-  @override
-  void show({
-    required BuildContext context,
-    required CodeLineEditingController controller,
-    required TextSelectionToolbarAnchors anchors,
-    Rect? renderRect,
-    required LayerLink layerLink,
-    required ValueNotifier<bool> visibility,
-  }) {
-    onShowMenu(anchors.primaryAnchor);
-  }
-
-  @override
-  void hide(BuildContext context) {}
 }
 
 /// 编辑器文本变化事件类型

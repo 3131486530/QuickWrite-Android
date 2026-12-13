@@ -8,19 +8,17 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 /// 帮助页条目数据
 ///
 /// 功能指南与常见问题共用同一结构：标题、图标、若干要点，
-/// 以及可选的补充说明段落。
+/// 以及若干要点。
 class _HelpEntry {
   const _HelpEntry({
     required this.icon,
     required this.title,
     required this.points,
-    this.footnote,
   });
 
   final IconData icon;
   final String title;
   final List<String> points;
-  final String? footnote;
 }
 
 /// 快速上手步骤
@@ -290,10 +288,6 @@ class _HelpPageState extends State<HelpPage> {
     if (_keyword.isEmpty) return true;
     final keyword = _keyword.toLowerCase();
     if (entry.title.toLowerCase().contains(keyword)) return true;
-    if (entry.footnote != null &&
-        entry.footnote!.toLowerCase().contains(keyword)) {
-      return true;
-    }
     return entry.points.any((point) => point.toLowerCase().contains(keyword));
   }
 
@@ -614,16 +608,6 @@ class _HelpPageState extends State<HelpPage> {
         ),
         children: [
           ...entry.points.map((point) => _buildPoint(context, point)),
-          if (entry.footnote != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              entry.footnote!,
-              style: context.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-                height: 1.5,
-              ),
-            ),
-          ],
         ],
       ),
     );

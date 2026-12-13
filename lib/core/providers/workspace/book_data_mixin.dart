@@ -656,13 +656,10 @@ mixin BookDataMixin on WorkspaceStateBase {
       }
     } catch (e) {
       debugPrint('写入章节记录失败: $e');
-      final String? path = createdFilePath;
       try {
-        if (path != null) {
-          final File file = File(path);
-          if (await file.exists()) {
-            await file.delete();
-          }
+        final File file = File(createdFilePath);
+        if (await file.exists()) {
+          await file.delete();
         }
       } catch (deleteError) {
         debugPrint('清理未入库的章节文件失败: $deleteError');
@@ -2271,13 +2268,10 @@ mixin BookDataMixin on WorkspaceStateBase {
       }
     } catch (e) {
       debugPrint('写入设定项记录失败: $e');
-      final String? path = createdFilePath;
       try {
-        if (path != null) {
-          final File file = File(path);
-          if (await file.exists()) {
-            await file.delete();
-          }
+        final File file = File(createdFilePath);
+        if (await file.exists()) {
+          await file.delete();
         }
       } catch (deleteError) {
         debugPrint('清理未入库的设定项文件失败: $deleteError');

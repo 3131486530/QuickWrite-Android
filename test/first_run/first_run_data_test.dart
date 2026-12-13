@@ -18,24 +18,6 @@ import 'package:quick_write/core/models/cache_models/workspace_session_cache.dar
 /// 而日常使用中已有的配置与缓存会把这些坑掩盖掉。
 /// 本文件只覆盖这三条冷启动路径，不依赖任何插件与平台通道。
 
-bool _deepEquals(Object? a, Object? b) {
-  if (a is Map && b is Map) {
-    if (a.length != b.length) return false;
-    for (final Object? key in a.keys) {
-      if (!b.containsKey(key) || !_deepEquals(a[key], b[key])) return false;
-    }
-    return true;
-  }
-  if (a is List && b is List) {
-    if (a.length != b.length) return false;
-    for (int i = 0; i < a.length; i++) {
-      if (!_deepEquals(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  return a == b;
-}
-
 /// 逐条列出两棵树里不一致的字段路径，便于失败时定位到具体设置项
 List<String> _diff(Object? a, Object? b, [String path = '']) {
   final List<String> out = <String>[];
