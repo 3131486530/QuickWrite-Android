@@ -180,10 +180,11 @@ jobs:
           ls -l lib/core/data/app_database.g.dart
 
       # golden 基准图与渲染环境强绑定，只能在 CI 固定环境下生成一次再随仓库提交。
-      # 这里给一个一次性入口：手动触发本 workflow 并勾选 update_goldens，
+      # 触发方式二选一：手动 dispatch 勾选 update_goldens（需 Actions 写权限），
+      # 或提交信息里带 [golden] 标记（当前 token 只有 contents 权限，走这条）。
       # 生成的 PNG 以 base64 打印到日志，由维护者取回提交；日常 push 不会走这一步。
       - name: Update golden baselines
-        if: ${{ inputs.update_goldens == true }}
+        if: ${{ inputs.update_goldens == true || contains(github.event.head_commit.message, '[golden]') }}
         run: |
           set -o pipefail
           flutter test --update-goldens --dart-define=GOLDEN_UPDATE=true test/goldens
