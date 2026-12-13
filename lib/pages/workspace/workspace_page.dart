@@ -14,6 +14,7 @@ import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'package:quick_write/shared/dialogs/word_count_dialog.dart';
 import 'package:quick_write/shared/widgets/mobile_contents_card_scope.dart';
+import 'package:quick_write/pages/workspace/editor/utils/shortcut_catalog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'left_sidebar/left_sidebar.dart';
 import 'right_sidebar/right_sidebar.dart';
