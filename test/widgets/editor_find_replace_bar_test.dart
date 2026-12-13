@@ -3,7 +3,7 @@
 // 查找替换栏是编辑器里唯一常驻的浮层，匹配计数、替换区展开收起、
 // 只读标签页隐藏替换入口这几条表现直接影响写作手感，这里把它们固定下来。
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/find_replace_bar.dart';
 
