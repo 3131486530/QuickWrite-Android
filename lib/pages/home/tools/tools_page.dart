@@ -44,6 +44,14 @@ class ToolsPage extends StatelessWidget {
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
           context,
+          icon: HomePageEnum.kakuyomu.icon,
+          title: HomePageEnum.kakuyomu.title,
+          subtitle: '搜索并阅读 kakuyomu.jp 上的作品',
+          onTap: () => homeState.setPage(HomePageEnum.kakuyomu),
+        ),
+        const SizedBox(height: _itemSpacing),
+        _buildToolTile(
+          context,
           icon: HomePageEnum.help.icon,
           title: HomePageEnum.help.title,
           subtitle: '使用指南与常见问题解答',

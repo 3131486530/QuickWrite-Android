@@ -10,6 +10,7 @@ import 'package:quick_write/pages/home/about/about_page.dart';
 import 'package:quick_write/pages/home/bookshelf/bookshelf.dart';
 import 'package:quick_write/pages/home/cloud_sync/cloud_sync_page.dart';
 import 'package:quick_write/pages/home/help/help_page.dart';
+import 'package:quick_write/pages/home/kakuyomu/kakuyomu_page.dart';
 import 'package:quick_write/pages/home/recycle_bin/recycle_bin_page.dart';
 import 'package:quick_write/pages/home/settings/settings_page.dart';
 import 'package:quick_write/pages/home/statistics/stats_page.dart';
@@ -98,6 +99,9 @@ List<Widget> _buildHomePages() {
 
     // Index 7: 帮助
     const HelpPage(),
+
+    // Index 8: カクヨム（工具页入口进入）
+    const KakuyomuPage(),
   ];
 }
 

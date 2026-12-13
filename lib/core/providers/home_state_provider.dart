@@ -10,7 +10,8 @@ enum HomePageEnum {
   settings(4, '设置', Icons.settings_rounded),
   about(5, '关于', Icons.info_outline_rounded),
   tools(6, '工具', Icons.grid_view_rounded),
-  help(7, '帮助', Icons.help_outline_rounded);
+  help(7, '帮助', Icons.help_outline_rounded),
+  kakuyomu(8, 'カクヨム', Icons.menu_book_rounded);
 
   final int pageIndex; // 页面索引
   final String title; // 页面标题

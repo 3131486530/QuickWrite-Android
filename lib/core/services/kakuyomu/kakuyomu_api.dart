@@ -1,0 +1,243 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:quick_write/core/models/kakuyomu_models.dart';
+import 'package:quick_write/core/services/kakuyomu/kakuyomu_parser.dart';
+
+/// kakuyomu 站点访问入口
+///
+/// App 不内嵌浏览器，站点的浏览与阅读能力全部由这里取数据、由 Flutter 组件呈现：
+/// - 列表页（搜索 / 周榜）走 SSR 页面里的 Apollo 缓存
+/// - 作品详情与完整章节目录走站点的 GraphQL 端点
+/// - 章节正文走章节页 HTML 的段落结构
+class KakuyomuApi {
+  KakuyomuApi({Dio? dio}) : _dio = dio ?? _createDio();
+
+  /// 全局单例，页面层直接复用
+  static final KakuyomuApi instance = KakuyomuApi();
+
+  static const String _baseUrl = 'https://kakuyomu.jp';
+  static const String _graphqlPath = '/graphql';
+
+  /// 列表页每页条数（站点固定 20 条，用于判断是否还有下一页）
+  static const int pageSize = 20;
+
+  /// 站点对非常规 UA 会拦，这里伪装成移动端 Chrome
+  static const String _userAgent =
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+
+  final Dio _dio;
+
+  static Dio _createDio() {
+    return Dio(
+      BaseOptions(
+        baseUrl: _baseUrl,
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 20),
+        responseType: ResponseType.plain,
+        headers: <String, String>{
+          'User-Agent': _userAgent,
+          'Accept': 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'ja,en;q=0.8',
+          'Referer': '$_baseUrl/',
+        },
+      ),
+    );
+  }
+
+  /// 读取列表页数据
+  ///
+  /// [keyword] 为空时站点返回周排行榜，否则返回搜索结果。
+  Future<KakuyomuFeedPage> fetchWorks({String keyword = '', int page = 1}) {
+    return _guard<KakuyomuFeedPage>(() async {
+      final Map<String, dynamic> query = <String, dynamic>{'page': page};
+      final String trimmed = keyword.trim();
+      final String path;
+      if (trimmed.isEmpty) {
+        path = '/rankings/all/weekly';
+        query['work_variation'] = 'long';
+      } else {
+        path = '/search';
+        query['q'] = trimmed;
+      }
+      final String html = await _getText(path, query: query);
+      final List<KakuyomuWorkSummary> works = KakuyomuParser.parseWorkList(html);
+      if (works.isEmpty) {
+        throw const KakuyomuException('没有取到作品列表，可能站点结构已调整');
+      }
+      return KakuyomuFeedPage(
+        works: works,
+        page: page,
+        hasNextPage: works.length >= pageSize,
+      );
+    });
+  }
+
+  /// 作品详情查询：作品元数据 + 章节目录
+  ///
+  /// tableOfContents 是章节分组列表，本作没有分组时只有一组、分组标题为 null；
+  /// 组内的 episodeUnions 既有章节也可能夹着其它联合类型，只收 Episode。
+  static const String _workDetailQuery = 'query(\$id: ID!) {'
+      ' work(id: \$id) {'
+      ' id title catchphrase introduction genre serialStatus'
+      ' publicEpisodeCount totalCharacterCount lastEpisodePublishedAt'
+      ' author { activityName name }'
+      ' tableOfContents { episodeUnions { __typename ... on Episode { id title publishedAt } } }'
+      ' } }';
+
+  /// 读取作品详情与完整章节目录
+  Future<KakuyomuWorkDetail> fetchWorkDetail(String workId) {
+    return _guard<KakuyomuWorkDetail>(() async {
+      final Map<String, dynamic> data =
+          await _postGraphql(_workDetailQuery, <String, dynamic>{'id': workId});
+      final Object? work = data['work'];
+      if (work is! Map<String, dynamic>) {
+        throw const KakuyomuException('作品不存在或已下架');
+      }
+
+      final Map<String, dynamic> author =
+          work['author'] is Map<String, dynamic> ? work['author'] as Map<String, dynamic> : <String, dynamic>{};
+      return KakuyomuWorkDetail(
+        id: _text(work['id']) ?? workId,
+        title: _text(work['title']) ?? '無題',
+        authorName: _text(author['activityName']) ?? _text(author['name']) ?? '作者不明',
+        catchphrase: _text(work['catchphrase']) ?? '',
+        introduction: _text(work['introduction']) ?? '',
+        genreLabel: kakuyomuGenreLabel(_text(work['genre'])),
+        serialStatusLabel: kakuyomuSerialStatusLabel(_text(work['serialStatus'])),
+        episodeCount: _number(work['publicEpisodeCount']),
+        characterCount: _number(work['totalCharacterCount']),
+        updatedAt: _date(work['lastEpisodePublishedAt']),
+        episodes: _episodesOf(work['tableOfContents']),
+      );
+    });
+  }
+
+  /// 读取一话正文（纯文本，一段一行）
+  Future<String> fetchEpisodeText({
+    required String workId,
+    required String episodeId,
+  }) {
+    return _guard<String>(() async {
+      final String html = await _getText('/works/' + workId + '/episodes/' + episodeId);
+      final String text = KakuyomuParser.parseEpisodeBody(html);
+      if (text.isEmpty) {
+        throw const KakuyomuException('这一话没有取到正文，可能是会员限定内容');
+      }
+      return text;
+    });
+  }
+
+  Future<String> _getText(String path, {Map<String, dynamic>? query}) async {
+    final Response<dynamic> response = await _dio.get<dynamic>(
+      path,
+      queryParameters: query,
+      options: Options(responseType: ResponseType.plain),
+    );
+    return response.data?.toString() ?? '';
+  }
+
+  Future<Map<String, dynamic>> _postGraphql(
+    String query,
+    Map<String, dynamic> variables,
+  ) async {
+    final Map<String, dynamic> payload = <String, dynamic>{};
+    payload['query'] = query;
+    payload['variables'] = variables;
+    final Response<dynamic> response = await _dio.post<dynamic>(
+      _graphqlPath,
+    );
+    final Object? decoded = jsonDecode(response.data?.toString() ?? '{}');
+    if (decoded is! Map<String, dynamic>) {
+      throw const KakuyomuException('站点返回了无法识别的内容');
+    }
+    final Object? data = decoded['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const KakuyomuException('站点没有返回作品数据');
+    }
+    return data;
+  }
+
+  Future<T> _guard<T>(Future<T> Function() body) async {
+    try {
+      return await body();
+    } on KakuyomuException {
+      rethrow;
+    } on DioException catch (error) {
+      if (error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout ||
+          error.type == DioExceptionType.sendTimeout) {
+        throw const KakuyomuException('连接超时，请检查网络后重试');
+      }
+      final int? status = error.response?.statusCode;
+      if (status == 403) {
+        throw const KakuyomuException('站点拒绝了这次访问，请稍后再试');
+      }
+      if (status == 404) {
+        throw const KakuyomuException('内容不存在或已被删除');
+      }
+      throw const KakuyomuException('网络请求失败，请稍后重试');
+    } catch (_) {
+      throw const KakuyomuException('解析页面失败，站点结构可能已变更');
+    }
+  }
+
+  String? _text(Object? value) {
+    if (value == null) {
+      return null;
+    }
+    final String text = value.toString().trim();
+    return text.isEmpty ? null : text;
+  }
+
+  int _number(Object? value) {
+    if (value is int) {
+      return value;
+    }
+    if (value is num) {
+      return value.round();
+    }
+    return int.tryParse((value ?? '').toString()) ?? 0;
+  }
+
+  DateTime? _date(Object? value) {
+    final String? text = _text(value);
+    if (text == null) {
+      return null;
+    }
+    return DateTime.tryParse(text)?.toLocal();
+  }
+
+  List<KakuyomuEpisode> _episodesOf(Object? tableOfContents) {
+    final List<KakuyomuEpisode> episodes = <KakuyomuEpisode>[];
+    if (tableOfContents is! Map<String, dynamic>) {
+      return episodes;
+    }
+    final Object? unions = tableOfContents['episodeUnions'];
+    if (unions is! List) {
+      return episodes;
+    }
+    for (final Object? entry in unions) {
+      if (entry is! Map<String, dynamic>) {
+        continue;
+      }
+      if (entry['__typename'] != 'Episode') {
+        continue;
+      }
+      final String? id = _text(entry['id']);
+      final String? title = _text(entry['title']);
+      if (id == null || title == null) {
+        continue;
+      }
+      episodes.add(
+        KakuyomuEpisode(
+          id: id,
+          title: title,
+          publishedAt: _date(entry['publishedAt']),
+        ),
+      );
+    }
+    return episodes;
+  }
+}
