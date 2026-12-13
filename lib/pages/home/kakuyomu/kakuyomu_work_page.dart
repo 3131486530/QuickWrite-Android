@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/models/kakuyomu_models.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_api.dart';
+import 'package:quick_write/core/services/kakuyomu/kakuyomu_progress.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/home/kakuyomu/kakuyomu_status_badge.dart';
 import 'package:quick_write/pages/workspace/reader/reading_mode_page.dart';
@@ -30,6 +31,12 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   bool _loading = true;
   String? _error;
 
+  /// 本地记录的阅读进度，null 表示还没读过
+  KakuyomuProgress? _progress;
+
+  /// 目录是否倒序（最新话在前）
+  bool _descending = false;
+
   @override
   void initState() {
     super.initState();
@@ -44,9 +51,17 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     try {
       final KakuyomuWorkDetail detail =
           await KakuyomuApi.instance.fetchWorkDetail(widget.workId);
+      KakuyomuProgress? progress;
+      try {
+        progress = await KakuyomuProgressStore.instance.read(widget.workId);
+      } catch (_) {
+        // 本地进度只是锦上添花，读不出来不影响目录与正文
+        progress = null;
+      }
       if (!mounted) return;
       setState(() {
         _detail = detail;
+        _progress = progress;
         _loading = false;
       });
     } on KakuyomuException catch (error) {
@@ -59,24 +74,60 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   }
 
   /// 用阅读模式打开指定话
-  Future<void> _openReader(KakuyomuWorkDetail detail, int index) {
-    final List<ReaderChapter> chapters = detail.episodes
-        .map(
-          (KakuyomuEpisode episode) => ReaderChapter(
-            title: episode.title,
-            loadContent: () => KakuyomuApi.instance.fetchEpisodeText(
+  Future<void> _openReader(KakuyomuWorkDetail detail, int index) async {
+    if (index < 0 || index >= detail.episodes.length) return;
+    // 点进去先记一次，保证即使正文取回失败也能从这一话接着读
+    await _saveProgress(detail.id, detail.episodes[index], index);
+    if (!mounted) return Future<void>.value();
+    // 正文按话懒加载，loadContent 被调用时就落一次进度，
+    // 这样在阅读模式里往后翻也能被记住，退出后详情页直接续读最新那一话
+    final List<ReaderChapter> chapters = <ReaderChapter>[];
+    for (int i = 0; i < detail.episodes.length; i++) {
+      final KakuyomuEpisode episode = detail.episodes[i];
+      final int episodeIndex = i;
+      chapters.add(
+        ReaderChapter(
+          title: episode.title,
+          loadContent: () async {
+            await _saveProgress(detail.id, episode, episodeIndex);
+            return KakuyomuApi.instance.fetchEpisodeText(
               workId: detail.id,
               episodeId: episode.id,
-            ),
-          ),
-        )
-        .toList();
+            );
+          },
+        ),
+      );
+    }
     return showReadingMode(
       context,
       bookTitle: detail.title,
       chapters: chapters,
       initialChapterIndex: index,
     );
+  }
+
+  /// 记一次阅读进度，失败只当没记
+  Future<void> _saveProgress(String workId, KakuyomuEpisode episode, int index) async {
+    final KakuyomuProgress progress = KakuyomuProgress(
+      episodeId: episode.id,
+      index: index,
+      readAt: DateTime.now(),
+    );
+    try {
+      await KakuyomuProgressStore.instance.save(workId, progress);
+      if (mounted) {
+        setState(() => _progress = progress);
+      }
+    } catch (_) {
+      // 进度存不下不影响阅读
+    }
+  }
+
+  /// 目录的展示顺序，倒序时最新话在前
+  List<int> _orderedIndices(int count) {
+    return _descending
+        ? List<int>.generate(count, (int i) => count - 1 - i)
+        : List<int>.generate(count, (int i) => i);
   }
 
   String _formatDate(DateTime? value) {
@@ -126,13 +177,13 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     if (detail == null) {
       return const SizedBox.shrink();
     }
+    final List<int> order = _orderedIndices(detail.episodes.length);
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      itemCount: detail.episodes.length + 1,
+      itemCount: order.length + 1,
       itemBuilder: (BuildContext context, int index) {
         if (index == 0) return _buildIntro(context, detail);
-        final int episodeIndex = index - 1;
-        return _buildEpisodeTile(context, detail, episodeIndex);
+        return _buildEpisodeTile(context, detail, order[index - 1]);
       },
     );
   }
@@ -147,6 +198,12 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     ];
     final String updatedAt = _formatDate(detail.updatedAt);
     final bool hasStatus = detail.serialStatusLabel.isNotEmpty && detail.serialStatusLabel != '状態不明';
+    // 进度下标可能因为站点目录变化而越界，越界就退回第一话
+    final KakuyomuProgress? progress = _progress;
+    final int resumeIndex =
+        (progress != null && progress.index < detail.episodes.length) ? progress.index : 0;
+    final bool hasProgress =
+        progress != null && progress.index < detail.episodes.length;
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
@@ -191,6 +248,29 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
               ],
             ),
           ],
+          // 阅读入口放在简介之前：读过就接着上次那话，没读过就从第一话开始
+          if (detail.episodes.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                FilledButton.icon(
+                  onPressed: () => _openReader(detail, resumeIndex),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                  label: Text(
+                    hasProgress ? '继续阅读 · 第${resumeIndex + 1}話' : '开始阅读',
+                  ),
+                ),
+                if (hasProgress && resumeIndex > 0)
+                  OutlinedButton(
+                    onPressed: () => _openReader(detail, 0),
+                    child: const Text('从头开始'),
+                  ),
+              ],
+            ),
+          ],
           if (detail.introduction.isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),
             Text(detail.introduction, style: context.bodyMedium),
@@ -229,6 +309,20 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
                 '共${detail.episodes.length}話',
                 style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
+              const Spacer(),
+              if (detail.episodes.length > 1)
+                TextButton.icon(
+                  onPressed: () => setState(() => _descending = !_descending),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: Icon(
+                    _descending ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
+                    size: 16,
+                  ),
+                  label: Text(_descending ? '最新在前' : '最早在前'),
+                ),
             ],
           ),
         ],
@@ -240,6 +334,8 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final KakuyomuEpisode episode = detail.episodes[index];
     final String publishedAt = _formatDate(episode.publishedAt);
+    final KakuyomuProgress? progress = _progress;
+    final bool isResume = progress != null && progress.episodeId == episode.id;
     return InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: () => _openReader(detail, index),
@@ -262,6 +358,20 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
                 ],
               ),
             ),
+            if (isResume) ...<Widget>[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '上次读到',
+                  style: context.bodySmall?.copyWith(color: colorScheme.onPrimaryContainer),
+                ),
+              ),
+              const SizedBox(width: 4),
+            ],
             Icon(
               Icons.chevron_right_rounded,
               size: 20,
