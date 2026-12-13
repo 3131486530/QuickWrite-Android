@@ -74,12 +74,10 @@ class WindowProvider extends ChangeNotifier {
   // ================= 构造函数 =================
 
   WindowProvider({
-    WindowType windowType = WindowType.main,
-    String? bookId,
-    String? mainWindowId,
-  })  : _windowType = windowType,
-        _bookId = bookId,
-        _mainWindowId = mainWindowId;
+    this._windowType = WindowType.main,
+    this._bookId,
+    this._mainWindowId,
+  });
 
   // ================= 窗口控制方法 =================
 

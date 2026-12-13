@@ -36,10 +36,9 @@ class ImportFileEntry {
   ImportFileEntry({
     required this.fileName,
     required this.volumeName,
-    required Future<Uint8List?> Function() readBytes,
-    Future<int?> Function()? sizeOf,
-  })  : _readBytes = readBytes,
-        _sizeOf = sizeOf;
+    required this._readBytes,
+    this._sizeOf,
+  });
 
   /// 章节标题（文件名去掉扩展名）
   String get chapterTitle => fileName.replaceAll(RegExp(r'\.[^.]+$'), '');
@@ -128,7 +127,7 @@ class LocalFolderSource implements ImportFolderSource {
     entries.add(ImportFileEntry(
       fileName: fileName,
       volumeName: volumeName,
-      readBytes: () async {
+      _readBytes: () async {
         try {
           return await File(path).readAsBytes();
         } catch (e) {
@@ -136,7 +135,7 @@ class LocalFolderSource implements ImportFolderSource {
           return null;
         }
       },
-      sizeOf: () => File(path).length(),
+      _sizeOf: () => File(path).length(),
     ));
   }
 }
@@ -164,8 +163,8 @@ class SafFolderSource implements ImportFolderSource {
         .map((file) => ImportFileEntry(
               fileName: file.fileName,
               volumeName: file.volumeName,
-              readBytes: () => AndroidNative.readFileBytes(file.uri),
-              sizeOf: file.size == null ? null : () async => file.size,
+              _readBytes: () => AndroidNative.readFileBytes(file.uri),
+              _sizeOf: file.size == null ? null : () async => file.size,
             ))
         .toList();
 

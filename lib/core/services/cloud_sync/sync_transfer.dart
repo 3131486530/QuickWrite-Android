@@ -25,16 +25,15 @@ final String _kPartMetaSuffix = '.part-meta$kSyncTempSuffix';
 /// 逻辑文件分为两类：章节归档包与普通文件，两者的落地方式不同
 class SyncTransfer {
   SyncTransfer({
-    required RemoteStorage storage,
-    required SyncStateStore stateStore,
-  }) : _storage = storage,
-       _stateStore = stateStore;
+    required this.storage,
+    required this.stateStore,
+  });
 
   /// 远端通信客户端
-  final RemoteStorage _storage;
+  final RemoteStorage storage;
 
   /// 本机同步状态存储
-  final SyncStateStore _stateStore;
+  final SyncStateStore stateStore;
 
   // ================= 执行入口 =================
 
@@ -79,13 +78,13 @@ class SyncTransfer {
   /// 上传后的基线由引擎在回读远端标识后统一写入，
   /// 避免为每个文件额外发起一次属性查询，从而减少请求次数
   Future<void> _uploadPlain(SyncPlanItem item) async {
-    final remotePath = _storage.remotePathOf(item.key);
+    final remotePath = storage.remotePathOf(item.key);
 
     // 按请求次数计费的服务端（如坚果云）直接覆盖目标路径，
     // 省掉「临时名 → 移动」的第二次请求，配额消耗减半
-    if (_storage.prefersDirectUpload) {
+    if (storage.prefersDirectUpload) {
       try {
-        await _storage.uploadFile(item.local!.localPath, remotePath);
+        await storage.uploadFile(item.local!.localPath, remotePath);
       } catch (e) {
         await _discardPartialRemote(
           item.key,
@@ -99,8 +98,8 @@ class SyncTransfer {
     }
 
     final tempPath = '$remotePath$kSyncTempSuffix';
-    await _storage.uploadFile(item.local!.localPath, tempPath);
-    await _storage.moveFile(tempPath, remotePath);
+    await storage.uploadFile(item.local!.localPath, tempPath);
+    await storage.moveFile(tempPath, remotePath);
   }
 
   /// 下载远端文件覆盖本地
@@ -131,7 +130,7 @@ class SyncTransfer {
       final conflict = _conflictCopyOf(targetPath);
       await File(targetPath).copy(conflict.copyPath);
       final committed = await _commitDownload(targetPath, preparedHash);
-      _stateStore.recordSynced(
+      stateStore.recordSynced(
         key: item.key,
         localHash: committed.hash,
         localSize: committed.size,
@@ -143,7 +142,7 @@ class SyncTransfer {
     }
 
     final committed = await _commitDownload(targetPath, preparedHash);
-    _stateStore.recordSynced(
+    stateStore.recordSynced(
       key: item.key,
       localHash: committed.hash,
       localSize: committed.size,
@@ -159,8 +158,8 @@ class SyncTransfer {
   /// 本地删除后旧副本不能留在远端，否则下次同步会把它重新下载回本地。
   /// 删除成功后记录墓碑，避免已删除的文件被反复处理。
   Future<void> _deleteRemoteCompanion(SyncPlanItem item) async {
-    await _storage.deleteFile(_storage.remotePathOf(item.key));
-    _stateStore.markDeleted(item.key);
+    await storage.deleteFile(storage.remotePathOf(item.key));
+    stateStore.markDeleted(item.key);
   }
 
   /// 处理普通文件的两端同时修改
@@ -189,7 +188,7 @@ class SyncTransfer {
       final currentStat =
           await currentFile.exists() ? await currentFile.stat() : null;
       await _discardPrepared(targetPath);
-      _stateStore.recordSynced(
+      stateStore.recordSynced(
         key: item.key,
         localHash: currentHash,
         localSize: currentStat?.size ?? local.size,
@@ -204,7 +203,7 @@ class SyncTransfer {
     await File(targetPath).copy(conflict.copyPath);
 
     final committed = await _commitDownload(targetPath, preparedHash);
-    _stateStore.recordSynced(
+    stateStore.recordSynced(
       key: item.key,
       localHash: committed.hash,
       localSize: committed.size,
@@ -225,7 +224,7 @@ class SyncTransfer {
     final sources = _requireSources(item.key, index);
     final manifest = buildManifest(sources);
 
-    final remotePath = _storage.remotePathOf(item.key);
+    final remotePath = storage.remotePathOf(item.key);
     final tempDir = await Directory.systemTemp.createTemp('qw_sync_archive_');
     final archiveFile =
         File('${tempDir.path}${Platform.pathSeparator}chapters.zip');
@@ -234,9 +233,9 @@ class SyncTransfer {
       await packArchiveToFile(archiveFile, manifest, sources);
 
       // 同上：计费按请求数计算的服务端直传覆盖，避免多一次移动请求
-      if (_storage.prefersDirectUpload) {
+      if (storage.prefersDirectUpload) {
         try {
-          await _storage.uploadFile(archiveFile.path, remotePath);
+          await storage.uploadFile(archiveFile.path, remotePath);
         } catch (e) {
           await _discardPartialRemote(
             item.key,
@@ -249,11 +248,11 @@ class SyncTransfer {
         return;
       }
 
-      await _storage.uploadFile(
+      await storage.uploadFile(
         archiveFile.path,
         '$remotePath$kSyncTempSuffix',
       );
-      await _storage.moveFile('$remotePath$kSyncTempSuffix', remotePath);
+      await storage.moveFile('$remotePath$kSyncTempSuffix', remotePath);
     } finally {
       try {
         if (await tempDir.exists()) {
@@ -303,7 +302,7 @@ class SyncTransfer {
     // 先核对远端大小，与本地一致即视为写入完成，保留远端内容
     if (expectedSize != null) {
       try {
-        final info = await _storage.fileInfo(key);
+        final info = await storage.fileInfo(key);
         if (info.size == expectedSize) return;
       } catch (_) {
         // 查询失败按未知处理，继续走删除，避免残缺文件被当成完整版本下载
@@ -311,7 +310,7 @@ class SyncTransfer {
     }
 
     try {
-      await _storage.deleteFile(remotePath);
+      await storage.deleteFile(remotePath);
     } catch (e) {
       debugPrint('清理远端残缺文件失败: $remotePath $e');
     }
@@ -369,14 +368,14 @@ class SyncTransfer {
   ///
   /// 校验在写入本地之前完成，任一章节损坏都不会改动本地文件
   Future<ChapterArchiveContent> _fetchArchiveContent(String key) async {
-    final remotePath = _storage.remotePathOf(key);
+    final remotePath = storage.remotePathOf(key);
     final tempDir = await Directory.systemTemp.createTemp('qw_sync_fetch_');
     final archiveFile =
         File('${tempDir.path}${Platform.pathSeparator}fetch.zip');
 
     try {
       // 先落盘再以文件流解包，避免整包字节与解包结果同时驻留内存
-      await _storage.downloadFile(remotePath, archiveFile.path);
+      await storage.downloadFile(remotePath, archiveFile.path);
       final content = unpackArchiveFile(archiveFile);
       // 旧版本可能打出"清单哈希过期"的包：正文完好，但清单沿用扫描时的旧哈希。
       // 这类包若按损坏处理，会让同步永久停在失败状态，因此按真实内容修正清单后继续；
@@ -469,7 +468,7 @@ class SyncTransfer {
       totalSize += entry.size;
     }
 
-    _stateStore.recordSynced(
+    stateStore.recordSynced(
       key: key,
       localHash: manifestHashOf(content.manifest),
       localSize: totalSize,
@@ -528,7 +527,7 @@ class SyncTransfer {
     // 记录本次下载对应的远端版本，中断后下一轮同步据此判断能否续传
     await _writePartMeta(partMetaFile, remote);
 
-    await _storage.downloadFile(_storage.remotePathOf(remote.key), tempFile.path);
+    await storage.downloadFile(storage.remotePathOf(remote.key), tempFile.path);
 
     // 校验下载结果的完整性，服务端未提供大小时跳过该校验
     final downloadedSize = await tempFile.length();
@@ -647,7 +646,7 @@ class SyncTransfer {
         : targetPath;
     final extension = hasExtension ? targetPath.substring(dotIndex) : '';
 
-    final device = _stateStore.deviceName;
+    final device = stateStore.deviceName;
     final stamp = _timeStampOf(DateTime.now());
     // 时间戳只精确到秒：同一秒内对同一文件再产生一份副本时，直接写入会覆盖
     // 前一份，用户还没处理过的本地版本就此静默消失，因此遇到同名就改用递增序号

@@ -94,14 +94,12 @@ class WorkspaceIndex {
 
   const WorkspaceIndex({
     required this.files,
-    required Map<String, String> plainPaths,
-    required Map<String, List<ChapterArchiveMember>> archiveMembers,
-    required Map<String, String> dirMappings,
+    required this._plainPaths,
+    required this._archiveMembers,
+    required this._dirMappings,
     required this.chapterHashCache,
     this.incompleteChunkBookUuids = const {},
-  }) : _plainPaths = plainPaths,
-       _archiveMembers = archiveMembers,
-       _dirMappings = dirMappings;
+  });
 
   /// 解析逻辑键对应的本地绝对路径
   ///
@@ -230,9 +228,9 @@ class WorkspaceIndexer {
 
     return WorkspaceIndex(
       files: files,
-      plainPaths: plainPaths,
-      archiveMembers: archiveMembers,
-      dirMappings: dirMappings,
+      _plainPaths: plainPaths,
+      _archiveMembers: archiveMembers,
+      _dirMappings: dirMappings,
       chapterHashCache: collectedHashes,
       incompleteChunkBookUuids: incompleteChunkBooks,
     );

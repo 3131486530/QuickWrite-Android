@@ -83,23 +83,20 @@ class MetadataSyncResult {
 /// 按章节归档打包时两端才能得到相同的分块结果
 class MetadataSync {
   MetadataSync({
-    required RemoteStorage storage,
-    required SyncStateStore stateStore,
-    MetadataMerger merger = const MetadataMerger(),
+    required this.storage,
+    required this.stateStore,
+    this.merger = const MetadataMerger(),
     MetaSnapshotCache? snapshotCache,
-  }) : _storage = storage,
-       _stateStore = stateStore,
-       _merger = merger,
-       _snapshotCache = snapshotCache ?? MetaSnapshotCache();
+  })  : _snapshotCache = snapshotCache ?? MetaSnapshotCache();
 
   /// 远端通信客户端
-  final RemoteStorage _storage;
+  final RemoteStorage storage;
 
   /// 本机同步状态存储
-  final SyncStateStore _stateStore;
+  final SyncStateStore stateStore;
 
   /// 元数据合并器
-  final MetadataMerger _merger;
+  final MetadataMerger merger;
 
   /// 远端元数据快照缓存
   ///
@@ -119,10 +116,10 @@ class MetadataSync {
 
     // 远端元数据整体缺失但本地留有同步基线，说明远端数据已被清空，
     // 应按重新建立关联处理：基线归零后本地内容会作为全新数据完整推送
-    final isRemoteCleared = remote.fileCount == 0 && _stateStore.hasBaselines;
+    final isRemoteCleared = remote.fileCount == 0 && stateStore.hasBaselines;
     if (isRemoteCleared) {
       debugPrint('远端元数据为空且本地留有基线，按重新关联处理');
-      _stateStore.clearSyncBaselines();
+      stateStore.clearSyncBaselines();
       _snapshotCache.clear();
     }
 
@@ -130,7 +127,7 @@ class MetadataSync {
     // 此时本地「没有实体」不是用户删除，推上去就会清空云端全部书籍与章节
     final bool libraryLooksLost = await _libraryLooksLost();
 
-    final outcome = await _merger.merge(
+    final outcome = await merger.merge(
       remote: remote.combined,
       baselineKeys: _effectiveBaselineKeys(),
       allowBaselineDeletions: !libraryLooksLost,
@@ -144,7 +141,7 @@ class MetadataSync {
     await _snapshotCache.save();
 
     // 基线更新为本次合并后的存活实体，未成功完成同步时不会走到这里
-    _stateStore.setEntityBaselines(outcome.aliveKeys);
+    stateStore.setEntityBaselines(outcome.aliveKeys);
 
     return MetadataSyncResult(
       upsertCount: outcome.localUpserts.values.fold(
@@ -177,10 +174,10 @@ class MetadataSync {
   /// 其它集合仍沿用原基线，保持既有删除语义。
   Map<String, Set<String>> _effectiveBaselineKeys() {
     final baselines = <String, Set<String>>{
-      for (final entry in _stateStore.entityBaselines.entries)
+      for (final entry in stateStore.entityBaselines.entries)
         entry.key: Set<String>.of(entry.value),
     };
-    final fileBaselines = _stateStore.baselines;
+    final fileBaselines = stateStore.baselines;
 
     void keepOnlyLanded(String collection, String Function(String) fileKeyOf) {
       final keys = baselines[collection];
@@ -237,7 +234,7 @@ class MetadataSync {
     final perBook = <String, MetadataSnapshot>{};
 
     // 带 ETag 列举：与上一轮一致的书籍元数据直接复用本地缓存，不再下载
-    final bookEntries = await _storage.listFilesWithMeta(_booksMetaDirPath);
+    final bookEntries = await storage.listFilesWithMeta(_booksMetaDirPath);
     final validPaths = <String>{};
     for (final entry in bookEntries) {
       final fileName = entry.key;
@@ -297,8 +294,8 @@ class MetadataSync {
       }
     }
 
-    final bytes = await _storage.downloadBytesIfExists(
-      _storage.remotePathOf(path),
+    final bytes = await storage.downloadBytesIfExists(
+      storage.remotePathOf(path),
     );
     if (bytes == null) return null;
     final snapshot = _tryDecodeSnapshot(bytes, path);
@@ -721,15 +718,15 @@ class MetadataSync {
 
     // 元数据目录只在首次同步时缺失，主动建一次远好过每个文件各撞一次 404 再补建；
     // 客户端对已建目录有缓存，后续调用不会再发起请求
-    await _storage.ensureDirectory(
-      _storage.remotePathOf('$kMetadataDirName/$kBooksMetaSubDirName'),
+    await storage.ensureDirectory(
+      storage.remotePathOf('$kMetadataDirName/$kBooksMetaSubDirName'),
     );
 
     final global = buildGlobalSnapshot(merged);
     if (global.canonicalString() != remote.global.canonicalString()) {
-      await _storage.uploadBytes(
+      await storage.uploadBytes(
         global.toBytes(),
-        _storage.remotePathOf('$kMetadataDirName/$kGlobalMetadataFileName'),
+        storage.remotePathOf('$kMetadataDirName/$kGlobalMetadataFileName'),
       );
       uploaded++;
     }
@@ -744,8 +741,8 @@ class MetadataSync {
       if (snapshot.isEmpty) {
         // 该书的元数据已全部清理，移除远端残留文件
         if (existing != null) {
-          await _storage.deleteFile(
-            _storage.remotePathOf(
+          await storage.deleteFile(
+            storage.remotePathOf(
               '$kMetadataDirName/$kBooksMetaSubDirName/$bookUuid.gz',
             ),
           );
@@ -761,9 +758,9 @@ class MetadataSync {
       final relativePath = '$kBooksMetaSubDirName/$bookUuid.gz';
       final path = '$kMetadataDirName/$relativePath';
       final bytes = snapshot.toBytes();
-      await _storage.uploadBytes(bytes, _storage.remotePathOf(path));
+      await storage.uploadBytes(bytes, storage.remotePathOf(path));
       // 刚写入的内容与远端此刻一致，直接登记缓存，下一轮无需再下载
-      final contentId = _storage.contentIdOf(path);
+      final contentId = storage.contentIdOf(path);
       if (contentId != null) _snapshotCache.write(path, contentId, bytes);
       uploaded++;
     }
@@ -782,7 +779,7 @@ class MetadataSync {
   Future<List<String>> findDeletableBookDirs(Set<String> deletedBookUuids) async {
     if (deletedBookUuids.isEmpty) return const [];
 
-    final remoteDirs = await _storage.listDirectoryNames(_booksContentDirPath);
+    final remoteDirs = await storage.listDirectoryNames(_booksContentDirPath);
     return [
       for (final dirName in remoteDirs)
         if (deletedBookUuids.contains(dirName)) dirName,
@@ -797,7 +794,7 @@ class MetadataSync {
 
     for (final dirName in dirNames) {
       try {
-        await _storage.deleteDirectoryRecursive(
+        await storage.deleteDirectoryRecursive(
           '$_booksContentDirPath/$dirName',
         );
         removedCount++;
@@ -907,10 +904,10 @@ class MetadataSync {
 
   /// 按书籍存放的元数据目录绝对路径
   String get _booksMetaDirPath =>
-      _storage.remotePathOf('$kMetadataDirName/$kBooksMetaSubDirName');
+      storage.remotePathOf('$kMetadataDirName/$kBooksMetaSubDirName');
 
   /// 书籍正文目录的绝对路径
-  String get _booksContentDirPath => _storage.remotePathOf('books');
+  String get _booksContentDirPath => storage.remotePathOf('books');
 }
 
 /// 远端元数据

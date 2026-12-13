@@ -12,9 +12,9 @@ import 'package:flutter/foundation.dart';
 /// 是否满足同步条件由上层在 [onTrigger] 中判断
 class SyncScheduler {
   SyncScheduler({
-    required Future<void> Function() onTrigger,
+    required this.onTrigger,
     this.onCooldownChanged,
-  }) : _onTrigger = onTrigger;
+  });
 
   /// 限流后的冷却时长阶梯
   ///
@@ -30,7 +30,7 @@ class SyncScheduler {
   ];
 
   /// 触发同步的动作
-  final Future<void> Function() _onTrigger;
+  final Future<void> Function() onTrigger;
 
   /// 冷却状态变化时的通知
   ///
@@ -278,7 +278,7 @@ class SyncScheduler {
       return;
     }
     debugPrint('自动同步触发（$source）');
-    _onTrigger().catchError((Object error) {
+    onTrigger().catchError((Object error) {
       debugPrint('同步触发失败: $error');
     });
   }

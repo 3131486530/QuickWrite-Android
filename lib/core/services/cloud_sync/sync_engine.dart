@@ -20,14 +20,11 @@ class SyncEngine {
   SyncEngine({
     required RemoteStorage storage,
     required SyncStateStore stateStore,
-    WorkspaceIndexer indexer = const WorkspaceIndexer(),
-    SyncPlanner planner = const SyncPlanner(),
-    bool packChapters = true,
+    this.indexer = const WorkspaceIndexer(),
+    this.planner = const SyncPlanner(),
+    this.packChapters = true,
   }) : _storage = storage,
        _stateStore = stateStore,
-       _indexer = indexer,
-       _planner = planner,
-       _packChapters = packChapters,
        _transfer = SyncTransfer(storage: storage, stateStore: stateStore),
        _metadataSync = MetadataSync(storage: storage, stateStore: stateStore);
 
@@ -44,10 +41,10 @@ class SyncEngine {
   final SyncStateStore _stateStore;
 
   /// 本地文件索引器
-  final WorkspaceIndexer _indexer;
+  final WorkspaceIndexer indexer;
 
   /// 差异计划器
-  final SyncPlanner _planner;
+  final SyncPlanner planner;
 
   /// 传输执行器
   final SyncTransfer _transfer;
@@ -59,7 +56,7 @@ class SyncEngine {
   ///
   /// 仅坚果云这类限制请求次数的平台开启；其余平台逐章传输，
   /// 每次同步只上传改动过的章节，节省流量
-  final bool _packChapters;
+  final bool packChapters;
 
   // ================= 差异比对 =================
 
@@ -259,10 +256,10 @@ class SyncEngine {
   /// 扫描结果同时携带章节正文的哈希缓存，写回状态存储后，
   /// 下次同步即可跳过未变化章节的内容读取与哈希计算
   Future<WorkspaceIndex> _buildIndex() async {
-    final index = await _indexer.scan(
+    final index = await indexer.scan(
       baselines: _stateStore.baselines,
       cachedHashes: _stateStore.hashCache,
-      packChapters: _packChapters,
+      packChapters: packChapters,
     );
 
     // 扫描结果只写入独立的哈希缓存，不改动同步基线：
@@ -299,7 +296,7 @@ class SyncEngine {
         if (index.localPathOf(file.key) != null) file,
     ];
 
-    return _planner.buildPlan(
+    return planner.buildPlan(
       localFiles: index.files,
       remoteFiles: locatableFiles,
       baselines: _stateStore.baselines,
