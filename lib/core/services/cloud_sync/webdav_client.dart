@@ -8,7 +8,7 @@ import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_request_counter.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_traffic_counter.dart';
-import 'package:webdav_client/webdav_client.dart' as webdav;
+import 'package:webdav_client_plus/webdav_client_plus.dart' as webdav;
 
 /// WebDAV 客户端封装
 ///
@@ -133,7 +133,7 @@ class WebDavClient implements RemoteStorage {
   bool get prefersDirectUpload => isJianguoyunHost(serverUrl);
 
   /// 底层 WebDAV 客户端（首次使用时创建）
-  webdav.Client? _rawClient;
+  webdav.WebdavClient? _rawClient;
 
   /// 已确认存在的远端目录，避免重复发起创建请求
   final Set<String> _ensuredDirs = {};
@@ -357,7 +357,7 @@ class WebDavClient implements RemoteStorage {
             // 导致跨轮同步把未变更的文件误判为已变更
             etag: _normalizeEtag(entry.eTag ?? ''),
             size: entry.size ?? 0,
-            modifiedAt: entry.mTime,
+            modifiedAt: entry.modified,
           ),
         );
       }
@@ -705,7 +705,7 @@ class WebDavClient implements RemoteStorage {
     if (client != null) {
       Future<void>.delayed(
         const Duration(milliseconds: _receiveTimeout + 20000),
-        () => client.c.close(force: true),
+        () => client.close(force: true),
       );
     }
   }
@@ -713,7 +713,7 @@ class WebDavClient implements RemoteStorage {
   /// 释放底层连接资源
   @override
   void dispose() {
-    _rawClient?.c.close(force: true);
+    _rawClient?.close(force: true);
     _rawClient = null;
     _ensuredDirs.clear();
     _infinityListUnsupported = false;
@@ -867,7 +867,7 @@ class WebDavClient implements RemoteStorage {
             key: entry.name!,
             etag: _normalizeEtag(entry.eTag ?? ''),
             size: entry.size ?? 0,
-            modifiedAt: entry.mTime,
+            modifiedAt: entry.modified,
           ),
     ];
   }
@@ -981,7 +981,7 @@ class WebDavClient implements RemoteStorage {
   }
 
   /// 列出目录下的原始条目，目录不存在时返回空列表
-  Future<List<webdav.File>> _listEntries(String remotePath) async {
+  Future<List<webdav.WebdavFile>> _listEntries(String remotePath) async {
     try {
       return await _withRetry(() => _client.readDir(remotePath));
     } on DioException catch (e) {
@@ -1000,8 +1000,7 @@ class WebDavClient implements RemoteStorage {
     var received = await target.exists() ? await target.length() : 0;
 
     await _withRetry(() async {
-      final response = await _client.c.req<dynamic>(
-        _client,
+      final response = await _client.rawRequest<dynamic>(
         'GET',
         remotePath,
         optionsHandler: (options) {
@@ -1124,7 +1123,7 @@ class WebDavClient implements RemoteStorage {
       key: key,
       etag: file.eTag ?? '',
       size: file.size ?? 0,
-      modifiedAt: file.mTime,
+      modifiedAt: file.modified,
     );
   }
 
@@ -1145,23 +1144,23 @@ class WebDavClient implements RemoteStorage {
   // ================= 内部实现 =================
 
   /// 获取底层客户端，首次访问时按配置创建
-  webdav.Client get _client {
+  webdav.WebdavClient get _client {
     if (_rawClient != null) return _rawClient!;
 
     if (!isValidServerUrl(serverUrl)) {
       throw ArgumentError('服务器地址无效，请填写以 https:// 开头的完整地址');
     }
 
-    final client = webdav.newClient(
-      serverUrl,
+    final client = webdav.WebdavClient.basicAuth(
+      url: serverUrl,
       user: username,
-      password: password,
+      pwd: password,
     );
     client.setConnectTimeout(_connectTimeout);
     client.setSendTimeout(_sendTimeout);
     client.setReceiveTimeout(_receiveTimeout);
     _rawClient = client;
-    debugPrint('WebDavClient 已创建，服务器地址: ${client.uri}');
+    debugPrint('WebDavClient 已创建，服务器地址: ${client.url}');
     return client;
   }
 
@@ -1207,7 +1206,7 @@ class WebDavClient implements RemoteStorage {
   ///
   /// 逐段编码路径，中文与空格能被正确转义，已编码的 %XX 也不会被再次编码
   String _absoluteUrlOf(String remotePath) {
-    final raw = _client.uri.toString();
+    final raw = _client.url.toString();
     final base = raw.endsWith('/') ? raw : '$raw/';
     final relative = remotePath.startsWith('/')
         ? remotePath.substring(1)
@@ -1231,8 +1230,7 @@ class WebDavClient implements RemoteStorage {
     void Function(Options options)? optionsHandler,
   }) {
     return _withRetry(() async {
-      final response = await _client.c.req<dynamic>(
-        _client,
+      final response = await _client.rawRequest<dynamic>(
         method,
         path,
         // 请求体可能是一次性流，每次尝试都由 dataBuilder 重新生成
@@ -1303,6 +1301,24 @@ class WebDavClient implements RemoteStorage {
   ///
   /// 便于上层通过状态码统一判断错误类型；服务端在响应体里给出具体原因时
   /// 一并保留，错误提示才能说明“为什么失败”而不只是状态码
+  /// 把第三方 WebDAV 包的异常统一转换为 DioException
+  ///
+  /// plus 版对非 2xx 响应抛出自身的 WebdavException，而本项目所有状态码
+  /// 判断都基于 DioException 实现，在这里统一归一化，调用点无需各自适配
+  Object _normalizeError(Object error) {
+    if (error is DioException) return error;
+    if (error is webdav.WebdavException) {
+      final response = error.response;
+      if (response != null) return _badResponseError(response);
+      return DioException(
+        requestOptions: RequestOptions(),
+        type: DioExceptionType.unknown,
+        error: error.message,
+      );
+    }
+    return error;
+  }
+
   DioException _badResponseError(Response<dynamic> response) {
     return DioException(
       requestOptions: response.requestOptions,
@@ -1351,7 +1367,8 @@ class WebDavClient implements RemoteStorage {
 
       try {
         return await action();
-      } catch (e) {
+      } catch (raw) {
+        final e = _normalizeError(raw);
         attempt++;
         final rateLimited = isRateLimitError(e);
         final maxAttempts = rateLimited ? _maxRateLimitRetries : _maxRetries;
@@ -1362,7 +1379,7 @@ class WebDavClient implements RemoteStorage {
           // 连接级失败（断网、切换网络、代理抖动）后底层连接池可能已失效，
           // 继续复用会让后续请求持续失败，此处丢弃连接以便下次重建
           if (_isTransportFailure(e)) _resetTransport();
-          rethrow;
+          throw e;
         }
 
         // 服务端要求的等待时长超出本地允许的上限时本轮重试没有意义：
@@ -1370,7 +1387,7 @@ class WebDavClient implements RemoteStorage {
         // 因此直接放弃本轮，交由上层按失败处理，等下一轮同步再补
         if (_retryAfterExceedsCap(e)) {
           if (_isTransportFailure(e)) _resetTransport();
-          rethrow;
+          throw e;
         }
 
         // 放宽请求间隔并进入全局冷却，避免并发的其他请求继续冲击已被限流的服务端
