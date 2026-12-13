@@ -231,7 +231,9 @@ class ChapterArchiveContent {
 ChapterArchiveContent unpackArchiveFile(File file) {
   final input = InputFileStream(file.path);
   try {
-    return _contentFromArchive(ZipDecoder().decodeBuffer(input));
+    return _contentFromArchive(
+      ZipDecoder().decodeStream(input, throwOnError: true),
+    );
   } finally {
     input.close();
   }

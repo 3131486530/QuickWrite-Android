@@ -10,18 +10,9 @@ import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/services/workspace/outline_companion_store.dart';
 import 'package:quick_write/core/utils/android_native.dart';
-import 'package:quick_write/core/utils/docx_builder.dart';
 import 'package:quick_write/core/utils/relative_path_utils.dart';
 import 'package:path/path.dart' as p;
 import 'package:quick_write/core/data/drift_store.dart';
-
-/// 导出格式
-enum ExportFormat {
-  /// TXT 纯文本格式
-  txt,
-  /// DOCX 文档格式
-  docx,
-}
 
 /// 导出进度回调类型
 typedef ExportProgressCallback = void Function(int current, int total, String status);
@@ -56,7 +47,7 @@ class ExportResult {
 
 /// 书籍导出服务
 ///
-/// 负责将书籍导出为 txt 或 docx 格式：
+/// 负责将书籍导出为 txt 格式：
 /// - 合并导出：将一本书的所有章节合并为一个文件
 /// - 按结构导出：按照分卷建文件夹、每章一个文件的目录结构导出
 class BookExportService {
@@ -107,13 +98,11 @@ class BookExportService {
   ///
   /// [book] 要导出的书籍模型
   /// [exportDir] 导出目标目录
-  /// [format] 导出格式（txt 或 docx）
-  /// [mergeIntoOneFile] 是否合并为一个文件导出
+    /// [mergeIntoOneFile] 是否合并为一个文件导出
   /// [onProgress] 进度回调
   Future<ExportResult> exportBook({
     required BookModel book,
     required String exportDir,
-    required ExportFormat format,
     required bool mergeIntoOneFile,
     ExportProgressCallback? onProgress,
   }) async {
@@ -143,7 +132,7 @@ class BookExportService {
       _clearMissingContent();
       await _prefetchChapterTexts(bookFolderPath, chapters);
 
-      final extension = format == ExportFormat.txt ? '.txt' : '.docx';
+      const extension = '.txt';
 
       if (mergeIntoOneFile) {
         // 合并为文件导出
@@ -156,7 +145,6 @@ class BookExportService {
           bookFolderPath: bookFolderPath,
           exportDir: exportDir,
           extension: extension,
-          format: format,
           onProgress: onProgress,
         );
       } else {
@@ -170,7 +158,6 @@ class BookExportService {
           bookFolderPath: bookFolderPath,
           exportDir: exportDir,
           extension: extension,
-          format: format,
           onProgress: onProgress,
         );
       }
@@ -199,7 +186,6 @@ class BookExportService {
     required String bookFolderPath,
     required String exportDir,
     required String extension,
-    required ExportFormat format,
     ExportProgressCallback? onProgress,
   }) async {
     final tracker = _ExportProgressTracker(
@@ -235,7 +221,6 @@ class BookExportService {
           bookFolderPath: bookFolderPath,
           exportDir: exportDir,
           extension: extension,
-          format: format,
           tracker: tracker,
         );
       }
@@ -249,7 +234,6 @@ class BookExportService {
           bookFolderPath: bookFolderPath,
           exportDir: exportDir,
           extension: extension,
-          format: format,
           tracker: tracker,
         );
       }
@@ -266,7 +250,7 @@ class BookExportService {
     );
   }
 
-  /// 写出合并后的正文文件，按格式分发到 TXT / DOCX 两条路径
+  /// 写出合并后的正文文件，写入 TXT 文件
   Future<void> _writeMergedChapterFile({
     required BookModel book,
     required List<ChapterModel> chapters,
@@ -275,7 +259,6 @@ class BookExportService {
     required String bookFolderPath,
     required String exportDir,
     required String extension,
-    required ExportFormat format,
     required _ExportProgressTracker tracker,
   }) async {
     final sortedChapters = _sortChaptersForMerged(
@@ -290,24 +273,13 @@ class BookExportService {
     );
     final chapterFilePath = p.join(exportDir, chapterFileName);
 
-    if (format == ExportFormat.txt) {
-      await _writeMergedChaptersAsText(
-        sortedChapters: sortedChapters,
-        volumeMap: volumeMap,
-        bookFolderPath: bookFolderPath,
-        chapterFilePath: chapterFilePath,
-        tracker: tracker,
-      );
-    } else {
-      await _writeMergedChaptersAsDocx(
-        book: book,
-        sortedChapters: sortedChapters,
-        volumeMap: volumeMap,
-        bookFolderPath: bookFolderPath,
-        chapterFilePath: chapterFilePath,
-        tracker: tracker,
-      );
-    }
+    await _writeMergedChaptersAsText(
+      sortedChapters: sortedChapters,
+      volumeMap: volumeMap,
+      bookFolderPath: bookFolderPath,
+      chapterFilePath: chapterFilePath,
+      tracker: tracker,
+    );
   }
 
   /// 列出目录下直接子项的名称，目录不存在或不可读时返回空集合
@@ -387,50 +359,6 @@ class BookExportService {
     await _writeTextAtomically(chapterFilePath, buffer.toString());
   }
 
-  /// 正文合并导出为 DOCX
-  Future<void> _writeMergedChaptersAsDocx({
-    required BookModel book,
-    required List<ChapterModel> sortedChapters,
-    required Map<String, String> volumeMap,
-    required String bookFolderPath,
-    required String chapterFilePath,
-    required _ExportProgressTracker tracker,
-  }) async {
-    final docx = DocxBuilder();
-    docx.addHeading(book.title, level: 1);
-    docx.addEmptyParagraph();
-
-    String currentVolumeUuid = '';
-    bool hasUnvolumeHeader = false;
-    for (final chapter in sortedChapters) {
-      if (chapter.volumeUuid.isNotEmpty &&
-          chapter.volumeUuid != currentVolumeUuid) {
-        currentVolumeUuid = chapter.volumeUuid;
-        final volumeName = _resolveVolumeTitle(volumeMap[chapter.volumeUuid]);
-        if (volumeName.isNotEmpty) {
-          docx.addHeading(volumeName, level: 2);
-        }
-      } else if (chapter.volumeUuid.isEmpty && !hasUnvolumeHeader) {
-        hasUnvolumeHeader = true;
-        docx.addHeading('未分卷', level: 2);
-      }
-
-      docx.addHeading(chapter.title, level: 3);
-
-      final content = await _readChapterContent(bookFolderPath, chapter.filePath);
-      if (content.isNotEmpty) {
-        for (final line in content.split('\n')) {
-          docx.addParagraph(line);
-        }
-      }
-      docx.addEmptyParagraph();
-
-      tracker.tick(chapter.title);
-    }
-
-    await docx.save(chapterFilePath);
-  }
-
   /// 写出合并后的设定文件，并归档伴生附件
   Future<void> _writeMergedSettingFile({
     required BookModel book,
@@ -439,7 +367,6 @@ class BookExportService {
     required String bookFolderPath,
     required String exportDir,
     required String extension,
-    required ExportFormat format,
     required _ExportProgressTracker tracker,
   }) async {
     final sortedSettings = _sortSettingsForMerged(
@@ -453,24 +380,13 @@ class BookExportService {
     );
     final settingFilePath = p.join(exportDir, settingFileName);
 
-    if (format == ExportFormat.txt) {
-      await _writeMergedSettingsAsText(
-        sortedSettings: sortedSettings,
-        groupMap: groupMap,
-        bookFolderPath: bookFolderPath,
-        settingFilePath: settingFilePath,
-        tracker: tracker,
-      );
-    } else {
-      await _writeMergedSettingsAsDocx(
-        book: book,
-        sortedSettings: sortedSettings,
-        groupMap: groupMap,
-        bookFolderPath: bookFolderPath,
-        settingFilePath: settingFilePath,
-        tracker: tracker,
-      );
-    }
+    await _writeMergedSettingsAsText(
+      sortedSettings: sortedSettings,
+      groupMap: groupMap,
+      bookFolderPath: bookFolderPath,
+      settingFilePath: settingFilePath,
+      tracker: tracker,
+    );
 
     // 合并导出没有单个正文文件，伴生文件统一归档到附件目录。
     // 附件目录名必须跟着去重后的文件名走：同一本书重复导出到同一目录时，
@@ -527,49 +443,6 @@ class BookExportService {
     await _writeTextAtomically(settingFilePath, buffer.toString());
   }
 
-  /// 设定合并导出为 DOCX
-  Future<void> _writeMergedSettingsAsDocx({
-    required BookModel book,
-    required List<SettingItemModel> sortedSettings,
-    required Map<String, String> groupMap,
-    required String bookFolderPath,
-    required String settingFilePath,
-    required _ExportProgressTracker tracker,
-  }) async {
-    final docx = DocxBuilder();
-    docx.addHeading('${book.title}（设定）', level: 1);
-    docx.addEmptyParagraph();
-
-    String currentGroupUuid = '';
-    bool hasUngroupHeader = false;
-    for (final item in sortedSettings) {
-      if (item.groupUuid.isNotEmpty && item.groupUuid != currentGroupUuid) {
-        currentGroupUuid = item.groupUuid;
-        final groupName = _resolveGroupTitle(groupMap[item.groupUuid]);
-        if (groupName.isNotEmpty) {
-          docx.addHeading(groupName, level: 2);
-        }
-      } else if (item.groupUuid.isEmpty && !hasUngroupHeader) {
-        hasUngroupHeader = true;
-        docx.addHeading('未分组', level: 2);
-      }
-
-      docx.addHeading(item.title, level: 3);
-
-      final content = await _readSettingContent(bookFolderPath, item.filePath);
-      if (content.isNotEmpty) {
-        for (final line in content.split('\n')) {
-          docx.addParagraph(line);
-        }
-      }
-      docx.addEmptyParagraph();
-
-      tracker.tick(item.title);
-    }
-
-    await docx.save(settingFilePath);
-  }
-
   /// 按目录结构导出
   ///
   /// 在导出目录下创建以书名命名的文件夹，
@@ -583,7 +456,6 @@ class BookExportService {
     required String bookFolderPath,
     required String exportDir,
     required String extension,
-    required ExportFormat format,
     ExportProgressCallback? onProgress,
   }) async {
     final totalItems = chapters.length + settingItems.length;
@@ -648,18 +520,7 @@ class BookExportService {
           );
           final filePath = p.join(chapterDir, fileName);
 
-          if (format == ExportFormat.txt) {
-            await _writeTextAtomically(filePath, content);
-          } else {
-            final docx = DocxBuilder();
-            docx.addHeading(chapter.title, level: 3);
-            if (content.isNotEmpty) {
-              for (final line in content.split('\n')) {
-                docx.addParagraph(line);
-              }
-            }
-            await docx.save(filePath);
-          }
+          await _writeTextAtomically(filePath, content);
 
           processedItems++;
           onProgress?.call(processedItems, totalItems, '正在导出: ${chapter.title}');
@@ -695,18 +556,7 @@ class BookExportService {
           );
           final filePath = p.join(settingDir, fileName);
 
-          if (format == ExportFormat.txt) {
-            await _writeTextAtomically(filePath, content);
-          } else {
-            final docx = DocxBuilder();
-            docx.addHeading(item.title, level: 3);
-            if (content.isNotEmpty) {
-              for (final line in content.split('\n')) {
-                docx.addParagraph(line);
-              }
-            }
-            await docx.save(filePath);
-          }
+          await _writeTextAtomically(filePath, content);
 
           // 伴生文件必须跟最终文件名同基名：设定项标题清洗后可能重名，正文靠
           // 「 (n)」后缀区分，伴生文件若仍用清洗后的标题，同名的几个设定项会写到
@@ -920,15 +770,13 @@ class BookExportService {
   /// [bookTitle] 书籍标题，用于定位数据文件夹和命名
   /// [volumeName] 分卷名称（分卷导出时使用）
   /// [exportDir] 导出目标目录
-  /// [format] 导出格式
-  /// [mergeIntoOneFile] 是否合并为一个文件导出
+    /// [mergeIntoOneFile] 是否合并为一个文件导出
   /// [onProgress] 进度回调
   Future<ExportResult> exportChapters({
     required List<ChapterModel> chapters,
     required String bookTitle,
     String? volumeName,
     required String exportDir,
-    required ExportFormat format,
     required bool mergeIntoOneFile,
     ExportProgressCallback? onProgress,
   }) async {
@@ -948,7 +796,7 @@ class BookExportService {
       _clearMissingContent();
       await _prefetchChapterTexts(bookFolderPath, chapters);
 
-      final extension = format == ExportFormat.txt ? '.txt' : '.docx';
+      const extension = '.txt';
 
       // 查询分卷映射（volumeUuid -> volumeName）
       final volumeMap = <String, String>{};
@@ -968,7 +816,6 @@ class BookExportService {
           bookFolderPath: bookFolderPath,
           exportDir: exportDir,
           extension: extension,
-          format: format,
           onProgress: onProgress,
         );
       }
@@ -983,7 +830,6 @@ class BookExportService {
           bookFolderPath: bookFolderPath,
           exportDir: exportDir,
           extension: extension,
-          format: format,
           onProgress: onProgress,
         );
       } else {
@@ -996,7 +842,6 @@ class BookExportService {
           bookFolderPath: bookFolderPath,
           exportDir: exportDir,
           extension: extension,
-          format: format,
           onProgress: onProgress,
         );
       }
@@ -1018,7 +863,6 @@ class BookExportService {
     required String bookFolderPath,
     required String exportDir,
     required String extension,
-    required ExportFormat format,
     ExportProgressCallback? onProgress,
   }) async {
     onProgress?.call(0, 1, '正在导出: ${chapter.title}');
@@ -1033,18 +877,7 @@ class BookExportService {
     );
     final filePath = p.join(exportDir, fileName);
 
-    if (format == ExportFormat.txt) {
-      await _writeTextAtomically(filePath, content);
-    } else {
-      final docx = DocxBuilder();
-      docx.addHeading(chapter.title, level: 3);
-      if (content.isNotEmpty) {
-        for (final line in content.split('\n')) {
-          docx.addParagraph(line);
-        }
-      }
-      await docx.save(filePath);
-    }
+    await _writeTextAtomically(filePath, content);
 
     onProgress?.call(1, 1, '导出完成');
 
@@ -1065,7 +898,6 @@ class BookExportService {
     required String bookFolderPath,
     required String exportDir,
     required String extension,
-    required ExportFormat format,
     ExportProgressCallback? onProgress,
   }) async {
     onProgress?.call(0, chapters.length, '正在准备导出...');
@@ -1079,92 +911,49 @@ class BookExportService {
     );
     final filePath = p.join(exportDir, fileName);
 
-    if (format == ExportFormat.txt) {
-      final buffer = StringBuffer();
-      // 如果有分卷名称，写入分卷标题
-      if (volumeName != null && volumeName.isNotEmpty) {
-        buffer.writeln('【$volumeName】');
-        buffer.writeln();
-      }
-
-      // 记录当前分卷，用于在分卷切换时插入分卷标题
-      String currentVolumeUuid = '';
-      bool hasUnvolumeHeader = false;
-
-      for (int i = 0; i < sortedChapters.length; i++) {
-        final chapter = sortedChapters[i];
-
-        // 分卷切换时插入分卷标题
-        if (volumeName == null && chapter.volumeUuid.isNotEmpty && chapter.volumeUuid != currentVolumeUuid) {
-          currentVolumeUuid = chapter.volumeUuid;
-          final vName = _resolveVolumeTitle(volumeMap[chapter.volumeUuid]);
-          if (vName.isNotEmpty) {
-            buffer.writeln();
-            buffer.writeln('【$vName】');
-            buffer.writeln();
-          }
-        } else if (volumeName == null && chapter.volumeUuid.isEmpty && !hasUnvolumeHeader) {
-          hasUnvolumeHeader = true;
-          buffer.writeln();
-          buffer.writeln('【未分卷】');
-          buffer.writeln();
-        }
-
-        buffer.writeln(chapter.title);
-        buffer.writeln();
-
-        final content = await _readChapterContent(bookFolderPath, chapter.filePath);
-        if (content.isNotEmpty) {
-          buffer.writeln(content);
-          buffer.writeln();
-        }
-
-        onProgress?.call(i + 1, sortedChapters.length, '正在导出: ${chapter.title}');
-      }
-
-      await _writeTextAtomically(filePath, buffer.toString());
-    } else {
-      final docx = DocxBuilder();
-      // 如果有分卷名称，写入分卷标题
-      if (volumeName != null && volumeName.isNotEmpty) {
-        docx.addHeading(volumeName, level: 2);
-        docx.addEmptyParagraph();
-      }
-
-      // 记录当前分卷，用于在分卷切换时插入分卷标题
-      String currentVolumeUuid = '';
-      bool hasUnvolumeHeader = false;
-
-      for (int i = 0; i < sortedChapters.length; i++) {
-        final chapter = sortedChapters[i];
-
-        // 分卷切换时插入分卷标题
-        if (volumeName == null && chapter.volumeUuid.isNotEmpty && chapter.volumeUuid != currentVolumeUuid) {
-          currentVolumeUuid = chapter.volumeUuid;
-          final vName = _resolveVolumeTitle(volumeMap[chapter.volumeUuid]);
-          if (vName.isNotEmpty) {
-            docx.addHeading(vName, level: 2);
-          }
-        } else if (volumeName == null && chapter.volumeUuid.isEmpty && !hasUnvolumeHeader) {
-          hasUnvolumeHeader = true;
-          docx.addHeading('未分卷', level: 2);
-        }
-
-        docx.addHeading(chapter.title, level: 3);
-
-        final content = await _readChapterContent(bookFolderPath, chapter.filePath);
-        if (content.isNotEmpty) {
-          for (final line in content.split('\n')) {
-            docx.addParagraph(line);
-          }
-        }
-        docx.addEmptyParagraph();
-
-        onProgress?.call(i + 1, chapters.length, '正在导出: ${chapter.title}');
-      }
-
-      await docx.save(filePath);
+    final buffer = StringBuffer();
+    // 如果有分卷名称，写入分卷标题
+    if (volumeName != null && volumeName.isNotEmpty) {
+      buffer.writeln('【$volumeName】');
+      buffer.writeln();
     }
+
+    // 记录当前分卷，用于在分卷切换时插入分卷标题
+    String currentVolumeUuid = '';
+    bool hasUnvolumeHeader = false;
+
+    for (int i = 0; i < sortedChapters.length; i++) {
+      final chapter = sortedChapters[i];
+
+      // 分卷切换时插入分卷标题
+      if (volumeName == null && chapter.volumeUuid.isNotEmpty && chapter.volumeUuid != currentVolumeUuid) {
+        currentVolumeUuid = chapter.volumeUuid;
+        final vName = _resolveVolumeTitle(volumeMap[chapter.volumeUuid]);
+        if (vName.isNotEmpty) {
+          buffer.writeln();
+          buffer.writeln('【$vName】');
+          buffer.writeln();
+        }
+      } else if (volumeName == null && chapter.volumeUuid.isEmpty && !hasUnvolumeHeader) {
+        hasUnvolumeHeader = true;
+        buffer.writeln();
+        buffer.writeln('【未分卷】');
+        buffer.writeln();
+      }
+
+      buffer.writeln(chapter.title);
+      buffer.writeln();
+
+      final content = await _readChapterContent(bookFolderPath, chapter.filePath);
+      if (content.isNotEmpty) {
+        buffer.writeln(content);
+        buffer.writeln();
+      }
+
+      onProgress?.call(i + 1, sortedChapters.length, '正在导出: ${chapter.title}');
+    }
+
+    await _writeTextAtomically(filePath, buffer.toString());
 
     return ExportResult(
       success: true,
@@ -1183,7 +972,6 @@ class BookExportService {
     required String bookFolderPath,
     required String exportDir,
     required String extension,
-    required ExportFormat format,
     ExportProgressCallback? onProgress,
   }) async {
     onProgress?.call(0, chapters.length, '正在准备导出...');
@@ -1228,18 +1016,7 @@ class BookExportService {
       );
       final filePath = p.join(chapterDir, fileName);
 
-      if (format == ExportFormat.txt) {
-        await _writeTextAtomically(filePath, content);
-      } else {
-        final docx = DocxBuilder();
-        docx.addHeading(chapter.title, level: 3);
-        if (content.isNotEmpty) {
-          for (final line in content.split('\n')) {
-            docx.addParagraph(line);
-          }
-        }
-        await docx.save(filePath);
-      }
+      await _writeTextAtomically(filePath, content);
 
       onProgress?.call(i + 1, chapters.length, '正在导出: ${chapter.title}');
     }
@@ -1329,15 +1106,13 @@ class BookExportService {
   /// [bookTitle] 书籍标题，用于定位数据文件夹和命名
   /// [groupName] 分组名称（分组导出时使用）
   /// [exportDir] 导出目标目录
-  /// [format] 导出格式
-  /// [mergeIntoOneFile] 是否合并为一个文件导出
+    /// [mergeIntoOneFile] 是否合并为一个文件导出
   /// [onProgress] 进度回调
   Future<ExportResult> exportSettings({
     required List<SettingItemModel> settingItems,
     required String bookTitle,
     String? groupName,
     required String exportDir,
-    required ExportFormat format,
     required bool mergeIntoOneFile,
     ExportProgressCallback? onProgress,
   }) async {
@@ -1353,7 +1128,7 @@ class BookExportService {
       final worksPath = await AppPaths.instance.getBooksPath();
       final bookFolderPath = '$worksPath${Platform.pathSeparator}$bookTitle';
 
-      final extension = format == ExportFormat.txt ? '.txt' : '.docx';
+      const extension = '.txt';
 
       _clearMissingContent();
 
@@ -1375,7 +1150,6 @@ class BookExportService {
           bookFolderPath: bookFolderPath,
           exportDir: exportDir,
           extension: extension,
-          format: format,
           onProgress: onProgress,
         );
       }
@@ -1390,7 +1164,6 @@ class BookExportService {
           bookFolderPath: bookFolderPath,
           exportDir: exportDir,
           extension: extension,
-          format: format,
           onProgress: onProgress,
         );
       } else {
@@ -1403,7 +1176,6 @@ class BookExportService {
           bookFolderPath: bookFolderPath,
           exportDir: exportDir,
           extension: extension,
-          format: format,
           onProgress: onProgress,
         );
       }
@@ -1422,7 +1194,6 @@ class BookExportService {
     required String bookFolderPath,
     required String exportDir,
     required String extension,
-    required ExportFormat format,
     ExportProgressCallback? onProgress,
   }) async {
     onProgress?.call(0, 1, '正在导出: ${settingItem.title}');
@@ -1435,18 +1206,7 @@ class BookExportService {
     );
     final filePath = p.join(exportDir, fileName);
 
-    if (format == ExportFormat.txt) {
-      await _writeTextAtomically(filePath, content);
-    } else {
-      final docx = DocxBuilder();
-      docx.addHeading(settingItem.title, level: 3);
-      if (content.isNotEmpty) {
-        for (final line in content.split('\n')) {
-          docx.addParagraph(line);
-        }
-      }
-      await docx.save(filePath);
-    }
+    await _writeTextAtomically(filePath, content);
 
     // 伴生文件必须跟最终文件名同基名：设定项标题清洗后可能重名，正文靠
     // 「 (n)」后缀区分，伴生文件若仍用清洗后的标题，同名的几个设定项会写到
@@ -1477,7 +1237,6 @@ class BookExportService {
     required String bookFolderPath,
     required String exportDir,
     required String extension,
-    required ExportFormat format,
     ExportProgressCallback? onProgress,
   }) async {
     onProgress?.call(0, settingItems.length, '正在准备导出...');
@@ -1492,88 +1251,48 @@ class BookExportService {
       _resolveUniqueFileNameSync(exportDir, mergedBaseName + extension),
     );
 
-    if (format == ExportFormat.txt) {
-      final buffer = StringBuffer();
-      // 如果有分组名称，写入分组标题
-      if (groupName != null && groupName.isNotEmpty) {
-        buffer.writeln('【$groupName】');
-        buffer.writeln();
-      }
-
-      String currentGroupUuid = '';
-      bool hasUngroupHeader = false;
-
-      for (int i = 0; i < sortedSettings.length; i++) {
-        final item = sortedSettings[i];
-
-        // 分组切换时插入分组标题
-        if (groupName == null && item.groupUuid.isNotEmpty && item.groupUuid != currentGroupUuid) {
-          currentGroupUuid = item.groupUuid;
-          final gName = _resolveGroupTitle(groupMap[item.groupUuid]);
-          if (gName.isNotEmpty) {
-            buffer.writeln();
-            buffer.writeln('【$gName】');
-            buffer.writeln();
-          }
-        } else if (groupName == null && item.groupUuid.isEmpty && !hasUngroupHeader) {
-          hasUngroupHeader = true;
-          buffer.writeln();
-          buffer.writeln('【未分组】');
-          buffer.writeln();
-        }
-
-        buffer.writeln(item.title);
-        buffer.writeln();
-
-        final content = await _readSettingContent(bookFolderPath, item.filePath);
-        if (content.isNotEmpty) {
-          buffer.writeln(content);
-          buffer.writeln();
-        }
-
-        onProgress?.call(i + 1, sortedSettings.length, '正在导出: ${item.title}');
-      }
-
-      await _writeTextAtomically(filePath, buffer.toString());
-    } else {
-      final docx = DocxBuilder();
-      if (groupName != null && groupName.isNotEmpty) {
-        docx.addHeading(groupName, level: 2);
-        docx.addEmptyParagraph();
-      }
-
-      String currentGroupUuid = '';
-      bool hasUngroupHeader = false;
-
-      for (int i = 0; i < sortedSettings.length; i++) {
-        final item = sortedSettings[i];
-
-        if (groupName == null && item.groupUuid.isNotEmpty && item.groupUuid != currentGroupUuid) {
-          currentGroupUuid = item.groupUuid;
-          final gName = _resolveGroupTitle(groupMap[item.groupUuid]);
-          if (gName.isNotEmpty) {
-            docx.addHeading(gName, level: 2);
-          }
-        } else if (groupName == null && item.groupUuid.isEmpty && !hasUngroupHeader) {
-          hasUngroupHeader = true;
-          docx.addHeading('未分组', level: 2);
-        }
-
-        docx.addHeading(item.title, level: 3);
-
-        final content = await _readSettingContent(bookFolderPath, item.filePath);
-        if (content.isNotEmpty) {
-          for (final line in content.split('\n')) {
-            docx.addParagraph(line);
-          }
-        }
-        docx.addEmptyParagraph();
-
-        onProgress?.call(i + 1, settingItems.length, '正在导出: ${item.title}');
-      }
-
-      await docx.save(filePath);
+    final buffer = StringBuffer();
+    // 如果有分组名称，写入分组标题
+    if (groupName != null && groupName.isNotEmpty) {
+      buffer.writeln('【$groupName】');
+      buffer.writeln();
     }
+
+    String currentGroupUuid = '';
+    bool hasUngroupHeader = false;
+
+    for (int i = 0; i < sortedSettings.length; i++) {
+      final item = sortedSettings[i];
+
+      // 分组切换时插入分组标题
+      if (groupName == null && item.groupUuid.isNotEmpty && item.groupUuid != currentGroupUuid) {
+        currentGroupUuid = item.groupUuid;
+        final gName = _resolveGroupTitle(groupMap[item.groupUuid]);
+        if (gName.isNotEmpty) {
+          buffer.writeln();
+          buffer.writeln('【$gName】');
+          buffer.writeln();
+        }
+      } else if (groupName == null && item.groupUuid.isEmpty && !hasUngroupHeader) {
+        hasUngroupHeader = true;
+        buffer.writeln();
+        buffer.writeln('【未分组】');
+        buffer.writeln();
+      }
+
+      buffer.writeln(item.title);
+      buffer.writeln();
+
+      final content = await _readSettingContent(bookFolderPath, item.filePath);
+      if (content.isNotEmpty) {
+        buffer.writeln(content);
+        buffer.writeln();
+      }
+
+      onProgress?.call(i + 1, sortedSettings.length, '正在导出: ${item.title}');
+    }
+
+    await _writeTextAtomically(filePath, buffer.toString());
 
     // 合并导出没有单个正文文件，伴生文件统一归档到附件目录
     await _exportMergedSettingCompanions(
@@ -1599,7 +1318,6 @@ class BookExportService {
     required String bookFolderPath,
     required String exportDir,
     required String extension,
-    required ExportFormat format,
     ExportProgressCallback? onProgress,
   }) async {
     onProgress?.call(0, settingItems.length, '正在准备导出...');
@@ -1641,18 +1359,7 @@ class BookExportService {
       );
       final filePath = p.join(settingDir, fileName);
 
-      if (format == ExportFormat.txt) {
-        await _writeTextAtomically(filePath, content);
-      } else {
-        final docx = DocxBuilder();
-        docx.addHeading(item.title, level: 3);
-        if (content.isNotEmpty) {
-          for (final line in content.split('\n')) {
-            docx.addParagraph(line);
-          }
-        }
-        await docx.save(filePath);
-      }
+      await _writeTextAtomically(filePath, content);
 
       // 伴生文件必须跟最终文件名同基名：设定项标题清洗后可能重名，正文靠
       // 「 (n)」后缀区分，伴生文件若仍用清洗后的标题，同名的几个设定项会写到

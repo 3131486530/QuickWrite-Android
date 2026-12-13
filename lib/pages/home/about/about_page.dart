@@ -73,7 +73,6 @@ class AboutPage extends StatelessWidget {
     (name: 'shared_preferences', license: 'BSD-3-Clause'),
     (name: 'uuid', license: 'MIT'),
     (name: 'file_picker', license: 'MIT'),
-    (name: 'docx_to_text', license: 'MIT'),
     (name: 'path', license: 'BSD-3-Clause'),
     (name: 'archive', license: 'MIT'),
     (name: 'flutter_colorpicker', license: 'MIT'),

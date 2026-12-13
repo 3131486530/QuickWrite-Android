@@ -94,7 +94,7 @@ class _ImportBookDialogContentState extends State<_ImportBookDialogContent> {
     try {
       final result = await FilePicker.pickFile(
         type: FileType.custom,
-        allowedExtensions: ['txt', 'docx'],
+        allowedExtensions: ['txt'],
       );
 
       // 选择器可能返回空列表，取 single 会抛 StateError，这里显式判空
@@ -423,12 +423,12 @@ class _ImportBookDialogContentState extends State<_ImportBookDialogContent> {
     required String? displayLocation,
   }) {
     final label = isFileMode ? '选择文件' : '选择文件夹';
-    final hint = isFileMode ? '点击选择 txt 或 docx 文件' : '点击选择书籍文件夹';
+    final hint = isFileMode ? '点击选择 txt 文件' : '点击选择书籍文件夹';
     final selectedIcon = isFileMode ? Icons.insert_drive_file : Icons.folder;
     final unselectedIcon = isFileMode ? Icons.upload_file_outlined : Icons.folder_outlined;
     final description = isFileMode
-        ? '支持 txt 和 docx 格式，文件大小建议不超过 20MB'
-        : '文件夹名称将作为书名，子目录作为分卷，txt/docx 文件作为章节';
+        ? '支持 txt 格式，文件大小建议不超过 20MB'
+        : '文件夹名称将作为书名，子目录作为分卷，txt 文件作为章节';
     final onTap = isFileMode ? _pickFile : _pickFolder;
     final hasSelection = displayName != null;
 

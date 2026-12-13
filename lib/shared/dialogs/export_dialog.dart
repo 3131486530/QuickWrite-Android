@@ -134,8 +134,6 @@ class _ExportDialogContent extends StatefulWidget {
 class _ExportDialogContentState extends State<_ExportDialogContent> {
   // 是否合并为一个文件导出
   bool _mergeIntoOneFile = false;
-  // 导出格式：0 = txt, 1 = docx
-  int _formatIndex = 0;
   // 导出目录
   String? _exportDir;
   // 移动端导出中转目录（导出内容先落盘于此，最终经系统保存框写入公共存储）
@@ -152,9 +150,6 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
   bool _cancelRequested = false;
   // 是否处于可中断的打包阶段（移动端打包 zip / 读取待保存文件）
   bool _canCancelSave = false;
-
-  /// 当前选中的导出格式
-  ExportFormat get _exportFormat => _formatIndex == 0 ? ExportFormat.txt : ExportFormat.docx;
 
   /// 是否为单章导出（不显示导出方式选项）
   bool get _isSingleChapter => widget.mode == ExportMode.chapter && (widget.chapters?.length ?? 0) == 1;
@@ -361,7 +356,6 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       final result = await exportService.exportBook(
         book: book,
         exportDir: _exportDir!,
-        format: _exportFormat,
         mergeIntoOneFile: _mergeIntoOneFile,
         onProgress: (current, total, status) {
           // 已请求中断时不再覆盖成"正在导出"，让"正在停止导出"提示留在界面上
@@ -410,7 +404,6 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       bookTitle: bookTitle,
       volumeName: widget.volumeName,
       exportDir: _exportDir!,
-      format: _exportFormat,
       mergeIntoOneFile: _isSingleChapter ? true : _mergeIntoOneFile,
       onProgress: (current, total, status) {
         if (mounted) {
@@ -446,7 +439,6 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
       bookTitle: bookTitle,
       groupName: widget.groupName,
       exportDir: _exportDir!,
-      format: _exportFormat,
       mergeIntoOneFile: _isSingleSetting ? true : _mergeIntoOneFile,
       onProgress: (current, total, status) {
         if (mounted) {
@@ -528,8 +520,6 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
                 // 导出信息
                 _buildInfoSection(colorScheme),
                 const SizedBox(height: 20),
-                // 导出格式选择
-                _buildFormatSelector(colorScheme),
                 // 导出方式选项（单条导出时不显示）
                 if (!_isSingleItem) ...[const SizedBox(height: 20), _buildMergeOption(colorScheme)],
                 // 导出目录选择（移动端经系统保存框选定位置，无需预先选择）
@@ -596,110 +586,6 @@ class _ExportDialogContentState extends State<_ExportDialogContent> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  /// 构建导出格式选择
-  Widget _buildFormatSelector(ColorScheme colorScheme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('导出格式', style: context.titleSmall?.copyWith(color: colorScheme.onSurface.withValues(alpha: 0.7))),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            // TXT 选项
-            Expanded(
-              child: _buildFormatOption(
-                colorScheme: colorScheme,
-                icon: Icons.description_outlined,
-                label: 'TXT',
-                description: '纯文本格式',
-                isSelected: _formatIndex == 0,
-                onTap: () => setState(() => _formatIndex = 0),
-              ),
-            ),
-            const SizedBox(width: 12),
-            // DOCX 选项
-            Expanded(
-              child: _buildFormatOption(
-                colorScheme: colorScheme,
-                icon: Icons.article_outlined,
-                label: 'DOCX',
-                description: '文档格式',
-                isSelected: _formatIndex == 1,
-                onTap: () => setState(() => _formatIndex = 1),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  /// 构建单个格式选项
-  Widget _buildFormatOption({
-    required ColorScheme colorScheme,
-    required IconData icon,
-    required String label,
-    required String description,
-    required bool isSelected,
-    required VoidCallback? onTap,
-    bool disabled = false,
-  }) {
-    return InkWell(
-      onTap: disabled ? null : onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? colorScheme.primaryContainer.withValues(alpha: 0.5)
-              : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isSelected ? colorScheme.primary.withValues(alpha: 0.5) : colorScheme.outline.withValues(alpha: 0.2),
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              size: 20,
-              color: disabled
-                  ? colorScheme.onSurface.withValues(alpha: 0.3)
-                  : isSelected
-                  ? colorScheme.primary
-                  : colorScheme.onSurface.withValues(alpha: 0.7),
-            ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: context.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: disabled
-                        ? colorScheme.onSurface.withValues(alpha: 0.3)
-                        : isSelected
-                        ? colorScheme.primary
-                        : colorScheme.onSurface,
-                  ),
-                ),
-                Text(
-                  description,
-                  style: context.bodySmall?.copyWith(
-                    color: disabled
-                        ? colorScheme.onSurface.withValues(alpha: 0.2)
-                        : colorScheme.onSurface.withValues(alpha: 0.5),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }

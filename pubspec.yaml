@@ -46,9 +46,8 @@ dependencies:
   flutter_tts: ^4.2.5  # 阅读模式听书：调用系统 TTS 引擎朗读章节正文
   uuid: ^4.7.0  # 生成UUID
   file_picker: ^13.6.1   # 文件选择器
-  docx_to_text: ^1.0.1  # 用于将docx文件转换为文本
   path: ^1.9.1  # 路径处理工具
-  archive: ^3.6.1  # 用于构建docx文件（ZIP打包）
+  archive: ^4.7.1  # 用于 zip 打包（章节归档与导出保存）
   flutter_colorpicker: ^1.1.0  # 颜色选择器
   webdav_client: ^1.2.2  # 用于 WebDAV 云同步
   flutter_secure_storage: ^11.2.0  # 用于安全存储云同步密码

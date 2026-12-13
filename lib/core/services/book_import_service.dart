@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
-import 'package:docx_to_text/docx_to_text.dart';
 import 'package:flutter/material.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/models/chapter.dart';
@@ -66,7 +65,7 @@ class ImportResult {
 /// 书籍导入服务
 /// 
 /// 负责处理书籍导入的核心逻辑：
-/// - 读取 txt/docx 文件
+/// - 读取 txt 文件
 /// - 解析文本内容，识别章节和分卷
 /// - 创建书籍目录结构
 /// - 保存章节文件
@@ -96,7 +95,7 @@ class BookImportService {
   
   /// 导入单本书籍
   /// 
-  /// [filePath] 文件路径（txt 或 docx）
+  /// [filePath] 文件路径（txt）
   /// [bookTitle] 书名（可选，默认使用文件名）
   /// [onProgress] 进度回调
   Future<ImportResult> importBook({
@@ -292,20 +291,10 @@ class BookImportService {
     // 无可用的字符集解码能力时退回 UTF-8 容错解码，至少保留能识别的内容
     return utf8.decode(bytes, allowMalformed: true);
   }
-  
-  /// 解码 docx 文件字节内容
-  String _decodeDocxBytes(Uint8List bytes) {
-    try {
-      return docxToText(bytes, handleNumbering: true);
-    } catch (e) {
-      debugPrint('解析 docx 文件失败: $e');
-      return '';
-    }
-  }
-  
+
   /// 书名清洗：书名同时被用作书籍目录名
   ///
-  /// 导入的书名来自 TXT/DOCX 文件名或外部传入的自定义书名，长度不可控、
+  /// 导入的书名来自 TXT 文件名或外部传入的自定义书名，长度不可控、
   /// 可能带 Windows 保留字符。不处理会直接踩两个坑：超长书名让章节文件名
   /// 超出文件系统上限导致写盘失败；含保留字符的目录名在跨端或坚果云同步后
   /// 变成非法路径。规则与新建书籍入口保持一致
@@ -364,7 +353,7 @@ class BookImportService {
   }) async {
     final chaptersPath = '$bookFolderPath${Platform.pathSeparator}chapters';
 
-    // 落盘前清掉裸控制字符（分页符等），避免写进正文后导出 DOCX 变成非法 XML
+    // 落盘前清掉裸控制字符（分页符等），避免写进正文后出现不可见字符
     final String safeContent = _sanitizeControlChars(content);
 
     // 标题可能为空或整串都是非法字符，兜底一个可读名字，避免生成隐藏文件
@@ -525,9 +514,8 @@ class BookImportService {
 
   /// 剔除正文中的裸控制字符，只保留换行、回车与制表符
   ///
-  /// 导入的 txt 常带分页符（\x0C）与其它控制字符，这些字符既不可见，
-  /// 又会让后续导出的 DOCX 变成非法 XML（Word 打开即报文件损坏），
-  /// 因此统一在落盘前清掉
+  /// 导入的 txt 常带分页符（\x0C）与其它控制字符，这些字符不可见，
+  /// 会污染正文与字数统计，因此统一在落盘前清掉
   String _sanitizeControlChars(String text) {
     if (text.isEmpty) return text;
     return text.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '');
@@ -542,7 +530,7 @@ class BookImportService {
   /// 文件夹结构规则：
   /// - 选择的文件夹名称作为书名
   /// - 子目录作为分卷（目录名作为分卷名）
-  /// - txt/docx 文件作为章节（文件名作为章节名）
+  /// - txt 文件作为章节（文件名作为章节名）
   Future<ImportResult> importFromFolder({
     required ImportFolderSource source,
     String? bookTitle,
@@ -561,7 +549,7 @@ class BookImportService {
       if (scanResult.isEmpty) {
         return ImportResult(
           success: false,
-          errorMessage: '未找到有效的章节文件（txt/docx）',
+          errorMessage: '未找到有效的章节文件（txt）',
         );
       }
 
@@ -650,11 +638,11 @@ class BookImportService {
 
     final fileName = file.path.split(Platform.pathSeparator).last;
     final extension = fileName.split('.').last.toLowerCase();
-    if (extension != 'txt' && extension != 'docx') {
+    if (extension != 'txt') {
       return (
         error: ImportResult(
           success: false,
-          errorMessage: '不支持的文件格式，仅支持 txt 和 docx',
+          errorMessage: '不支持的文件格式，仅支持 txt',
         ),
         title: null,
         parseResult: null,
@@ -675,10 +663,10 @@ class BookImportService {
       );
     }
 
-    // txt 走流式解码，docx 需要整包解析
-    final rawContent = extension == 'docx'
-        ? _decodeDocxBytes(await file.readAsBytes())
-        : await _readTxtFileStreaming(file, onProgress: onProgress);
+    final rawContent = await _readTxtFileStreaming(
+      file,
+      onProgress: onProgress,
+    );
     // 记事本保存的 UTF-8 txt 普遍带 BOM（U+FEFF）。它不是 Unicode 空白，
     // String.trim() 去不掉，会让首行的「第一章」匹配不上标题正则，第一章
     // 于是被当成前言并入后面的章节；统一剥掉，落盘正文也不再带这个不可见字符
@@ -837,9 +825,7 @@ class BookImportService {
       // 单个文件解析失败只跳过该文件，不能让整本导入中断
       String content;
       try {
-        content = fileInfo.extension == 'docx'
-            ? _decodeDocxBytes(bytes)
-            : await _decodeTxtBytes(bytes);
+        content = await _decodeTxtBytes(bytes);
       } catch (e) {
         debugPrint('解析章节文件失败: ${fileInfo.chapterTitle}, 错误: $e');
         skippedFiles.add('${fileInfo.chapterTitle}（解析失败）');

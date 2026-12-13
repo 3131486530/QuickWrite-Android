@@ -174,12 +174,12 @@ class SafFolderSource implements ImportFolderSource {
   }
 }
 
-/// 是否是需要导入的章节文件（跳过隐藏文件与非 txt/docx 文件）
+/// 是否是需要导入的章节文件（跳过隐藏文件与非 txt 文件）
 bool _isImportableFile(String fileName) {
   if (fileName.startsWith('.')) return false;
 
   final extension = fileName.split('.').last.toLowerCase();
-  return extension == 'txt' || extension == 'docx';
+  return extension == 'txt';
 }
 
 /// 按分卷顺序整理待导入文件
