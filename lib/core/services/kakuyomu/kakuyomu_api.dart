@@ -48,18 +48,30 @@ class KakuyomuApi {
 
   /// 读取列表页数据
   ///
-  /// [keyword] 为空时站点返回周排行榜，否则返回搜索结果。
-  Future<KakuyomuFeedPage> fetchWorks({String keyword = '', int page = 1}) {
+  /// [keyword] 为空时走站点的排行榜，题材、周期与篇幅分别由 [genre]、[period]、
+  /// [length] 决定；有关键词时走搜索结果，排序由 [order] 决定。
+  /// 站点把题材和周期放在路径里（/rankings/{题材}/{周期}），不是查询参数。
+  Future<KakuyomuFeedPage> fetchWorks({
+    String keyword = '',
+    int page = 1,
+    KakuyomuRankingGenre genre = KakuyomuRankingGenre.all,
+    KakuyomuRankingPeriod period = KakuyomuRankingPeriod.weekly,
+    KakuyomuRankingLength length = KakuyomuRankingLength.long,
+    KakuyomuSearchOrder order = KakuyomuSearchOrder.relevance,
+  }) {
     return _guard<KakuyomuFeedPage>(() async {
       final Map<String, dynamic> query = <String, dynamic>{'page': page};
       final String trimmed = keyword.trim();
       final String path;
       if (trimmed.isEmpty) {
-        path = '/rankings/all/weekly';
-        query['work_variation'] = 'long';
+        path = '/rankings/' + genre.value + '/' + period.value;
+        query['work_variation'] = length.value;
       } else {
         path = '/search';
         query['q'] = trimmed;
+        if (order.value.isNotEmpty) {
+          query['order'] = order.value;
+        }
       }
       final String html = await _getText(path, query: query);
       final List<KakuyomuWorkSummary> works = KakuyomuParser.parseWorkList(html);
@@ -83,6 +95,7 @@ class KakuyomuApi {
       ' id title catchphrase introduction genre serialStatus'
       ' publicEpisodeCount totalCharacterCount lastEpisodePublishedAt'
       ' author { activityName name }'
+      ' tagLabels'
       ' tableOfContents { episodeUnions { __typename ... on Episode { id title publishedAt } } }'
       ' } }';
 
@@ -110,6 +123,7 @@ class KakuyomuApi {
         characterCount: _number(work['totalCharacterCount']),
         updatedAt: _date(work['lastEpisodePublishedAt']),
         episodes: _episodesOf(work['tableOfContents']),
+        tags: _labelsOf(work['tagLabels']),
       );
     });
   }
@@ -208,6 +222,21 @@ class KakuyomuApi {
       return null;
     }
     return DateTime.tryParse(text)?.toLocal();
+  }
+
+  /// 标签数组：站点返回的标签是纯字符串列表，去空后按原顺序保留
+  List<String> _labelsOf(Object? labels) {
+    if (labels is! List) {
+      return <String>[];
+    }
+    final List<String> result = <String>[];
+    for (final Object? label in labels) {
+      final String? text = _text(label);
+      if (text != null) {
+        result.add(text);
+      }
+    }
+    return result;
   }
 
   List<KakuyomuEpisode> _episodesOf(Object? tableOfContents) {

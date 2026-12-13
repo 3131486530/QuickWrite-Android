@@ -115,6 +115,7 @@ class KakuyomuWorkDetail {
     required this.episodeCount,
     required this.characterCount,
     required this.episodes,
+    required this.tags,
     this.updatedAt,
   });
 
@@ -128,6 +129,9 @@ class KakuyomuWorkDetail {
   final int episodeCount;
   final int characterCount;
   final List<KakuyomuEpisode> episodes;
+
+  /// 作品标签，站点给的原文标签（日文），数量不定，可能为空
+  final List<String> tags;
   final DateTime? updatedAt;
 }
 
@@ -154,4 +158,66 @@ class KakuyomuException implements Exception {
 
   @override
   String toString() => message;
+}
+
+/// 排行榜的统计周期，对应站点 /rankings/{题材}/{周期} 的路径段
+enum KakuyomuRankingPeriod {
+  daily('daily', '日間'),
+  weekly('weekly', '週間'),
+  monthly('monthly', '月間');
+
+  const KakuyomuRankingPeriod(this.value, this.label);
+
+  /// 站点路径段
+  final String value;
+
+  /// 界面文案
+  final String label;
+}
+
+/// 排行榜的题材，对应站点 /rankings/{题材}/{周期} 的路径段
+///
+/// 站点把题材放在路径里而不是查询参数，取值按站点实际可访问的路径收集。
+enum KakuyomuRankingGenre {
+  all('all', '総合'),
+  romance('romance', '恋愛'),
+  fantasy('fantasy', 'ファンタジー'),
+  drama('drama', 'ドラマ'),
+  mystery('mystery', 'ミステリー'),
+  horror('horror', 'ホラー'),
+  sf('sf', 'SF'),
+  action('action', 'アクション'),
+  loveStory('love_story', 'ラブストーリー'),
+  history('history', '歴史'),
+  nonfiction('nonfiction', 'ノンフィクション');
+
+  const KakuyomuRankingGenre(this.value, this.label);
+
+  final String value;
+  final String label;
+}
+
+/// 排行榜的作品篇幅，对应 work_variation 查询参数
+enum KakuyomuRankingLength {
+  long('long', '長編'),
+  short('short', '短編');
+
+  const KakuyomuRankingLength(this.value, this.label);
+
+  final String value;
+  final String label;
+}
+
+/// 搜索结果排序，对应搜索页的 order 查询参数
+///
+/// [relevance] 是站点的默认排序，不加 order 参数。
+enum KakuyomuSearchOrder {
+  relevance('', '相关度'),
+  newest('new', '新着'),
+  popular('popular', '人気');
+
+  const KakuyomuSearchOrder(this.value, this.label);
+
+  final String value;
+  final String label;
 }

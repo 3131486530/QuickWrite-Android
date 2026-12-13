@@ -173,6 +173,28 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
             const SizedBox(height: 12),
             Text(detail.introduction, style: context.bodyMedium),
           ],
+          if (detail.tags.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: detail.tags
+                  .map(
+                    (String tag) => Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        color: colorScheme.secondaryContainer,
+                      ),
+                      child: Text(
+                        tag,
+                        style: context.bodySmall?.copyWith(color: colorScheme.onSecondaryContainer),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ],
           const SizedBox(height: 16),
           Row(
             children: <Widget>[

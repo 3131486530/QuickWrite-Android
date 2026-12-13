@@ -24,6 +24,12 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
 
   String _keyword = '';
   int _page = 1;
+
+  /// 排行榜与搜索的筛选条件：切到哪一项就用哪一项重新拉第一页
+  KakuyomuRankingGenre _genre = KakuyomuRankingGenre.all;
+  KakuyomuRankingPeriod _period = KakuyomuRankingPeriod.weekly;
+  KakuyomuRankingLength _length = KakuyomuRankingLength.long;
+  KakuyomuSearchOrder _order = KakuyomuSearchOrder.relevance;
   bool _loading = false;
   bool _loadingMore = false;
   bool _hasNextPage = true;
@@ -52,6 +58,10 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
   }
 
   Future<void> _loadFirstPage() async {
+    // 换关键词或换筛选条件后回到顶部，避免沿用上一次的滚动位置
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -59,8 +69,14 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
       _hasNextPage = true;
     });
     try {
-      final KakuyomuFeedPage feed =
-          await KakuyomuApi.instance.fetchWorks(keyword: _keyword, page: 1);
+      final KakuyomuFeedPage feed = await KakuyomuApi.instance.fetchWorks(
+        keyword: _keyword,
+        page: 1,
+        genre: _genre,
+        period: _period,
+        length: _length,
+        order: _order,
+      );
       if (!mounted) return;
       setState(() {
         _works
@@ -84,8 +100,14 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
     if (_loading || _loadingMore || !_hasNextPage) return;
     setState(() => _loadingMore = true);
     try {
-      final KakuyomuFeedPage feed = await KakuyomuApi.instance
-          .fetchWorks(keyword: _keyword, page: _page + 1);
+      final KakuyomuFeedPage feed = await KakuyomuApi.instance.fetchWorks(
+        keyword: _keyword,
+        page: _page + 1,
+        genre: _genre,
+        period: _period,
+        length: _length,
+        order: _order,
+      );
       if (!mounted) return;
       setState(() {
         _page += 1;
@@ -149,6 +171,7 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
             controller: _searchController,
             textInputAction: TextInputAction.search,
             onSubmitted: _submitSearch,
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               hintText: '输入作品名或作者，留空看周榜',
               isDense: true,
@@ -161,7 +184,135 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
+          const SizedBox(height: 10),
+          _buildFilterBar(context),
         ],
+      ),
+    );
+  }
+
+  /// 筛选条：排行榜模式下列出周期 / 篇幅 / 题材，搜索模式下列出排序
+  ///
+  /// 站点的排行榜把题材写进路径，所以切换题材等于换一个页面，这里整条横向滚动，
+  /// 选中项用高亮区分，点已选项不做重复请求。
+  Widget _buildFilterBar(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool searching = _searchController.text.trim().isNotEmpty;
+    final List<Widget> chips = <Widget>[];
+    if (searching) {
+      for (final KakuyomuSearchOrder order in KakuyomuSearchOrder.values) {
+        chips.add(
+          _buildFilterChip(
+            context,
+            label: order.label,
+            selected: _order == order,
+            onTap: () {
+              if (_order == order) return;
+              setState(() => _order = order);
+              _loadFirstPage();
+            },
+          ),
+        );
+      }
+    } else {
+      for (final KakuyomuRankingPeriod period in KakuyomuRankingPeriod.values) {
+        chips.add(
+          _buildFilterChip(
+            context,
+            label: period.label,
+            selected: _period == period,
+            onTap: () {
+              if (_period == period) return;
+              setState(() => _period = period);
+              _loadFirstPage();
+            },
+          ),
+        );
+      }
+      chips.add(_buildFilterSeparator(colorScheme));
+      for (final KakuyomuRankingLength length in KakuyomuRankingLength.values) {
+        chips.add(
+          _buildFilterChip(
+            context,
+            label: length.label,
+            selected: _length == length,
+            onTap: () {
+              if (_length == length) return;
+              setState(() => _length = length);
+              _loadFirstPage();
+            },
+          ),
+        );
+      }
+      chips.add(_buildFilterSeparator(colorScheme));
+      for (final KakuyomuRankingGenre genre in KakuyomuRankingGenre.values) {
+        chips.add(
+          _buildFilterChip(
+            context,
+            label: genre.label,
+            selected: _genre == genre,
+            onTap: () {
+              if (_genre == genre) return;
+              setState(() => _genre = genre);
+              _loadFirstPage();
+            },
+          ),
+        );
+      }
+    }
+    return SizedBox(
+      height: 34,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: chips),
+      ),
+    );
+  }
+
+  Widget _buildFilterChip(
+    BuildContext context, {
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            color: selected ? colorScheme.secondaryContainer : null,
+            border: Border.all(
+              color: selected
+                  ? colorScheme.secondaryContainer
+                  : colorScheme.outline.withValues(alpha: 0.4),
+            ),
+          ),
+          child: Text(
+            label,
+            style: context.bodySmall?.copyWith(
+              color: selected ? colorScheme.onSecondaryContainer : colorScheme.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilterSeparator(ColorScheme colorScheme) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Center(
+        child: Container(
+          width: 1,
+          height: 16,
+          color: colorScheme.outline.withValues(alpha: 0.3),
+        ),
       ),
     );
   }
