@@ -47,16 +47,16 @@ class ImportFileEntry {
   String get extension => fileName.split('.').last.toLowerCase();
 
   /// 读取文件全部字节，读取失败返回 null
-  Future<Uint8List?> readBytes() => readBytes();
+  Future<Uint8List?> loadBytes() => readBytes();
 
   /// 文件大小（字节），来源不支持时返回 null
   ///
   /// 供上层在真正读取前判断是否需要跳过超大文件，避免整读后再丢弃
   Future<int?> size() async {
-    final sizeOf = sizeOf;
-    if (sizeOf == null) return null;
+    final reader = sizeOf;
+    if (reader == null) return null;
     try {
-      return await sizeOf();
+      return await reader();
     } catch (e) {
       debugPrint('读取文件大小失败: $fileName: $e');
       return null;

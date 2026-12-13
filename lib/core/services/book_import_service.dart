@@ -813,7 +813,7 @@ class BookImportService {
         skippedFiles.add('${fileInfo.chapterTitle}（文件过大）');
         continue;
       }
-      final bytes = await fileInfo.readBytes();
+      final bytes = await fileInfo.loadBytes();
       if (bytes == null) {
         skippedFiles.add('${fileInfo.chapterTitle}（读取失败）');
         continue;
