@@ -23,6 +23,11 @@ name: Build Android release
 # 具体生成与配置步骤见 docs/release-signing.md。
 on:
   workflow_dispatch:
+    inputs:
+      update_goldens:
+        description: '重新生成 golden 基准图（PNG 以 base64 输出到日志）'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -173,6 +178,22 @@ jobs:
         run: |
           flutter pub run build_runner build --build-filter="lib/core/data/app_database.g.dart"
           ls -l lib/core/data/app_database.g.dart
+
+      # golden 基准图与渲染环境强绑定，只能在 CI 固定环境下生成一次再随仓库提交。
+      # 这里给一个一次性入口：手动触发本 workflow 并勾选 update_goldens，
+      # 生成的 PNG 以 base64 打印到日志，由维护者取回提交；日常 push 不会走这一步。
+      - name: Update golden baselines
+        if: ${{ inputs.update_goldens == true }}
+        run: |
+          set -o pipefail
+          flutter test --update-goldens --dart-define=GOLDEN_UPDATE=true test/goldens
+          ls -l test/goldens/goldens || true
+          for f in test/goldens/goldens/*.png; do
+            echo "GOLDEN_BEGIN $(basename "$f")"
+            base64 -w0 "$f"
+            echo ""
+            echo "GOLDEN_END $(basename "$f")"
+          done
 
       # 打包前先跑单元测试：断言失败就不出包，避免把错误逻辑打进 apk
       - name: Run unit tests
