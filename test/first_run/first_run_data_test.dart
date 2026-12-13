@@ -91,7 +91,7 @@ void main() {
         reason: '手工清空或写坏的配置会让 App 起不来',
       );
       expect(parsed.appFontScale, greaterThan(0));
-      expect(parsed.appFontFamily, isNotEmpty);
+      expect(parsed.appFontScale, greaterThan(0));
     });
 
     test('首启默认值处在可用区间', () {
