@@ -147,6 +147,7 @@ class KakuyomuApi {
     payload['variables'] = variables;
     final Response<dynamic> response = await _dio.post<dynamic>(
       _graphqlPath,
+      data: payload,
     );
     final Object? decoded = jsonDecode(response.data?.toString() ?? '{}');
     if (decoded is! Map<String, dynamic>) {
