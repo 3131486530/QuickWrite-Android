@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 5.3.9900238+406
+version: 5.3.9900239+407
 environment:
   sdk: ^3.11.0
 
@@ -47,7 +47,7 @@ dependencies:
   file_picker: ^13.6.1   # 文件选择器
   path: ^1.9.1  # 路径处理工具
   archive: ^4.7.1  # 用于 zip 打包（章节归档与导出保存）
-  flutter_colorpicker: ^1.1.0  # 颜色选择器（上游已停更，实际代码取自 third_party 本地源码）
+  flex_color_picker: ^4.0.0  # 颜色选择器（上游依赖 material_ui/cupertino_ui 拆包版，源码 vendor 进 third_party 并改回 flutter/material）
   webdav_client_plus: ^3.0.1  # 用于 WebDAV 云同步（上游 1.2.2 已停更，改用维护中的 plus 版，源码 vendor 进 third_party）
   flutter_secure_storage: ^11.2.0  # 用于安全存储云同步密码
   crypto: ^3.0.8  # 用于计算文件哈希
@@ -78,9 +78,12 @@ dependency_overrides:
   # 源码 vendor 进仓库自行维护，并补上 close 与 rawRequest 两个桥接方法
   webdav_client_plus:
     path: third_party/webdav_client_plus
-  # flutter_colorpicker 上游停在 1.1.0（2024-05），纯 UI 组件 vendor 进仓库自行维护
-  flutter_colorpicker:
-    path: third_party/flutter_colorpicker
+  # flex_color_picker 4.0.0 与 flex_seed_scheme 5.0.1 原本依赖 material_ui/cupertino_ui 独立包，
+  # 与 Flutter 3.50.x 的 flutter/material 类型不互通，故 vendor 进仓库并把 import 改回 flutter/material
+  flex_color_picker:
+    path: third_party/flex_color_picker
+  flex_seed_scheme:
+    path: third_party/flex_seed_scheme
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

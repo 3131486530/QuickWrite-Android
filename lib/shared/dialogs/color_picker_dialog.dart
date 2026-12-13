@@ -1,6 +1,6 @@
+import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
@@ -25,7 +25,7 @@ class ColorPickerDialog {
     final String? selectedHex = await showDialogBase<String>(
       context: context,
       title: title,
-      subtitle: '输入十六进制色值或拖动色板选择颜色',
+      subtitle: '输入十六进制色值或点选色板颜色',
       titleIcon: Icons.palette_outlined,
       width: 360,
       // 高度随内容自适应，超出该高度时内容整体滚动
@@ -57,28 +57,55 @@ class _ColorPickerDialogContentState extends State<_ColorPickerDialogContent> {
   /// HEX 文本控制器（不含 # 号）
   late final TextEditingController _textController;
 
-  /// ColorPicker 追踪的当前颜色，文本框为空时作为兜底取值
-  String? _confirmedHex;
+  /// 色板当前选中的颜色，与文本框保持双向同步
+  late Color _currentColor;
+
+  /// 防止色板回写文本框时再次触发文本监听造成循环
+  bool _syncingText = false;
 
   @override
   void initState() {
     super.initState();
+    _currentColor = widget.initialColor;
     _textController = TextEditingController(text: ColorUtils.toHex(widget.initialColor).substring(1));
+    _textController.addListener(_onHexTextChanged);
   }
 
   @override
   void dispose() {
+    _textController.removeListener(_onHexTextChanged);
     _textController.dispose();
     super.dispose();
   }
 
+  /// 文本框中输入满 6 位十六进制色值时，同步刷新色板选中颜色
+  void _onHexTextChanged() {
+    if (_syncingText) return;
+    final String text = _textController.text;
+    if (text.length != 6) return;
+    final Color? parsed = ColorUtils.tryParseHex(text);
+    if (parsed == null || parsed == _currentColor) return;
+    setState(() => _currentColor = parsed);
+  }
+
+  /// 色板选色后回写文本框，保持两处显示一致
+  void _onPickerColorChanged(Color color) {
+    final String hex = ColorUtils.toHex(color).substring(1);
+    setState(() => _currentColor = color);
+    if (_textController.text.toUpperCase() == hex.toUpperCase()) return;
+    _syncingText = true;
+    _textController.text = hex;
+    _textController.selection = TextSelection.collapsed(offset: hex.length);
+    _syncingText = false;
+  }
+
   /// 确认选择并回传颜色
   ///
-  /// 优先使用文本框中的值，其次使用 ColorPicker 追踪的最终颜色
+  /// 优先使用文本框中的值，其次使用色板追踪的最终颜色
   void _confirm() {
     final String hex = _textController.text.isNotEmpty
         ? '#${_textController.text}'
-        : (_confirmedHex ?? ColorUtils.toHex(widget.initialColor));
+        : ColorUtils.toHex(_currentColor);
     Navigator.of(context).pop(hex);
   }
 
@@ -91,24 +118,32 @@ class _ColorPickerDialogContentState extends State<_ColorPickerDialogContent> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // hexInputController 让 ColorPicker 内部自动管理颜色与文本框的双向同步
-          // onColorChanged 仅用于追踪当前选中颜色，不触发外部重建
+          // 色板：Material 主色板 + HSV 色轮，关闭透明度（本应用只存 #RRGGBB）
+          // onColorChanged 同步刷新对话框内的当前颜色并回写文本框
           ColorPicker(
-            pickerColor: widget.initialColor,
-            onColorChanged: (color) {
-              _confirmedHex = ColorUtils.toHex(color);
+            color: _currentColor,
+            onColorChanged: _onPickerColorChanged,
+            pickersEnabled: const <ColorPickerType, bool>{
+              ColorPickerType.primary: true,
+              ColorPickerType.accent: false,
+              ColorPickerType.wheel: true,
             },
-            hexInputController: _textController,
-            pickerAreaHeightPercent: 0.8,
-            colorPickerWidth: 300,
-            enableAlpha: false,
-            displayThumbColor: true,
-            paletteType: PaletteType.hsvWithHue,
-            labelTypes: const [],
-            portraitOnly: true,
+            enableShadesSelection: true,
+            enableOpacity: false,
+            showColorCode: false,
+            showColorName: false,
+            showMaterialName: false,
+            showRecentColors: false,
+            enableTooltips: false,
+            width: 32,
+            height: 32,
+            padding: EdgeInsets.zero,
+            columnSpacing: 12,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 20),
+            padding: const EdgeInsets.fromLTRB(8, 12, 8, 20),
             child: QwTextField(
               controller: _textController,
               autofocus: false,

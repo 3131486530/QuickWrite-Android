@@ -1,0 +1,16 @@
+name: flex_seed_scheme
+description: >-
+  Vendored copy of flex_seed_scheme 5.0.1, retargeted from the standalone
+  material_ui / cupertino_ui packages back to package:flutter/material.dart
+  and package:flutter/cupertino.dart so it can be used on Flutter 3.50.x.
+version: 5.0.1
+homepage: https://github.com/rydmike/flex_seed_scheme
+repository: https://github.com/rydmike/flex_seed_scheme
+environment:
+  sdk: '>=3.11.0 <4.0.0'
+  flutter: '>=3.41.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  collection: ^1.19.1
+  meta: ^1.18.0
