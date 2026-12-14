@@ -11,11 +11,30 @@ import 'package:re_editor/re_editor.dart';
 ///
 /// [valid] 为 false 表示原始词表里这一行无法解析（缺少分隔符等），
 /// 编辑器会原样保留并在保存时写回，避免编辑动作静默丢数据。
+/// 词表第三列允许的词性取值，与引擎词性一致
+const Set<String> _dictPosValues = <String>{
+  'n',
+  'v1',
+  'v5',
+  'vs',
+  'a',
+  'na',
+  'adv',
+  'nl',
+  'pn',
+  'prt',
+  'conj',
+  'num',
+  'intj',
+  'vk',
+};
+
 class _DictRow {
   _DictRow({
     required this.source,
     required this.target,
     required this.predicate,
+    this.pos = '',
     this.valid = true,
     this.raw = '',
   });
@@ -23,6 +42,9 @@ class _DictRow {
   String source;
   String target;
   bool predicate;
+
+  /// 第三列词性（n/v5/v1/a/na/adv…），空表示不标注
+  String pos;
   bool valid;
   String raw;
 
@@ -36,7 +58,8 @@ class _DictRow {
     if (!valid) {
       return raw;
     }
-    return '${predicate ? '-' : ''}$source\t$target';
+    final String head = '${predicate ? '-' : ''}$source\t$target';
+    return pos.isEmpty ? head : '$head\t$pos';
   }
 }
 
@@ -142,8 +165,19 @@ class _OfflineDictionaryEditorPageState
         );
         continue;
       }
-      String source = line.substring(0, tab).trim();
-      final String target = line.substring(tab + 1).trim();
+      final List<String> cells = line.split('\t');
+      String source = cells.first.trim();
+      String target = cells.length > 1 ? cells[1].trim() : '';
+      String pos = '';
+      if (cells.length > 2) {
+        final String rest = cells.sublist(2).join('\t').trim();
+        if (_dictPosValues.contains(rest)) {
+          pos = rest;
+        } else if (rest.isNotEmpty) {
+          // 认不出的第三列并回译文，避免历史数据丢内容
+          target = '$target\t$rest';
+        }
+      }
       bool predicate = false;
       if (source.startsWith('-')) {
         predicate = true;
@@ -161,7 +195,14 @@ class _OfflineDictionaryEditorPageState
         );
         continue;
       }
-      _rows.add(_DictRow(source: source, target: target, predicate: predicate));
+      _rows.add(
+        _DictRow(
+          source: source,
+          target: target,
+          predicate: predicate,
+          pos: pos,
+        ),
+      );
     }
   }
 
@@ -363,6 +404,214 @@ class _OfflineDictionaryEditorPageState
     }
   }
 
+  /// 扫描一段日文里的未收录词，勾选后补成待补译文的词条
+  ///
+  /// 用编辑器里当前这份词表现场建索引扫描（不落盘、不改动已保存的词表），
+  /// 按出现次数排序；补进来的条目复用「待补译文」筛选，填好译文再保存。
+  Future<void> _scanMissing() async {
+    final TextEditingController inputController = TextEditingController();
+    final String dictionaryText =
+        _sourceMode ? _codeController.text : _composeText();
+    final Set<String> known = <String>{
+      for (final _DictRow row in _rows)
+        if (row.valid) row.source,
+    };
+    Map<String, int> hits = <String, int>{};
+    final Set<String> picked = <String>{};
+    bool busy = false;
+    bool scanned = false;
+    String? error;
+
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setDialogState) {
+            void scan() {
+              final String body = inputController.text;
+              if (body.trim().isEmpty) {
+                setDialogState(() => error = '先粘贴要扫描的日文');
+                return;
+              }
+              setDialogState(() {
+                busy = true;
+                error = null;
+              });
+              List<String> tokens = const <String>[];
+              try {
+                tokens = OfflineDictionaryService.instance
+                    .scanMissing(dictionaryText, body);
+              } catch (e) {
+                setDialogState(() {
+                  busy = false;
+                  error = '扫描失败：$e';
+                });
+                return;
+              }
+              final Map<String, int> counter = <String, int>{};
+              for (final String token in tokens) {
+                final String word = token.trim();
+                if (word.isEmpty || known.contains(word)) {
+                  continue;
+                }
+                counter[word] = (counter[word] ?? 0) + 1;
+              }
+              final List<MapEntry<String, int>> sorted = counter.entries.toList()
+                ..sort((MapEntry<String, int> a, MapEntry<String, int> b) {
+                  final int byCount = b.value.compareTo(a.value);
+                  if (byCount != 0) {
+                    return byCount;
+                  }
+                  return b.key.length.compareTo(a.key.length);
+                });
+              setDialogState(() {
+                hits = <String, int>{
+                  for (final MapEntry<String, int> e in sorted) e.key: e.value,
+                };
+                busy = false;
+                scanned = true;
+              });
+            }
+
+            return AlertDialog(
+              title: const Text('扫描未收录词'),
+              content: SizedBox(
+                width: 420,
+                height: 460,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    TextField(
+                      controller: inputController,
+                      maxLines: 4,
+                      decoration: const InputDecoration(
+                        labelText: '要扫描的日文',
+                        hintText: '粘贴一段日文原文',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: <Widget>[
+                        FilledButton.tonal(
+                          onPressed: busy ? null : scan,
+                          child: Text(busy ? '扫描中…' : '扫描'),
+                        ),
+                        const SizedBox(width: 8),
+                        if (scanned && hits.isNotEmpty)
+                          TextButton(
+                            onPressed: () {
+                              setDialogState(() {
+                                picked
+                                  ..clear()
+                                  ..addAll(hits.keys);
+                              });
+                            },
+                            child: Text('全选 ${hits.length} 个'),
+                          ),
+                      ],
+                    ),
+                    if (error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 4),
+                    Expanded(
+                      child: hits.isEmpty
+                          ? Center(
+                              child: Text(
+                                scanned ? '这段日文没有未收录词' : '扫描后在这里勾选要补的词',
+                                style: context.bodySmall?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: hits.length,
+                              itemBuilder: (BuildContext context, int index) {
+                                final String word = hits.keys.elementAt(index);
+                                final int count = hits[word] ?? 0;
+                                return CheckboxListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  value: picked.contains(word),
+                                  onChanged: (bool? value) {
+                                    setDialogState(() {
+                                      if (value == true) {
+                                        picked.add(word);
+                                      } else {
+                                        picked.remove(word);
+                                      }
+                                    });
+                                  },
+                                  title: Text(word),
+                                  subtitle: Text('出现 $count 次'),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: Text('加入词表（${picked.length}）'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    inputController.dispose();
+    if (confirmed != true || picked.isEmpty) {
+      return;
+    }
+    final Map<String, int> existing = <String, int>{};
+    for (int i = 0; i < _rows.length; i++) {
+      if (_rows[i].valid) {
+        existing[_rows[i].source] = i;
+      }
+    }
+    int added = 0;
+    for (final String word in picked) {
+      if (existing.containsKey(word)) {
+        continue;
+      }
+      _rows.add(
+        _DictRow(
+          source: word,
+          target: '',
+          predicate: false,
+        ),
+      );
+      added++;
+    }
+    setState(() {
+      _filter = _RowFilter.blank;
+      _rebuildVisible();
+    });
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('已补 $added 条待补译文的词条，填完译文再保存')),
+    );
+  }
+
   /// 打开译文测试页，用当前词表试译一段日文
   Future<void> _openTranslateTest() async {
     await Navigator.of(context).push<void>(
@@ -379,6 +628,20 @@ class _OfflineDictionaryEditorPageState
 
   Future<void> _save() async {
     if (_saving) {
+      return;
+    }
+    final Map<String, int> pendingStats = _sourceMode
+        ? (_sourceStats ?? _statsFromText(_codeController.text))
+        : _stats();
+    final int pending = pendingStats['blank'] ?? 0;
+    if (pending > 0) {
+      setState(() {
+        _filter = _RowFilter.blank;
+        _rebuildVisible();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('还有 $pending 条待补译文，补完再保存')),
+      );
       return;
     }
     setState(() => _saving = true);
@@ -437,6 +700,7 @@ class _OfflineDictionaryEditorPageState
     );
     bool predicate = origin?.predicate ?? false;
     bool drop = origin?.isDrop ?? false;
+    String pos = origin?.pos ?? '';
     String? error;
 
     final bool? confirmed = await showDialog<bool>(
@@ -469,6 +733,28 @@ class _OfflineDictionaryEditorPageState
                         hintText: drop ? '该词会被删掉' : '例如：吃',
                         border: const OutlineInputBorder(),
                       ),
+                    ),
+                    DropdownButtonFormField<String>(
+                      initialValue: pos.isEmpty ? null : pos,
+                      decoration: const InputDecoration(
+                        labelText: '词性（可选，写回第三列）',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: <DropdownMenuItem<String>>[
+                        const DropdownMenuItem<String>(
+                          value: '',
+                          child: Text('不标注'),
+                        ),
+                        for (final String value in _dictPosValues.toList()
+                          ..sort())
+                          DropdownMenuItem<String>(
+                            value: value,
+                            child: Text(value),
+                          ),
+                      ],
+                      onChanged: (String? value) {
+                        setDialogState(() => pos = value ?? '');
+                      },
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
@@ -533,12 +819,14 @@ class _OfflineDictionaryEditorPageState
                           source: source,
                           target: normalized,
                           predicate: predicate,
+                          pos: pos,
                         ),
                       );
                     } else {
                       origin.source = source;
                       origin.target = normalized;
                       origin.predicate = predicate;
+                      origin.pos = pos;
                       origin.valid = true;
                       origin.raw = '';
                     }
@@ -654,8 +942,19 @@ class _OfflineDictionaryEditorPageState
       if (tab <= 0) {
         continue;
       }
-      String source = line.substring(0, tab).trim();
-      final String target = line.substring(tab + 1).trim();
+      final List<String> cells = line.split('\t');
+      String source = cells.first.trim();
+      String target = cells.length > 1 ? cells[1].trim() : '';
+      String pos = '';
+      if (cells.length > 2) {
+        final String rest = cells.sublist(2).join('\t').trim();
+        if (_dictPosValues.contains(rest)) {
+          pos = rest;
+        } else if (rest.isNotEmpty) {
+          // 认不出的第三列并回译文，避免历史数据丢内容
+          target = '$target\t$rest';
+        }
+      }
       bool predicate = false;
       if (source.startsWith('-')) {
         predicate = true;
@@ -681,7 +980,12 @@ class _OfflineDictionaryEditorPageState
       } else {
         existing[key] = _rows.length;
         _rows.add(
-          _DictRow(source: source, target: target, predicate: predicate),
+          _DictRow(
+            source: source,
+            target: target,
+            predicate: predicate,
+            pos: pos,
+          ),
         );
         added++;
         if (blankTarget) {
@@ -968,7 +1272,7 @@ class _OfflineDictionaryEditorPageState
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '每行「日文 分隔符 中文」，- 前缀为谓词，~ 表示删掉该词',
+                  '每行「日文 分隔符 中文 [分隔符 词性]」，- 前缀为谓词，~ 表示删掉该词',
                   style: context.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -984,6 +1288,8 @@ class _OfflineDictionaryEditorPageState
                 _importFromText();
               } else if (value == 'export') {
                 _exportToClipboard();
+              } else if (value == 'scan') {
+                _scanMissing();
               } else if (value == 'test') {
                 _openTranslateTest();
               } else if (value == 'dedupe') {
@@ -998,6 +1304,10 @@ class _OfflineDictionaryEditorPageState
             },
             itemBuilder: (BuildContext context) =>
                 const <PopupMenuEntry<String>>[
+                  PopupMenuItem<String>(
+                    value: 'scan',
+                    child: Text('扫描未收录词…'),
+                  ),
                   PopupMenuItem<String>(
                     value: 'test',
                     child: Text('译文测试…'),
