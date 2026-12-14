@@ -1138,6 +1138,148 @@ class _OfflineDictionaryEditorPageState
   }
 
   /// 原文重复的条目只保留最后一条，与解析时的覆盖规则一致
+  /// 词表质量体检与清洗：删掉会污染译文的坏条目，把没翻出来的条目打回待补。
+  ///
+  /// 坏条目有三类，都是实测会直接拉低译文质量的：
+  /// 1. 原文是纯假名却标成名词/形容词的语法碎片（んだ→的、のに→虽然），
+  ///    命中后会把助动词链拆碎，译文出现「说的什么的老爸」这种断句；
+  /// 2. 原文为空或无效行；
+  /// 3. 译文仍是日文假名（涌い→涌い），等于没翻译，留着只会拉低可读性。
+  Future<void> _healthClean() async {
+    final RegExp kanaOnly =
+        RegExp(r'^[\u3041-\u309f\u30a1-\u30ff\u30fc]+$');
+    final RegExp kanaAny = RegExp(r'[\u3041-\u309f]');
+    final List<_DictRow> next = <_DictRow>[];
+    final Set<String> seen = <String>{};
+    int junk = 0;
+    int blankCleared = 0;
+    int kanaCleared = 0;
+    int dup = 0;
+    for (final _DictRow row in _rows) {
+      final String src = row.source.trim();
+      if (!row.valid || src.isEmpty) {
+        junk++;
+        continue;
+      }
+      final bool solidPos = row.pos == 'n' || row.pos == 'a' || row.pos == 'na';
+      if (kanaOnly.hasMatch(src) && solidPos) {
+        junk++;
+        continue;
+      }
+      final String key = '${row.predicate ? '-' : ''}$src';
+      if (!seen.add(key)) {
+        dup++;
+        continue;
+      }
+      final String tgt = row.target.trim();
+      if (tgt.isEmpty || tgt == '~') {
+        if (tgt.isEmpty && !row.predicate && row.pos.isEmpty) {
+          blankCleared++;
+          continue;
+        }
+        next.add(row);
+        continue;
+      }
+      if (kanaAny.hasMatch(tgt.replaceAll(RegExp(r'[\u30a1-\u30ff]'), ''))) {
+        // 译文残留平假名说明没翻出来，清空打回「待补译文」筛选项
+        kanaCleared++;
+        next.add(_DictRow(
+          source: row.source,
+          target: '',
+          predicate: row.predicate,
+          pos: row.pos,
+        ));
+        continue;
+      }
+      next.add(row);
+    }
+    if (junk + blankCleared + kanaCleared + dup == 0) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('词表状态良好，没有可清理条目')));
+      return;
+    }
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('词表质量体检'),
+          content: Text('语法碎片/无效行 $junk 条\n'
+              '空占位 $blankCleared 条\n'
+              '译文仍是假名 $kanaCleared 条（清空后转入待补）\n'
+              '重复 $dup 条\n\n'
+              '确认后一起清理，词条数将从 ${_rows.length} 变成 ${next.length}。'),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('清理'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true) {
+      return;
+    }
+    _rows
+      ..clear()
+      ..addAll(next);
+    if (kanaCleared > 0) {
+      _filter = _RowFilter.blank;
+    }
+    _refresh();
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('已清理 ${junk + blankCleared + kanaCleared + dup} 条，'
+          '$kanaCleared 条转入待补译文'),
+    ));
+  }
+
+  /// 把引擎累积的未收录缺口导出成待补模板（日文 + 空译文 + 预填词性），
+  /// 直接粘回导入框就能继续补词。
+  Future<void> _exportGaps() async {
+    final OfflineDictionaryService engine = OfflineDictionaryService.instance;
+    final List<List<String>> gaps = engine.autoSuggestFromGaps(limit: 500);
+    if (gaps.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('缺口池是空的，先在下面用译文测试跑几句日文')));
+      return;
+    }
+    final Set<String> known = <String>{
+      for (final _DictRow row in _rows) row.source,
+    };
+    final StringBuffer sb = StringBuffer();
+    int count = 0;
+    for (final List<String> gap in gaps) {
+      if (gap.length < 3) {
+        continue;
+      }
+      final String src = gap[0];
+      if (src.isEmpty || known.contains(src)) {
+        continue;
+      }
+      known.add(src);
+      sb.writeln('$src\t\t${gap[2]}');
+      count++;
+    }
+    if (count == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('缺口都已在词表里，没有新增')));
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: sb.toString()));
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已复制 $count 条待补缺口到剪贴板（词性已预填）')));
+  }
+
   Future<void> _dedupe() async {
     final Map<String, int> lastIndex = <String, int>{};
     for (int i = 0; i < _rows.length; i++) {
@@ -1406,6 +1548,10 @@ class _OfflineDictionaryEditorPageState
                 _scanMissing();
               } else if (value == 'test') {
                 _openTranslateTest();
+              } else if (value == 'health') {
+                _healthClean();
+              } else if (value == 'gaps') {
+                _exportGaps();
               } else if (value == 'dedupe') {
                 _dedupe();
               } else if (value == 'invalid') {
@@ -1434,6 +1580,15 @@ class _OfflineDictionaryEditorPageState
                   PopupMenuItem<String>(
                     value: 'export',
                     child: Text('复制全部到剪贴板'),
+                  ),
+                  PopupMenuItem<String>(
+                    value: 'gaps',
+                    child: Text('导出待补缺口…'),
+                  ),
+                  PopupMenuDivider(),
+                  PopupMenuItem<String>(
+                    value: 'health',
+                    child: Text('词表质量体检…'),
                   ),
                   PopupMenuDivider(),
                   PopupMenuItem<String>(value: 'dedupe', child: Text('去重整理')),
