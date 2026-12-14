@@ -17771,6 +17771,12 @@ SF	科幻	n
           entry.length == 1 &&
           entry.target.replaceAll('~', '').trim().isEmpty;
       if (entry == null || weakEntry) {
+        // 助词开头的假名串不许整串还原：は＋かなり 会被并成 はか（吐く 未然形）。
+        if (_partLeadsRun(runes, i)) {
+          out.add(_Tok.part(String.fromCharCodes(<int>[runes[i]])));
+          i++;
+          continue;
+        }
         // 未命中假名串先做形态还原，命中辞书形后整串一起吃掉
         if (runes[i] >= 0x3041 && runes[i] <= 0x309f) {
           int k = i;
@@ -18146,6 +18152,47 @@ SF	科幻	n
       if (same) best = entry;
     }
     return best;
+  }
+
+  /// 助词不许被形态还原吃掉。
+  /// 「あの顔色はかなり疲れている」里的 は 会被还原层并进假名串
+  /// （はか → 吐く 未然形），副词 かなり 也随之碎成 なり，整句崩掉。
+  /// 只在「首字确为助词、后面还能命中长度≥3 的非谓语词条」时才让位，
+  /// はやい / はし / やばい 这类整串才成词的假名不受影响。
+  /// で 例外：である / できる / できない / でいる 都以 で 开头，
+  /// 拆开会让补助动词与否定整体消失（できない → 能），代价远大于收益。
+  bool _partLeadsRun(List<int> runes, int i) {
+    if (i + 2 > runes.length) return false;
+    if (runes[i] < 0x3041 || runes[i] > 0x309f) return false;
+    if (runes[i] == 0x3067) return false;
+    if (!_partKinds.containsKey(String.fromCharCodes(<int>[runes[i]]))) {
+      return false;
+    }
+    // 剩余串至少 3 字：2 字剩余多是 や＋ばか（やばい）这类词首巧合，
+    // 拆开会把 やばかった 打成「笨蛋」，得不偿失。
+    return _hasEntryAt(runes, i + 1, 3);
+  }
+
+  /// pos 处是否存在长度≥minLen 的非谓语词条（不递归，供抢切判定用）。
+  /// 只看非谓语：跟在助词后面的谓语多半是 -である / -にいる 这类复合词条的后半，
+  /// 把它们当「独立实词」会把助动词整体拆散。
+  bool _hasEntryAt(List<int> runes, int pos, int minLen) {
+    if (pos >= runes.length) return false;
+    final List<_CompiledEntry>? bucket = _index[runes[pos]];
+    if (bucket == null) return false;
+    for (final _CompiledEntry e in bucket) {
+      if (e.predicate) continue;
+      if (e.length < minLen || pos + e.length > runes.length) continue;
+      bool same = true;
+      for (int k = 1; k < e.length; k++) {
+        if (runes[pos + k] != e.runes[k]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return true;
+    }
+    return false;
   }
 
   /// 接续助词 -> 中文连接词
