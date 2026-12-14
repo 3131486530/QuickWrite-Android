@@ -29,6 +29,9 @@ class _DictRow {
   /// 右值为 ~ 表示译文里删掉这个词
   bool get isDrop => target.trim() == '~';
 
+  /// 译文为空：从缺词清单导入后还没填中文的待补条目
+  bool get isBlank => valid && target.trim().isEmpty;
+
   String get line {
     if (!valid) {
       return raw;
@@ -38,7 +41,7 @@ class _DictRow {
 }
 
 /// 条目列表筛选维度
-enum _RowFilter { all, predicate, drop, invalid }
+enum _RowFilter { all, predicate, drop, blank, invalid }
 
 /// 离线词典编辑页
 ///
@@ -185,6 +188,7 @@ class _OfflineDictionaryEditorPageState
     int valid = 0;
     int predicate = 0;
     int drop = 0;
+    int blank = 0;
     int invalid = 0;
     final Map<String, int> seen = <String, int>{};
     for (final _DictRow row in _rows) {
@@ -199,6 +203,9 @@ class _OfflineDictionaryEditorPageState
       if (row.isDrop) {
         drop++;
       }
+      if (row.isBlank) {
+        blank++;
+      }
       final String key = '${row.predicate ? '-' : ''}${row.source}';
       seen[key] = (seen[key] ?? 0) + 1;
     }
@@ -212,9 +219,31 @@ class _OfflineDictionaryEditorPageState
       'valid': valid,
       'predicate': predicate,
       'drop': drop,
+      'blank': blank,
       'invalid': invalid,
       'duplicate': duplicate,
     };
+  }
+
+  /// 源码视图下按行统计译文为空（待补）的条目
+  ///
+  /// 不走 parse：空译文行会被解析层当成无效条目丢弃，统计结果会和条目视图对不上。
+  int _countBlankLines(String text) {
+    int blank = 0;
+    for (final String rawLine in text.split('\n')) {
+      final String line = rawLine.replaceAll('\r', '');
+      if (line.trim().isEmpty || line.trimLeft().startsWith('#')) {
+        continue;
+      }
+      final int tab = line.indexOf('\t');
+      if (tab <= 0) {
+        continue;
+      }
+      if (line.substring(tab + 1).trim().isEmpty) {
+        blank++;
+      }
+    }
+    return blank;
   }
 
   /// 源码视图下按解析结果统计
@@ -234,6 +263,7 @@ class _OfflineDictionaryEditorPageState
       'valid': result.entryCount,
       'predicate': predicate,
       'drop': drop,
+      'blank': _countBlankLines(text),
       'invalid': result.invalidLines.length,
       'duplicate': result.duplicateCount,
     };
@@ -250,6 +280,8 @@ class _OfflineDictionaryEditorPageState
         hitFilter = row.valid && row.predicate;
       } else if (_filter == _RowFilter.drop) {
         hitFilter = row.valid && row.isDrop;
+      } else if (_filter == _RowFilter.blank) {
+        hitFilter = row.isBlank;
       } else if (_filter == _RowFilter.invalid) {
         hitFilter = !row.valid;
       }
@@ -612,6 +644,7 @@ class _OfflineDictionaryEditorPageState
     }
     int added = 0;
     int updated = 0;
+    int pending = 0;
     for (final String rawLine in text.split('\n')) {
       final String line = rawLine.replaceAll('\r', '').trimRight();
       if (line.trim().isEmpty || line.trimLeft().startsWith('#')) {
@@ -628,12 +661,20 @@ class _OfflineDictionaryEditorPageState
         predicate = true;
         source = source.substring(1).trim();
       }
-      if (source.isEmpty || target.isEmpty) {
+      if (source.isEmpty) {
         continue;
       }
+      // 译文为空视为待补词条：试译页「复制缺词清单」导出的就是这种空译文行，
+      // 之前整行丢弃会让缺词清单导入后什么也没留下。
+      final bool blankTarget = target.isEmpty;
       final String key = '${predicate ? '-' : ''}$source';
       final int? hit = existing[key];
       if (hit != null && hit < _rows.length) {
+        final bool hasTarget = _rows[hit].target.trim().isNotEmpty;
+        // 空译文只用来占位（缺词清单），不能把已有译文覆盖成空
+        if (blankTarget && hasTarget) {
+          continue;
+        }
         _rows[hit].target = target;
         _rows[hit].predicate = predicate;
         updated++;
@@ -643,15 +684,31 @@ class _OfflineDictionaryEditorPageState
           _DictRow(source: source, target: target, predicate: predicate),
         );
         added++;
+        if (blankTarget) {
+          pending++;
+        }
       }
     }
     _refresh();
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('导入完成：新增 $added 条，更新 $updated 条')));
+    if (pending > 0) {
+      // 导入的全是缺词：直接切到待补筛选，省得再手动找
+      setState(() {
+        _filter = _RowFilter.blank;
+        _rebuildVisible();
+      });
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          pending > 0
+              ? '导入完成：新增 $added 条（其中 $pending 条待补译文），更新 $updated 条'
+              : '导入完成：新增 $added 条，更新 $updated 条',
+        ),
+      ),
+    );
   }
 
   Future<void> _exportToClipboard() async {
@@ -1030,6 +1087,14 @@ class _OfflineDictionaryEditorPageState
               ),
               _statChip(
                 context,
+                '待补译文',
+                stats['blank'] ?? 0,
+                (stats['blank'] ?? 0) > 0
+                    ? colorScheme.error
+                    : colorScheme.onSurfaceVariant,
+              ),
+              _statChip(
+                context,
                 '重复',
                 stats['duplicate'] ?? 0,
                 hasDuplicate
@@ -1089,6 +1154,8 @@ class _OfflineDictionaryEditorPageState
                   _filterChip('谓词', _RowFilter.predicate),
                   const SizedBox(width: 8),
                   _filterChip('删除标记', _RowFilter.drop),
+                  const SizedBox(width: 8),
+                  _filterChip('待补译文', _RowFilter.blank),
                   const SizedBox(width: 8),
                   _filterChip('异常行', _RowFilter.invalid),
                 ],
@@ -1227,6 +1294,16 @@ class _OfflineDictionaryEditorPageState
         ),
       );
     }
+    if (row.isBlank) {
+      badges.add(
+        _badge(
+          context,
+          '待补译文',
+          colorScheme.errorContainer,
+          colorScheme.onErrorContainer,
+        ),
+      );
+    }
     return ListTile(
       dense: true,
       contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
@@ -1250,13 +1327,17 @@ class _OfflineDictionaryEditorPageState
           ),
           Flexible(
             child: Text(
-              row.isDrop ? '（删掉）' : row.target,
+              row.isDrop
+                  ? '（删掉）'
+                  : (row.isBlank ? '（点击补译文）' : row.target),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: context.bodyMedium?.copyWith(
                 color: row.isDrop
                     ? colorScheme.tertiary
-                    : colorScheme.onSurfaceVariant,
+                    : (row.isBlank
+                        ? colorScheme.error
+                        : colorScheme.onSurfaceVariant),
               ),
             ),
           ),
