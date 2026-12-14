@@ -346,7 +346,30 @@ jobs:
               --title "安卓自测包（自动构建）" \
               --notes "由 GitHub Actions 以 release 模式（AOT）构建，测试签名，可直接安装；装过正式版需先卸载。"
           fi
-          gh release upload "$TAG" quick-write-*-android-arm64.apk --clobber
+
+          # 该 release 长期只保留单版本：上传前先删掉同名旧资产，上传成功后再清掉其余历史包。
+          # 分两步是为了上传失败时旧的可用包还在，避免 release 短暂无包可下。
+          APK="$(ls quick-write-*-android-arm64.apk | head -n 1)"
+          test -f "$APK"
+          APK_NAME="$(basename "$APK")"
+          echo "本次上传：${APK_NAME}"
+
+          EXISTING="$(gh release view "$TAG" --json assets --jq '.assets[].name' || true)"
+          if printf '%s\n' "$EXISTING" | grep -Fxq "$APK_NAME"; then
+            echo "删除同名旧资产：${APK_NAME}"
+            gh release delete-asset "$TAG" "$APK_NAME" --yes
+          fi
+
+          gh release upload "$TAG" "$APK"
+
+          # 上传成功后清理其余旧版本资产，保持 release 内只有一个 apk
+          printf '%s\n' "$EXISTING" | while IFS= read -r name; do
+            [ -z "$name" ] && continue
+            [ "$name" = "$APK_NAME" ] && continue
+            echo "删除旧资产：${name}"
+            gh release delete-asset "$TAG" "$name" --yes || echo "::warning::删除资产 ${name} 失败，已跳过"
+          done
+
           gh release edit "$TAG" --notes "最近一次构建：$(date -u +%Y-%m-%dT%H:%M:%SZ)，commit ${GITHUB_SHA:0:7}"
 # build trigger 5.3.44
 
