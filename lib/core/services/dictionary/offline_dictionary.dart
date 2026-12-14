@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 18;
+  static const int seedVersion = 19;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -3361,7 +3361,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 ぐらい	左右	n
 なんか	之类	n
 なんて	之类	adv
-として	作为	adv
 について	关于	adv
 によって	由	adv
 に対して	对	adv
@@ -3437,7 +3436,7 @@ SF	科幻	n
 窓	窗	n
 扉	门	n
 正面	正面	n
-最初に	首先	n
+最初に	首先	adv
 次	下一个	n
 最初の	最初的	n
 自分自身	自己	n
@@ -3658,8 +3657,6 @@ SF	科幻	n
 ふいに	忽然	n
 ますます	越发	adv
 っていた	着	prt
-ている	着	prt
-ていた	着	v1
 ています	着	prt
 ていて	而且	n
 ていない	没有	n
@@ -10331,7 +10328,7 @@ SF	科幻	n
 しばしば	屡次	n
 常に	始终	n
 後で	之后	n
-先に	先	n
+先に	尖上	n
 これから	接下来	n
 当分	暂时	n
 ずいぶん	相当	n
@@ -10542,7 +10539,7 @@ SF	科幻	n
 半	半	n
 高	高	n
 外	外面	nl
-先	前面	nl
+先	尖上	nl
 大	大	n
 小	小	n
 以	以	n
@@ -16120,6 +16117,16 @@ SF	科幻	n
 デスグリスリー	死亡格里斯利	pn
 ニア	缝隙	n
 ブラック勤務	黑心加班	n
+ついて	沾	v5
+ついていた	沾着	v5
+やけに	异常地	adv
+水かさ	水量	n
+だった	~	aux
+背の高い	高大的	adj
+のが		prt
+のは		prt
+へは		prt
+として	~	prt
 ''';
 
   /// 首次加载词典与开关状态
@@ -16502,12 +16509,26 @@ SF	科幻	n
         final String kind = _partKinds[t.source] ?? 'other';
         final _Tok? nxt = _nextReal(toks, i);
         if (kind == 'no') {
+          // 谓词直接接 の：把谓词名词化成「…的」，否则内容会丢成孤立的「的」
+          if (predTarget.isNotEmpty) {
+            pend = _semPreOf(eaten, prevPredPos) + predTarget + '的';
+            predTarget = '';
+            eaten = '';
+            continue;
+          }
           // 形式名词用法：谓词 + の + は/が/も，の 只是把谓词名词化，中文不出「的」
           final bool nominalize = nxt != null &&
               nxt.kind == _tokPart &&
               (nxt.source == 'は' || nxt.source == 'が' || nxt.source == 'も');
           if (nominalize) {
-            pend = '';
+            // 谓词的名词化保留：思ったのは → 「想的」；内容丢掉会只剩后半句
+            if (predTarget.isNotEmpty) {
+              pend = _semPreOf(eaten, prevPredPos) + predTarget + '的';
+              predTarget = '';
+              eaten = '';
+            } else {
+              pend = '';
+            }
             continue;
           }
           final bool adjNext = nxt != null &&
@@ -16548,6 +16569,9 @@ SF	科幻	n
           } else {
             dat.add((_partPrefix[t.source] ?? '') + chunk);
           }
+        } else if (t.source == 'まで') {
+          // まで 表极端：小さな水かさまで → 「连小小的水量都」
+          adv.add('连' + chunk + '都');
         } else {
           adv.add((_partPrefix[t.source] ?? '') + chunk);
         }
@@ -16578,7 +16602,8 @@ SF	科幻	n
             t.target != '~' &&
             !t.eaten.contains('て') &&
             !t.eaten.contains('で') &&
-            !t.pos.startsWith('a') &&
+            (!t.pos.startsWith('a') ||
+                (t.eaten.isEmpty && t.source.endsWith('い'))) &&
             afterAttr.source != 'の' &&
             afterAttr.text != '的';
       }
@@ -16712,8 +16737,18 @@ SF	科幻	n
         ..clear()
         ..addAll(keep);
     }
-    final String pre = _semPreOf(eaten, predPos);
+    final String preBody = _semPreOf(eaten, predPos);
     final String post = _semPostOf(eaten);
+    // 形容词/形容动词单独作谓语时补程度副词，否则「寒い。」只剩一个「冷」
+    final String pre = (preBody.isEmpty &&
+            predPos.startsWith('a') &&
+            predTarget.isNotEmpty &&
+            predTarget != '~' &&
+            subj.isEmpty &&
+            obj.isEmpty &&
+            dat.isEmpty)
+        ? '很'
+        : preBody;
     String body;
     if (core.isNotEmpty &&
         _hanWord.matchAsPrefix(core) != null &&
@@ -16735,7 +16770,8 @@ SF	科幻	n
     }
     // 存在句：に 表场所，提到谓语前
     String datFront = '';
-    if (_existVerbs.any((String v) => predTarget.contains(v))) {
+    if (_existVerbs.any((String v) =>
+        v == '住' ? predTarget == '住' : predTarget.contains(v))) {
       if (dat.isNotEmpty) {
         datFront = dat.join();
         dat.clear();
@@ -16744,6 +16780,17 @@ SF	科幻	n
         body = '有';
         obj.insert(0, subj.join());
         subj.clear();
+      }
+      // 存在句里 に 短语修饰的是存在主体：
+      // 茶色い毛に覆われた短い前足 → 「覆盖着茶色毛的短前脚」
+      if (datFront.isNotEmpty && obj.isNotEmpty) {
+        final Match? headM = RegExp(r'^(.{1,4})了的(.+)$').firstMatch(obj[0]);
+        if (headM != null) {
+          obj[0] = headM.group(1)! + '着' + datFront + '的' + headM.group(2)!;
+        } else {
+          obj[0] = datFront + '的' + obj[0];
+        }
+        datFront = '';
       }
     }
     String plain = '';
@@ -16772,14 +16819,25 @@ SF	科幻	n
         predTarget != '~' &&
         (predPos.startsWith('v') || predPos == 'vk') &&
         !body.endsWith('的') &&
-        !_existVerbs.any((String v) => predTarget.contains(v)) &&
+        !_existVerbs.any((String v) =>
+        v == '住' ? predTarget == '住' : predTarget.contains(v)) &&
         obj.join().length <= 14) {
       objBack = obj.join();
       obj.clear();
     }
+    // 程度副词在中文里紧跟主语：「地面异常地近」而不是「异常地地面近」
+    const Set<String> degAdv = <String>{
+      '异常地', '非常', '很', '太', '相当', '极其', '格外', '特别', '格外地'
+    };
+    final List<String> advFront = <String>[];
+    final List<String> degList = <String>[];
+    for (final String a in adv) {
+      (degAdv.contains(a) ? degList : advFront).add(a);
+    }
     final StringBuffer sb = StringBuffer();
-    sb.write(adv.join());
+    sb.write(advFront.join());
     sb.write(subj.join());
+    sb.write(degList.join());
     sb.write(dir.join());
     sb.write(datFront);
     sb.write(body);
@@ -16793,6 +16851,16 @@ SF	科幻	n
   /// 活用后缀 -> 谓语前置语义
   static String _semPreOf(String eaten, [String pos = '']) {
     if (eaten.isEmpty) return '';
+    // 意志形：起き上がろう / 見よう＋として → 「想…」，不能读成「起身的作为」
+    if (eaten.endsWith('ろう') && !eaten.endsWith('だろう')) return '想';
+    if (eaten.endsWith('よう') && !eaten.endsWith('でしょう')) return '想';
+    // 进行/状态补助动词：ている/でいる 中文语序是「正…着」，只留句末「着」会变成孤立尾巴
+    if ((eaten.contains('てい') || eaten.contains('でい') ||
+            eaten.contains('てる') || eaten.contains('でる')) &&
+        !eaten.contains('ない') &&
+        !eaten.contains('なか')) {
+      return '正';
+    }
     // られる/れる 兼有受身与可能：一段动词多为可能态，五段未然形多为受身
     if (eaten.contains('られる')) {
       if (pos == 'v1' || pos == 'vk' || pos == 'vs') return '能';
@@ -17610,6 +17678,9 @@ SF	科幻	n
   };
 
   static const Map<String, String> _partKinds = <String, String>{
+    // 复合助词整体成词：に＋は 若被拆成两段，会读成「关于＋在」这种双尾巴
+    'には': 'dat', 'では': 'loc', 'とは': 'com', 'にも': 'dat',
+    'への': 'dat', 'へは': 'dat', 'のが': 'subj', 'のは': 'subj',
     'は': 'subj', 'が': 'subj', 'を': 'obj', 'に': 'dat', 'へ': 'dat',
     'で': 'loc', 'と': 'com', 'の': 'no', 'も': 'other', 'や': 'other',
     'から': 'other', 'まで': 'other', 'より': 'other', 'だけ': 'other',
