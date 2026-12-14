@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 23;
+  static const int seedVersion = 24;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -11080,7 +11080,7 @@ SF	科幻	n
 -飛び越え	跳过	v1
 -跳ね返る	弹回	v5
 -跳ね返り	弹回	v5
--まずい	难吃	a
+-まずい	不妙|难吃	a
 -まずく	难吃	v5
 -おいしい	好吃	a
 -おいしく	好吃	v5
@@ -16302,6 +16302,28 @@ SF	科幻	n
 -かける	施加	v1
 たくない	不想	a
 なるべく	尽量	adv
+栄養	营养	n
+掃討	扫荡	n
+日々	每天	n
+くそ	可恶	intj
+くそが	可恶	intj
+くそったれ	可恶	intj
+畜生	混蛋	intj
+-である	是	v5
+-羽織る	披	v5
+ポチ	波奇	n
+エフ	耶夫	n
+フォレストディア	森林迪亚	n
+ゴブリンキング	哥布林王	n
+ゴブリンエリート	哥布林精英	n
+ノクス	诺克斯	n
+ユーレム	尤雷姆	n
+シューバリット	舒巴利特	n
+ザフォー	扎佛	n
+アルテフォン	阿尔特冯	n
+テイム	驯服	n
+キング	王	n
+ルナティック	疯狂	na
 ''';
 
   /// 首次加载词典与开关状态
@@ -16874,6 +16896,12 @@ SF	科幻	n
             t.source == 'で' &&
             _isMannerVoice(chunk)) {
           // 大声で → 用大声
+          adv.add('用' + chunk);
+        } else if (kind == 'loc' &&
+            t.source == 'で' &&
+            _isMeansNoun(chunk)) {
+          // v29：全力で逃げる／基本で判断する 这类「抽象名词＋で」是手段格，
+          // 按场所格会读成「在全力…」，整句语序随之崩坏（在全力只我逃）。
           adv.add('用' + chunk);
         } else if (t.source == 'まで') {
           // まで 表极端：小さな水かさまで → 「连小小的水量都」
@@ -17453,7 +17481,63 @@ SF	科幻	n
     return '';
   }
 
+  static const Map<String, String> _kanaZh = <String, String>{
+    'ア': '阿', 'イ': '伊', 'ウ': '乌', 'エ': '艾', 'オ': '奥',
+    'カ': '卡', 'キ': '基', 'ク': '库', 'ケ': '凯', 'コ': '科',
+    'サ': '萨', 'シ': '希', 'ス': '斯', 'セ': '塞', 'ソ': '索',
+    'タ': '塔', 'チ': '奇', 'ツ': '兹', 'テ': '特', 'ト': '托',
+    'ナ': '纳', 'ニ': '尼', 'ヌ': '努', 'ネ': '内', 'ノ': '诺',
+    'ハ': '哈', 'ヒ': '希', 'フ': '夫', 'ヘ': '赫', 'ホ': '霍',
+    'マ': '玛', 'ミ': '米', 'ム': '姆', 'メ': '梅', 'モ': '莫',
+    'ヤ': '亚', 'ユ': '尤', 'ヨ': '约', 'ラ': '拉', 'リ': '里',
+    'ル': '露', 'レ': '雷', 'ロ': '罗', 'ワ': '瓦', 'ヰ': '伊',
+    'ヱ': '艾', 'ヲ': '沃', 'ン': '恩', 'ガ': '加', 'ギ': '吉',
+    'グ': '古', 'ゲ': '格', 'ゴ': '戈', 'ザ': '扎', 'ジ': '吉',
+    'ズ': '祖', 'ゼ': '泽', 'ゾ': '佐', 'ダ': '达', 'ヂ': '迪',
+    'ヅ': '杜', 'デ': '德', 'ド': '多', 'バ': '巴', 'ビ': '比',
+    'ブ': '布', 'ベ': '贝', 'ボ': '波', 'パ': '帕', 'ピ': '皮',
+    'プ': '普', 'ペ': '佩', 'ポ': '波', 'ャ': '亚', 'ュ': '尤',
+    'ョ': '约', 'ァ': '阿', 'ィ': '伊', 'ゥ': '乌', 'ェ': '艾',
+    'ォ': '奥', 'ヴ': '维', 'ッ': '', 'ー': '', '・': '',
+  };
+
+  /// 片假名串音译兜底：逐字映射成汉字，用于词表外的人名 / 技能名 / 外来语。
+  /// 只要有一半以上字符能映射就采用音译结果，否则原样返回（避免输出空串）。
+  static String _kanaToZh(String kata) {
+    final StringBuffer sb = StringBuffer();
+    int hit = 0;
+    for (final int r in kata.runes) {
+      final String ch = String.fromCharCode(r);
+      if (_kanaZh.containsKey(ch)) {
+        final String zh = _kanaZh[ch] ?? '';
+        if (zh.isNotEmpty) {
+          sb.write(zh);
+          hit++;
+        }
+      } else {
+        sb.write(ch);
+        hit++;
+      }
+    }
+    final String res = sb.toString();
+    if (res.isEmpty || hit * 2 < kata.runes.length) return kata;
+    return res;
+  }
+
   /// 活用后缀 -> 谓语后置语气（过去时才有「了」）
+  /// v29：抽象动作/程度名词 + で 是手段格（用全力／按基本），不是场所格。
+  /// 只收语境确定作手段/基准的抽象名词，具体事物（椅子・部屋）不能进表，
+  /// 否则「機械室の椅子で」这类真场所格会被改写成「用椅子」。
+  static const Set<String> _meansNouns = <String>{
+    '全力', '独力', '自力', '自分', '自身', '一生懸命', '本気', '実力',
+    '努力', '工夫', '我流', '独自', '適当', '強引', '無理', '急ぎ',
+    '普通', '基本', '一般', '大量', '少量', '多量', '全部', '半分',
+    '全身', '手作業', '実力行使', '直接', '間接', '簡単', '手軽',
+    '長時間', '短時間', '丸ごと', '独自性', '自己流', '独断',
+  };
+
+  static bool _isMeansNoun(String chunk) => _meansNouns.contains(chunk);
+
   static String _semPostOf(String eaten) {
     if (eaten.isEmpty) return '';
     for (final String skip in _noPastPost) {
@@ -17664,12 +17748,17 @@ SF	科幻	n
                 break;
               }
             }
+            // v29 专名音译兜底：词表外的片假名串原先整串落成 _tokChar 原样进译文，
+            // 是「残留假名句」的全部剩余来源（ガチ／ベット／アクティブ／ゼー…）。
+            // 人名、技能名、外来语没有中文词条时按五十音音译，宁可音译也不留日文。
             if (hitAt > i) {
-              out.add(_Tok.char(String.fromCharCodes(runes.sublist(i, hitAt))));
+              out.add(_Tok.noun(
+                  _kanaToZh(String.fromCharCodes(runes.sublist(i, hitAt)))));
               i = hitAt;
               continue;
             }
-            out.add(_Tok.char(String.fromCharCodes(runes.sublist(i, j))));
+            out.add(_Tok.noun(
+                _kanaToZh(String.fromCharCodes(runes.sublist(i, j)))));
             i = j;
             continue;
           }
@@ -17972,6 +18061,14 @@ SF	科幻	n
     }
     final String run = String.fromCharCodes(runes.sublist(start, q));
     if (run.length < 2) return start;
+    // v29 回归：汉字词后面紧跟的假名串如果本身就是词表里的词，它是正文，
+    // 不是读音。「結構＋まずい＋事態」的 まずい 被整串跳掉后，句子塌成
+    // 「相当事态是」，形容词静默丢失。注音永远不会是词表条目，判据最稳。
+    final _CompiledEntry? selfHit = _matchAt(runes, start);
+    if (selfHit != null &&
+        selfHit.target.replaceAll('~', '').trim().isNotEmpty) {
+      return start;
+    }
     int stop = run.length;
     for (int t = 0; t < run.length; t++) {
       if (_partKinds.containsKey(run.substring(t, t + 1))) {
