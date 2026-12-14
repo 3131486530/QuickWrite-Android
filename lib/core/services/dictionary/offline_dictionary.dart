@@ -90,6 +90,13 @@ class _Tok {
       : kind = 1,
         text = '';
 
+  _Tok.noun(this.text)
+      : kind = 3,
+        source = text,
+        target = text,
+        eaten = '',
+        predicate = false;
+
   final int kind;
   final String text;
   final String source;
@@ -11215,63 +11222,90 @@ SF	科幻
     final List<int> runes = text.runes.toList(growable: false);
     final List<_Tok> toks = _tokenize(runes);
     final StringBuffer out = StringBuffer();
-    final List<List<String>> cur = <List<String>>[];
-    final StringBuffer pend = StringBuffer();
+    final List<_Tok> clause = <_Tok>[];
     for (final _Tok t in toks) {
-      if (t.kind == _tokChar) {
-        if (_breakChars.contains(t.text)) {
-          _flushClause(out, cur, pend, '', '');
-          out.write(t.text);
-        } else {
-          pend.write(t.text);
+      final String face = t.kind == _tokChar
+          ? t.text
+          : (t.kind == _tokWord ? t.target : '');
+      if (face.length == 1 && _breakChars.contains(face)) {
+        if (clause.isNotEmpty) {
+          out.write(_renderClause(clause));
+          clause.clear();
         }
+        out.write(face);
+        continue;
+      }
+      clause.add(t);
+    }
+    if (clause.isNotEmpty) out.write(_renderClause(clause));
+    return out.toString();
+  }
+
+  /// 按中文骨架重排一个小句
+  ///
+  /// 顺序为 状语 + 主语 + 谓语 + 与格 + 宾语 + 剩余修饰：先从句末谓语反推主干，
+  /// 名词前的 の 链保留成「…的」，名词 + する 合成中文动词，
+  /// 最后按句尾窗口补上否定与强调语气。
+  String _renderClause(List<_Tok> toks) {
+    final List<String> subj = <String>[];
+    final List<String> obj = <String>[];
+    final List<String> dat = <String>[];
+    final List<String> adv = <String>[];
+    final List<String> tail = <String>[];
+    final StringBuffer pend = StringBuffer();
+    String core = '';
+    String predTarget = '';
+    String eaten = '';
+    bool seenPred = false;
+    for (final _Tok t in toks) {
+      if (t.kind == _tokChar || t.kind == _tokNoun) {
+        pend.write(t.text);
         continue;
       }
       if (t.kind == _tokPart) {
         final String kind = _partKinds[t.source] ?? 'other';
         if (kind == 'no') {
           pend.write('的');
-        } else if (kind == 'subj' || kind == 'obj' || kind == 'dat') {
-          cur.add(<String>[kind, pend.toString()]);
-          pend.clear();
+          continue;
+        }
+        final String chunk = pend.toString();
+        pend.clear();
+        if (kind == 'subj') {
+          subj.add(chunk);
+        } else if (kind == 'obj') {
+          obj.add(chunk);
+        } else if (kind == 'dat') {
+          dat.add((_partPrefix[t.source] ?? '') + chunk);
         } else {
-          cur.add(<String>[kind, (_partPrefix[t.source] ?? '') + pend.toString()]);
-          pend.clear();
+          adv.add((_partPrefix[t.source] ?? '') + chunk);
         }
         continue;
       }
       if (t.predicate) {
-        _flushClause(out, cur, pend, t.target, t.eaten);
+        if (core.isEmpty && !seenPred && pend.isNotEmpty) {
+          core = pend.toString();
+          pend.clear();
+        }
+        predTarget = t.target;
+        eaten = t.eaten;
+        seenPred = true;
         continue;
       }
-      if (t.target != '~') pend.write(t.target);
+      if (t.target == '~') continue;
+      if (pend.isEmpty && _advTargets.contains(t.target)) {
+        adv.add(t.target);
+        continue;
+      }
+      pend.write(t.target);
     }
-    _flushClause(out, cur, pend, '', '');
-    return out.toString();
-  }
-
-  /// 按中文语序输出一个小句：主语 + 状语 + 谓语 + 与格 + 宾语 + 剩余定语
-  void _flushClause(StringBuffer out, List<List<String>> cur,
-      StringBuffer pend, String predTarget, String eaten) {
-    if (cur.isEmpty && predTarget.isEmpty && pend.isEmpty) return;
-    final List<String> subj = <String>[];
-    final List<String> others = <String>[];
-    final List<String> dat = <String>[];
-    final List<String> obj = <String>[];
-    for (final List<String> b in cur) {
-      if (b[0] == 'subj') {
-        subj.add(b[1]);
-      } else if (b[0] == 'obj') {
-        obj.add(b[1]);
-      } else if (b[0] == 'dat') {
-        dat.add(b[1]);
+    final String rest = pend.toString();
+    if (rest.isNotEmpty) {
+      if (seenPred) {
+        tail.add(rest);
       } else {
-        others.add(b[1]);
+        obj.add(rest);
       }
     }
-    String rest = pend.toString();
-    pend.clear();
-    cur.clear();
     String pre = '';
     String post = '';
     if (eaten.isNotEmpty) {
@@ -11288,23 +11322,42 @@ SF	科幻
         }
       }
     }
-    out.write(subj.join());
-    out.write(others.join());
-    if (predTarget == '做' && rest.isNotEmpty && _hanWord.hasMatch(rest)) {
-      out.write(pre + rest + post);
-      rest = '';
-    } else if (predTarget.isNotEmpty) {
-      out.write(pre + (predTarget == '~' ? '' : predTarget) + post);
+    String body;
+    if (core.isNotEmpty &&
+        _hanWord.hasMatch(core) &&
+        (_verbLike.contains(predTarget) || predTarget.endsWith('做'))) {
+      final String head = predTarget.endsWith('做')
+          ? predTarget.substring(0, predTarget.length - 1)
+          : '';
+      body = head + pre + core + post;
+    } else {
+      if (core.isNotEmpty) obj.insert(0, core);
+      body = pre + (predTarget == '~' ? '' : predTarget) + post;
     }
-    out.write(dat.join());
-    out.write(obj.join());
-    if (rest.isNotEmpty) {
-      if (predTarget.isNotEmpty && !_noDe.contains(predTarget)) {
-        out.write('的' + rest);
-      } else {
-        out.write(rest);
-      }
+    String plain = '';
+    for (final _Tok t in toks) {
+      plain += t.source.isEmpty ? t.text : t.source;
     }
+    for (final List<String> row in _colloquial) {
+      plain = plain.replaceAll(row[0], row[1]);
+    }
+    final String window =
+        plain.length > 6 ? plain.substring(plain.length - 6) : plain;
+    if (_negMarks.any((String m) => eaten.contains(m) || window.contains(m))) {
+      if (body.isNotEmpty) body = '不是' + body;
+    }
+    if (_strongMarks
+        .any((String m) => eaten.contains(m) || window.contains(m))) {
+      if (body.isNotEmpty) body = body + '的';
+    }
+    final StringBuffer sb = StringBuffer();
+    sb.write(adv.join());
+    sb.write(subj.join());
+    sb.write(body);
+    sb.write(dat.join());
+    sb.write(obj.join());
+    sb.write(tail.join());
+    return sb.toString();
   }
 
   /// 把整段文本切成字面字符 / 词条 / 格助词三类单元
@@ -11329,6 +11382,16 @@ SF	科幻
       }
       final _CompiledEntry? entry = _matchAt(runes, i);
       if (entry == null) {
+        if (_isKanji(runes[i])) {
+          // 未收录汉字连续串整体当名词，避免「提」「供」被切成碎片
+          int k = i;
+          while (k < n && _isKanji(runes[k])) {
+            k++;
+          }
+          out.add(_Tok.noun(String.fromCharCodes(runes.sublist(i, k))));
+          i = k;
+          continue;
+        }
         out.add(_Tok.char(String.fromCharCodes(<int>[runes[i]])));
         i++;
         continue;
@@ -11339,7 +11402,14 @@ SF	科幻
       if (entry.predicate) {
         final int end = _consumePredicateSuffix(runes, j);
         eaten = String.fromCharCodes(runes.sublist(j, end));
-        j = end;
+        // 「ん」是句尾语气（んじゃねぇ / してんの），不能被活用语尾吞掉
+        final int nin = eaten.indexOf('ん');
+        if (nin >= 0) {
+          eaten = eaten.substring(0, nin);
+          j = j + nin;
+        } else {
+          j = end;
+        }
       }
       if (!entry.predicate && _partKinds.containsKey(src)) {
         out.add(_Tok.part(src));
@@ -11375,6 +11445,38 @@ SF	科幻
   static const int _tokChar = 0;
   static const int _tokWord = 1;
   static const int _tokPart = 2;
+  static const int _tokNoun = 3;
+
+  /// 词表没有词性标注，这些高频副词按中文词形识别，避免被塞进宾语
+  static const Set<String> _advTargets = <String>{
+    '只是', '仅仅', '也', '还', '就', '才', '已经', '大概', '一定', '非常',
+    '很', '更', '最', '又', '再', '却', '终于', '果然', '相当', '稍微',
+    '一点', '一直', '总是',
+  };
+
+  /// 可以和前面的名词合成中文动词的谓语
+  static const Set<String> _verbLike = <String>{
+    '做', '进行', '发生', '出现', '成为', '变成',
+  };
+
+  /// 口语否定：句尾窗口命中时把谓语包成「不是…」
+  static const List<String> _negMarks = <String>[
+    'じゃね', 'じゃな', 'ではな', 'でね', 'じゃありませ',
+  ];
+
+  /// 强调语气：句尾窗口命中时补一个「的」
+  static const List<String> _strongMarks = <String>[
+    'んだ', 'のだ', 'んです', 'のです', 'だよ', 'だぞ',
+  ];
+
+  /// 口语归一化，只用于判断语气，不改写原文
+  static const List<List<String>> _colloquial = <List<String>>[
+    <String>['んじゃねぇ', 'ではない'], <String>['じゃねぇ', 'ではない'],
+    <String>['じゃねえ', 'ではない'], <String>['じゃね', 'ではない'],
+    <String>['っつう', 'という'], <String>['っつー', 'という'],
+  ];
+
+  static bool _isKanji(int code) => code >= 0x4e00 && code <= 0x9fff;
 
   static const String _breakChars =
       '。！？!?…、，,；;：:\n【】「」『』（）()《》〈〉［］[]｛｝＜＞';
