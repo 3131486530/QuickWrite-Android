@@ -75,15 +75,25 @@ class _OfflineDictionaryTestPageState extends State<OfflineDictionaryTestPage> {
     }
     setState(() {
       _translated = out;
-      _gaps = _collectGaps(out);
+      _gaps = _collectGaps(src, out);
     });
   }
 
   static final RegExp _kana =
       RegExp(r'[\u3041-\u309f\u30a1-\u30fa\u30fc]+');
 
-  List<_Gap> _collectGaps(String text) {
+  /// 未覆盖片段：词表在原文里没认出来的词（未收录汉字串、假名串），
+  /// 再并上译文里仍然残留的假名，按出现次数排序后供补词闭环使用。
+  List<_Gap> _collectGaps(String src, String text) {
     final Map<String, int> counter = <String, int>{};
+    for (final String tok
+        in OfflineDictionaryService.instance.missingTokens(src)) {
+      final String s = tok.trim();
+      if (s.isEmpty || s == 'ー') {
+        continue;
+      }
+      counter[s] = (counter[s] ?? 0) + 1;
+    }
     for (final RegExpMatch m in _kana.allMatches(text)) {
       final String s = m.group(0) ?? '';
       if (s.isEmpty || s == 'ー') {
@@ -113,6 +123,16 @@ class _OfflineDictionaryTestPageState extends State<OfflineDictionaryTestPage> {
       appBar: AppBar(
         title: const Text('译文测试'),
         actions: <Widget>[
+          IconButton(
+            tooltip: '复制缺词清单',
+            icon: const Icon(Icons.playlist_add_rounded),
+            onPressed: _gaps.isEmpty
+                ? null
+                : () => _copy(
+                      _gaps.map((_Gap gap) => '${gap.text}\t\t').join('\n'),
+                      '缺词清单已复制，粘进词表后补中文与词性',
+                    ),
+          ),
           IconButton(
             tooltip: '用示例复测',
             icon: const Icon(Icons.restart_alt_rounded),
