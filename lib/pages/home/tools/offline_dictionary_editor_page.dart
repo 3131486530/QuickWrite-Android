@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/services/dictionary/offline_dictionary.dart';
+import 'package:quick_write/pages/home/tools/offline_dictionary_test_page.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:re_editor/re_editor.dart';
 
@@ -329,6 +330,20 @@ class _OfflineDictionaryEditorPageState
       });
     }
   }
+
+  /// 打开译文测试页，用当前词表试译一段日文
+  Future<void> _openTranslateTest() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext routeContext) => OfflineDictionaryTestPage(
+          initialText: _sampleForTest,
+        ),
+      ),
+    );
+  }
+
+  /// 测试页预填文本：优先用源码视图里的内容
+  String get _sampleForTest => _sourceMode ? _codeController.text : '';
 
   Future<void> _save() async {
     if (_saving) {
@@ -912,6 +927,8 @@ class _OfflineDictionaryEditorPageState
                 _importFromText();
               } else if (value == 'export') {
                 _exportToClipboard();
+              } else if (value == 'test') {
+                _openTranslateTest();
               } else if (value == 'dedupe') {
                 _dedupe();
               } else if (value == 'invalid') {
@@ -924,6 +941,10 @@ class _OfflineDictionaryEditorPageState
             },
             itemBuilder: (BuildContext context) =>
                 const <PopupMenuEntry<String>>[
+                  PopupMenuItem<String>(
+                    value: 'test',
+                    child: Text('译文测试…'),
+                  ),
                   PopupMenuItem<String>(value: 'import', child: Text('导入词表…')),
                   PopupMenuItem<String>(
                     value: 'export',

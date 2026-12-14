@@ -69,6 +69,35 @@ class _CompiledEntry {
 ///
 /// 匹配方式为「最长优先」逐字扫描：从当前字符开始尝试该字符打头的所有条目，
 /// 命中后整段替换并跳过原文长度，因此同一位置只会命中一条，不会重复替换。
+
+/// 分词单元：字面字符 / 普通词条 / 格助词
+class _Tok {
+  _Tok.char(this.text)
+      : kind = 0,
+        source = '',
+        target = '',
+        eaten = '',
+        predicate = false;
+
+  _Tok.part(this.source)
+      : kind = 2,
+        text = '',
+        target = '',
+        eaten = '',
+        predicate = false;
+
+  _Tok.word(this.source, this.target, this.eaten, this.predicate)
+      : kind = 1,
+        text = '';
+
+  final int kind;
+  final String text;
+  final String source;
+  final String target;
+  final String eaten;
+  final bool predicate;
+}
+
 class OfflineDictionaryService extends ChangeNotifier {
   OfflineDictionaryService._();
 
@@ -128,7 +157,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 4;
+  static const int seedVersion = 5;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -139,12 +168,12 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 覆盖名词、动词、形容词、副词、外来语与助词；谓词条目以 - 前缀标记，
   /// 右值写 ~ 表示这个词中文里不需要，译文里直接删掉。
   /// 用户可以在此基础上增删，也可以整体清空换成自己的词表。
-  static const String seedText = '''# 离线词典：每行一条，格式为「日文<Tab>中文」
+  static const String seedText = '''
+# 离线词典：每行一条，格式为「日文<Tab>中文」
 # 以 # 开头的行是注释，不会参与翻译
 # 匹配为最长优先，同一个位置只会命中一条
 # 带 - 前缀的行是谓词（动词/形容词），翻译后会自动吃掉 た/て/ます/ない 等活用后缀
-# 右值写 ~ 表示这个词中文里不需要，译文里直接删掉
-# 词表由 kakuyomu.jp 上 9 部作品共 89 话正文统计生成，一万余条，可自行增删
+# 词表由 kakuyomu.jp 上四部作品共 35 话正文统计生成，可自行增删
 私	我
 僕	我
 俺	我
@@ -202,7 +231,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 どうやって	怎么做
 これ	这
 それ	那
-あれ	那
 これら	这些
 ここ	这里
 そこ	那里
@@ -241,7 +269,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 やはり	果然
 もちろん	当然
 あまり	不太
-すごく	非常
 ちょっと	稍微
 かなり	相当
 けっこう	相当
@@ -358,7 +385,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 魔物	怪物
 普通	普通
 人間	人类
-香り	香味
 麦飯	麦饭
 明日	明天
 母さん	妈妈
@@ -379,7 +405,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 道路	道路
 退避	躲避
 関係	关系
-続き	后续
 匂い	气味
 ソース	酱汁
 表示	显示
@@ -411,17 +436,14 @@ class OfflineDictionaryService extends ChangeNotifier {
 執筆	写作
 お腹	肚子
 日本	日本
-感じ	感觉
 揚げ物	油炸食品
 結局	结果
 報告	报告
 大事	重要
-判断	判断
 アサ	麻
 電機	电机
 回収	回收
 車両	车辆
-仕込み	备料
 人生	人生
 誕生	诞生
 王女	公主
@@ -434,7 +456,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 トマト	番茄
 大学	大学
 理由	理由
-展開	发展
 メッセージ	讯息
 乾物	干货
 弁護士	律师
@@ -490,7 +511,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 地図	地图
 興味	兴趣
 可能	可能
-発酵	发酵
 デート	约会
 恋人	恋人
 反応	反应
@@ -520,7 +540,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 皆様	各位
 全体	全体
 存在	存在
-代わり	代替
 測定	测定
 宮廷	宫廷
 戦闘	战斗
@@ -547,7 +566,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 今朝	今早
 ダメ	不行
 調理	烹饪
-楽しみ	期待
 メニュー	菜单
 強烈	强烈
 事情	情况
@@ -558,7 +576,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 職場	职场
 準備	准备
 前世	前世
-味わい	滋味
 状態	状态
 銅貨	铜币
 価値	价值
@@ -569,7 +586,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 生活	生活
 無事	平安
 滑らか	滑顺
-痛み	疼痛
 アイドル	偶像
 部活	社团
 彼氏	男友
@@ -623,7 +639,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 食事	用餐
 銀貨	银币
 気分	心情
-近く	附近
 簡単	简单
 路地	小巷
 オーク	兽人
@@ -640,7 +655,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 映像	影像
 恐怖	恐惧
 スマホ	手机
-助け	帮助
 約束	约定
 入電	来电
 夕方	傍晚
@@ -672,7 +686,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 フード	兜帽
 特製	特制
 主食	主食
-完成	完成
 お待ち	等候
 王国	王国
 丁寧	礼貌
@@ -688,7 +701,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 カウンター	吧台
 維持	维持
 事務	事务
-頼り	依靠
 味付け	调味
 濃いめ	偏浓
 感触	手感
@@ -699,7 +711,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 途中	途中
 大変	辛苦
 市場	市场
-計算	计算
 年齢	年龄
 酵母	酵母
 主張	主张
@@ -714,7 +725,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 パイ	派
 最低	最低
 勘違い	误会
-帰り	回程
 お茶	茶
 お互い	彼此
 魅力	魅力
@@ -735,7 +745,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 手前	跟前
 通話	通话
 ファイル	文件
-怒り	愤怒
 手数料	手续费
 手続き	手续
 復唱	复述
@@ -774,22 +783,18 @@ class OfflineDictionaryService extends ChangeNotifier {
 一部	一部分
 千切り	切丝
 処理	处理
-遠く	远处
 強火	大火
 大通り	大马路
 湯気	热气
-美味	美味
 ジューシー	多汁
 歯ごたえ	口感
 完璧	完美
-作り	做法
 十分	充分
 期待	期待
 不安	不安
 応援	加油
 実家	老家
 人達	人们
-思い	念头
 光景	景象
 美人	美女
 美少女	美少女
@@ -812,7 +817,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 味噌	味噌
 使用	使用
 開発	开发
-片付け	收拾
 余裕	余力
 一息	喘口气
 精白	精磨
@@ -841,9 +845,7 @@ class OfflineDictionaryService extends ChangeNotifier {
 犯罪	犯罪
 ブレザー	西装外套
 言い訳	借口
-休み	休息
 成績	成绩
-答え	答案
 提案	提案
 機械	机械
 タオル	毛巾
@@ -934,7 +936,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 連載	连载
 緊張	紧张
 物語	故事
-多く	很多
 目的	目的
 プロ	专业
 授業	上课
@@ -971,7 +972,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 初日	第一天
 ディナー	晚餐
 ランチ	午餐
-疲れ	疲劳
 朝市	早市
 保存	保存
 鮮度	鲜度
@@ -983,13 +983,11 @@ class OfflineDictionaryService extends ChangeNotifier {
 代金	货款
 筋肉	肌肉
 豚肉	猪肉
-遊び	玩耍
 トンカツ	炸猪排
 モテ	受欢迎
 最近	最近
 カビ	霉
 影響	影响
-通り	街道
 見覚え	似曾相识
 確信	确信
 男子	男生
@@ -1032,8 +1030,6 @@ class OfflineDictionaryService extends ChangeNotifier {
 委員	委员
 証言	证词
 教師	教师
-違い	差别
-考え	想法
 ボタン	按钮
 部長	部长
 階段	楼梯
@@ -1072,9 +1068,7 @@ class OfflineDictionaryService extends ChangeNotifier {
 凍結	冻结
 責任	责任
 書式	格式
-決まり	规矩
 持ち主	持有者
-残り	剩余
 木曜	星期四
 台所	厨房
 玄関	玄关
@@ -1222,14 +1216,12 @@ class OfflineDictionaryService extends ChangeNotifier {
 パパイヤ	木瓜
 パパ	爸爸
 気配	气息
-届け	送达
 幸い	幸运
 出汁	高汤
 自炊	自炊
 確実	确实
 地元	当地
 外食	外食
-許し	许可
 納得	认同
 中学生	初中生
 高校生	高中生
@@ -1343,11 +1335,7 @@ class OfflineDictionaryService extends ChangeNotifier {
 相変わらず	一如往常
 ガツガツ	大口
 直に	直接
-無い	没有
-眩しい	耀眼
 数少ない	稀少
-力強い	有力
-素晴らしい	精彩
 凄まじい	惊人
 -悪い	坏
 -美味しい	好吃
@@ -1498,7 +1486,7 @@ class OfflineDictionaryService extends ChangeNotifier {
 -切る	切
 -出さ	拿出
 -出し	拿出
--出す	拿出
+-出す	出
 -読ま	读
 -読み	读
 -読む	读
@@ -2084,7 +2072,7 @@ class OfflineDictionaryService extends ChangeNotifier {
 -吸わ	吸
 -起こさ	叫醒
 -起こし	叫醒
--起こす	叫醒
+-起こす	扶起
 -似っ	相似
 -似ら	相似
 -似り	相似
@@ -2176,7 +2164,7 @@ class OfflineDictionaryService extends ChangeNotifier {
 -過ぎっ	过
 -過ぎら	过
 -過ぎり	过
--過ぎる	过
+-過ぎる	太
 -過ぎ	过
 -頷い	点头
 -頷か	点头
@@ -2562,7 +2550,7 @@ class OfflineDictionaryService extends ChangeNotifier {
 -起こら	发生
 -起こり	发生
 -起こる	发生
--起こ	发生
+-起こ	起
 -纏い	披着
 -纏う	披着
 -纏っ	披着
@@ -3457,13 +3445,13 @@ class OfflineDictionaryService extends ChangeNotifier {
 -いき	去
 -いく	去
 -しまい	完了
--しまう	完了
+-しまう	了
 -しまっ	完了
 -しまわ	完了
 -おい	放着
 -おか	放着
 -おき	放着
--おく	放着
+-おく	好
 -みっ	试试
 -みら	试试
 -みり	试试
@@ -3835,8 +3823,6 @@ SF	科幻
 なくなる	消失
 いない	不在
 いた	在
-いる	在
-ある	有
 あった	有
 いう	说
 いえ	不
@@ -3855,7 +3841,6 @@ SF	科幻
 やっと	终于
 たしか	确实
 むしろ	反而
-すごい	厉害
 すっかり	完全
 ぴったり	正好
 ふっ	哼
@@ -4234,8 +4219,6 @@ SF	科幻
 満足	满足
 幸福	幸福
 不幸	不幸
-悲しみ	悲伤
-喜び	喜悦
 憎しみ	憎恨
 好意	好意
 友情	友情
@@ -4459,7 +4442,6 @@ SF	科幻
 お供	随从
 地味	朴素
 思考	思考
-良く	经常
 機会	机会
 参加	参加
 無視	无视
@@ -8200,7 +8182,6 @@ SF	科幻
 渋	涩
 焼	烤
 畳	叠
-眠	困
 眺	望
 砕	碎
 稼	赚
@@ -8279,7 +8260,6 @@ SF	科幻
 齢	龄
 髄	髓
 嚙	咬
-噛み	咬
 嚥	咽
 呪	咒
 喉	喉
@@ -8446,7 +8426,6 @@ SF	科幻
 齟	龃
 齬	龉
 龐	庞
-込め	注入
 仕込	准备
 居留守	装不在
 心地	感觉
@@ -10888,7 +10867,229 @@ SF	科幻
 -うまい	高明
 -うまく	高明
 -うまげ	高明
--うまさ	高明''';
+-うまさ	高明
+リザード	蜥蜴
+テール	尾巴
+ヒーロー	英雄
+チームメイト	队友
+ジョッキ	大杯
+スパイシー	辛辣
+セーラー	水手
+バット	球棒
+ホームラン	全垒打
+マウンド	投手丘
+パズル	拼图
+ヒット	安打
+ポトフ	炖菜
+ニックネーム	绰号
+ウェーブ	波浪
+スポーツニュース	体育新闻
+シャープペンシル	自动铅笔
+ノーリアクション	毫无反应
+ライダースーツ	骑士服
+シッポ	尾巴
+テメェ	你这家伙
+ボク	我
+アタシ	我
+チビ	矮子
+わたくし	我
+おまえ	你
+てめえ	你这家伙
+俺様	本大爷
+おいら	俺
+ミシ	咯吱
+ブン	呼
+グリグリ	使劲
+モリモリ	大口
+ガチガチ	僵硬
+メラメラ	熊熊
+コトコト	咕嘟
+じっくり	慢慢
+そるおそる	战战兢兢
+ありがとうございます	谢谢
+おはよう	早上好
+こんにちは	你好
+こんばんは	晚上好
+すみません	抱歉
+ごめんなさい	对不起
+いただきます	我开动了
+ごちそうさま	多谢款待
+ごちそうさまでした	多谢款待
+なるほど	原来如此
+ぜひ	务必
+やばい	糟糕
+うわ	哇
+はぁ	唉
+へぇ	诶
+ほら	你看
+さあ	来吧
+実は	其实
+いいえ	不
+なし	没有
+無し	没有
+-噴く	喷
+-噴き出す	喷出
+恐れ	恐惧
+希少	稀少
+ザ	~
+その	那
+この	这
+あの	那
+どの	哪
+ために	为了
+たら	如果
+ても	即使
+やがて	不久
+しばらく	一会儿
+それから	然后
+ですから	所以
+ところが	然而
+たとえば	例如
+いくつ	几个
+たくさん	很多
+ほか	其他
+それぞれ	各自
+おなじ	相同
+ちがう	不同
+だけど	不过
+ボイス	声音
+アヤ	绫
+キロ	公斤
+ミット	手套
+スルー	无视
+デイリーミッション	每日任务
+ドラフト	选秀
+ブルペン	牛棚
+ランニング	跑步
+ライダー	骑士
+ソウルフード	灵魂食物
+キリスト	基督
+キャッチボール	投接球
+スタンド	看台
+コーチ	教练
+スタミナ	体力
+ズレ	偏差
+ストレッチ	拉伸
+タヌキ	狸
+ラノベ	轻小说
+コモドオオトカゲ	科莫多巨蜥
+グルメ	美食
+ギブ	认输
+ロース	里脊
+リブ	肋排
+オーストラリア	澳大利亚
+ワニ	鳄鱼
+ケモミミ	兽耳
+ケンカ	吵架
+ベタ	老套
+ラッシュ	冲刺
+パァン	砰
+イイ	好
+ココ	这里
+スパッ	唰
+ミッチー	米奇
+ユキ	小雪
+ポン	小彭
+ブレイズ	烈焰
+ランメニュー	菜单
+ハンムラビ	汉谟拉比
+一本	一根
+二本	两根
+三本	三根
+四本	四根
+五本	五根
+六本	六根
+七本	七根
+八本	八根
+九本	九根
+十本	十根
+何本	几根
+二本足	两条腿
+一本足	一条腿
+三本足	三条腿
+四本足	四条腿
+効果	效果
+魔法使い	魔法师
+冒険	冒险
+領主	领主
+商売	生意
+というわけで	因此
+それにしても	话说回来
+というより	与其说
+というか	或者说
+と言う	说
+と思う	觉得
+と感じる	感到
+ような気がする	感觉
+どうやら	好像
+たしかに	确实
+要するに	总之
+なお	另外
+間違いない	没错
+はずがない	不可能
+わけがない	不可能
+に違いない	一定
+かもしれない	也许
+ことが多い	常常
+ことになる	于是
+ことにする	决定
+ことだ	应该
+ものの	虽然
+とはいえ	话虽如此
+てくれる	给我
+上体を起こす	直起身
+目の前	眼前
+気がつく	察觉
+息を吸う	吸气
+声をかける	打招呼
+顔を出す	露面
+考え直す	重新考虑
+見渡す	环视
+笑いかける	微笑
+食べ歩き	边走边吃
+店員	店员
+腹ごしらえ	填肚子
+腹が減る	肚子饿
+喉を鳴らす	咂嘴
+顔を見合わせる	面面相觑
+肩をすくめる	耸肩
+首をかしげる	歪头
+目を見開く	瞪大眼睛
+手を振る	挥手
+拳を握る	握拳
+ため息をつく	叹气
+舌鼓を打つ	大快朵颐
+一目で	一眼
+しばらくして	过了一会儿
+そのうち	不久
+いつの間にか	不知不觉
+どうしても	怎么都
+ぼんやり	发呆
+うっかり	不小心
+たっぷり	充足
+ばっちり	完美
+なんとなく	不知怎的
+なんとか	总算
+どうせ	反正
+-顔を出	露面
+-声をかけ	打招呼
+-口を開	开口
+-腰を下ろ	坐下
+-手を伸ば	伸手
+-息を吐	吐气
+-拳を握	握拳
+-肩をすくめ	耸肩
+-首をかしげ	歪头
+-ため息をつ	叹气
+-目を見開	瞪大眼睛
+-顔を見合わ	面面相觑
+-腹を立て	生气
+-気づ	察觉
+-見下ろ	俯视
+-近づ	靠近
+-上体を起こ	直起身
+-上体を起こさ	直起身
+''';
 
   /// 首次加载词典与开关状态
   ///
@@ -10961,7 +11162,7 @@ SF	科幻
   /// 开关关闭或词典为空时原样返回，调用方无需自行判断。
   String translate(String text) {
     if (!_enabled || text.isEmpty || _index.isEmpty) return text;
-    return applyDictionary(text);
+    return applyDictionaryFlowing(text);
   }
 
   /// 无视开关直接按当前词典替换
@@ -11003,6 +11204,223 @@ SF	科幻
     }
     return buffer.toString();
   }
+
+  /// 中文语序重排翻译
+  ///
+  /// 在逐词替换的基础上多做三件事：把「飯を食べる」重排成「吃饭」、
+  /// 把 の 粘成「…的」、把 ている/た/たい/ない/れる 这类活用落成中文的
+  /// 「正在/了/想/不/被」。整段未收录的片假名保持原文，不再被单字条目切成碎片。
+  String applyDictionaryFlowing(String text) {
+    if (text.isEmpty || _index.isEmpty) return text;
+    final List<int> runes = text.runes.toList(growable: false);
+    final List<_Tok> toks = _tokenize(runes);
+    final StringBuffer out = StringBuffer();
+    final List<List<String>> cur = <List<String>>[];
+    final StringBuffer pend = StringBuffer();
+    for (final _Tok t in toks) {
+      if (t.kind == _tokChar) {
+        if (_breakChars.contains(t.text)) {
+          _flushClause(out, cur, pend, '', '');
+          out.write(t.text);
+        } else {
+          pend.write(t.text);
+        }
+        continue;
+      }
+      if (t.kind == _tokPart) {
+        final String kind = _partKinds[t.source] ?? 'other';
+        if (kind == 'no') {
+          pend.write('的');
+        } else if (kind == 'subj' || kind == 'obj' || kind == 'dat') {
+          cur.add(<String>[kind, pend.toString()]);
+          pend.clear();
+        } else {
+          cur.add(<String>[kind, (_partPrefix[t.source] ?? '') + pend.toString()]);
+          pend.clear();
+        }
+        continue;
+      }
+      if (t.predicate) {
+        _flushClause(out, cur, pend, t.target, t.eaten);
+        continue;
+      }
+      if (t.target != '~') pend.write(t.target);
+    }
+    _flushClause(out, cur, pend, '', '');
+    return out.toString();
+  }
+
+  /// 按中文语序输出一个小句：主语 + 状语 + 谓语 + 与格 + 宾语 + 剩余定语
+  void _flushClause(StringBuffer out, List<List<String>> cur,
+      StringBuffer pend, String predTarget, String eaten) {
+    if (cur.isEmpty && predTarget.isEmpty && pend.isEmpty) return;
+    final List<String> subj = <String>[];
+    final List<String> others = <String>[];
+    final List<String> dat = <String>[];
+    final List<String> obj = <String>[];
+    for (final List<String> b in cur) {
+      if (b[0] == 'subj') {
+        subj.add(b[1]);
+      } else if (b[0] == 'obj') {
+        obj.add(b[1]);
+      } else if (b[0] == 'dat') {
+        dat.add(b[1]);
+      } else {
+        others.add(b[1]);
+      }
+    }
+    String rest = pend.toString();
+    pend.clear();
+    cur.clear();
+    String pre = '';
+    String post = '';
+    if (eaten.isNotEmpty) {
+      for (final List<String> row in _semPre) {
+        if (eaten.contains(row[0])) {
+          pre = row[1];
+          break;
+        }
+      }
+      for (final List<String> row in _semPost) {
+        if (eaten.contains(row[0])) {
+          post = row[1];
+          break;
+        }
+      }
+    }
+    out.write(subj.join());
+    out.write(others.join());
+    if (predTarget == '做' && rest.isNotEmpty && _hanWord.hasMatch(rest)) {
+      out.write(pre + rest + post);
+      rest = '';
+    } else if (predTarget.isNotEmpty) {
+      out.write(pre + (predTarget == '~' ? '' : predTarget) + post);
+    }
+    out.write(dat.join());
+    out.write(obj.join());
+    if (rest.isNotEmpty) {
+      if (predTarget.isNotEmpty && !_noDe.contains(predTarget)) {
+        out.write('的' + rest);
+      } else {
+        out.write(rest);
+      }
+    }
+  }
+
+  /// 把整段文本切成字面字符 / 词条 / 格助词三类单元
+  List<_Tok> _tokenize(List<int> runes) {
+    final List<_Tok> out = <_Tok>[];
+    final int n = runes.length;
+    int i = 0;
+    while (i < n) {
+      if (_isKata(runes[i])) {
+        int j = i;
+        while (j < n && _isKata(runes[j])) {
+          j++;
+        }
+        if (j - i >= 2) {
+          final _CompiledEntry? probe = _matchAt(runes, i);
+          if (probe == null || probe.length <= 1) {
+            out.add(_Tok.char(String.fromCharCodes(runes.sublist(i, j))));
+            i = j;
+            continue;
+          }
+        }
+      }
+      final _CompiledEntry? entry = _matchAt(runes, i);
+      if (entry == null) {
+        out.add(_Tok.char(String.fromCharCodes(<int>[runes[i]])));
+        i++;
+        continue;
+      }
+      final String src = String.fromCharCodes(runes.sublist(i, i + entry.length));
+      int j = i + entry.length;
+      String eaten = '';
+      if (entry.predicate) {
+        final int end = _consumePredicateSuffix(runes, j);
+        eaten = String.fromCharCodes(runes.sublist(j, end));
+        j = end;
+      }
+      if (!entry.predicate && _partKinds.containsKey(src)) {
+        out.add(_Tok.part(src));
+      } else {
+        out.add(_Tok.word(src, entry.target, eaten, entry.predicate));
+      }
+      i = j;
+    }
+    return out;
+  }
+
+  /// 从 [i] 位置取最长命中条目
+  _CompiledEntry? _matchAt(List<int> runes, int i) {
+    final List<_CompiledEntry>? bucket = _index[runes[i]];
+    if (bucket == null) return null;
+    for (final _CompiledEntry entry in bucket) {
+      if (i + entry.length > runes.length) continue;
+      bool same = true;
+      for (int k = 1; k < entry.length; k++) {
+        if (runes[i + k] != entry.runes[k]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return entry;
+    }
+    return null;
+  }
+
+  static bool _isKata(int code) =>
+      (code >= 0x30a1 && code <= 0x30fa) || code == 0x30fc;
+
+  static const int _tokChar = 0;
+  static const int _tokWord = 1;
+  static const int _tokPart = 2;
+
+  static const String _breakChars =
+      '。！？!?…、，,；;：:\n【】「」『』（）()《》〈〉［］[]｛｝＜＞';
+
+  static final RegExp _hanWord = RegExp(r'^[\u4e00-\u9fff]+$');
+
+  static const Set<String> _noDe = <String>{
+    '是', '曾是', '有', '变成', '成为', '做', '进行', '出现', '发生', '叫做',
+  };
+
+  static const Map<String, String> _partKinds = <String, String>{
+    'は': 'subj', 'が': 'subj', 'を': 'obj', 'に': 'dat', 'へ': 'dat',
+    'で': 'loc', 'と': 'com', 'の': 'no', 'も': 'other', 'や': 'other',
+    'から': 'other', 'まで': 'other', 'より': 'other', 'だけ': 'other',
+    'しか': 'other', 'ほど': 'other', 'ばかり': 'other', 'こそ': 'other',
+    'さえ': 'other', 'など': 'other',
+  };
+
+  static const Map<String, String> _partPrefix = <String, String>{
+    'で': '在', 'と': '和', 'から': '从', 'まで': '到', 'より': '比',
+    'や': '和', 'だけ': '只', 'しか': '只', 'ばかり': '光是',
+    'こそ': '正是', 'さえ': '连', 'など': '等', 'も': '也',
+  };
+
+  /// 活用后缀 -> 谓语前置语义（正在 / 想 / 不 / 被 / 让 …）
+  static const List<List<String>> _semPre = <List<String>>[
+    <String>['ていなかった', '当时没在'], <String>['ていませんでした', '当时没在'],
+    <String>['ていました', '当时在'], <String>['ている', '正在'],
+    <String>['ています', '正在'], <String>['ていた', '当时在'],
+    <String>['てる', '正在'], <String>['てた', '当时在'],
+    <String>['たかった', '曾想'], <String>['たくない', '不想'],
+    <String>['たく', '想'], <String>['たい', '想'],
+    <String>['なかった', '没'], <String>['なくない', '不'],
+    <String>['なく', '不'], <String>['ない', '不'],
+    <String>['ませんでした', '没'], <String>['ません', '不'],
+    <String>['られる', '能'], <String>['させる', '让'],
+    <String>['れる', '被'], <String>['せる', '让'],
+    <String>['すぎる', '太'], <String>['すぎ', '太'],
+    <String>['そう', '好像'], <String>['だった', '曾是'], <String>['だっ', '曾是'],
+  ];
+
+  /// 活用后缀 -> 谓语后置语气（了 / 吧）
+  static const List<List<String>> _semPost = <List<String>>[
+    <String>['ました', '了'], <String>['だろう', '吧'],
+    <String>['でしょう', '吧'], <String>['ましょう', '吧'], <String>['た', '了'],
+  ];
 
   /// 谓词条目命中后继续吞掉的活用后缀，按长度降序排列
   static const List<String> _predicateSuffixes = <String>[
@@ -11121,7 +11539,14 @@ SF	科幻
           .add(_CompiledEntry(runes, entry.target, entry.predicate));
     }
     for (final List<_CompiledEntry> bucket in index.values) {
-      bucket.sort((_CompiledEntry a, _CompiledEntry b) => b.length - a.length);
+      // 长词优先；同长度时谓词条目优先，否则「起こす」这类普通条目会
+      // 抢在「-起こす」前命中，活用后缀就吃不掉、译文跟着错。
+      bucket.sort((_CompiledEntry a, _CompiledEntry b) {
+        final int byLength = b.length - a.length;
+        if (byLength != 0) return byLength;
+        if (a.predicate == b.predicate) return 0;
+        return a.predicate ? -1 : 1;
+      });
     }
     return index;
   }
