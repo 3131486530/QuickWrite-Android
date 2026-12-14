@@ -191,7 +191,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 8;
+  static const int seedVersion = 9;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -202,7 +202,12 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 覆盖名词、动词、形容词、副词、外来语与助词；谓词条目以 - 前缀标记，
   /// 右值写 ~ 表示这个词中文里不需要，译文里直接删掉。
   /// 用户可以在此基础上增删，也可以整体清空换成自己的词表。
-  static const String seedText = '''
+  static const String seedText = '''# 离线词典：每行一条，格式为「日文<Tab>中文<Tab>词性」
+# 以 # 开头的行是注释，不会参与翻译
+# 匹配为最长优先，同一个位置只会命中一条
+# 带 - 前缀的行是谓词（动词/形容词），翻译后会自动吃掉 た/て/ます/ない 等活用后缀
+# 右值写 ~ 表示这个词中文里不需要，译文里直接删掉
+# 词表由 kakuyomu.jp 上 10 部作品共 109 话正文统计生成，一万余条，可自行增删
 私	我	pn
 僕	我	pn
 俺	我	pn
@@ -351,8 +356,8 @@ class OfflineDictionaryService extends ChangeNotifier {
 はず	应该	n
 わけ	缘故	n
 つもり	打算	n
-ほう	方面	intj
-うち	里面	nl
+ほう	~	intj
+うち	我家	nl
 あいだ	之间	n
 まま	保持	n
 とおり	按照	n
@@ -368,7 +373,7 @@ class OfflineDictionaryService extends ChangeNotifier {
 など	等	prt
 けど	不过	prt
 けれど	不过	conj
-ので	因为	prt
+ので	~	prt
 のに	却	prt
 電話	电话	n
 自分	自己	pn
@@ -1217,8 +1222,8 @@ class OfflineDictionaryService extends ChangeNotifier {
 幾重にも	层层	n
 遂に	终于	n
 同じ	同样	na
-小さな	小小的	na
-大きな	大大的	na
+小さな	小	a
+大きな	大	a
 一方	另一方面	conj
 お疲れさま	辛苦了	n
 太陽	太阳	n
@@ -2057,8 +2062,8 @@ class OfflineDictionaryService extends ChangeNotifier {
 -起きっ	发生	a
 -起きら	发生	v5
 -起きり	发生	v5
--起きる	发生	v1
--起き	发生	v5
+-起きる	起来	v1
+-起き	起来	v5
 -残さ	留下	v5
 -残し	留下	v5
 -残す	留下	a
@@ -3582,7 +3587,7 @@ class OfflineDictionaryService extends ChangeNotifier {
 くん	~	n
 様	~	n
 たち	们	n
-ら	们	n
+ら	~	n
 ごと	每	n
 ずつ	各	n
 ながら	一边	prt
@@ -3667,7 +3672,7 @@ SF	科幻	n
 ざわざわ	嘈杂	n
 -し	做	v5
 -して	做	a
--した	做了	v5
+-した	了	v5
 -している	着	v1
 -していた	着	v5
 -してみる	试着做	v1
@@ -3990,7 +3995,7 @@ SF	科幻	n
 つき	到达	nl
 つく	到达	nl
 ついた	到达	nl
-ついて	关于	n
+ついて	~	n
 ぱい	满	n
 せい	因为	n
 おかげ	多亏	n
@@ -11897,7 +11902,7 @@ SF	科幻	n
 以降	以降	n
 以来	以来	n
 最上	最上	n
-度	次	n
+度	度	n
 枚	张	n
 匹	只	n
 軒	家	nl
@@ -13992,6 +13997,225 @@ SF	科幻	n
 ユズ	柚子	n
 ピソード	集	n
 ォロー	关注	n
+におい	气味	n
+匂う	散发气味	v5
+かおり	香气	n
+においのする	散发气味	v5
+短い	短	a
+太い	粗	a
+細い	细	a
+高い	高	a
+安い	便宜	a
+若い	年轻	a
+鋭い	锐利	a
+甘い	甜	a
+辛い	辣	a
+怖い	可怕	a
+眠い	困	a
+いたら	如果	v5
+いれば	如果	v5
+ていたら	如果着	v5
+てあげた	给	v5
+てもらった	请了	v5
+てやる	给	v5
+ずに	不	v5
+ながらも	虽然	conj
+角狼	角狼	n
+牙猪	牙猪	n
+古角	古角	n
+岩亀	岩龟	n
+狼	狼	n
+猪	野猪	n
+亀	龟	n
+竜	龙	n
+狐	狐狸	n
+鹿	鹿	n
+主	主人	n
+殿	大人	n
+窪地	洼地	n
+尾根	山脊	n
+沢	溪流	n
+堰	水坝	n
+源泉	源泉	n
+湿地	湿地	n
+粘土	粘土	n
+甲羅	甲壳	n
+苔	苔藓	n
+茂み	树丛	n
+巣	窝	n
+牙	牙	n
+角	角	n
+底	底部	n
+皮	皮	n
+泡	泡	n
+波	浪	n
+嘴	喙	n
+祭壇	祭坛	n
+供物	供品	n
+倒木	倒木	n
+古傷	旧伤	n
+悪気	恶意	n
+害意	恶意	n
+加減	分寸	n
+世話	照顾	n
+趣味	兴趣	n
+模様	花纹	n
+縞模様	条纹	n
+桃色	桃色	n
+平岩	平岩	n
+芋畑	芋田	n
+苦草	苦草	n
+昔話	老话	n
+封蝋	封蜡	n
+司教	司教	n
+同族	同族	n
+寸前	即将	n
+眼下	眼下	n
+斜面	斜面	n
+拍子抜け	泄气	n
+段取り	安排	n
+往復	往返	n
+受納	收纳	n
+行目	行	n
+革	皮	n
+襟	领	n
+袖	袖	n
+杖	杖	n
+板	板	n
+棒	棒	n
+球	球	n
+玉	球	n
+栗	栗	n
+羊	羊	n
+犬	狗	n
+虫	虫	n
+魔	魔	n
+獣	野兽	n
+兵	兵	n
+官	官	n
+卿	卿	n
+坊	和尚	n
+社	社	n
+堂	堂	n
+掟	规矩	n
+喧嘩	吵架	n
+温泉	温泉	n
+源泉地	源泉地	n
+低い	低	a
+厚い	厚	a
+痛い	疼	a
+浅い	浅	a
+深い	深	a
+重い	重	a
+軽い	轻	a
+弱い	弱	a
+強い	强	a
+赤い	红	a
+青い	青	a
+黄色い	黄	a
+紫	紫	n
+暖	暖	n
+険しい	险峻	a
+嬉しい	高兴	a
+可笑しい	可笑	a
+派手	花哨	na
+存外	意外	adv
+充実	充实	n
+固い	硬	a
+丸い	圆	a
+清い	清	a
+澄む	清	v5
+痩せる	瘦	v1
+潜る	潜	v5
+掘る	挖	v5
+挟む	夹	v5
+越える	越过	v1
+染める	染	v1
+暮らす	生活	v5
+喋る	说	v5
+囁く	低语	v5
+溜める	积攒	v1
+呆れる	吃惊	v1
+荒れる	荒芜	v1
+当たる	碰上	v5
+瞬く	眨眼	v5
+返す	归还	v5
+好む	喜好	v5
+浅くなる	变浅	v5
+脱ぐ	脱	v5
+囲む	围	v5
+写す	抄写	v5
+替える	替换	v1
+酔う	醉	v5
+睨む	瞪	v5
+塞ぐ	堵	v5
+治す	治好	v5
+狙う	瞄准	v5
+交じる	混杂	v5
+去る	离开	v5
+散る	散落	v5
+咲く	开	v5
+怠ける	偷懒	v1
+増える	增加	v1
+移る	移动	v5
+歌う	唱	v5
+溺れる	溺水	v1
+欠ける	缺	v1
+汲む	舀	v5
+干す	晾干	v5
+封じる	封住	v1
+退ける	退开	v1
+踊る	舞	v5
+勘	直觉	n
+裂ける	裂开	v1
+近寄る	靠近	v5
+脱げる	脱落	v1
+引っ込める	缩回	v1
+にじむ	渗出	v5
+謀る	算计	v5
+縮める	缩小	v1
+通じる	通	v1
+慌てる	慌张	v1
+落ち着く	平静	v5
+引っ張る	拉拽	v5
+動かす	移动	v5
+かける	浇	v1
+あったかい	暖和	a
+あたたかい	暖和	a
+ぬくい	暖和	a
+ぬくぬく	暖烘烘	adv
+まっすぐ	笔直	adv
+のそのそ	慢吞吞	adv
+例えば	例如	conj
+へえ	咦	intj
+わあ	哇	intj
+もっと	更	adv
+いつのまにか	不知不觉	adv
+とうとう	终于	adv
+ようやく	总算	adv
+わざわざ	特意	adv
+もっとも	话虽如此	conj
+わけにはいかない	不能	v5
+わけにはいかぬ	不能	v5
+んじゃないかな	大概吧	v5
+んじゃないか	大概吧	v5
+かもしれぬ	也许	v5
+にちがいない	一定	v5
+ことがある	有时	v5
+ようにする	尽量	v5
+ようになる	变得	v5
+ざるをえない	不得不	v5
+ないといけない	必须	v5
+なくてはいけない	必须	v5
+ほうがいい	最好	v5
+つもりだ	打算	v5
+ばかりか	不但	v5
+だけでなく	不只	v5
+にしても	即使	v5
+てから	之后	v5
+たことがある	过	v5
+ないでください	请不要	v5
+おねがい	拜托	n
 ''';
 
   /// 首次加载词典与开关状态
@@ -14227,11 +14451,12 @@ SF	科幻	n
         }
         continue;
       }
-      if (t.target == '~') continue;
       if (det.isNotEmpty) {
         pend = det.join() + pend;
         det.clear();
       }
+      // 空译名条目本身不输出，但要先把挂起的修饰成分落盘，否则会整段丢失
+      if (t.target == '~') continue;
       if (pend.isEmpty &&
           !seenPred &&
           (_advTargets.contains(t.target) || t.pos == 'adv')) {
@@ -14356,7 +14581,12 @@ SF	科幻	n
         }
       }
       final _CompiledEntry? entry = _matchAt(runes, i);
-      if (entry == null) {
+      // 单字空占位条目（译名为 ~ 或空）会把连续假名串切碎，导致形态还原层
+      // 拿不到整串、译名又被清理掉形成静默丢词。这类位置先让还原层用整串试一次。
+      final bool weakEntry = entry != null &&
+          entry.length == 1 &&
+          entry.target.replaceAll('~', '').trim().isEmpty;
+      if (entry == null || weakEntry) {
         // 未命中假名串先做形态还原，命中辞书形后整串一起吃掉
         if (runes[i] >= 0x3041 && runes[i] <= 0x309f) {
           int k = i;
@@ -14383,19 +14613,21 @@ SF	科幻	n
             }
           }
         }
-        if (_isKanji(runes[i])) {
-          // 未收录汉字连续串整体当名词，避免「提」「供」被切成碎片
-          int k = i;
-          while (k < n && _isKanji(runes[k])) {
-            k++;
+        if (!weakEntry) {
+          if (_isKanji(runes[i])) {
+            // 未收录汉字连续串整体当名词，避免「提」「供」被切成碎片
+            int k = i;
+            while (k < n && _isKanji(runes[k])) {
+              k++;
+            }
+            out.add(_Tok.noun(String.fromCharCodes(runes.sublist(i, k))));
+            i = k;
+            continue;
           }
-          out.add(_Tok.noun(String.fromCharCodes(runes.sublist(i, k))));
-          i = k;
+          out.add(_Tok.char(String.fromCharCodes(<int>[runes[i]])));
+          i++;
           continue;
         }
-        out.add(_Tok.char(String.fromCharCodes(<int>[runes[i]])));
-        i++;
-        continue;
       }
       final String src = String.fromCharCodes(runes.sublist(i, i + entry.length));
       int j = i + entry.length;
@@ -14412,6 +14644,12 @@ SF	科幻	n
           j = end;
         }
       }
+      // 正文常带注音（漢字后紧跟读音假名，如「縁ふち」「柚子ゆず」「窪地くぼち」），
+      // 读音既不是词也不是助词，留着会变成残留假名。命中词条后遇到「非助词开头、
+      // 且任何长度都查不到条目」的假名串，按注音整体跳过。
+      if (out.isNotEmpty && (out.last.kind == 1 || out.last.kind == 3)) {
+        j = _skipRuby(runes, j);
+      }
       if (!entry.predicate && _partKinds.containsKey(src)) {
         out.add(_Tok.part(src));
       } else {
@@ -14421,6 +14659,38 @@ SF	科幻	n
       i = j;
     }
     return out;
+  }
+
+  /// 跳过紧跟汉字词的注音假名串，返回跳过后的位置。
+  /// 只在「假名串以助词为界之前的部分都查不到词条」时才认定为注音，
+  /// 正常语法的活用尾（て/た/ます/ない 等）都以助词开头，不会被误吞。
+  int _skipRuby(List<int> runes, int start) {
+    final int len = runes.length;
+    if (start >= len) return start;
+    if (runes[start] < 0x3041 || runes[start] > 0x309f) return start;
+    int q = start;
+    while (q < len && runes[q] >= 0x3041 && runes[q] <= 0x309f) {
+      q++;
+    }
+    final String run = String.fromCharCodes(runes.sublist(start, q));
+    if (run.length < 2) return start;
+    int stop = run.length;
+    for (int t = 0; t < run.length; t++) {
+      if (_partKinds.containsKey(run.substring(t, t + 1))) {
+        stop = t;
+        break;
+      }
+    }
+    if (stop < 2) return start;
+    final String ruby = run.substring(0, stop);
+    for (int t = 2; t <= ruby.length; t++) {
+      final String head = ruby.substring(0, t);
+      if (_lookupExact(head) != null) return start;
+      for (final String cand in _candidates(head)) {
+        if (_lookupExact(cand) != null) return start;
+      }
+    }
+    return start + stop;
   }
 
   /// 从 [i] 位置取最长命中条目
@@ -14599,6 +14869,21 @@ SF	科幻	n
     r = r.replaceAllMapped(
         _doubleZai, (Match m) => '在' + (m.group(1) ?? ''));
     r = r.replaceAll(_trailDe, '');
+    // 句首孤立出现「和」「的」是助词判定残留，去掉更接近中文
+    if (r.length > 1 && r.startsWith('和')) {
+      final String nx = r.substring(1, 2);
+      if (nx != '平' && nx != '睦' && nx != '服' && nx != '室' && nx != '气') {
+        r = r.substring(1);
+      }
+    }
+    if (r.length > 1 && r.startsWith('的')) r = r.substring(1);
+    // 句首「了」「着」是活用后缀被前置的残留
+    if (r.length > 1 && (r.startsWith('了') || r.startsWith('着'))) {
+      r = r.substring(1);
+    }
+    while (r.isNotEmpty && ('，、。'.contains(r.substring(0, 1)))) {
+      r = r.substring(1);
+    }
     return r.trim();
   }
 
