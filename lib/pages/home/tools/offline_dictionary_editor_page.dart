@@ -1,17 +1,51 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/services/dictionary/offline_dictionary.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:re_editor/re_editor.dart';
 
+/// 词条行
+///
+/// [valid] 为 false 表示原始词表里这一行无法解析（缺少分隔符等），
+/// 编辑器会原样保留并在保存时写回，避免编辑动作静默丢数据。
+class _DictRow {
+  _DictRow({
+    required this.source,
+    required this.target,
+    required this.predicate,
+    this.valid = true,
+    this.raw = '',
+  });
+
+  String source;
+  String target;
+  bool predicate;
+  bool valid;
+  String raw;
+
+  /// 右值为 ~ 表示译文里删掉这个词
+  bool get isDrop => target.trim() == '~';
+
+  String get line {
+    if (!valid) {
+      return raw;
+    }
+    return '${predicate ? '-' : ''}$source\t$target';
+  }
+}
+
+/// 条目列表筛选维度
+enum _RowFilter { all, predicate, drop, invalid }
+
 /// 离线词典编辑页
 ///
-/// 词典是纯文本词表，条目动辄上千行，普通 TextField 在长文本下会明显卡顿，
-/// 因此复用章节编辑器同款的 re_editor 内核：虚拟化渲染 + 代码行模型，
-/// 长词表也能顺畅输入、滚动与撤销。
+/// 提供两种视图：
+/// - 条目视图：虚拟化列表逐条查看、搜索、筛选、编辑、删除，适合上万条词表的日常维护
+/// - 源码视图：复用章节编辑器同款的 re_editor 内核，直接批量改文本
 ///
-/// 保存即写回 [OfflineDictionaryService]，退出未保存会先确认。
+/// 两个视图共享同一份数据：切换时按行重建，保存时写回 [OfflineDictionaryService]。
 class OfflineDictionaryEditorPage extends StatefulWidget {
   const OfflineDictionaryEditorPage({super.key});
 
@@ -22,56 +56,294 @@ class OfflineDictionaryEditorPage extends StatefulWidget {
 
 class _OfflineDictionaryEditorPageState
     extends State<OfflineDictionaryEditorPage> {
-  late final CodeLineEditingController _controller;
-  late DictionaryParseResult _result;
+  /// 全部词条，顺序即词表顺序
+  final List<_DictRow> _rows = <_DictRow>[];
+
+  /// 词表头部的注释行，保存时原样保留
+  final List<String> _headers = <String>[];
+
+  final TextEditingController _searchController = TextEditingController();
+
+  /// 源码视图的编辑器内核
+  ///
+  /// 切到源码视图时整体重建，省去与条目视图逐行比对同步的开销。
+  late final CodeLineEditingController _codeController;
+
+  /// 重建控制器时递增，用作 CodeEditor 的 key，强制其挂载新控制器
+  int _codeKey = 0;
+
+  /// true 表示当前是源码视图
+  bool _sourceMode = false;
+
+  String _query = '';
+  _RowFilter _filter = _RowFilter.all;
+
+  /// 筛选后命中的行下标，查询或筛选变化时重算一次
+  List<int> _visible = <int>[];
+
+  /// 源码视图下的统计（列表视图用 _rows 现算）
+  Map<String, int>? _sourceStats;
+
+  /// 列表视图统计缓存
+  Map<String, int>? _rowsStats;
+
   Timer? _debounce;
   bool _saving = false;
-
-  /// 编辑内容是否与已保存的词表不同
   bool _dirty = false;
 
   @override
   void initState() {
     super.initState();
-    final OfflineDictionaryService service = OfflineDictionaryService.instance;
-    _controller = CodeLineEditingController.fromText(service.rawText);
-    _result = OfflineDictionaryService.parse(service.rawText);
+    final String text = OfflineDictionaryService.instance.rawText;
+    _loadFromText(text);
+    _codeController = CodeLineEditingController.fromText(text);
+    _rebuildVisible();
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _controller.dispose();
+    _searchController.dispose();
+    _codeController.dispose();
     super.dispose();
   }
 
-  /// 输入停顿后再重算条目统计，避免每个按键都全量解析
-  void _handleChanged(CodeLineEditingValue value) {
-    if (!_dirty) {
-      setState(() => _dirty = true);
+  // ── 数据装载与输出 ──────────────────────────────────────────────
+
+  /// 把纯文本词表拆成注释行与词条行
+  void _loadFromText(String text) {
+    _rows.clear();
+    _headers.clear();
+    _rowsStats = null;
+    final List<String> lines = text.split('\n');
+    for (final String rawLine in lines) {
+      final String line = rawLine.replaceAll('\r', '');
+      if (line.trim().isEmpty) {
+        continue;
+      }
+      if (line.trimLeft().startsWith('#')) {
+        _headers.add(line);
+        continue;
+      }
+      final int tab = line.indexOf('\t');
+      if (tab <= 0) {
+        _rows.add(
+          _DictRow(
+            source: '',
+            target: '',
+            predicate: false,
+            valid: false,
+            raw: line,
+          ),
+        );
+        continue;
+      }
+      String source = line.substring(0, tab).trim();
+      final String target = line.substring(tab + 1).trim();
+      bool predicate = false;
+      if (source.startsWith('-')) {
+        predicate = true;
+        source = source.substring(1).trim();
+      }
+      if (source.isEmpty) {
+        _rows.add(
+          _DictRow(
+            source: '',
+            target: '',
+            predicate: false,
+            valid: false,
+            raw: line,
+          ),
+        );
+        continue;
+      }
+      _rows.add(_DictRow(source: source, target: target, predicate: predicate));
     }
+  }
+
+  /// 把当前数据重新拼成纯文本词表
+  String _composeText() {
+    final StringBuffer buffer = StringBuffer();
+    for (final String header in _headers) {
+      buffer.writeln(header);
+    }
+    for (final _DictRow row in _rows) {
+      buffer.writeln(row.line);
+    }
+    return buffer.toString();
+  }
+
+  /// 统计：有效条数、谓词条数、删除标记条数、异常行条数、重复原文条数
+  ///
+  /// 上万条词表每次重算代价不低，按需算一次后缓存，词条变动时失效。
+  Map<String, int> _stats() {
+    return _rowsStats ??= _computeStats();
+  }
+
+  Map<String, int> _computeStats() {
+    int valid = 0;
+    int predicate = 0;
+    int drop = 0;
+    int invalid = 0;
+    final Map<String, int> seen = <String, int>{};
+    for (final _DictRow row in _rows) {
+      if (!row.valid) {
+        invalid++;
+        continue;
+      }
+      valid++;
+      if (row.predicate) {
+        predicate++;
+      }
+      if (row.isDrop) {
+        drop++;
+      }
+      final String key = '${row.predicate ? '-' : ''}${row.source}';
+      seen[key] = (seen[key] ?? 0) + 1;
+    }
+    int duplicate = 0;
+    for (final int count in seen.values) {
+      if (count > 1) {
+        duplicate += count - 1;
+      }
+    }
+    return <String, int>{
+      'valid': valid,
+      'predicate': predicate,
+      'drop': drop,
+      'invalid': invalid,
+      'duplicate': duplicate,
+    };
+  }
+
+  /// 源码视图下按解析结果统计
+  Map<String, int> _statsFromText(String text) {
+    final DictionaryParseResult result = OfflineDictionaryService.parse(text);
+    int predicate = 0;
+    int drop = 0;
+    for (final DictionaryEntry entry in result.entries) {
+      if (entry.predicate) {
+        predicate++;
+      }
+      if (entry.target.trim() == '~') {
+        drop++;
+      }
+    }
+    return <String, int>{
+      'valid': result.entryCount,
+      'predicate': predicate,
+      'drop': drop,
+      'invalid': result.invalidLines.length,
+      'duplicate': result.duplicateCount,
+    };
+  }
+
+  /// 按当前查询与筛选重算可见行
+  void _rebuildVisible() {
+    final String query = _query.trim();
+    final List<int> result = <int>[];
+    for (int i = 0; i < _rows.length; i++) {
+      final _DictRow row = _rows[i];
+      bool hitFilter = true;
+      if (_filter == _RowFilter.predicate) {
+        hitFilter = row.valid && row.predicate;
+      } else if (_filter == _RowFilter.drop) {
+        hitFilter = row.valid && row.isDrop;
+      } else if (_filter == _RowFilter.invalid) {
+        hitFilter = !row.valid;
+      }
+      if (!hitFilter) {
+        continue;
+      }
+      if (query.isNotEmpty) {
+        final bool hit =
+            row.source.contains(query) ||
+            row.target.contains(query) ||
+            (!row.valid && row.raw.contains(query));
+        if (!hit) {
+          continue;
+        }
+      }
+      result.add(i);
+    }
+    _visible = result;
+  }
+
+  /// 列表改动后刷新可见集合与脏标记
+  void _refresh({bool dirty = true}) {
+    setState(() {
+      _rowsStats = null;
+      _rebuildVisible();
+      if (dirty) {
+        _dirty = true;
+      }
+    });
+  }
+
+  // ── 交互 ──────────────────────────────────────────────────────
+
+  void _handleSourceChanged(CodeLineEditingValue value) {
+    _markDirty();
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), () {
+    _debounce = Timer(const Duration(milliseconds: 500), () {
       if (!mounted) {
         return;
       }
       setState(() {
-        _result = OfflineDictionaryService.parse(_controller.text);
+        _sourceStats = _statsFromText(_codeController.text);
       });
     });
   }
 
-  /// 保存词表并退出编辑页
+  void _markDirty() {
+    if (_dirty) {
+      return;
+    }
+    setState(() => _dirty = true);
+  }
+
+  /// 把一段文本灌进源码视图的编辑器，并让其重新挂载（避免内核内部缓存与文本不一致）
+  void _syncSourceEditor(String text) {
+    _codeController.text = text;
+    _codeKey++;
+  }
+
+  /// 视图切换：切到源码前把列表数据刷进编辑器，切回列表前重新解析
+  void _switchMode(bool sourceMode) {
+    if (sourceMode == _sourceMode) {
+      return;
+    }
+    if (sourceMode) {
+      final String text = _composeText();
+      setState(() {
+        _syncSourceEditor(text);
+        _sourceMode = true;
+        _sourceStats = _statsFromText(text);
+      });
+    } else {
+      final String text = _codeController.text;
+      _loadFromText(text);
+      setState(() {
+        _sourceMode = false;
+        _rebuildVisible();
+      });
+    }
+  }
+
   Future<void> _save() async {
-    if (_saving) return;
+    if (_saving) {
+      return;
+    }
     setState(() => _saving = true);
+    final String text = _sourceMode ? _codeController.text : _composeText();
     final DictionaryParseResult result = await OfflineDictionaryService.instance
-        .saveText(_controller.text);
-    if (!mounted) return;
+        .saveText(text);
+    if (!mounted) {
+      return;
+    }
     setState(() {
       _saving = false;
       _dirty = false;
-      _result = result;
     });
     ScaffoldMessenger.of(
       context,
@@ -79,7 +351,6 @@ class _OfflineDictionaryEditorPageState
     Navigator.of(context).pop(true);
   }
 
-  /// 未保存就退出时确认
   Future<void> _confirmLeave() async {
     final bool? discard = await showDialog<bool>(
       context: context,
@@ -105,31 +376,489 @@ class _OfflineDictionaryEditorPageState
     }
   }
 
+  /// 新增或编辑一条词条
+  Future<void> _showEditDialog({int? index}) async {
+    final _DictRow? origin = index == null ? null : _rows[index];
+    final String originTarget = origin == null
+        ? ''
+        : (origin.isDrop ? '' : origin.target);
+    final TextEditingController sourceController = TextEditingController(
+      text: origin?.source ?? '',
+    );
+    final TextEditingController targetController = TextEditingController(
+      text: originTarget,
+    );
+    bool predicate = origin?.predicate ?? false;
+    bool drop = origin?.isDrop ?? false;
+    String? error;
+
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setDialogState) {
+            return AlertDialog(
+              title: Text(origin == null ? '新增词条' : '编辑词条'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    TextField(
+                      controller: sourceController,
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        labelText: '日文原文',
+                        hintText: '例如：食べる',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: targetController,
+                      enabled: !drop,
+                      decoration: InputDecoration(
+                        labelText: '中文译文',
+                        hintText: drop ? '该词会被删掉' : '例如：吃',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('谓词（动词/形容词）'),
+                      subtitle: const Text('翻译后自动吃掉 た/て/ます/ない 等活用后缀'),
+                      value: predicate,
+                      onChanged: (bool value) {
+                        setDialogState(() => predicate = value);
+                      },
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('中文里删掉该词'),
+                      subtitle: const Text('用于は/を/の 这类中文不需要的成分'),
+                      value: drop,
+                      onChanged: (bool value) {
+                        setDialogState(() => drop = value);
+                      },
+                    ),
+                    if (error != null) ...<Widget>[
+                      const SizedBox(height: 8),
+                      Text(
+                        error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text('取消'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    final String source = sourceController.text.trim();
+                    final String target = targetController.text.trim();
+                    if (source.isEmpty) {
+                      setDialogState(() => error = '日文原文不能为空');
+                      return;
+                    }
+                    if (source.contains('\t') || source.contains('\n')) {
+                      setDialogState(() => error = '日文原文不能包含制表符或换行');
+                      return;
+                    }
+                    if (!drop && target.isEmpty) {
+                      setDialogState(() => error = '中文译文不能为空，或打开「删掉该词」');
+                      return;
+                    }
+                    setDialogState(() => error = null);
+                    final String normalized = drop
+                        ? '~'
+                        : target.replaceAll('\t', ' ').replaceAll('\n', ' ');
+                    if (origin == null) {
+                      _rows.add(
+                        _DictRow(
+                          source: source,
+                          target: normalized,
+                          predicate: predicate,
+                        ),
+                      );
+                    } else {
+                      origin.source = source;
+                      origin.target = normalized;
+                      origin.predicate = predicate;
+                      origin.valid = true;
+                      origin.raw = '';
+                    }
+                    Navigator.of(dialogContext).pop(true);
+                  },
+                  child: const Text('保存'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    sourceController.dispose();
+    targetController.dispose();
+    if (confirmed == true) {
+      _refresh();
+    }
+  }
+
+  Future<void> _deleteRow(int index) async {
+    if (index >= _rows.length) {
+      return;
+    }
+    final _DictRow row = _rows[index];
+    final String label = row.valid ? row.source : row.raw;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('删除该词条？'),
+          content: Text(label),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('删除'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed == true && index < _rows.length) {
+      _rows.removeAt(index);
+      _refresh();
+    }
+  }
+
+  /// 粘贴一段词表文本合并进当前词表：原文已存在则更新译文
+  Future<void> _importFromText() async {
+    final TextEditingController controller = TextEditingController();
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('导入词表'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Text('每行「日文 分隔符 中文」，与现有词表合并；原文相同的条目会被新译文覆盖。'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                minLines: 6,
+                maxLines: 12,
+                decoration: const InputDecoration(
+                  hintText: '食べる\t吃',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('合并'),
+            ),
+          ],
+        );
+      },
+    );
+    final String text = controller.text;
+    controller.dispose();
+    if (confirmed != true || text.trim().isEmpty) {
+      return;
+    }
+
+    final Map<String, int> existing = <String, int>{};
+    for (int i = 0; i < _rows.length; i++) {
+      final _DictRow row = _rows[i];
+      if (!row.valid) {
+        continue;
+      }
+      existing['${row.predicate ? '-' : ''}${row.source}'] = i;
+    }
+    int added = 0;
+    int updated = 0;
+    for (final String rawLine in text.split('\n')) {
+      final String line = rawLine.replaceAll('\r', '').trimRight();
+      if (line.trim().isEmpty || line.trimLeft().startsWith('#')) {
+        continue;
+      }
+      final int tab = line.indexOf('\t');
+      if (tab <= 0) {
+        continue;
+      }
+      String source = line.substring(0, tab).trim();
+      final String target = line.substring(tab + 1).trim();
+      bool predicate = false;
+      if (source.startsWith('-')) {
+        predicate = true;
+        source = source.substring(1).trim();
+      }
+      if (source.isEmpty || target.isEmpty) {
+        continue;
+      }
+      final String key = '${predicate ? '-' : ''}$source';
+      final int? hit = existing[key];
+      if (hit != null && hit < _rows.length) {
+        _rows[hit].target = target;
+        _rows[hit].predicate = predicate;
+        updated++;
+      } else {
+        existing[key] = _rows.length;
+        _rows.add(
+          _DictRow(source: source, target: target, predicate: predicate),
+        );
+        added++;
+      }
+    }
+    _refresh();
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('导入完成：新增 $added 条，更新 $updated 条')));
+  }
+
+  Future<void> _exportToClipboard() async {
+    final String text = _sourceMode ? _codeController.text : _composeText();
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('词表已复制到剪贴板')));
+  }
+
+  /// 原文重复的条目只保留最后一条，与解析时的覆盖规则一致
+  Future<void> _dedupe() async {
+    final Map<String, int> lastIndex = <String, int>{};
+    for (int i = 0; i < _rows.length; i++) {
+      final _DictRow row = _rows[i];
+      if (!row.valid) {
+        continue;
+      }
+      lastIndex['${row.predicate ? '-' : ''}${row.source}'] = i;
+    }
+    int removeCount = 0;
+    for (int i = 0; i < _rows.length; i++) {
+      final _DictRow row = _rows[i];
+      if (!row.valid) {
+        continue;
+      }
+      final String key = '${row.predicate ? '-' : ''}${row.source}';
+      if (lastIndex[key] != i) {
+        removeCount++;
+      }
+    }
+    if (removeCount == 0) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('没有重复条目')));
+      return;
+    }
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('去重整理？'),
+          content: Text('将删除 $removeCount 条重复原文，保留后出现的那条。'),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('整理'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true) {
+      return;
+    }
+    final List<_DictRow> kept = <_DictRow>[];
+    for (int i = 0; i < _rows.length; i++) {
+      final _DictRow row = _rows[i];
+      if (!row.valid) {
+        kept.add(row);
+        continue;
+      }
+      final String key = '${row.predicate ? '-' : ''}${row.source}';
+      if (lastIndex[key] == i) {
+        kept.add(row);
+      }
+    }
+    _rows
+      ..clear()
+      ..addAll(kept);
+    _refresh();
+    if (!mounted) {
+      return;
+    }
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('已删除 $removeCount 条重复条目')));
+  }
+
+  /// 一次性清掉无法解析的行
+  Future<void> _removeInvalid() async {
+    int count = 0;
+    for (final _DictRow row in _rows) {
+      if (!row.valid) {
+        count++;
+      }
+    }
+    if (count == 0) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('没有格式异常的行')));
+      return;
+    }
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('删除异常行？'),
+          content: Text('将删除 $count 行无法解析的内容（缺少分隔符）。'),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('删除'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true) {
+      return;
+    }
+    _rows.removeWhere((_DictRow row) => !row.valid);
+    _refresh();
+  }
+
+  /// 按原文排序，方便人工核对
+  void _sortBySource() {
+    final List<_DictRow> validRows = _rows
+        .where((_DictRow row) => row.valid)
+        .toList();
+    final List<_DictRow> invalidRows = _rows
+        .where((_DictRow row) => !row.valid)
+        .toList();
+    validRows.sort((_DictRow a, _DictRow b) {
+      final int bySource = a.source.compareTo(b.source);
+      if (bySource != 0) {
+        return bySource;
+      }
+      if (a.predicate == b.predicate) {
+        return 0;
+      }
+      return a.predicate ? 1 : -1;
+    });
+    _rows
+      ..clear()
+      ..addAll(validRows)
+      ..addAll(invalidRows);
+    _refresh();
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('已按原文排序')));
+  }
+
+  Future<void> _restoreSeed() async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return AlertDialog(
+          title: const Text('恢复内置词表？'),
+          content: const Text('当前词表会被内置词表覆盖，自定义条目无法找回。'),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('覆盖'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true) {
+      return;
+    }
+    final DictionaryParseResult result = await OfflineDictionaryService.instance
+        .restoreSeed();
+    if (!mounted) {
+      return;
+    }
+    final String text = OfflineDictionaryService.instance.rawText;
+    _loadFromText(text);
+    setState(() {
+      _syncSourceEditor(text);
+      _sourceMode = false;
+      _rebuildVisible();
+      _dirty = false;
+      _sourceStats = null;
+    });
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('已恢复内置词表，共 ${result.entryCount} 条')));
+  }
+
+  // ── 构建 ──────────────────────────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (bool didPop, Object? result) {
-        if (didPop) return;
+        if (didPop) {
+          return;
+        }
         _confirmLeave();
       },
       child: Scaffold(
         backgroundColor: colorScheme.surface,
+        floatingActionButton: _sourceMode
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => _showEditDialog(),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('新增词条'),
+              ),
         body: SafeArea(
           child: Column(
             children: <Widget>[
               _buildHeader(context, colorScheme),
-              _buildStatusBar(context, colorScheme),
+              _buildToolbar(context, colorScheme),
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
-                  child: CodeEditor(
-                    controller: _controller,
-                    wordWrap: true,
-                    onChanged: _handleChanged,
-                  ),
-                ),
+                child: _sourceMode
+                    ? _buildSourceEditor()
+                    : _buildEntryList(context, colorScheme),
               ),
             ],
           ),
@@ -175,6 +904,42 @@ class _OfflineDictionaryEditorPageState
               ],
             ),
           ),
+          PopupMenuButton<String>(
+            tooltip: '更多',
+            icon: const Icon(Icons.more_vert_rounded),
+            onSelected: (String value) {
+              if (value == 'import') {
+                _importFromText();
+              } else if (value == 'export') {
+                _exportToClipboard();
+              } else if (value == 'dedupe') {
+                _dedupe();
+              } else if (value == 'invalid') {
+                _removeInvalid();
+              } else if (value == 'sort') {
+                _sortBySource();
+              } else if (value == 'restore') {
+                _restoreSeed();
+              }
+            },
+            itemBuilder: (BuildContext context) =>
+                const <PopupMenuEntry<String>>[
+                  PopupMenuItem<String>(value: 'import', child: Text('导入词表…')),
+                  PopupMenuItem<String>(
+                    value: 'export',
+                    child: Text('复制全部到剪贴板'),
+                  ),
+                  PopupMenuDivider(),
+                  PopupMenuItem<String>(value: 'dedupe', child: Text('去重整理')),
+                  PopupMenuItem<String>(value: 'sort', child: Text('按原文排序')),
+                  PopupMenuItem<String>(value: 'invalid', child: Text('删除异常行')),
+                  PopupMenuDivider(),
+                  PopupMenuItem<String>(
+                    value: 'restore',
+                    child: Text('恢复内置词表'),
+                  ),
+                ],
+          ),
           FilledButton.tonalIcon(
             onPressed: _saving ? null : _save,
             icon: _saving
@@ -191,30 +956,321 @@ class _OfflineDictionaryEditorPageState
     );
   }
 
-  /// 实时提示当前词表状态：可用条目、跳过行、重复行
-  Widget _buildStatusBar(BuildContext context, ColorScheme colorScheme) {
-    final bool hasInvalid = _result.invalidLines.isNotEmpty;
-    final String invalid = hasInvalid
-        ? '，第 ${_result.invalidLines.take(5).join('、')}'
-              '${_result.invalidLines.length > 5 ? ' 等' : ''} 行缺少分隔符'
-        : '';
-    final String duplicates = _result.duplicateCount > 0
-        ? '，${_result.duplicateCount} 条重复原文以后出现者为准'
-        : '';
+  /// 视图切换 + 统计 + 搜索 + 筛选
+  Widget _buildToolbar(BuildContext context, ColorScheme colorScheme) {
+    final Map<String, int> stats = _sourceMode
+        ? (_sourceStats ?? _statsFromText(_codeController.text))
+        : _stats();
+    final bool hasProblem = (stats['invalid'] ?? 0) > 0;
+    final bool hasDuplicate = (stats['duplicate'] ?? 0) > 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+          child: Row(
+            children: <Widget>[
+              _modeChip('条目', Icons.list_alt_rounded, false),
+              const SizedBox(width: 8),
+              _modeChip('源码', Icons.code_rounded, true),
+              const Spacer(),
+              Text(
+                '${stats['valid'] ?? 0} 条',
+                style: context.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: <Widget>[
+              _statChip(
+                context,
+                '谓词',
+                stats['predicate'] ?? 0,
+                colorScheme.onSurfaceVariant,
+              ),
+              _statChip(
+                context,
+                '删除标记',
+                stats['drop'] ?? 0,
+                colorScheme.onSurfaceVariant,
+              ),
+              _statChip(
+                context,
+                '重复',
+                stats['duplicate'] ?? 0,
+                hasDuplicate
+                    ? colorScheme.tertiary
+                    : colorScheme.onSurfaceVariant,
+              ),
+              _statChip(
+                context,
+                '异常行',
+                stats['invalid'] ?? 0,
+                hasProblem ? colorScheme.error : colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+        if (!_sourceMode) ...<Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (String value) {
+                setState(() {
+                  _query = value;
+                  _rebuildVisible();
+                });
+              },
+              decoration: InputDecoration(
+                isDense: true,
+                prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear_rounded, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {
+                            _query = '';
+                            _rebuildVisible();
+                          });
+                        },
+                      ),
+                hintText: '搜索原文或译文',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: <Widget>[
+                  _filterChip('全部', _RowFilter.all),
+                  const SizedBox(width: 8),
+                  _filterChip('谓词', _RowFilter.predicate),
+                  const SizedBox(width: 8),
+                  _filterChip('删除标记', _RowFilter.drop),
+                  const SizedBox(width: 8),
+                  _filterChip('异常行', _RowFilter.invalid),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _statChip(BuildContext context, String label, int count, Color color) {
+    return Text(
+      '$label $count',
+      style: context.bodySmall?.copyWith(color: color, height: 1.4),
+    );
+  }
+
+  /// 条目视图 / 源码视图切换
+  Widget _modeChip(String label, IconData icon, bool sourceMode) {
+    return FilterChip(
+      avatar: Icon(icon, size: 18),
+      showCheckmark: false,
+      label: Text(label),
+      selected: _sourceMode == sourceMode,
+      onSelected: (bool selected) {
+        if (!selected) {
+          return;
+        }
+        _switchMode(sourceMode);
+      },
+    );
+  }
+
+  Widget _filterChip(String label, _RowFilter filter) {
+    return FilterChip(
+      label: Text(label),
+      selected: _filter == filter,
+      onSelected: (bool selected) {
+        setState(() {
+          _filter = selected ? filter : _RowFilter.all;
+          _rebuildVisible();
+        });
+      },
+    );
+  }
+
+  Widget _buildSourceEditor() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      child: CodeEditor(
+        key: ValueKey<int>(_codeKey),
+        controller: _codeController,
+        wordWrap: true,
+        onChanged: _handleSourceChanged,
+      ),
+    );
+  }
+
+  Widget _buildEntryList(BuildContext context, ColorScheme colorScheme) {
+    if (_visible.isEmpty) {
+      return Center(
+        child: Text(
+          _rows.isEmpty ? '词表为空，点右下角新增词条' : '没有匹配的条目',
+          style: context.bodyMedium?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 96),
+      itemCount: _visible.length,
+      separatorBuilder: (BuildContext context, int index) => Divider(
+        height: 1,
+        color: colorScheme.outlineVariant.withValues(alpha: 0.4),
+      ),
+      itemBuilder: (BuildContext context, int position) {
+        final int index = _visible[position];
+        if (index >= _rows.length) {
+          return const SizedBox.shrink();
+        }
+        return _buildEntryTile(context, colorScheme, index, _rows[index]);
+      },
+    );
+  }
+
+  Widget _buildEntryTile(
+    BuildContext context,
+    ColorScheme colorScheme,
+    int index,
+    _DictRow row,
+  ) {
+    if (!row.valid) {
+      return ListTile(
+        dense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        leading: Icon(
+          Icons.error_outline_rounded,
+          size: 18,
+          color: colorScheme.error,
+        ),
+        title: Text(
+          row.raw,
+          style: context.bodyMedium?.copyWith(color: colorScheme.error),
+        ),
+        subtitle: Text(
+          '缺少分隔符，这一行不会参与翻译',
+          style: context.bodySmall?.copyWith(color: colorScheme.error),
+        ),
+        trailing: IconButton(
+          tooltip: '删除',
+          icon: const Icon(Icons.delete_outline_rounded, size: 20),
+          onPressed: () => _deleteRow(index),
+        ),
+      );
+    }
+    final List<Widget> badges = <Widget>[];
+    if (row.predicate) {
+      badges.add(
+        _badge(
+          context,
+          '谓词',
+          colorScheme.secondaryContainer,
+          colorScheme.onSecondaryContainer,
+        ),
+      );
+    }
+    if (row.isDrop) {
+      badges.add(
+        _badge(
+          context,
+          '删除',
+          colorScheme.tertiaryContainer,
+          colorScheme.onTertiaryContainer,
+        ),
+      );
+    }
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      title: Row(
+        children: <Widget>[
+          Flexible(
+            child: Text(
+              row.source,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Icon(
+              Icons.arrow_right_alt_rounded,
+              size: 16,
+              color: colorScheme.outline,
+            ),
+          ),
+          Flexible(
+            child: Text(
+              row.isDrop ? '（删掉）' : row.target,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.bodyMedium?.copyWith(
+                color: row.isDrop
+                    ? colorScheme.tertiary
+                    : colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+      subtitle: badges.isEmpty
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Wrap(spacing: 6, children: badges),
+            ),
+      onTap: () => _showEditDialog(index: index),
+      trailing: IconButton(
+        tooltip: '删除',
+        icon: const Icon(Icons.delete_outline_rounded, size: 20),
+        onPressed: () => _deleteRow(index),
+      ),
+    );
+  }
+
+  Widget _badge(
+    BuildContext context,
+    String label,
+    Color background,
+    Color foreground,
+  ) {
     return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(10),
+        color: background,
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
-        '${_result.entryCount} 条有效$invalid$duplicates',
-        style: context.bodySmall?.copyWith(
-          color: hasInvalid ? colorScheme.error : colorScheme.onSurfaceVariant,
-          height: 1.4,
-        ),
+        label,
+        style: context.bodySmall?.copyWith(color: foreground, height: 1.2),
       ),
     );
   }
