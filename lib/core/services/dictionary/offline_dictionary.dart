@@ -3,8 +3,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// 一条词典条目：日文原文 → 中文译文
 class DictionaryEntry {
-  const DictionaryEntry(this.source, this.target,
-      {this.predicate = false, this.pos = ''});
+  const DictionaryEntry(
+    this.source,
+    this.target, {
+    this.predicate = false,
+    this.pos = '',
+  });
 
   /// 待匹配的日文原文
   final String source;
@@ -61,7 +65,7 @@ class DictionaryParseResult {
 /// 原文预先拆成码位数组，匹配时只比较整数，避免逐条做子串查找。
 class _CompiledEntry {
   _CompiledEntry(this.runes, this.target, this.predicate, this.pos)
-      : senses = _splitSenses(target);
+    : senses = _splitSenses(target);
 
   final List<int> runes;
   final String target;
@@ -112,32 +116,32 @@ class _CompiledEntry {
 /// 分词单元：字面字符 / 普通词条 / 格助词
 class _Tok {
   _Tok.char(this.text)
-      : kind = 0,
-        source = '',
-        target = '',
-        eaten = '',
-        predicate = false,
-        pos = '';
+    : kind = 0,
+      source = '',
+      target = '',
+      eaten = '',
+      predicate = false,
+      pos = '';
 
   _Tok.part(this.source)
-      : kind = 2,
-        text = '',
-        target = '',
-        eaten = '',
-        predicate = false,
-        pos = '';
+    : kind = 2,
+      text = '',
+      target = '',
+      eaten = '',
+      predicate = false,
+      pos = '';
 
   _Tok.word(this.source, this.target, this.eaten, this.predicate, this.pos)
-      : kind = 1,
-        text = '';
+    : kind = 1,
+      text = '';
 
   _Tok.noun(this.text)
-      : kind = 3,
-        source = text,
-        target = text,
-        eaten = '',
-        predicate = false,
-        pos = 'n';
+    : kind = 3,
+      source = text,
+      target = text,
+      eaten = '',
+      predicate = false,
+      pos = 'n';
 
   final int kind;
   final String text;
@@ -163,6 +167,7 @@ class _SplitResult {
   final List<_Clause> clauses;
   final String trailing;
 }
+
 class OfflineDictionaryService extends ChangeNotifier {
   OfflineDictionaryService._();
 
@@ -222,7 +227,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 12;
+  static const int seedVersion = 13;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -13303,6 +13308,226 @@ SF	科幻	n
 辞儀	行礼	n
 望遠	望远	n
 拍手	拍手	n
+見える	看得见	v1
+見せる	给…看	v1
+聞こえる	听得见	v1
+行く	去	v5
+立てる	立起	v1
+持つ	拿	v5
+止まる	停下	v5
+止める	停下	v1
+落とす	放下	v5
+引く	拉	v5
+乗せる	放上	v1
+降りる	下来	v1
+美味しい	好吃	a
+不味い	难吃	a
+可愛い	可爱	a
+上手い	高明	a
+下手	笨拙	na
+悲しい	悲伤	a
+寂しい	寂寞	a
+優しい	温柔	a
+厳しい	严厉	a
+忙しい	忙	a
+珍しい	稀奇	a
+恥ずかしい	害羞	a
+懐かしい	怀念	a
+眩しい	晃眼	a
+温かい	暖和	a
+冷たい	冰冷	a
+涼しい	凉爽	a
+広い	宽敞	a
+狭い	狭窄	a
+速い	快	a
+遅い	慢	a
+硬い	硬	a
+柔らかい	柔软	a
+苦い	苦	a
+酸っぱい	酸	a
+塩辛い	咸	a
+古い	陈旧	a
+長い	长	a
+明るい	明亮	a
+暗い	昏暗	a
+熱い	烫	a
+危ない	危险	a
+古臭い	老气	a
+甲高い	高昂	a
+残念	遗憾	na
+不満	不满	na
+平気	没事	na
+意外	意外	na
+退屈	无聊	na
+光栄	荣幸	na
+有名	有名	na
+苦手	不擅长	na
+上品	高雅	na
+慎重	慎重	na
+非効率	低效	na
+見上げる	仰望	v1
+見回す	环视	v5
+見合わせる	对视	v1
+見送る	送别	v5
+見習う	见习	v5
+見張る	看守	v5
+見守る	守望	v5
+見逃す	放过	v5
+見分ける	分辨	v1
+見当たる	找到	v5
+見開く	睁大	v5
+見極める	看清	v1
+見通す	看透	v5
+見立て	判断	n
+見知り	相识	n
+怒鳴る	吼叫	v5
+途切れる	中断	v1
+出会う	相遇	v5
+思い出す	想起	v5
+思いつく	想到	v5
+振り返る	回头	v5
+追いかける	追赶	v1
+追いつく	追上	v5
+追い越す	超过	v5
+立ち上がる	站起身	v5
+立ち止まる	停下脚步	v5
+歩き出す	迈步走	v5
+走り出す	跑起来	v5
+飛び出す	冲出去	v5
+飛び込む	跳进	v5
+差し出す	递出	v5
+呼びかける	招呼	v1
+話しかける	搭话	v1
+取り出す	取出	v5
+取り上げる	拿起	v1
+取り替える	更换	v1
+引き受ける	接下	v1
+引き出す	抽出	v5
+受け取る	收下	v5
+受け入れる	接纳	v1
+申し込む	申请	v5
+思い込む	认定	v5
+眠る	睡	v5
+横たわる	躺卧	v5
+泣く	哭	v5
+叫ぶ	喊	v5
+呟く	嘟囔	v5
+頷く	点头	v5
+眺める	眺望	v1
+見つめる	凝视	v1
+触れる	触碰	v1
+撫でる	抚摸	v1
+抱える	抱着	v1
+抱く	拥抱	v5
+握る	握住	v5
+掴む	抓住	v5
+殴る	殴打	v5
+倒れる	倒下	v1
+倒す	打倒	v5
+壊す	弄坏	v5
+壊れる	损坏	v1
+直す	修好	v5
+治る	痊愈	v5
+冷える	变凉	v1
+冷やす	冰镇	v5
+温める	加热	v1
+沸かす	烧开	v5
+焼く	烤	v5
+炒める	炒	v1
+混ぜる	搅拌	v1
+刻む	切碎	v5
+盛る	盛装	v5
+注ぐ	倒入	v5
+味わう	品味	v5
+噛む	咀嚼	v5
+飲み込む	咽下	v5
+吐き出す	吐出	v5
+渡す	递过去	v5
+渡る	穿过	v5
+貸す	借出	v5
+借りる	借入	v1
+払う	支付	v5
+稼ぐ	挣	v5
+減る	减少	v5
+余る	剩下	v5
+足りる	足够	v1
+満ちる	充满	v1
+溢れる	溢出	v1
+流れる	流动	v1
+流す	冲走	v5
+溜まる	积存	v5
+広がる	蔓延	v5
+縮む	收缩	v5
+揺れる	摇晃	v1
+響く	回响	v5
+静まる	静下来	v5
+騒ぐ	喧闹	v5
+急ぐ	赶紧	v5
+見つかる	被找到	v5
+見つける	找到	v1
+隠す	藏起	v5
+隠れる	躲藏	v1
+逃がす	放走	v5
+助ける	救	v1
+救う	拯救	v5
+守る	守护	v5
+攻める	进攻	v1
+戦う	战斗	v5
+負ける	输	v1
+勝つ	赢	v5
+許す	原谅	v5
+頼む	请求	v5
+断る	拒绝	v5
+伝える	传达	v1
+教える	教	v1
+尋ねる	询问	v1
+答える	回答	v1
+名乗る	自报姓名	v5
+述べる	陈述	v1
+語る	讲述	v5
+判断	判断	vs
+完成	完成	vs
+展開	展开	vs
+起動	启动	vs
+詠唱	咏唱	vs
+出力	输出	vs
+接触	接触	vs
+回転	旋转	vs
+投稿	投稿	vs
+退店	离店	vs
+入手	到手	vs
+出現	出现	vs
+妨害	妨碍	vs
+接近	靠近	vs
+反抗	反抗	vs
+選択	选择	vs
+成長	成长	vs
+作法	礼节	n
+光魔法	光魔法	n
+爵家	爵家	n
+知性	才智	n
+知恵	智慧	n
+要素	要素	n
+成果	成果	n
+座席	座位	n
+副部長	副部长	n
+上層部	上层	n
+選択肢	选项	n
+亡国	亡国	n
+属州	属州	n
+爆煙	爆烟	n
+破砕音	碎裂声	n
+冷凍処置	冷冻处理	n
+未帰還者名簿	未归者名册	n
+第四皇女	第四皇女	n
+茂木部長	茂木部长	n
+美知留	美知留	pn
+藤堂	藤堂	pn
+佐藤	佐藤	pn
+来週	下周	n
+渡世人	江湖人	n
+徐々に	逐渐	adv
+如何	如何	adv
 ''';
 
   /// 首次加载词典与开关状态
@@ -13319,7 +13544,8 @@ SF	科幻	n
       String text = stored ?? seedText;
       // 内置词表随版本升级：落盘的还是内置词表就换成新版，
       // 用户自己改过词表的话一个字都不动，避免覆盖自己的积累
-      final bool storedIsBuiltin = stored != null &&
+      final bool storedIsBuiltin =
+          stored != null &&
           (stored.trim().isEmpty || stored.trimLeft().startsWith(_seedHeader));
       if (storedIsBuiltin && storedVersion < seedVersion) {
         text = seedText;
@@ -13540,6 +13766,8 @@ SF	科幻	n
     String predTarget = '';
     String eaten = '';
     bool seenPred = false;
+    int lastPredIdx = -99;
+    String prevPredPos = '';
     for (int i = 0; i < toks.length; i++) {
       final _Tok t = toks[i];
       if (t.kind == _tokChar || t.kind == _tokNoun) {
@@ -13555,19 +13783,22 @@ SF	科幻	n
         final _Tok? nxt = _nextReal(toks, i);
         if (kind == 'no') {
           // 形式名词用法：谓词 + の + は/が/も，の 只是把谓词名词化，中文不出「的」
-          final bool nominalize = nxt != null &&
+          final bool nominalize =
+              nxt != null &&
               nxt.kind == _tokPart &&
               (nxt.source == 'は' || nxt.source == 'が' || nxt.source == 'も');
           if (nominalize) {
             pend = '';
             continue;
           }
-          final bool adjNext = nxt != null &&
+          final bool adjNext =
+              nxt != null &&
               nxt.kind == _tokWord &&
               (nxt.pos.startsWith('a') ||
                   (nxt.eaten.isNotEmpty &&
                       'かくい'.contains(nxt.eaten.substring(0, 1))));
-          if (adjNext || (nxt != null && nxt.kind == _tokWord && nxt.predicate)) {
+          if (adjNext ||
+              (nxt != null && nxt.kind == _tokWord && nxt.predicate)) {
             relSubj = pend;
             pend = '';
           } else {
@@ -13582,7 +13813,13 @@ SF	科幻	n
           // 但提示助词（も/だけ/ばかり…）修饰的是整句，成分被吃掉也要保留
           final String hint = _partPrefix[t.source] ?? '';
           const Set<String> hintOnly = <String>{
-            'も', 'だけ', 'より', 'こそ', 'さえ', 'ばかり', 'など'
+            'も',
+            'だけ',
+            'より',
+            'こそ',
+            'さえ',
+            'ばかり',
+            'など',
           };
           if (hint.isEmpty || !hintOnly.contains(t.source)) {
             continue;
@@ -13606,6 +13843,21 @@ SF	科幻	n
         continue;
       }
       if (t.predicate) {
+        // 多谓词保护：前一个谓词若还没落盘就被覆盖，整段译文会静默丢词
+        // （見上げた空には星が光っていた → 丢「仰望」）；紧邻的补助动词
+        // （食べ+てしまう）仍按同一谓语处理，不前置
+        const Set<String> noInfoPred = <String>{'~', '做', '叫', '有'};
+        if (predTarget.isNotEmpty &&
+            i - lastPredIdx > 1 &&
+            !noInfoPred.contains(predTarget)) {
+          final String prevClause =
+              _semPreOf(eaten, prevPredPos) + predTarget + _semPostOf(eaten);
+          adv.add(prevClause.endsWith('，') ? prevClause : prevClause + '，');
+          predTarget = '';
+          eaten = '';
+        }
+        lastPredIdx = i;
+        prevPredPos = t.pos;
         if (core.isEmpty && !seenPred && pend.isNotEmpty) {
           core = pend;
           pend = '';
@@ -13642,14 +13894,16 @@ SF	科幻	n
           after = x;
           break;
         }
-        final bool rentai = lastPred &&
+        final bool rentai =
+            lastPred &&
             !blocked &&
             after != null &&
             after.text.isNotEmpty &&
             predTarget.isNotEmpty;
         if (rentai) {
           det.add(
-              _semPreOf(eaten, t.pos) + predTarget + _semPostOf(eaten) + '的');
+            _semPreOf(eaten, t.pos) + predTarget + _semPostOf(eaten) + '的',
+          );
           predTarget = '';
           eaten = '';
         }
@@ -13687,7 +13941,8 @@ SF	科幻	n
       if (tk.predicate) predPos = tk.pos;
     }
     // 方向状语归位：位移动词的 へ/に 短语提到谓语前，读作「向…去」
-    if (_moveVerbs.any((String v) => predTarget.contains(v)) && dat.isNotEmpty) {
+    if (_moveVerbs.any((String v) => predTarget.contains(v)) &&
+        dat.isNotEmpty) {
       final List<String> keep = <String>[];
       for (final String part in dat) {
         // 只有 へ 短语是纯方向状语；に 还可能是目的地/对象，留在原地更稳
@@ -13742,13 +13997,15 @@ SF	科幻	n
     for (final List<String> row in _colloquial) {
       plain = plain.replaceAll(row[0], row[1]);
     }
-    final String window =
-        plain.length > 6 ? plain.substring(plain.length - 6) : plain;
+    final String window = plain.length > 6
+        ? plain.substring(plain.length - 6)
+        : plain;
     if (_negMarks.any((String m) => eaten.contains(m) || window.contains(m))) {
       if (body.isNotEmpty && !_startsWithNegation(body)) body = '不是' + body;
     }
-    if (_strongMarks
-        .any((String m) => eaten.contains(m) || window.contains(m))) {
+    if (_strongMarks.any(
+      (String m) => eaten.contains(m) || window.contains(m),
+    )) {
       if (body.isNotEmpty) body = body + '的';
     }
     final StringBuffer sb = StringBuffer();
@@ -13815,7 +14072,8 @@ SF	科幻	n
       final _CompiledEntry? entry = _matchAt(runes, i);
       // 单字空占位条目（译名为 ~ 或空）会把连续假名串切碎，导致形态还原层
       // 拿不到整串、译名又被清理掉形成静默丢词。这类位置先让还原层用整串试一次。
-      final bool weakEntry = entry != null &&
+      final bool weakEntry =
+          entry != null &&
           entry.length == 1 &&
           entry.target.replaceAll('~', '').trim().isEmpty;
       if (entry == null || weakEntry) {
@@ -13838,14 +14096,19 @@ SF	科幻	n
               }
             }
             if (hit != null) {
-              out.add(_Tok.word(
+              out.add(
+                _Tok.word(
                   hitSource,
-                  hit.senseFor(k < runes.length
-                      ? String.fromCharCodes(<int>[runes[k]])
-                      : ''),
+                  hit.senseFor(
+                    k < runes.length
+                        ? String.fromCharCodes(<int>[runes[k]])
+                        : '',
+                  ),
                   run,
                   hit.predicate,
-                  hit.pos));
+                  hit.pos,
+                ),
+              );
               i = k;
               continue;
             }
@@ -13901,7 +14164,9 @@ SF	科幻	n
           continue;
         }
       }
-      final String src = String.fromCharCodes(runes.sublist(i, i + entry.length));
+      final String src = String.fromCharCodes(
+        runes.sublist(i, i + entry.length),
+      );
       int j = i + entry.length;
       String eaten = '';
       if (entry.predicate) {
@@ -13921,21 +14186,25 @@ SF	科幻	n
       // 且任何长度都查不到条目」的假名串，按注音整体跳过。
       if (out.isNotEmpty && (out.last.kind == 1 || out.last.kind == 3)) {
         final _Tok prevTok = out.last;
-        final String prevSrc =
-            prevTok.kind == 3 ? prevTok.text : prevTok.source;
+        final String prevSrc = prevTok.kind == 3
+            ? prevTok.text
+            : prevTok.source;
         j = _skipRuby(runes, j, prevSrc);
       }
       if (!entry.predicate && _partKinds.containsKey(src)) {
         out.add(_Tok.part(src));
       } else {
-        out.add(_Tok.word(
+        out.add(
+          _Tok.word(
             src,
-            entry.senseFor(j < runes.length
-                ? String.fromCharCodes(<int>[runes[j]])
-                : ''),
+            entry.senseFor(
+              j < runes.length ? String.fromCharCodes(<int>[runes[j]]) : '',
+            ),
             eaten,
             entry.predicate,
-            entry.pos));
+            entry.pos,
+          ),
+        );
       }
       i = j;
     }
@@ -13946,13 +14215,43 @@ SF	科幻	n
   /// 只收语气词与助动词残留这类「译不出来但必须消失」的成分，
   /// 实词仍交给词表与形态还原，避免把没翻出来的内容静默丢掉。
   static const Map<String, String> _gramZh = <String, String>{
-    'でしょう': '', 'でしょ': '', 'だろう': '', 'だった': '了', 'でした': '了',
-    'ません': '不', 'です': '', 'ます': '', 'けど': '但', 'だが': '但',
-    'なんて': '', 'なんか': '', 'たい': '想', 'ない': '不',
-    'てる': '着', 'てた': '着', 'った': '了', 'まし': '',
-    'だ': '', 'た': '了', 'っ': '', 'ん': '', 'ね': '', 'よ': '',
-    'さ': '', 'な': '', 'ぞ': '', 'ぜ': '', 'わ': '', 'か': '',
-    'ろ': '', 'ば': '', 'ゃ': '', 'ゅ': '', 'ぁ': '', 'ょ': '', 'ー': '',
+    'でしょう': '',
+    'でしょ': '',
+    'だろう': '',
+    'だった': '了',
+    'でした': '了',
+    'ません': '不',
+    'です': '',
+    'ます': '',
+    'けど': '但',
+    'だが': '但',
+    'なんて': '',
+    'なんか': '',
+    'たい': '想',
+    'ない': '不',
+    'てる': '着',
+    'てた': '着',
+    'った': '了',
+    'まし': '',
+    'だ': '',
+    'た': '了',
+    'っ': '',
+    'ん': '',
+    'ね': '',
+    'よ': '',
+    'さ': '',
+    'な': '',
+    'ぞ': '',
+    'ぜ': '',
+    'わ': '',
+    'か': '',
+    'ろ': '',
+    'ば': '',
+    'ゃ': '',
+    'ゅ': '',
+    'ぁ': '',
+    'ょ': '',
+    'ー': '',
   };
 
   /// 取 [run] 开头的语法成分最长匹配长度，未命中返回 0
@@ -14020,22 +14319,51 @@ SF	科幻	n
 
   /// 接续助词 -> 中文连接词
   static const Map<String, String> _contPart = <String, String>{
-    'ので': '所以', 'から': '所以', 'けど': '但', 'けれど': '但',
-    'けれども': '但', 'が': '但', 'のに': '却', 'ながら': '同时',
-    'たら': '就', 'なら': '就', 'ば': '就', 'ても': '即使',
-    'でも': '但是', 'し': '而且', 'と': '就',
+    'ので': '所以',
+    'から': '所以',
+    'けど': '但',
+    'けれど': '但',
+    'けれども': '但',
+    'が': '但',
+    'のに': '却',
+    'ながら': '同时',
+    'たら': '就',
+    'なら': '就',
+    'ば': '就',
+    'ても': '即使',
+    'でも': '但是',
+    'し': '而且',
+    'と': '就',
   };
 
   /// 无需前接谓词即可判定为接续的助词
   static const Set<String> _contAlways = <String>{
-    'ので', 'のに', 'ながら', 'たら', 'ば', 'ても',
-    'けど', 'けれど', 'けれども', 'し',
+    'ので',
+    'のに',
+    'ながら',
+    'たら',
+    'ば',
+    'ても',
+    'けど',
+    'けれど',
+    'けれども',
+    'し',
   };
 
   /// 引出引用内容的谓语（前面出现 と 时按引用处理，不译「和」）
   static const List<String> _quoteVerbs = <String>[
-    '说', '想', '问', '答', '称', '叫', '觉得', '认为', '笑', '喊',
-    '嘟囔', '低语',
+    '说',
+    '想',
+    '问',
+    '答',
+    '称',
+    '叫',
+    '觉得',
+    '认为',
+    '笑',
+    '喊',
+    '嘟囔',
+    '低语',
   ];
 
   /// 存在 / 状态谓语：に 表示场所而非与格
@@ -14043,13 +14371,38 @@ SF	科幻	n
 
   /// 位移动词：这类谓词前的 へ/に 短语是方向状语，按中文语序提到动词前
   static const List<String> _moveVerbs = <String>[
-    '走', '去', '来', '回', '进', '入', '跑', '赶', '逃', '朝', '向',
-    '归', '抵', '前往', '返回', '离开', '落下', '流', '涌', '爬', '钻',
+    '走',
+    '去',
+    '来',
+    '回',
+    '进',
+    '入',
+    '跑',
+    '赶',
+    '逃',
+    '朝',
+    '向',
+    '归',
+    '抵',
+    '前往',
+    '返回',
+    '离开',
+    '落下',
+    '流',
+    '涌',
+    '爬',
+    '钻',
   ];
 
   /// 这些活用后缀表示非过去，不能补「了」
   static const List<String> _noPastPost = <String>[
-    'たい', 'たく', 'たかっ', 'ない', 'なかっ', 'ます', 'ませ',
+    'たい',
+    'たく',
+    'たかっ',
+    'ない',
+    'なかっ',
+    'ます',
+    'ませ',
   ];
 
   /// 句末孤立「的」清理
@@ -14059,41 +14412,103 @@ SF	科幻	n
 
   /// 助动词链：剥离时按长度优先，先长后短
   static const List<String> _auxChain = <String>[
-    'ていませんでした', 'ていなかった', 'でいませんでした', 'でいなかった',
-    'ていない', 'でいない', 'ていました', 'でいました',
-    'ています', 'でいます', 'ていた', 'でいた', 'ている', 'でいる',
-    'てる', 'でる', 'てた', 'でた', 'て', 'で',
-    'ませんでした', 'ません', 'ました', 'ます',
-    'なかった', 'なく', 'ない', 'たい', 'たかった', 'たく',
-    'られ', 'させ', 'れる', 'せる', 'そう', 'すぎ', 'た', 'だ',
+    'ていませんでした',
+    'ていなかった',
+    'でいませんでした',
+    'でいなかった',
+    'ていない',
+    'でいない',
+    'ていました',
+    'でいました',
+    'ています',
+    'でいます',
+    'ていた',
+    'でいた',
+    'ている',
+    'でいる',
+    'てる',
+    'でる',
+    'てた',
+    'でた',
+    'て',
+    'で',
+    'ませんでした',
+    'ません',
+    'ました',
+    'ます',
+    'なかった',
+    'なく',
+    'ない',
+    'たい',
+    'たかった',
+    'たく',
+    'られ',
+    'させ',
+    'れる',
+    'せる',
+    'そう',
+    'すぎ',
+    'た',
+    'だ',
   ];
 
   /// て形 / た形 -> 辞书形词尾候选
   static const List<List<String>> _teRestore = <List<String>>[
-    <String>['って', 'く,う,つ,る'], <String>['んで', 'ぬ,ぶ,む'],
-    <String>['いて', 'く'], <String>['いで', 'ぐ'], <String>['して', 'す'],
-    <String>['て', 'る'], <String>['で', 'る'],
-    <String>['った', 'く,う,つ,る'], <String>['んだ', 'ぬ,ぶ,む'],
-    <String>['いた', 'く'], <String>['いだ', 'ぐ'], <String>['した', 'す'],
-    <String>['た', 'る'], <String>['だ', 'る'],
+    <String>['って', 'く,う,つ,る'],
+    <String>['んで', 'ぬ,ぶ,む'],
+    <String>['いて', 'く'],
+    <String>['いで', 'ぐ'],
+    <String>['して', 'す'],
+    <String>['て', 'る'],
+    <String>['で', 'る'],
+    <String>['った', 'く,う,つ,る'],
+    <String>['んだ', 'ぬ,ぶ,む'],
+    <String>['いた', 'く'],
+    <String>['いだ', 'ぐ'],
+    <String>['した', 'す'],
+    <String>['た', 'る'],
+    <String>['だ', 'る'],
   ];
 
   /// 未然形 / 連用形 -> 辞书形词尾
   static const Map<String, String> _aToU = <String, String>{
-    'わ': 'う', 'か': 'く', 'が': 'ぐ', 'さ': 'す', 'た': 'つ',
-    'な': 'ぬ', 'ば': 'ぶ', 'ま': 'む', 'ら': 'る', 'あ': 'う',
+    'わ': 'う',
+    'か': 'く',
+    'が': 'ぐ',
+    'さ': 'す',
+    'た': 'つ',
+    'な': 'ぬ',
+    'ば': 'ぶ',
+    'ま': 'む',
+    'ら': 'る',
+    'あ': 'う',
   };
 
   static const Map<String, String> _iToU = <String, String>{
-    'い': 'う', 'き': 'く', 'ぎ': 'ぐ', 'し': 'す', 'ち': 'つ',
-    'に': 'ぬ', 'び': 'ぶ', 'み': 'む', 'り': 'る',
+    'い': 'う',
+    'き': 'く',
+    'ぎ': 'ぐ',
+    'し': 'す',
+    'ち': 'つ',
+    'に': 'ぬ',
+    'び': 'ぶ',
+    'み': 'む',
+    'り': 'る',
   };
 
   /// 促音便 / 撥音便 / い音便 词尾 -> 辞书形词尾
   static const Map<String, String> _bareTail = <String, String>{
-    'っ': 'く,う,つ,る', 'ん': 'ぬ,ぶ,む', 'い': 'く', 'し': 'す',
-    'き': 'く', 'ぎ': 'ぐ', 'ち': 'つ', 'に': 'ぬ', 'び': 'ぶ',
-    'み': 'む', 'り': 'る',
+    'っ': 'く,う,つ,る',
+    'ん': 'ぬ,ぶ,む',
+    'い': 'く',
+    'し': 'す',
+    'き': 'く',
+    'ぎ': 'ぐ',
+    'ち': 'つ',
+    'に': 'ぬ',
+    'び': 'ぶ',
+    'み': 'む',
+    'り': 'る',
   };
 
   /// 形态还原：把一个已剥掉助动词的词干还原成辞书形候选
@@ -14179,8 +14594,7 @@ SF	科幻	n
     String r = text.replaceAll('。。', '。').replaceAll('、、', '、');
     r = r.replaceAll(_doubleDe, '的');
     r = r.replaceAll('我的我们', '我们的');
-    r = r.replaceAllMapped(
-        _doubleZai, (Match m) => '在' + (m.group(1) ?? ''));
+    r = r.replaceAllMapped(_doubleZai, (Match m) => '在' + (m.group(1) ?? ''));
     r = r.replaceAll(_trailDe, '');
     // 句首孤立出现「和」「的」是助词判定残留，去掉更接近中文
     if (r.length > 1 && r.startsWith('和')) {
@@ -14305,9 +14719,7 @@ SF	科幻	n
           i += 1;
           continue;
         }
-        if (prev != null &&
-            _isPredTok(prev) &&
-            nxt != null) {
+        if (prev != null && _isPredTok(prev) && nxt != null) {
           if (cur.isNotEmpty) {
             clauses.add(_Clause(cur, conn));
             cur = <_Tok>[];
@@ -14368,56 +14780,127 @@ SF	科幻	n
 
   /// 词表没有词性标注，这些高频副词按中文词形识别，避免被塞进宾语
   static const Set<String> _advTargets = <String>{
-    '只是', '仅仅', '也', '还', '就', '才', '已经', '大概', '一定', '非常',
-    '很', '更', '最', '又', '再', '却', '终于', '果然', '相当', '稍微',
-    '一点', '一直', '总是',
+    '只是',
+    '仅仅',
+    '也',
+    '还',
+    '就',
+    '才',
+    '已经',
+    '大概',
+    '一定',
+    '非常',
+    '很',
+    '更',
+    '最',
+    '又',
+    '再',
+    '却',
+    '终于',
+    '果然',
+    '相当',
+    '稍微',
+    '一点',
+    '一直',
+    '总是',
   };
 
   /// 可以和前面的名词合成中文动词的谓语
   static const Set<String> _verbLike = <String>{
-    '做', '进行', '发生', '出现', '成为', '变成',
+    '做',
+    '进行',
+    '发生',
+    '出现',
+    '成为',
+    '变成',
   };
 
   /// 口语否定：句尾窗口命中时把谓语包成「不是…」
   static const List<String> _negMarks = <String>[
-    'じゃね', 'じゃな', 'ではな', 'でね', 'じゃありませ',
+    'じゃね',
+    'じゃな',
+    'ではな',
+    'でね',
+    'じゃありませ',
   ];
 
   /// 强调语气：句尾窗口命中时补一个「的」
   static const List<String> _strongMarks = <String>[
-    'んだ', 'のだ', 'んです', 'のです', 'だよ', 'だぞ',
+    'んだ',
+    'のだ',
+    'んです',
+    'のです',
+    'だよ',
+    'だぞ',
   ];
 
   /// 口语归一化，只用于判断语气，不改写原文
   static const List<List<String>> _colloquial = <List<String>>[
-    <String>['んじゃねぇ', 'ではない'], <String>['じゃねぇ', 'ではない'],
-    <String>['じゃねえ', 'ではない'], <String>['じゃね', 'ではない'],
-    <String>['っつう', 'という'], <String>['っつー', 'という'],
+    <String>['んじゃねぇ', 'ではない'],
+    <String>['じゃねぇ', 'ではない'],
+    <String>['じゃねえ', 'ではない'],
+    <String>['じゃね', 'ではない'],
+    <String>['っつう', 'という'],
+    <String>['っつー', 'という'],
   ];
 
   static bool _isKanji(int code) => code >= 0x4e00 && code <= 0x9fff;
 
-  static const String _breakChars =
-      '。！？!?…、，,；;：:\n【】「」『』（）()《》〈〉［］[]｛｝＜＞';
+  static const String _breakChars = '。！？!?…、，,；;：:\n【】「」『』（）()《》〈〉［］[]｛｝＜＞';
 
   static final RegExp _hanWord = RegExp(r'^[\u4e00-\u9fff]+$');
 
   static const Set<String> _noDe = <String>{
-    '是', '曾是', '有', '变成', '成为', '做', '进行', '出现', '发生', '叫做',
+    '是',
+    '曾是',
+    '有',
+    '变成',
+    '成为',
+    '做',
+    '进行',
+    '出现',
+    '发生',
+    '叫做',
   };
 
   static const Map<String, String> _partKinds = <String, String>{
-    'は': 'subj', 'が': 'subj', 'を': 'obj', 'に': 'dat', 'へ': 'dat',
-    'で': 'loc', 'と': 'com', 'の': 'no', 'も': 'other', 'や': 'other',
-    'から': 'other', 'まで': 'other', 'より': 'other', 'だけ': 'other',
-    'しか': 'other', 'ほど': 'other', 'ばかり': 'other', 'こそ': 'other',
-    'さえ': 'other', 'など': 'other',
+    'は': 'subj',
+    'が': 'subj',
+    'を': 'obj',
+    'に': 'dat',
+    'へ': 'dat',
+    'で': 'loc',
+    'と': 'com',
+    'の': 'no',
+    'も': 'other',
+    'や': 'other',
+    'から': 'other',
+    'まで': 'other',
+    'より': 'other',
+    'だけ': 'other',
+    'しか': 'other',
+    'ほど': 'other',
+    'ばかり': 'other',
+    'こそ': 'other',
+    'さえ': 'other',
+    'など': 'other',
   };
 
-  static const Map<String, String> _partPrefix = <String, String>{ 'より': '比',
-    'で': '在', 'へ': '向', 'と': '和', 'から': '从', 'まで': '到', 
-    'や': '和', 'だけ': '只', 'しか': '只', 'ばかり': '光是',
-    'こそ': '正是', 'さえ': '连', 'など': '等', 'も': '也',
+  static const Map<String, String> _partPrefix = <String, String>{
+    'より': '比',
+    'で': '在',
+    'へ': '向',
+    'と': '和',
+    'から': '从',
+    'まで': '到',
+    'や': '和',
+    'だけ': '只',
+    'しか': '只',
+    'ばかり': '光是',
+    'こそ': '正是',
+    'さえ': '连',
+    'など': '等',
+    'も': '也',
   };
 
   /// 谓语是否已由活用后缀带上否定语义（避免「不是不…」重复否定）
@@ -14430,45 +14913,129 @@ SF	科幻	n
 
   /// 活用后缀 -> 谓语前置语义（正在 / 想 / 不 / 被 / 让 …）
   static const List<List<String>> _semPre = <List<String>>[
-    <String>['てあげ', '给'], <String>['てやっ', '给'],
+    <String>['てあげ', '给'],
+    <String>['てやっ', '给'],
     <String>['てもら', '请'],
-    <String>['たかった', '曾想'], <String>['たくない', '不想'],
-    <String>['たく', '想'], <String>['たい', '想'],
-    <String>['なかった', '没'], <String>['なくない', '不'],
-    <String>['なく', '不'], <String>['ない', '不'],
-    <String>['ませんでした', '没'], <String>['ません', '不'],
-    <String>['られる', '能'], <String>['させる', '让'],
-    <String>['れる', '被'], <String>['せる', '让'],
-    <String>['すぎる', '太'], <String>['すぎ', '太'],
-    <String>['そう', '好像'], <String>['だった', '曾是'], <String>['だっ', '曾是'],
+    <String>['たかった', '曾想'],
+    <String>['たくない', '不想'],
+    <String>['たく', '想'],
+    <String>['たい', '想'],
+    <String>['なかった', '没'],
+    <String>['なくない', '不'],
+    <String>['なく', '不'],
+    <String>['ない', '不'],
+    <String>['ませんでした', '没'],
+    <String>['ません', '不'],
+    <String>['られる', '能'],
+    <String>['させる', '让'],
+    <String>['れる', '被'],
+    <String>['せる', '让'],
+    <String>['すぎる', '太'],
+    <String>['すぎ', '太'],
+    <String>['そう', '好像'],
+    <String>['だった', '曾是'],
+    <String>['だっ', '曾是'],
   ];
 
   /// 活用后缀 -> 谓语后置语气（了 / 吧）
   static const List<List<String>> _semPost = <List<String>>[
-    <String>['ていなかった', '着'], <String>['でいなかった', '着'],
-    <String>['ていませんでした', '着'], <String>['でいませんでした', '着'],
-    <String>['ていました', '着'], <String>['でいました', '着'],
-    <String>['ています', '着'], <String>['でいます', '着'],
-    <String>['ている', '着'], <String>['でいる', '着'],
-    <String>['ていた', '着'], <String>['でいた', '着'],
-    <String>['てた', '着'], <String>['でた', '着'],
-    <String>['てる', '着'], <String>['でる', '着'],
-    <String>['ました', '了'], <String>['だろう', '吧'],
-    <String>['でしょう', '吧'], <String>['ましょう', '吧'], <String>['た', '了'],
+    <String>['ていなかった', '着'],
+    <String>['でいなかった', '着'],
+    <String>['ていませんでした', '着'],
+    <String>['でいませんでした', '着'],
+    <String>['ていました', '着'],
+    <String>['でいました', '着'],
+    <String>['ています', '着'],
+    <String>['でいます', '着'],
+    <String>['ている', '着'],
+    <String>['でいる', '着'],
+    <String>['ていた', '着'],
+    <String>['でいた', '着'],
+    <String>['てた', '着'],
+    <String>['でた', '着'],
+    <String>['てる', '着'],
+    <String>['でる', '着'],
+    <String>['ました', '了'],
+    <String>['だろう', '吧'],
+    <String>['でしょう', '吧'],
+    <String>['ましょう', '吧'],
+    <String>['た', '了'],
   ];
 
   /// 谓词条目命中后继续吞掉的活用后缀，按长度降序排列
   static const List<String> _predicateSuffixes = <String>[
-    'てあげる', 'てあげ', 'てくれる', 'てくれ', 'てもらう', 'てもらい',
-    'てやる', 'てやっ', 'ておく', 'ておい', 'てしまう', 'てしまっ', 'てみる',
-    'ませんでした', 'ましょう', 'ました', 'ません', 'なかった', 'なかっ',
-    'たかった', 'たかっ', 'でしょう', 'られる', 'させる', 'ている',
-    'ていた', 'ちゃう', 'ちゃっ', 'だろう', 'すぎる', 'てる', 'てた',
-    'すぎ', 'そう', 'です', 'でしょ', 'だった', 'だっ', 'だろ', 'れば',
-    'れる', 'せる', 'たく', 'たい', 'なく', 'ない', 'ながら', 'よう',
-    'ます', 'ましょ', 'ず', 'ぬ', 'た', 'て', 'る', 'れ', 'ろ', 'ん',
-    'っ', 'だ', 'で', 'か', 'き', 'く', 'い', 'し', 'す', 'せ', 'そ',
-    'さ', 'ま', 'う',
+    'てあげる',
+    'てあげ',
+    'てくれる',
+    'てくれ',
+    'てもらう',
+    'てもらい',
+    'てやる',
+    'てやっ',
+    'ておく',
+    'ておい',
+    'てしまう',
+    'てしまっ',
+    'てみる',
+    'ませんでした',
+    'ましょう',
+    'ました',
+    'ません',
+    'なかった',
+    'なかっ',
+    'たかった',
+    'たかっ',
+    'でしょう',
+    'られる',
+    'させる',
+    'ている',
+    'ていた',
+    'ちゃう',
+    'ちゃっ',
+    'だろう',
+    'すぎる',
+    'てる',
+    'てた',
+    'すぎ',
+    'そう',
+    'です',
+    'でしょ',
+    'だった',
+    'だっ',
+    'だろ',
+    'れば',
+    'れる',
+    'せる',
+    'たく',
+    'たい',
+    'なく',
+    'ない',
+    'ながら',
+    'よう',
+    'ます',
+    'ましょ',
+    'ず',
+    'ぬ',
+    'た',
+    'て',
+    'る',
+    'れ',
+    'ろ',
+    'ん',
+    'っ',
+    'だ',
+    'で',
+    'か',
+    'き',
+    'く',
+    'い',
+    'し',
+    'す',
+    'せ',
+    'そ',
+    'さ',
+    'ま',
+    'う',
   ];
 
   /// 后缀表预编译成码位数组，避免每次匹配都重新拆分
@@ -14531,8 +15098,7 @@ SF	科幻	n
         final int at = body.indexOf(sep);
         if (at <= 0) continue;
         final String left = body.substring(0, at).trim();
-        final List<String> cells =
-            body.substring(at + sep.length).split(sep);
+        final List<String> cells = body.substring(at + sep.length).split(sep);
         final String raw = cells.first.trim();
         posCell = cells.length > 1 ? cells[1].trim() : '';
         final bool drop = raw == _deleteMark;
@@ -14562,8 +15128,7 @@ SF	科幻	n
       } else {
         merged[source] = target;
       }
-      mergedPredicate[source] =
-          (mergedPredicate[source] ?? false) || predicate;
+      mergedPredicate[source] = (mergedPredicate[source] ?? false) || predicate;
       final String prevPos = mergedPos[source] ?? '';
       mergedPos[source] = posCell.isNotEmpty && (predicate || prevPos.isEmpty)
           ? posCell
