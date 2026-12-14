@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 17;
+  static const int seedVersion = 18;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -16108,6 +16108,18 @@ SF	科幻	n
 エンジニア	工程师	n
 シューリンガン	舒林甘	pn
 ルイ	路易	pn
+ダイイングテーブル	餐桌	n
+ツイてない	不走运	intj
+スパイ	间谍	n
+ペンタゴン	五角大楼	pn
+コインロッカー	投币储物柜	n
+ヘッドライト	车头灯	n
+セットプレー	定位球	n
+ドンピシャ	正中	adv
+パッチワーク	拼布	n
+デスグリスリー	死亡格里斯利	pn
+ニア	缝隙	n
+ブラック勤務	黑心加班	n
 ''';
 
   /// 首次加载词典与开关状态
@@ -16181,7 +16193,8 @@ SF	科幻	n
   /// 开关关闭或词典为空时原样返回，调用方无需自行判断。
   String translate(String text) {
     if (!_enabled || text.isEmpty || _index.isEmpty) return text;
-    return applyDictionaryFlowing(text);
+    // 日文中点「・」在中文里统一成间隔号，避免译文里留下日文标点。
+    return applyDictionaryFlowing(text).replaceAll('\u30fb', '\u00b7');
   }
 
   /// 无视开关直接按当前词典替换
@@ -16816,6 +16829,24 @@ SF	科幻	n
         int j = i;
         while (j < n && _isKata(runes[j])) {
           j++;
+        }
+        // 只由长音符、促音、小写音节组成的串没有词义，直接跳过，
+        // 避免译文里留下「ー」「ッ」这类碎片。
+        bool _allFiller = true;
+        for (int k = i; k < j; k++) {
+          if (!_isKataFiller(runes[k])) {
+            _allFiller = false;
+            break;
+          }
+        }
+        if (_allFiller) {
+          i = j;
+          continue;
+        }
+        if (j - i == 1 && _matchAt(runes, i) == null) {
+          // 单个未登录片假名多为长词被切断后的残尾，没有独立词义。
+          i = j;
+          continue;
         }
         if (j - i >= 2) {
           final _CompiledEntry? probe = _matchAt(runes, i);
@@ -17518,6 +17549,17 @@ SF	科幻	n
     }
     return <String>[text, split.trailing];
   }
+
+  static bool _isKataFiller(int code) =>
+      code == 0x30fc || // ー
+      code == 0x30c3 || // ッ
+      (code >= 0x30a1 && code <= 0x30a9 && code.isOdd) || // ァィゥェォ
+      code == 0x30e3 ||
+      code == 0x30e5 ||
+      code == 0x30e7 ||
+      code == 0x30ee ||
+      code == 0x30f5 ||
+      code == 0x30f6;
 
   static bool _isKata(int code) =>
       (code >= 0x30a1 && code <= 0x30fa) || code == 0x30fc;
