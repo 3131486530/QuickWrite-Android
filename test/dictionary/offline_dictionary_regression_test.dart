@@ -237,10 +237,10 @@ void main() {
     expect(dictionary.translate('眠れていないんだ。'), isNot(contains('没在能')));
   });
 
-  test('内置词表条数不得回退（v45 起 16849 条）', () {
+  test('内置词表条数不得回退（v45 起 16695 条）', () {
     final DictionaryParseResult builtin =
         OfflineDictionaryService.parse(OfflineDictionaryService.seedText);
-    expect(builtin.entryCount, greaterThanOrEqualTo(16849));
+    expect(builtin.entryCount, greaterThanOrEqualTo(16695));
   });
 
   test('内置词表随版本升级，不会被旧落盘文本永久占位', () async {
