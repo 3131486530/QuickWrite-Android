@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 26;
+  static const int seedVersion = 27;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -17231,6 +17231,8 @@ SF	科幻	n
 -つかっ	泡	v5
 -湧い	涌出	v5
 -湧き	涌出	v5
+目に見えて	眼看着	adv
+座りこん	一屁股坐下	v5
 ''';
 
   /// 首次加载词典与开关状态
@@ -17976,6 +17978,20 @@ SF	科幻	n
         if (attrib) attrHead = afterAttr;
       }
       if (t.predicate) {
+        // v35：「〜て回る」的 回る 是补助动词（四处〜），与前一个动词是同一个谓语。
+        // 拆成两个动作会读成「捡了叶，旋转了」「看了地面的状况，旋转了」。
+        if (predTarget.isNotEmpty &&
+            !predTarget.startsWith('到处') &&
+            (eaten.contains('て') || eaten.contains('で')) &&
+            t.source.startsWith('回')) {
+          predTarget = '到处' + predTarget;
+          eaten = t.eaten;
+          lastPredIdx = i;
+          prevPredPos = t.pos;
+          seenPred = true;
+          prevPredZh = predTarget;
+          continue;
+        }
         if (attrib) {
           // 从句主语降级：草が生い茂る道 的「草」是从句主语，占着主句主语句位
           // 会让整句读成「草…的道走了」。只有 が 标记才降级——は 多是主题，
@@ -18025,8 +18041,20 @@ SF	科幻	n
             }
           }
           // 表情类名词不带完成态：困った顔 → 为难的表情（不是「为难了的脸」）
-          final String attrPost =
+          String attrPost =
               _isExpressionNoun(attrHead?.text ?? '') ? '' : _semPostOf(t.eaten);
+          // v35：定语位置的推量也要带过去：「吐いたみたいな声」不能只剩「好像吐声音」。
+          // 只对声音/气味/样子这类「事件名词」补「了」——形容词性定语
+          // （弱った肌 → 好像紧了弱皮肤）补了反而更不通，保持原样。
+          if (attrPost.isEmpty &&
+              attrPre == '好像' &&
+              _hasGuessAux(t.eaten) &&
+              !t.eaten.contains('て') &&
+              !t.eaten.contains('で') &&
+              _pastStemZh(t.source) &&
+              _isEventNoun(attrHead?.text ?? '')) {
+            attrPost = '了';
+          }
           String attrPiece =
               headAttr + attrPre + attrVerb + attrPost + '的';
           // 定语从句里的「に」短语是变化结果或场所，必须并进定语本身，
@@ -18450,11 +18478,21 @@ SF	科幻	n
     if (body.startsWith('被') && dat.isNotEmpty) {
       body = '被' + dat.join() + body.substring(1);
       dat.clear();
-    } else if (body.startsWith('被') &&
-        dat.isEmpty &&
-        (obj.isNotEmpty || advFront.isNotEmpty)) {
+    } else if (body.startsWith('被') && dat.isEmpty && obj.isNotEmpty) {
       // 带宾语的「被…」多是可能形与一段受身同形（気持ちを伝えられます），
       // 受身句的受事在主语位上不会有宾语，这里读作主动更通顺。
+      // v35：判据只能是宾语，不能再把 advFront 当条件——否则副词一出现就把
+      // 真受身抹掉（ひとりだとすぐ食べられる → 「马上吃」），语义完全反了。
+      body = body.substring(1);
+    } else if (body.startsWith('被') &&
+        dat.isEmpty &&
+        obj.isEmpty &&
+        !advFront
+            .where((String a) => a.trim().isNotEmpty)
+            .every((String a) => _timeAdvs.contains(a))) {
+      // 方式/拟态状语不能落在「被」外面（ぎゅうぎゅう押されていた → 「挤被推了」），
+      // 这类仍按 v34 抹掉被动标记；时间副词（すぐ／また／もう）则保留，
+      // 「马上被吃」「又被逃」才是对的。
       body = body.substring(1);
     }
     // 否则会出现「大鸟最站了我前面」这类倒装。
@@ -18633,12 +18671,25 @@ SF	科幻	n
       // 两者混用会把「谁也没站」写成「谁不站」。
       return eaten.contains('なか') ? '没' : '不';
     }
+    // 「〜てくれ」是授受补助（请…说），末尾 れ 不是受身，误判会读成「被说」。
+    if (eaten.endsWith('くれ') || eaten == 'くれ' || src.endsWith('くれ')) {
+      return '';
+    }
+    // 「〜れるか／られるか」是「能…吗」的自问可能形，词表把 出る 标成 v5 时
+    // 会被读成受身（呼ばれたら、すぐ出られるか → 「马上被出去吗」），这里先收口。
+    if ((eaten.endsWith('れるか') || eaten.endsWith('られるか'))) {
+      return '能';
+    }
     // られる/れる 兼有受身与可能：一段动词多为可能态，五段未然形多为受身
     if (eaten.contains('られる')) {
       if (pos == 'v1' || pos == 'vk' || pos == 'vs') return '能';
       return '被';
     }
-    if (eaten.contains('れる') || eaten.endsWith('れ')) {
+    if (eaten.contains('れる') ||
+        eaten.endsWith('れ') ||
+        eaten.startsWith('れ')) {
+      // 「救われた」「襲われる」的 れ 落在活用尾首（れた／れて／れます），
+      // 只认 れる 与末尾 れ 会漏掉，一段受身受事方向也会读反。
       if (pos.startsWith('v5')) return '被';
     }
     for (final List<String> row in _semPre) {
@@ -18702,7 +18753,39 @@ SF	科幻	n
     '長時間', '短時間', '丸ごと', '独自性', '自己流', '独断',
   };
 
+  /// 词干是否为音便形（っ／い／し／き／ぎ／み／び／り／え／け…），即过去式残留。
+  /// 只用于推量（みたいだ／ようだ）前面判断是否要补「了」。
+  /// 「て／で」结尾属连用形，不是过去，必须排除。
+  static bool _pastStemZh(String src) {
+    if (src.isEmpty) return false;
+    return 'っいしきぎびみりえけげ'.contains(src.substring(src.length - 1));
+  }
+
   static bool _isMeansNoun(String chunk) => _meansNouns.contains(chunk);
+
+  /// 「事件名词」：声音、气味、样子这类中心词，前面的过去式定语需要带「了」。
+  /// 时间/频率副词：放在「被」前面仍成立，用来区分方式状语。
+  static const Set<String> _timeAdvs = <String>{
+    '马上', '立刻', '立即', '顿时', '渐渐', '逐渐', '突然', '忽然', '已经', '曾',
+    '刚刚', '刚', '一直', '总是', '还在', '正', '终于', '将要', '快要', '先',
+    '又', '也', '都', '就', '才', '还', '再', '随即', '转眼', '大约', '大概',
+    '本来', '原来', '此前',
+  };
+
+  static const Set<String> _eventNouns = <String>{
+    '声', '音', '物音', '話し声', '叫び声', 'におい', '匂い', '臭い',
+    '気配', '感じ', '様子', '味', '息遣い', '響き',
+  };
+
+  static bool _isEventNoun(String n) => _eventNouns.contains(n);
+
+  /// 该谓词的活用尾里是否真的带了推量（みたい／よう／らしい／そう）。
+  /// 只有推量贴身时才需要补「了」；隔着「た」的普通过去定语不补
+  /// （弱った肌にはきついみたいだ → 「好像紧了弱皮肤」是错补）。
+  static bool _hasGuessAux(String eaten) =>
+      eaten.contains('みたい') ||
+      eaten.contains('よう') ||
+      eaten.contains('らしい');
 
   static String _semPostOf(String eaten) {
     if (eaten.isEmpty) return '';
@@ -19644,6 +19727,13 @@ SF	科幻	n
     return null;
   }
 
+  /// 前接项是否为て形（含 して／〜て 这类已整体成词、eaten 为空的形态）。
+  static bool _teFormPrev(_Tok t) =>
+      t.eaten.contains('て') ||
+      t.eaten.contains('で') ||
+      t.source.endsWith('て') ||
+      t.source.endsWith('で');
+
   static _Tok? _prevReal(List<_Tok> toks, int i) {
     for (int k = i - 1; k >= 0; k--) {
       final _Tok t = toks[k];
@@ -19659,6 +19749,11 @@ SF	科幻	n
     final _Tok? prev = _prevReal(toks, i);
     if (prev == null) return false;
     if (_contAlways.contains(src)) return true;
+    // v35：「Vてから」是时间先后（之后），不是因果接续。走接续分支会被无条件
+    // 映射成「所以」（考えてから → 想了很久，所以她…），交给切句逻辑挂「之后」。
+    if (src == 'から' && _teFormPrev(prev)) {
+      return false;
+    }
     // v34：「Vのが好き」「大きいのがいい」里的 が 是格助词（の 已把前项名词化），
     // 按接续切开会读成「吃，但喜欢」「稍微大，但很去吧」。
     if (src == 'が') {
@@ -19763,6 +19858,22 @@ SF	科幻	n
         pending = _contPart[t.source] ?? '';
         i += 1;
         continue;
+      }
+      // v35：「Vてから」是「…之后」，不是因果。「から」无条件映射成「所以」
+      // 会把「長いこと考えてから、彼女は…」读成「想了很久，所以她…」，
+      // 「年が明けてからは」读成「年天亮，所以」。前接て形时改挂「之后」。
+      if (t.kind == _tokPart && t.source == 'から') {
+        final _Tok? pvt = _prevReal(toks, i);
+        if (pvt != null && _teFormPrev(pvt)) {
+          if (cur.isNotEmpty) {
+            clauses.add(_Clause(cur, conn));
+            cur = <_Tok>[];
+            conn = '';
+          }
+          pending = '之后';
+          i += 1;
+          continue;
+        }
       }
       // 「も」前接て形时作「ても」（即使）
       if (t.kind == _tokPart && t.source == 'も' && i > 0) {

@@ -113,6 +113,10 @@ const List<RegressionCase> regressionCases = <RegressionCase>[
   RegressionCase('来るかもしれない。', '也许来', '来的如果不能', 'v34'),
   // v34：土地被误标 adv 后吞掉定语，「暖かい土地」退化成「土地」
   RegressionCase('鳥って、寒くなると暖かい土地へ渡るものじゃなかったっけ。', '暖和的土地', '就土地度过', 'v34'),
+  RegressionCase('群れで動くのよ。ひとりだとすぐ食べられるから', '马上被吃', '。马上吃', 'v35'),
+  RegressionCase('長いこと考えてから、彼女は1行だけ書いた。', '之后', '事情，所以', 'v35'),
+  RegressionCase('彼女はその場に座りこんだ。', '一屁股坐下', '这样的坐下', 'v35'),
+  RegressionCase('雪の山が目に見えて減っていく。', '眼看着', '看得见了', 'v35'),
 ];
 
 void main() {
