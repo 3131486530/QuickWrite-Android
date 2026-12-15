@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 37;
+  static const int seedVersion = 38;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -244,6 +244,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 右值写 ~ 表示这个词中文里不需要，译文里直接删掉。
   /// 用户可以在此基础上增删，也可以整体清空换成自己的词表。
   static const String seedText = '''# 离线词典 内置词表 v37
+とにかく	总之	adv
 私	我	pn
 僕	我	pn
 俺	我	pn
@@ -16561,7 +16562,7 @@ SF	科幻	n
 はない	~	n
 がない	~	n
 ではない	~	n
-んです	~	n
+んです	~	prt
 のか	~	n
 カクヨム	カクヨム	n
 った	~	n
@@ -18046,6 +18047,10 @@ SF	科幻	n
     final List<String> subj = <String>[];
     final List<String> obj = <String>[];
     final List<String> dat = <String>[];
+    // v47：与 dat 一一对应的角色前置词。空串＝保持原位（谓语后），
+    // 非空＝按角色判定前置到谓语前（对/给/在/向）。
+    // 修复「父にそう言って → 语父亲」「スキルで索敵 → 索敌在技能」这类助词错位。
+    final List<String> datRole = <String>[];
     final List<String> dir = <String>[];
     final List<String> adv = <String>[];
     final List<String> tail = <String>[];
@@ -18231,10 +18236,14 @@ SF	科幻	n
           obj.add(chunk);
           objPredIdx = lastPredIdx;
         } else if (kind == 'dat') {
-          if (t.source == 'に') {
+          // v47：に 短语不再一律甩到谓语后。先按后续谓词判定角色
+          // （对/给/在/向），判定不出就留空走原有位置与既有定语分支。
+          if (t.source == 'に' || t.source == 'には' || t.source == 'にも') {
             dat.add(chunk);
+            datRole.add(_niRole(toks, i, chunk));
           } else {
             dat.add((_partPrefix[t.source] ?? '') + chunk);
+            datRole.add('');
           }
         } else if (kind == 'loc' && t.source == 'で' && _isVehicle(chunk)) {
           adv.add('乘' + chunk);
@@ -18377,6 +18386,7 @@ SF	科幻	n
           String attrVerb = t.target;
           if (attrPre.startsWith('被') && dat.isNotEmpty) {
             final String datTail = dat.removeLast();
+            if (datRole.isNotEmpty) datRole.removeLast();
             if (datTail.isNotEmpty) {
               if (_isAttachVerb(t.source)) {
                 // 壁に掛けられた → 在墙上的，位置格不是施事
@@ -18414,9 +18424,11 @@ SF	科幻	n
               attrPiece =
                   attrPre + attrVerb + (hasCheng ? '' : '为') + datAll + '的';
               dat.clear();
+              datRole.clear();
             } else if (_liveVerbs.any((String v) => attrVerb.contains(v))) {
               attrPiece = '在' + datAll + attrPre + attrVerb + '的';
               dat.clear();
+              datRole.clear();
             }
           }
           det.add(attrPiece);
@@ -18540,10 +18552,12 @@ SF	科幻	n
               det.add(
                   preR + predTarget + (hasCheng ? '' : '为') + datAll + '的');
               dat.clear();
+              datRole.clear();
               datUsed = true;
             } else if (_liveVerbs.any((String v) => predTarget.contains(v))) {
               det.add('在' + datAll + preR + predTarget + '的');
               dat.clear();
+              datRole.clear();
               datUsed = true;
             }
           }
@@ -18694,6 +18708,7 @@ SF	科幻	n
       if (dat.isNotEmpty) {
         datFront = dat.join();
         dat.clear();
+        datRole.clear();
       }
       if (subj.isNotEmpty) {
         body = '有';
@@ -18821,6 +18836,27 @@ SF	科幻	n
     // （先生に褒められました 曾译成「被表扬了老师」，方向完全反了）。
     // 「〜ておられます」被活用尾切成 れま 后仍会漏成「被在」，中文里「被在」
     // 不成立，属于敬语进行被误判受身的残留，直接抹掉被动标记。
+    // v47：按角色拆 に 短语——带角色的（对/给/在/向）提到谓语前，
+// 无角色的保持原有谓语后位置。受身句的 に 是施事，必须交回原路径
+// 并进「被…」后面，否则方向会反（先生に褒められました → 被表扬了老师）。
+    final List<String> datMove = <String>[];
+    final List<String> datStay = <String>[];
+    for (int k = 0; k < dat.length; k++) {
+      final String role = k < datRole.length ? datRole[k] : '';
+      if (role.isEmpty) {
+        datStay.add(dat[k]);
+      } else {
+        datMove.add(role + dat[k]);
+      }
+    }
+    if (body.startsWith('被')) {
+      datStay.insertAll(0, datMove);
+      datMove.clear();
+    }
+    dat
+      ..clear()
+      ..addAll(datStay);
+    datRole.clear();
     body = body.replaceAll('被在', '在');
     // v28：可能形＋否定的语序收口、义务形前置、受身拼接点残留统一收敛到
     // _finalPolish（见其注释），勿在此处再各写一份——历史上分散写才被重构覆盖。
@@ -18863,6 +18899,8 @@ SF	科幻	n
     sb.write(degList.join());
     sb.write(dir.join());
     sb.write(datFront);
+    // v47：带角色判定的 に 短语（对/给/在/向）固定在谓语前
+    sb.write(datMove.join());
     sb.write(body);
     sb.write(objBack);
     sb.write(dat.join());
@@ -20463,6 +20501,64 @@ SF	科幻	n
   static final RegExp _quantTail = RegExp(
       r'^(.*?)([一二两三四五六七八九十百千万半几0-9０-９]+'
       r'(个|声|次|回|度|人|枚|本|杯|匹|只|头|条|张|件|年|月|日|分|秒|步))$');
+
+  /// に 的给予/交付对象：父に渡した → 给父亲、友達に教えた → 给朋友
+  static const List<String> _niGiveVerbs = <String>[
+    'あげ', 'くれ', 'もら', '渡', '送', '貸', '返', '売', '預', '届',
+    '配', '与え', '差し上げ', '申し上げ', '贈', '貸し', '売り', '伝え',
+  ];
+
+  /// に 的言说/请求/态度对象：父に言った → 对父亲说、先生に頼んだ → 对老师请求。
+  /// 只收中文里「必须要介词才成立」的动词：従う／触る／慣れる／似る／勝つ 这类
+  /// 中文直接带宾语（顺从命令、碰烫的东西），加「对」反而退化成「对主人的命顺从」。
+  static const List<String> _niToVerbs = <String>[
+    '言', '話', '語', '答', '告', '報', '説明',
+    '叫', '叱', '怒', '謝', '礼', '挨拶', '命令', '相談', '問', '文句',
+    '注意', '呼', '誓', '祈', '打ち明', '申し',
+  ];
+
+  /// に 前面是形式名词/惯用型时，这个 に 依附前项，不是对象也不是场所：
+  /// 泥鼠のくせに → 「对泥鼠的习惯」就是这么错出来的。
+  static const Set<String> _niSkipBases = <String>{
+    'くせ', 'ため', 'よう', 'まま', 'うち', 'あいだ', 'かわり', 'せい',
+    'おかげ', 'つもり', 'ばかり', 'たび', 'かぎり', 'くらべ', 'とおり',
+    'ほう', 'わけ', 'はず', 'ころ', 'とき', 'まえ', 'あと', 'そば',
+    'よこ', 'した', 'うえ', 'なか', 'まわり', 'ごと', 'ついで', '以上',
+    '以下', '以外', '最中', 'たびに', 'ことに', 'ところ',
+  };
+
+  /// v47：に 的角色判定。返回中文前置词：'对'（言说/请求/态度对象）、
+  /// '给'（给予/交付对象）、'在'（存在/位置场所）、'向'（移动方向）。
+  /// 空串表示判定不出，保持原有「谓语后」位置——受身/使役的 に 是施事，
+  /// 变化结果的 に 要并进定语，都不能在这里抢先定角色。
+  static String _niRole(List<_Tok> toks, int i, String chunk) {
+    if (chunk.isEmpty) return '';
+    // 形式名词依附的 に 直接放行，交回原有位置
+    for (int k = i - 1; k >= 0 && k >= i - 3; k--) {
+      final _Tok p = toks[k];
+      if (p.kind == _tokChar) continue;
+      if (_niSkipBases.contains(p.source)) return '';
+      break;
+    }
+    _Tok? pred;
+    for (int k = i + 1; k < toks.length && k <= i + 12; k++) {
+      final _Tok x = toks[k];
+      if (x.kind == _tokPart || x.kind == _tokChar) continue;
+      if (x.kind == _tokWord && x.predicate) {
+        pred = x;
+        break;
+      }
+    }
+    if (pred == null) return '';
+    final String src = pred.source;
+    final String ea = pred.eaten;
+    if (ea.contains('れ') || ea.contains('られ') || ea.contains('せ')) {
+      return '';
+    }
+    if (_niGiveVerbs.any((String v) => src.startsWith(v))) return '给';
+    if (_niToVerbs.any((String v) => src.startsWith(v))) return '对';
+    return '';
+  }
 
   /// 「で」短语补方位：机械室の椅子で → 在机房的椅子上，中文缺方位词就只剩「在机房的椅子」
   static String _locHead(String chunk) {
