@@ -189,6 +189,18 @@ const List<RegressionCase> regressionCases = <RegressionCase>[
   RegressionCase('3頭まとめて、雪の山に突っこんだ。', '钻进', '雪的山突。', 'v41'),
   RegressionCase('前足が、勝手に堰のほうへ向きかける。それを、湯の中でそっと引っこめた。', '收回', '悄悄引。', 'v41'),
   RegressionCase('冬の熊は村では「穴持たず」と呼ぶ。出たら、戸を閉めて春まで山に入るなと言われていた。', '无穴熊', '穴持', 'v41'),
+  RegressionCase('俺にとっては、かけがえのない思い出だった。', '无可替代', '挂上', 'v45'),
+  RegressionCase('返済額は先月から一円も減っていない。', '还款额;上个月', '前面月亮', 'v45'),
+  RegressionCase('狙撃班の同時射撃も、破砕班の機動性も文句なしだ。', '无可挑剔', '怨言没有', 'v45'),
+  RegressionCase('大和重工は探索者向けの製品を手広く展開している。', '广泛地', '宽的手', 'v45'),
+  RegressionCase('ご安心ください。', '请放心', '安心请', 'v45'),
+  RegressionCase('俺は何度も死にかけた。', '濒死', '几次死了', 'v45'),
+  RegressionCase('俺は行商人のおっさんからナイフを受け取った。', '大叔', '什么的', 'v45'),
+  RegressionCase('背後の変異スケルトンがテコ棒を引き絞った。', '骷髅', '斯凯鲁特恩', 'v45'),
+  RegressionCase('角狼はまばたきもしない。', '不眨眼', '眨眼如果', 'v45'),
+  RegressionCase('それから、いっせいに沢へ駆け出していった。', '一齐', '在，向溪流', 'v45'),
+  RegressionCase('上着を脱いで椅子にかけた。', '挂上', '浇', 'v45'),
+  RegressionCase('森を抜けると、岩に囲まれた窪地があった。', '有', '岩石有', 'v45'),
 ];
 
 void main() {
@@ -218,10 +230,30 @@ void main() {
   });
 
   test('seedVersion 不得回退（当前 24 起）', () {
-    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(33));
+    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(36));
   });
 
   test('终稿护栏 _finalPolish 仍在生效（可能形＋否定）', () {
     expect(dictionary.translate('眠れていないんだ。'), isNot(contains('没在能')));
+  });
+
+  test('内置词表条数不得回退（v45 起 16849 条）', () {
+    final DictionaryParseResult builtin =
+        OfflineDictionaryService.parse(OfflineDictionaryService.seedText);
+    expect(builtin.entryCount, greaterThanOrEqualTo(16849));
+  });
+
+  test('内置词表随版本升级，不会被旧落盘文本永久占位', () async {
+    // 旧版没有 dictionary.userEdited 标记，落盘的内置词表会被误判成
+    // 「用户自己改过的」而永不升级——线上表现就是词条数长期停在同一个数。
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'dictionary.text': '狼\t狼\tn\n',
+      'dictionary.seedVersion': 1,
+    });
+    dictionary.resetForTest();
+    await dictionary.ensureLoaded();
+    expect(dictionary.entryCount, greaterThan(16000),
+        reason: '内置词表升级失败，词条数仍是旧的少量条目');
+    expect(dictionary.translate('返済額は先月から一円も減っていない。'), contains('还款额'));
   });
 }
