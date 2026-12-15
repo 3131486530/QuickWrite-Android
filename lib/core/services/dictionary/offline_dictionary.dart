@@ -17851,7 +17851,7 @@ SF	科幻	n
       seg.add(t);
     }
     if (seg.isNotEmpty) {
-      final List<String> part = _renderSegment(seg, carry);
+      final List<String> part = _renderSegment(seg, carry, true);
       buf.add(part[0]);
       carry = part[1];
     }
@@ -20155,7 +20155,66 @@ SF	科幻	n
           t.eaten.isNotEmpty ||
           t.pos.startsWith('v') ||
           t.pos.startsWith('a') ||
-          t.pos.startsWith('na'));
+          t.pos.startsWith('na') ||
+          _isNegShape(t));
+
+  /// 否定形（ない／いない／なかった／ません／ぬ）在词表里常挂 n，靠 pos 判不出谓词。
+  /// 不识别会让「相手がいないから、」「ほかにないからね」的から退化成起点「从」。
+  static bool _isNegShape(_Tok t) {
+    final String s = t.source;
+    if (s.isEmpty) return false;
+    const List<String> negs = <String>[
+      'ない', 'いない', 'なかった', 'ありません', 'ません', 'なかっ', 'ぬ',
+    ];
+    for (final String g in negs) {
+      if (s == g || s.endsWith(g)) return true;
+    }
+    return false;
+  }
+
+
+  static const String _tailMoodSrc = 'ねよねえよなぁさわぞぜかだろでしすじやもんさかなこそ';
+
+  /// i 之后是否只剩语气词／断定／标点（から／ので 的句末原因场景）
+  static bool _causeTailOnly(List<_Tok> toks, int i) {
+    for (int k = i + 1; k < toks.length; k++) {
+      final _Tok t = toks[k];
+      if (t.kind == _tokChar || t.kind == _tokPart) continue;
+      if (t.pos == 'prt' || t.pos == 'mood' || t.pos == 'aux') continue;
+      final String src = t.source;
+      if (src.isEmpty) continue;
+      bool mood = true;
+      for (final int r in src.runes) {
+        if (!_tailMoodSrc.runes.contains(r)) {
+          mood = false;
+          break;
+        }
+      }
+      if (!mood) return false;
+    }
+    return true;
+  }
+
+  /// 纯语气/断定词（ね・よ・だ・です・かな），这类 token 不构成新子句起点，
+  /// 不能让它们消费 pending，否则「食っとるからだ」的因会挂到下一段。
+  static bool _isMoodWord(_Tok t) {
+    final String src = t.source;
+    if (src.isEmpty) return false;
+    for (final int r in src.runes) {
+      if (!_tailMoodSrc.runes.contains(r)) return false;
+    }
+    return true;
+  }
+
+  /// 前接项是否名词性成分（から 作起点「从」的判据）
+  static bool _isNominalPrev(_Tok t) =>
+      t.kind == _tokNoun ||
+      t.pos.startsWith('n') ||
+      t.pos.startsWith('pn') ||
+      t.pos.startsWith('num');
+
+  /// 「から」作接续助词时的切句点（词条形态与助词形态共用）
+  /// 返回 '之后'（てから）、'从'（起点，不切句）或 '因为'（因果切句）。
 
   /// 句末接续助词的汉语前置说法（主句省略时中文不能后置连接词）
   static const Map<String, String> _contLead = <String, String>{
@@ -20203,6 +20262,8 @@ SF	科幻	n
   /// 段末悬空的连接词（无后续段可挂）改前置时的汉语说法
   static const Map<String, String> _leadByZh = <String, String>{
     '所以': '因为', '却': '明明', '但': '虽然', '但是': '虽然',
+    // v50 的 から 切句直接产「因为」，句末悬空时要能前置，否则整段因果被丢
+    '因为': '因为',
   };
 
   static _Tok? _nextReal(List<_Tok> toks, int i) {
@@ -20226,6 +20287,32 @@ SF	科幻	n
       if (t.kind == _tokWord || t.kind == _tokNoun) return t;
     }
     return null;
+  }
+
+  /// から／ので 作接续助词时的处理：返回 '之后'（Vてから）、'从'（起点，不切句）、
+  /// '因为'（因果切句）；返回空串表示按原逻辑继续。判定同时覆盖词条形态（pos=prt）
+  /// 与助词形态，否则词表里的「から 从 prt」会绕过て形守卫，把「洗ってから」
+  /// 读成「所以洗脚」。
+  static String _causeRole(List<_Tok> toks, int i, bool lastSeg) {
+    final String src = toks[i].source;
+    if (src != 'から' && src != 'ので') return '';
+    final _Tok? pv = _prevReal(toks, i);
+    if (pv == null) return '';
+    if (src == 'から') {
+      if (_teFormPrev(pv)) return '之后';
+      // 句末 から 只可能是原因或终助词，不可能是起点，必须先判
+      // 「後ろ足から、」是起点不是原因，段中不能按句末原因处理
+      if (lastSeg && _causeTailOnly(toks, i)) return '因为';
+      if (!_isPredTok(pv) && _isNominalPrev(pv)) return '从';
+    }
+    if (lastSeg && _causeTailOnly(toks, i)) return '因为';
+    // 断定形（だから／名词だから／prt 收尾）表结果，仍走「所以」；
+    // 一律改「因为」会把「…だから、」读成因果倒置。
+    // 段中原因用「所以」符合中文「…，所以…」习惯；句末悬空才用「因为」前置，
+    // 否则长句会堆出「因为…因为…因为…」。
+    // 断定形（だから／prt 收尾）表结果，不判原因。
+    if (_isPredTok(pv) && pv.pos != 'prt') return '所以';
+    return '';
   }
 
   /// 判断该助词是否作接续助词（切句点）
@@ -20264,7 +20351,7 @@ SF	科幻	n
   }
 
   /// 切子句：接续助词处断开，携带中文连接词
-  static _SplitResult _splitClauses(List<_Tok> toks) {
+  static _SplitResult _splitClauses(List<_Tok> toks, bool lastSeg) {
     final List<_Clause> clauses = <_Clause>[];
     List<_Tok> cur = <_Tok>[];
     String conn = '';
@@ -20342,6 +20429,39 @@ SF	科幻	n
         pending = '即使';
         i += 2;
         continue;
+      }
+      // v50：から／ので 的「因为」不能只靠 _isCont（词条形态 pos=prt 会绕过），
+      // 且段末断定（食っとるからだ）时连接词无位置可挂，直接给本段前置。
+      if (t.kind == _tokPart || (t.kind == _tokWord && (t.pos == 'prt' || t.pos == 'conj'))) {
+        final String role = _causeRole(toks, i, lastSeg);
+        if (role == '从') {
+          // 起点（昨日から／角狼の群れから），交给格助词渲染「从」，不切句
+          cur.add(t);
+          i += 1;
+          continue;
+        }
+        if (role == '之后') {
+          if (cur.isNotEmpty) {
+            clauses.add(_Clause(cur, conn));
+            cur = <_Tok>[];
+            conn = '';
+          }
+          conn = '之后';
+          i += 1;
+          continue;
+        }
+        if (role == '因为') {
+          if (cur.isNotEmpty) {
+            clauses.add(_Clause(cur, conn.isEmpty ? role : conn));
+            cur = <_Tok>[];
+            // 不能清空：清空等于把「所以／因为」整段丢掉
+            conn = role;
+          } else {
+            conn = '';
+          }
+          i += 1;
+          continue;
+        }
       }
       if (t.kind == _tokPart && _isCont(toks, i)) {
         if (cur.isNotEmpty) {
@@ -20438,7 +20558,9 @@ SF	科幻	n
           continue;
         }
       }
-      if (pending.isNotEmpty && (t.kind == _tokWord || t.kind == _tokNoun)) {
+      if (pending.isNotEmpty &&
+          (t.kind == _tokWord || t.kind == _tokNoun) &&
+          !_isMoodWord(t)) {
         if (cur.isNotEmpty) {
           clauses.add(_Clause(cur, conn));
           cur = <_Tok>[];
@@ -20458,8 +20580,9 @@ SF	科幻	n
   }
 
   /// 渲染一个句读段，返回 [正文, 段末未消费的连接词]
-  List<String> _renderSegment(List<_Tok> toks, String carry) {
-    final _SplitResult split = _splitClauses(toks);
+  List<String> _renderSegment(List<_Tok> toks, String carry,
+      [bool lastSeg = false]) {
+    final _SplitResult split = _splitClauses(toks, lastSeg);
     final List<String> bodies = <String>[];
     final List<String> conns = <String>[];
     // 空 body 的子句（只剩语气词 ね／よ）不能连它的连接词一起丢：
@@ -20479,7 +20602,14 @@ SF	科幻	n
     String trail0 = split.trailing;
     if (carryConn.isNotEmpty) trail0 = carryConn + trail0;
     if (bodies.isEmpty) {
-      String t0 = trail0.isEmpty ? carry : trail0;
+      // 前一段悬空的连接词（因为/明明）不能被本段的 trailing 顶掉，
+      // 否则「〜からね。でも、」的因果整段消失。
+      if (trail0.isEmpty) {
+        trail0 = carry;
+      } else if (carry.isNotEmpty && trail0 != carry) {
+        trail0 = carry;
+      }
+      String t0 = trail0;
       String head0 = '';
       if (t0.startsWith('的话')) {
         head0 = '的话';
@@ -20490,7 +20620,15 @@ SF	科幻	n
     // 跨句承接的连接词若与段内连接词重复（「所以…所以…」），只留段内那个
     String useCarry = carry;
     if (useCarry.isNotEmpty && conns.contains(useCarry)) useCarry = '';
-    String text = useCarry + conns[0] + bodies.first;
+    // 条件「的话」落在段首时中文要后置：「能睡的话，群就会被盯上」，
+    // 前置会读成「的话能睡，群体被盯上」。
+    String head0c = useCarry + conns[0];
+    String firstBody = bodies.first;
+    if (head0c.startsWith('的话')) {
+      firstBody = firstBody + '的话';
+      head0c = head0c.substring(2);
+    }
+    String text = head0c + firstBody;
     for (int i = 1; i < bodies.length; i++) {
       // 条件/假定（なら・たら・れば）在中文里后置：「去的话，…」
       if (conns[i].startsWith('的话')) {
