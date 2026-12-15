@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 27;
+  static const int seedVersion = 28;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -1832,10 +1832,10 @@ class OfflineDictionaryService extends ChangeNotifier {
 -包み	包裹	v5
 -包む	包裹	v5
 -包ん	包裹	a
--回っ	旋转	v5
--回ら	旋转	v5
--回り	旋转	v5
--回る	旋转	v5
+-回っ	转	v5
+-回ら	转	v5
+-回り	转	v5
+-回る	转	v5
 -引い	拉	a
 -引か	拉	v5
 -引き	拉	v5
@@ -16295,8 +16295,8 @@ SF	科幻	n
 なければならない	必须	n
 なくてはならない	必须	n
 なければいけない	必须	n
--かけ	施加	v1
--かける	施加	v1
+-かけ	浇	v1
+-かける	浇	v1
 たくない	不想	a
 なるべく	尽量	adv
 栄養	营养	n
@@ -17233,6 +17233,18 @@ SF	科幻	n
 -湧き	涌出	v5
 目に見えて	眼看着	adv
 座りこん	一屁股坐下	v5
+かけ湯	冲身热水	n
+歩き回っ	走来走去	v5
+歩き回る	走来走去	v5
+走り回る	跑来跑去	v5
+跳ね回っ	蹦来蹦去	v5
+跳ね回る	蹦来蹦去	v5
+耐えられな	忍不住	v1
+耐えられない	忍不住	v1
+体重をかけ	压上体重	v5
+食べられなくはない	也不是不能吃	v1
+食べられな	不能吃	v1
+言われなくても	就算不说	conj
 ''';
 
   /// 首次加载词典与开关状态
@@ -18680,6 +18692,8 @@ SF	科幻	n
     if ((eaten.endsWith('れるか') || eaten.endsWith('られるか'))) {
       return '能';
     }
+    // 「〜れない／〜れなく」在口语里基本是可能形否定（食べられない＝不能吃、
+    // 耐えられない＝忍不住），读成受身会把「忍不住」翻成「被忍耐」。
     // られる/れる 兼有受身与可能：一段动词多为可能态，五段未然形多为受身
     if (eaten.contains('られる')) {
       if (pos == 'v1' || pos == 'vk' || pos == 'vs') return '能';

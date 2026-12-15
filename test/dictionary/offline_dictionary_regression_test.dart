@@ -19,6 +19,10 @@ class RegressionCase {
 }
 
 const List<RegressionCase> regressionCases = <RegressionCase>[
+  RegressionCase('猪は、鼻を鳴らした。そんなこと、と言われちゃった。', '被说', '那种事情，说了', 'v36'),
+  RegressionCase('でも、前に言われたことを思い出した。歩き回っているのと、役に立っているのは別のことなんだって。', '走来走去', '旋转', 'v36'),
+  RegressionCase('「いいね。かけ湯も、そこでできるよ」', '冲身热水', '施加', 'v36'),
+  RegressionCase('熱さに耐えられなくなって、僕は底を蹴った。', '忍不住', '被忍耐', 'v36'),
   RegressionCase('そして、長い長い息を吐いた。', '了', '很吐', 'v19'),
   RegressionCase('今日はよく休んだ。', '', '很休息', 'v19'),
   RegressionCase('転んだ拍子に、手をついた。', '', '很摔', 'v19'),
