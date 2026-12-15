@@ -543,7 +543,7 @@ class _FirstLineIndentParagraph extends IParagraph {
 
 class _CodeParagraphProvider {
 
-  final Map<TextSpan, IParagraph> _cachedParagraphs;
+  final Map<int, _CachedParagraph> _cachedParagraphs;
 
   ui.TextStyle? _style;
   ui.ParagraphConstraints? _constraints;
@@ -609,12 +609,17 @@ class _CodeParagraphProvider {
       );
       clearCache();
     }
-    final IParagraph? cache = _cachedParagraphs[span];
-    if (cache != null) {
-      return cache;
+    // 缓存 key 不用 TextSpan 身份：每帧都会新建 span 且 TextSpan 未覆写 hashCode，
+    // 以对象做 key 命中率恒为 0，等价于每次 build 全量重建段落。
+    // 改用「文本 + 行内样式指纹」，只要该行内容和着色都没变就复用已排好的段落。
+    final String plainText = span.toPlainText();
+    final int fingerprint = _spanFingerprint(span);
+    final int cacheKey = Object.hash(plainText, fingerprint);
+    final _CachedParagraph? cached = _cachedParagraphs[cacheKey];
+    if (cached != null && cached.matches(plainText, fingerprint)) {
+      return cached.paragraph;
     }
     // Trucate the span if it's too long.
-    final String plainText = span.toPlainText();
     final int? renderingLength = _maxLengthSingleLineRendering;
     final TextSpan effectiveSpan;
     final String effectiveText;
@@ -631,7 +636,14 @@ class _CodeParagraphProvider {
     final IParagraph impl = _firstLineIndent > 0
         ? _buildFirstLineIndent(effectiveSpan, effectiveText, trucated, maxWidth)
         : _build(effectiveSpan, effectiveText, trucated);
-    _cachedParagraphs[span] = impl;
+    if (_cachedParagraphs.length >= _maxCachedParagraphs) {
+      _cachedParagraphs.clear();
+    }
+    _cachedParagraphs[cacheKey] = _CachedParagraph(
+      text: plainText,
+      fingerprint: fingerprint,
+      paragraph: impl,
+    );
     return impl;
   }
 
@@ -727,6 +739,27 @@ class _CodeParagraphProvider {
     return truncateSpan(span);
   }
 
+  /// 缓存上限：章节持续输入时缓存会不断累积，超限整体清空以控制内存
+  static const int _maxCachedParagraphs = 1024;
+
+  /// 行内样式指纹：行文本相同但高亮位置或样式不同必须视为不同段落，
+  /// 否则改字或重新着色后会复用旧段落，颜色停在旧位置。
+  static int _spanFingerprint(InlineSpan span) {
+    int hash = 17;
+    if (span is TextSpan) {
+      hash = Object.hash(hash, span.text, span.style);
+      final List<InlineSpan>? children = span.children;
+      if (children != null) {
+        for (int i = 0; i < children.length; i++) {
+          hash = Object.hash(hash, _spanFingerprint(children[i]));
+        }
+      }
+    } else {
+      hash = Object.hash(hash, span.runtimeType);
+    }
+    return hash;
+  }
+
   void clearCache() {
     _cachedParagraphs.clear();
   }
@@ -756,4 +789,20 @@ class _CodeParagraphProvider {
     );
   }
 
+}
+
+/// 段落缓存条目：记录文本与样式指纹，命中前校验，杜绝哈希碰撞误用旧段落。
+class _CachedParagraph {
+  const _CachedParagraph({
+    required this.text,
+    required this.fingerprint,
+    required this.paragraph,
+  });
+
+  final String text;
+  final int fingerprint;
+  final IParagraph paragraph;
+
+  bool matches(String otherText, int otherFingerprint) =>
+      fingerprint == otherFingerprint && text == otherText;
 }

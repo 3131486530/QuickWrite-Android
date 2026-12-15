@@ -113,12 +113,29 @@ class ReEditorSpanBuilder {
   /// 后台解析的节流间隔
   ///
   /// 连续输入时只保留最后一次请求，避免每敲一个字都排一次跨 isolate 计算。
-  static const Duration _asyncParseThrottle = Duration(milliseconds: 90);
+  static const Duration _asyncParseThrottle = Duration(milliseconds: 16);
 
   Timer? _asyncParseTimer;
 
   /// 最近一次解析请求号：后台结果回来时据此丢弃过期结果
   int _asyncParseRequestId = 0;
+  /// 行级切片缓存：行索引 -> 该行涉及的高亮范围，未变化的行不再重复二分查找
+  final Map<int, _LineRangesEntry> _lineRangesCache = <int, _LineRangesEntry>{};
+  /// 范围版本：增量平移或结果落地时递增，让行级缓存自动失效
+  int _rangesVersion = 0;
+  /// 后台解析是否在飞，用于合并连续输入产生的多余请求
+  bool _asyncParseInFlight = false;
+  /// 在飞期间收到的最新请求，解析返回后立即补发，保证停手后一次着色到位
+  HighlightComputeRequest? _pendingRequest;
+  int _pendingRequestId = 0;
+  /// 最近一批结果中失效的行区间（含端点），无变化时 first > last
+  int _firstDirtyLine = 0;
+  int _lastDirtyLine = -1;
+
+  /// 最近一批结果中失效的行区间（含端点），无变化时 first > last
+  int get firstDirtyLine => _firstDirtyLine;
+
+  int get lastDirtyLine => _lastDirtyLine;
 
 
   /// 根据当前文本与高亮配置刷新缓存
@@ -128,8 +145,12 @@ class ReEditorSpanBuilder {
   void update({required BuildContext context, required String text}) {
     final String signature = _configSignatureOf();
     if (text == _text && signature == _configSignature) return;
+    final String previousText = _text;
     _text = text;
     _configSignature = signature;
+    // 文本变化后先按编辑增量平移旧范围：编辑点之前原样保留、之后整体偏移、
+    // 跨越编辑点的范围按增量收缩，避免插入或删除后颜色整体错位跳变
+    _shiftRangesForEdit(previousText, text);
     _refreshSentenceLeads(text);
 
     final HighlightComputeRequest request = _buildRequest(context, text);
@@ -444,48 +465,78 @@ class ReEditorSpanBuilder {
     );
   }
 
-  /// 接收解析结果，刷新逐行切片所需的缓存
-  void _applyResult(HighlightComputeResult result) {
+  /// 接收解析结果，刷新逐行切片所需的缓存；返回本次是否有可见变化
+  bool _applyResult(HighlightComputeResult result) {
+    final List<HighlightRange> previousRanges = _ranges;
+    final List<int> previousLineStarts = _lineStarts;
+    final bool rangesChanged = !_sameRanges(previousRanges, result.ranges);
+    final bool linesChanged = !_sameInts(previousLineStarts, result.lineStarts);
     _ranges = result.ranges;
     _lineStarts = result.lineStarts;
+    _rangesVersion++;
+    _lineRangesCache.clear();
+    _firstDirtyLine = 0;
+    _lastDirtyLine = -1;
+    if (rangesChanged) _markDirtyLines(previousRanges, result.ranges);
     final int segmentCount = result.outlineStarts.length;
     if (segmentCount == 0) {
       _outlineSegments = const [];
-      return;
+    } else {
+      _outlineSegments = List<({int start, int end, String keyword})>.generate(
+        segmentCount,
+        (int i) => (
+          start: result.outlineStarts[i],
+          end: result.outlineEnds[i],
+          keyword: result.outlineKeywords[i],
+        ),
+        growable: false,
+      );
     }
-    _outlineSegments = List<({int start, int end, String keyword})>.generate(
-      segmentCount,
-      (int i) => (
-        start: result.outlineStarts[i],
-        end: result.outlineEnds[i],
-        keyword: result.outlineKeywords[i],
-      ),
-      growable: false,
-    );
+    return rangesChanged || linesChanged;
   }
 
-  /// 长正文转后台解析：节流后只保留最后一次请求
+  /// 长正文转后台解析：帧对齐提交，在飞时只保留最新一次请求
   void _scheduleAsyncParse(BuildContext context, String text) {
-    _asyncParseTimer?.cancel();
     final int requestId = ++_asyncParseRequestId;
     // 颜色、开关与词表都在主 isolate 取好，定时器回调里不再触碰 context
     final HighlightComputeRequest request = _buildRequest(context, text);
-    // 文本已变短时旧范围可能越界，按新长度裁掉尾部，避免着色串到行尾之外
+    // 旧范围已按编辑增量平移，这里只做长度兜底，避免着色串到行尾之外
     _ranges = _clipRanges(_ranges, text.length);
     if (_ranges.isEmpty) _lineStarts = const <int>[];
-    _asyncParseTimer = Timer(_asyncParseThrottle, () {
-      _runAsyncParse(request, requestId);
-    });
+    _pendingRequest = request;
+    _pendingRequestId = requestId;
+    _asyncParseTimer?.cancel();
+    // 不再固定等 90ms：压到一帧后提交，停手即起算；连续输入由在飞合并吸收
+    _asyncParseTimer = Timer(_asyncParseThrottle, _flushPendingParse);
   }
 
-  /// 执行一次后台解析，过期结果直接丢弃
+  /// 提交挂起的解析请求；已有请求在飞时不动，等它返回后自动补发最新一次
+  void _flushPendingParse() {
+    if (_asyncParseInFlight) return;
+    final HighlightComputeRequest? request = _pendingRequest;
+    if (request == null) return;
+    _pendingRequest = null;
+    _runAsyncParse(request, _pendingRequestId);
+  }
+
+  /// 执行一次后台解析，过期结果直接丢弃；返回后若有挂起请求立即补发
   Future<void> _runAsyncParse(HighlightComputeRequest request, int requestId) async {
-    final HighlightComputeResult result =
-        await HighlightRangeExecutor.instance.compute(request);
+    _asyncParseInFlight = true;
+    HighlightComputeResult? result;
+    try {
+      result = await HighlightRangeExecutor.instance.compute(request);
+    } finally {
+      _asyncParseInFlight = false;
+    }
     // 等待期间又有新输入，本次结果已过期，交给最后一次请求着色
-    if (requestId != _asyncParseRequestId) return;
-    _applyResult(result);
-    onRangesUpdated?.call();
+    if (result != null && requestId == _asyncParseRequestId) {
+      // 结果没有任何可见变化时跳过重绘，避免整屏无谓刷新
+      if (_applyResult(result)) {
+        onRangesUpdated?.call();
+      }
+    }
+    // 在飞期间攒下的最新请求立即补发，保证停手后一次着色到位
+    if (_pendingRequest != null) _flushPendingParse();
   }
 
   /// 把范围裁剪到指定文本长度内（范围按起始偏移升序，越界只会出现在尾部）
@@ -500,10 +551,147 @@ class ReEditorSpanBuilder {
     return ranges.sublist(0, keep);
   }
 
+  /// 按一次编辑的增量平移旧高亮范围：编辑点之前原样保留、之后整体偏移、
+  /// 跨越编辑点的范围按增量收缩。旧逻辑只裁尾部，中间插入或删除会让颜色整体错位。
+  void _shiftRangesForEdit(String previous, String current) {
+    final int previousLength = previous.length;
+    final int currentLength = current.length;
+    // 行首偏移表必须跟着文本重建，否则逐行切片会错行
+    _lineStarts = HighlightRangeResolver.lineStarts(current);
+    _rangesVersion++;
+    _lineRangesCache.clear();
+    if (_ranges.isEmpty) return;
+    final int shortest = previousLength < currentLength ? previousLength : currentLength;
+    int prefix = 0;
+    while (prefix < shortest &&
+        previous.codeUnitAt(prefix) == current.codeUnitAt(prefix)) {
+      prefix++;
+    }
+    if (prefix == shortest && previousLength == currentLength) return;
+    int suffix = 0;
+    while (suffix < shortest - prefix &&
+        previous.codeUnitAt(previousLength - 1 - suffix) ==
+            current.codeUnitAt(currentLength - 1 - suffix)) {
+      suffix++;
+    }
+    final int oldChangeEnd = previousLength - suffix;
+    final int delta = currentLength - previousLength;
+    final List<HighlightRange> shifted = <HighlightRange>[];
+    for (int i = 0; i < _ranges.length; i++) {
+      final HighlightRange range = _ranges[i];
+      int start = range.start;
+      int end = range.end;
+      if (end <= prefix) {
+        shifted.add(range);
+        continue;
+      }
+      if (start >= oldChangeEnd) {
+        start += delta;
+        end += delta;
+      } else {
+        if (start > prefix) start = prefix;
+        end += delta;
+        if (end < prefix) end = prefix;
+      }
+      if (start < 0) start = 0;
+      if (end > currentLength) end = currentLength;
+      if (end <= start) continue;
+      if (start == range.start && end == range.end) {
+        shifted.add(range);
+      } else {
+        shifted.add(HighlightRange(
+          start,
+          end,
+          range.color,
+          range.priority,
+          background: range.background,
+          fontWeight: range.fontWeight,
+          decoration: range.decoration,
+          decorationColor: range.decorationColor,
+        ));
+      }
+    }
+    _ranges = shifted;
+  }
+
+  /// 记录新旧结果的差异映射到行号，供上层只刷新受影响的行
+  void _markDirtyLines(
+    List<HighlightRange> previous,
+    List<HighlightRange> current,
+  ) {
+    final int previousLength = previous.length;
+    final int currentLength = current.length;
+    final int shortest = previousLength < currentLength ? previousLength : currentLength;
+    int firstDiff = 0;
+    while (firstDiff < shortest && _sameRange(previous[firstDiff], current[firstDiff])) {
+      firstDiff++;
+    }
+    if (firstDiff >= shortest && previousLength == currentLength) return;
+    int lastDiff = shortest - 1;
+    while (lastDiff >= firstDiff && _sameRange(previous[lastDiff], current[lastDiff])) {
+      lastDiff--;
+    }
+    final int fromOffset = firstDiff < currentLength ? current[firstDiff].start : _text.length;
+    final int toOffset = (lastDiff >= 0 && lastDiff < currentLength)
+        ? current[lastDiff].end
+        : _text.length;
+    _firstDirtyLine = _lineIndexOf(fromOffset);
+    _lastDirtyLine = _lineIndexOf(toOffset);
+  }
+
+  /// 把全文偏移换算成行号（行首偏移表二分）
+  int _lineIndexOf(int offset) {
+    final List<int> starts = _lineStarts;
+    if (starts.isEmpty) return 0;
+    int low = 0;
+    int high = starts.length - 1;
+    while (low < high) {
+      final int mid = (low + high + 1) >> 1;
+      if (starts[mid] <= offset) {
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return low;
+  }
+
+  static bool _sameRange(HighlightRange a, HighlightRange b) =>
+      a.start == b.start &&
+      a.end == b.end &&
+      a.color == b.color &&
+      a.priority == b.priority &&
+      a.background == b.background &&
+      a.fontWeight == b.fontWeight &&
+      a.decoration == b.decoration &&
+      a.decorationColor == b.decorationColor;
+
+  static bool _sameRanges(List<HighlightRange> a, List<HighlightRange> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (!_sameRange(a[i], b[i])) return false;
+    }
+    return true;
+  }
+
+  static bool _sameInts(List<int> a, List<int> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
 
   /// 取指定行内涉及的高亮范围（返回全文偏移，由调用方换算行内偏移）
   List<HighlightRange> _rangesForLine(int index, int lineLength) {
     if (_lineStarts.isEmpty || index < 0 || index >= _lineStarts.length) return const [];
+    final _LineRangesEntry? cached = _lineRangesCache[index];
+    if (cached != null && cached.matches(lineLength, _rangesVersion)) {
+      return cached.ranges;
+    }
     final int lineStart = _lineStarts[index];
     final int lineEnd = lineStart + lineLength;
     final List<HighlightRange> result = [];
@@ -512,6 +700,8 @@ class ReEditorSpanBuilder {
       result.add(_ranges[i]);
       i++;
     }
+    if (_lineRangesCache.length > 4096) _lineRangesCache.clear();
+    _lineRangesCache[index] = _LineRangesEntry(lineLength, _rangesVersion, result);
     return result;
   }
 
@@ -558,4 +748,16 @@ class ReEditorSpanBuilder {
       ..write(sensitiveService?.revision ?? -1);
     return buffer.toString();
   }
+}
+
+/// 行级切片缓存条目：命中前校验行长与范围版本，避免过期数据着色
+class _LineRangesEntry {
+  const _LineRangesEntry(this.lineLength, this.version, this.ranges);
+
+  final int lineLength;
+  final int version;
+  final List<HighlightRange> ranges;
+
+  bool matches(int otherLength, int otherVersion) =>
+      lineLength == otherLength && version == otherVersion;
 }
