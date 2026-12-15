@@ -43,7 +43,7 @@ class _CodeSelectionGestureDetectorState extends State<_CodeSelectionGestureDete
   bool _longPressOnSelection = false;
   CodeLineSelection? _anchorSelection;
 
-  _CodeFieldRender get render => widget.editorKey.currentContext?.findRenderObject() as _CodeFieldRender;
+  _CodeFieldRender get render => widget.editorKey.render!;
 
   bool _tapping = false;
 
@@ -194,8 +194,8 @@ class _CodeSelectionGestureDetectorState extends State<_CodeSelectionGestureDete
     if (intercept == null) {
       return false;
     }
-    final RenderObject? renderObject = widget.editorKey.currentContext?.findRenderObject();
-    if (renderObject is! _CodeFieldRender) {
+    final _CodeFieldRender? renderObject = widget.editorKey.render;
+    if (renderObject == null) {
       return false;
     }
     final CodeLineSelection? selection = renderObject.setPositionAt(position: position);
@@ -676,7 +676,7 @@ class _MobileSelectionOverlayController implements _SelectionOverlayController {
     controller.removeListener(_updateTextSelectionHandle);
     _effectiveStartHandleVisibility.dispose();
     _effectiveEndHandleVisibility.dispose();
-    final _CodeFieldRender? render = editorKey.currentContext?.findRenderObject() as _CodeFieldRender?;
+    final _CodeFieldRender? render = editorKey.render;
     if (render == null) {
       return;
     }
@@ -685,7 +685,7 @@ class _MobileSelectionOverlayController implements _SelectionOverlayController {
   }
 
   double get lineHeight {
-    final _CodeFieldRender? render = editorKey.currentContext?.findRenderObject() as _CodeFieldRender?;
+    final _CodeFieldRender? render = editorKey.render;
     if (render == null) {
       return 0;
     }
@@ -693,11 +693,11 @@ class _MobileSelectionOverlayController implements _SelectionOverlayController {
   }
 
   bool get attached {
-    final _CodeFieldRender? render = editorKey.currentContext?.findRenderObject() as _CodeFieldRender?;
+    final _CodeFieldRender? render = editorKey.render;
     return render != null && render.attached;
   }
 
-  _CodeFieldRender get ensureRender => editorKey.currentContext?.findRenderObject() as _CodeFieldRender;
+  _CodeFieldRender get ensureRender => editorKey.render!;
 
   void _updateTextSelectionHandle() {
     if (!_handlesVisible) {
@@ -710,7 +710,7 @@ class _MobileSelectionOverlayController implements _SelectionOverlayController {
   }
 
   void _updateTextSelectionOverlayVisibilities() {
-    final _CodeFieldRender? render = editorKey.currentContext?.findRenderObject() as _CodeFieldRender?;
+    final _CodeFieldRender? render = editorKey.render;
     if (render == null) {
       return;
     }

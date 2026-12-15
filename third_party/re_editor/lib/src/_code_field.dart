@@ -995,6 +995,15 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     );
   }
 
+  /// 纵向跳转，且不越出可滚动范围。
+  ///
+  /// 越界不是无害的：偏移越界后 physics 会起弹簧把它拉回，用户看到的是
+  /// 「只是要求显示某一行」却出现回弹抖动。
+  void _jumpVerticallyTo(double offset) {
+    final double? maxOffset = _verticalViewportSize;
+    _verticalViewport.jumpTo(maxOffset == null ? max(0, offset) : min(max(0, offset), maxOffset));
+  }
+
   void makePositionVisible(CodeLinePosition position, [int tryCount = 0]) {
     if (_intrinsic) {
       _revealInExternalViewport(position, center: false, tryCount: tryCount);
@@ -1005,11 +1014,11 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
       if (_displayParagraphs.isNotEmpty) {
         final CodeLineRenderParagraph first = _displayParagraphs.first;
         if (position.index < first.index) {
-          _verticalViewport.jumpTo(first.top + _preferredLineHeight * (position.index - first.index));
+          _jumpVerticallyTo(first.top + _preferredLineHeight * (position.index - first.index));
         }
         final CodeLineRenderParagraph last = _displayParagraphs.last;
         if (position.index > last.index) {
-          _verticalViewport.jumpTo(max(0, last.bottom - size.height + _preferredLineHeight * (position.index - first.index)));
+          _jumpVerticallyTo(last.bottom - size.height + _preferredLineHeight * (position.index - last.index));
         }
       }
       if (tryCount < 10) {
@@ -1025,9 +1034,9 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
       return;
     }
     if (offset.dy < 0) {
-      _verticalViewport.jumpTo(_verticalViewport.pixels + offset.dy);
+      _jumpVerticallyTo(_verticalViewport.pixels + offset.dy);
     } else if (offset.dy > size.height - _preferredLineHeight) {
-      _verticalViewport.jumpTo(_verticalViewport.pixels + offset.dy - (size.height - _preferredLineHeight));
+      _jumpVerticallyTo(_verticalViewport.pixels + offset.dy - (size.height - _preferredLineHeight));
     }
     if (_horizontalViewport != null) {
       if (offset.dx < 0) {
@@ -1683,7 +1692,28 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     return null;
   }
 
-  void _updateDisplayRenderParagraphs() {
+  /// Bounds the number of layout cycles, the way `RenderViewport` does with
+  /// `_maxLayoutCycles`.
+  static const int _kMaxLayoutCycles = 10;
+
+  /// [cycle] counts how many times this layout has already restarted itself.
+  ///
+  /// Laying out may correct the scroll offset, and a corrected offset asks for
+  /// another layout. That recursion had no limit and did not always converge:
+  /// `applyContentDimensions` below starts a ballistic activity when the offset
+  /// is out of range, the activity moves the offset again, and the next cycle
+  /// sees the same mismatch. The application froze hard — the stack was
+  /// thousands of frames of this method.
+  ///
+  /// The estimate that drives it cannot be exact in principle: the height of
+  /// the lines outside the viewport is guessed as one grid line each, while a
+  /// wrapped line takes more. So the loop needs a bound rather than a better
+  /// guess. Stopping early costs at most one imprecise frame: the next layout
+  /// starts from the corrected offset and settles.
+  void _updateDisplayRenderParagraphs([int cycle = 0]) {
+    if (cycle > _kMaxLayoutCycles) {
+      return;
+    }
     final double effectiveWidth;
     if (_horizontalViewport == null) {
       effectiveWidth = constraints.maxWidth - _padding.horizontal;
@@ -1703,7 +1733,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     } else {
       if (_codes.length <= _displayParagraphs.first.index) {
         _displayParagraphs.clear();
-        _updateDisplayRenderParagraphs();
+        _updateDisplayRenderParagraphs(cycle + 1);
         return;
       }
       if (target < _displayParagraphs.first.top) {
@@ -1749,7 +1779,7 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
     }
     // The codes length maybe changed, this will make the displayParagraphs empty.
     if (_displayParagraphs.isEmpty) {
-      _updateDisplayRenderParagraphs();
+      _updateDisplayRenderParagraphs(cycle + 1);
       return;
     }
     final double totalHeight = _displayParagraphs.last.bottom + (_codes.length - (_displayParagraphs.last.index + 1)) * _preferredLineHeight + paddingBottom;
@@ -1763,9 +1793,18 @@ class _CodeFieldRender extends RenderBox implements MouseTrackerAnnotation {
       _horizontalViewportSize = max(0, maxWidth + _padding.horizontal - size.width);
       _horizontalViewport!.applyContentDimensions(0, _horizontalViewportSize!);
     }
-    // applyContentDimensions will change the _verticalViewport.pixels, we should rebuild.
-    if (_displayParagraphs.first.offset.dy > _verticalViewport.pixels + paddingTop) {
-      _updateDisplayRenderParagraphs();
+    // applyContentDimensions will change the _verticalViewport.pixels, we should
+    // rebuild — but only while there is something above to build.
+    //
+    // The gap at the top also appears when the offset is simply out of range, a
+    // hair above the first line, left by physics that have not settled yet.
+    // Rebuilding cannot close that gap: line 0 is already the first one shown.
+    // Layout then asked for layout, and the ballistic activity that would have
+    // pulled the offset back to zero was restarted by every frame and never got
+    // to run. The offset stayed a fraction of a point above the top and the
+    // editor shuddered there for as long as the file was open.
+    if (_displayParagraphs.first.index > 0 && _displayParagraphs.first.offset.dy > _verticalViewport.pixels + paddingTop) {
+      _updateDisplayRenderParagraphs(cycle + 1);
       return;
     }
 
@@ -2751,4 +2790,12 @@ class _TextInk {
 
   final double top;
   final double height;
+}
+
+extension _GlobalKeyExtension on GlobalKey {
+  /// 安全取编辑器渲染对象：未挂载、或挂载的还不是 [_CodeFieldRender] 时返回 null。
+  _CodeFieldRender? get render {
+    final RenderObject? renderObject = currentContext?.findRenderObject();
+    return renderObject is _CodeFieldRender ? renderObject : null;
+  }
 }

@@ -6,13 +6,17 @@ class CodeScrollController {
 
   final ScrollController verticalScroller;
   final ScrollController horizontalScroller;
+  final bool _ownsVerticalScroller;
+  final bool _ownsHorizontalScroller;
 
   GlobalKey? _editorKey;
 
   CodeScrollController({
     ScrollController? verticalScroller,
     ScrollController? horizontalScroller,
-  }) : verticalScroller = verticalScroller ?? ScrollController(),
+  }) : _ownsVerticalScroller = verticalScroller == null,
+    _ownsHorizontalScroller = horizontalScroller == null,
+    verticalScroller = verticalScroller ?? ScrollController(),
     horizontalScroller = horizontalScroller ?? ScrollController();
 
   void makeCenterIfInvisible(CodeLinePosition position) {
@@ -62,10 +66,17 @@ class CodeScrollController {
     _editorKey = key;
   }
 
-  _CodeFieldRender? get _render => _editorKey?.currentContext?.findRenderObject() as _CodeFieldRender?;
+  _CodeFieldRender? get _render => _editorKey?.render;
 
   void dispose() {
     _editorKey = null;
+    // 只释放自己 new 出来的 controller，调用方传入的实例归调用方管。
+    if (_ownsVerticalScroller) {
+      verticalScroller.dispose();
+    }
+    if (_ownsHorizontalScroller) {
+      horizontalScroller.dispose();
+    }
   }
 
 }
