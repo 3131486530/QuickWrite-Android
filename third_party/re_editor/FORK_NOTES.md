@@ -46,7 +46,21 @@
 | `e2f4a967de` | 2026-10-09 | 统一改用 `GlobalKey` 扩展 `render` 取渲染对象，未挂载或形态不符时返回 null，替代 `as _CodeFieldRender` 强转 |
 | `28d9fc06c5` | 2026-08-21 | 纵向跳转收敛到可滚动范围；`_updateDisplayRenderParagraphs` 增加 `_kMaxLayoutCycles = 10` 循环上限，首行已是最前时不再重建，修复打开文件期间持续抖动/卡死 |
 
-## 四、维护约定
+## 四、单测
+
+`test/paragraph_cache_test.dart` 覆盖三层契约，在 fork 目录内 `flutter test` 即可跑：
+
+| 层次 | 覆盖点 |
+| --- | --- |
+| 段落缓存命中 | 同内容同样式的新建 `TextSpan` 必须复用同一 `IParagraph`；文本改动、行内样式改动、排版宽度变化、首行缩进变化都必须重建；超出 1024 条上限清空后仍能正常命中 |
+| 段落坐标换算 | 单行与显式换行的 `length` / `lineCount`；`getLineBoundary` 不跨换行符；字符偏移与像素偏移可往返；视觉首行缩进挤压首行后行数增加 |
+| 选区换算 | 行号 + 行内偏移原样读回；全选覆盖首行首到末行尾；左右移动跨行时行号与行内偏移同步换算；跨行选区可拆成起止位置；空文档光标停在唯一空行起点 |
+
+- 内核里 `_CodeParagraphProvider`、`_CachedParagraph`、行偏移表都是库私有成员，库外测试完全拿不到，因此新增 `lib/src/paragraph_cache_probe.dart`（`DebugCodeParagraphCache`）作为**只转发、不加逻辑**的探针。生产代码不引用它，tree shaking 会整类丢弃。
+- 探针只读取缓存状态与 key 计算，不改变任何排版行为。补断言时优先用探针验证缓存契约，**不要为了可测性去改内核逻辑**。
+- CI 在「Run unit tests」之后追加「Run re_editor fork tests」：`cd third_party/re_editor && flutter test`，失败即停止出包。
+
+## 五、维护约定
 
 1. 改内核后至少做一次 `dart format -o none` 静态解析校验，再推 CI 跑「Analyze errors only」。
 2. 行偏移表与高亮范围必须同源更新；编辑后旧范围按 delta 平移，不能只裁尾。

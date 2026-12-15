@@ -51,4 +51,5 @@ part 'code_span.dart';
 part 'code_theme.dart';
 part 'code_toolbar.dart';
 part 'code_word_boundary.dart';
+part 'paragraph_cache_probe.dart';
 part 'debug/_trace.dart';

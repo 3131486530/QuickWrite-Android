@@ -1,0 +1,48 @@
+part of re_editor;
+
+/// `flutter test` 专用探针：把段落缓存的内部状态与 key 计算暴露给 fork 内单测。
+///
+/// 内核里的 `_CodeParagraphProvider`、`_CachedParagraph` 都是库私有成员，
+/// 库外测试完全拿不到，只能验证公开行为，无法覆盖「同一行连续两次 build
+/// 是否复用同一段落实例」这类缓存契约。本类只做转发，不含任何逻辑分支，
+/// 生产代码不引用它（tree shaking 会整类丢弃）。
+@visibleForTesting
+class DebugCodeParagraphCache {
+  DebugCodeParagraphCache() : _provider = _CodeParagraphProvider();
+
+  final _CodeParagraphProvider _provider;
+
+  /// 缓存条目上限，超过即整表清空。
+  static int get capacity => _CodeParagraphProvider._maxCachedParagraphs;
+
+  /// 当前缓存中的条目数。
+  int get size => _provider._cachedParagraphs.length;
+
+  /// 计算 span 在真实缓存里使用的 key（文本 + 行内样式指纹）。
+  int keyOf(TextSpan span) => Object.hash(
+    span.toPlainText(),
+    _CodeParagraphProvider._spanFingerprint(span),
+  );
+
+  /// 与渲染路径一致：排版前必须先注入基础样式，否则 build 直接抛断言。
+  void updateBaseStyle(TextStyle style) => _provider.updateBaseStyle(style);
+
+  /// 设置视觉首行缩进宽度（像素）。
+  void updateFirstLineIndent(double value) =>
+      _provider.updateFirstLineIndent(value);
+
+  /// 设置单行渲染的最大字符数。
+  void updateMaxLengthSingleLineRendering(int? value) =>
+      _provider.updateMaxLengthSingleLineRendering(value);
+
+  /// 与渲染路径一致地排版一行。
+  IParagraph build(TextSpan span, double maxWidth) =>
+      _provider.build(span, maxWidth);
+
+  /// 当前缓存里该 span 对应的段落，用于确认「命中的是哪一条」。
+  IParagraph? cachedFor(TextSpan span) =>
+      _provider._cachedParagraphs[keyOf(span)]?.paragraph;
+
+  /// 手动清空缓存。
+  void clearCache() => _provider.clearCache();
+}

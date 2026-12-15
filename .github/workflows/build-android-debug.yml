@@ -202,6 +202,16 @@ jobs:
       - name: Run unit tests
         run: flutter test --reporter expanded
 
+      # fork 内的自研改动（段落缓存指纹、视觉首行缩进、行偏移表）都是库私有成员，
+      # 宿主仓库的 test/ 拿不到，只能由 fork 自己的单测覆盖。同样放在打包之前：
+      # 断言失败就不出包，避免把排版/光标换算错误打进 apk。
+      - name: Run re_editor fork tests
+        run: |
+          set -euo pipefail
+          cd third_party/re_editor
+          flutter pub get
+          flutter test --reporter expanded
+
       # 静态检查是硬门禁，但只对 error 级别生效。
       # flutter analyze 默认 fatal-infos=true，历史遗留 info/warning 会让它无差别返回非零
       # （当前全仓库约 8700 条，绝大多数是 Flutter 3.50 起 package:flutter/material.dart

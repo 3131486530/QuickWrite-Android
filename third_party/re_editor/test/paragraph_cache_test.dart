@@ -1,0 +1,294 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:re_editor/re_editor.dart';
+
+/// fork 内单测：覆盖段落坐标换算、选区换算、段落缓存命中三层契约。
+///
+/// 这些行为都是编辑器高亮热路径的直接依赖：
+/// - 段落缓存一旦不命中，长章节每帧都会全量重排；
+/// - 段落坐标换算错了，光标定位与选区高亮会整行偏移；
+/// - 选区换算错了，行号 + 行内偏移会被映射到错误的全文位置。
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const TextStyle style = TextStyle(fontSize: 14, color: Color(0xFF000000));
+
+  DebugCodeParagraphCache newCache() =>
+      DebugCodeParagraphCache()..updateBaseStyle(style);
+
+  group('段落缓存命中', () {
+    test('同内容同样式的新建 span 复用同一段落实例', () {
+      final cache = newCache();
+      final TextSpan first = TextSpan(text: '第一章 归途', style: style);
+      final TextSpan second = TextSpan(text: '第一章 归途', style: style);
+
+      // 每帧渲染都会新建 TextSpan，若 key 用对象身份就永远命中不了。
+      expect(cache.keyOf(first), cache.keyOf(second));
+
+      final IParagraph a = cache.build(first, 400);
+      final IParagraph b = cache.build(second, 400);
+
+      expect(identical(a, b), isTrue, reason: '内容与样式完全相同的行必须复用已排好的段落');
+      expect(cache.size, 1);
+      expect(identical(cache.cachedFor(second), a), isTrue);
+    });
+
+    test('文本改动一个字符后不再命中', () {
+      final cache = newCache();
+      final IParagraph before = cache.build(
+        TextSpan(text: '第一章 归途', style: style),
+        400,
+      );
+      final IParagraph after = cache.build(
+        TextSpan(text: '第一章 归途。', style: style),
+        400,
+      );
+
+      expect(identical(before, after), isFalse);
+      expect(cache.size, 2);
+    });
+
+    test('文本相同但高亮样式不同时不命中', () {
+      final cache = newCache();
+      const TextStyle red = TextStyle(fontSize: 14, color: Color(0xFFFF0000));
+
+      final IParagraph plain = cache.build(
+        TextSpan(text: 'abc', style: style),
+        400,
+      );
+      // 文本一样、只是后一个字符被着色，属于必须重建的场景：
+      // 若指纹漏掉样式，颜色会停在旧位置。
+      final IParagraph colored = cache.build(
+        TextSpan(
+          children: <InlineSpan>[
+            TextSpan(text: 'ab', style: style),
+            TextSpan(text: 'c', style: red),
+          ],
+        ),
+        400,
+      );
+
+      expect(
+        cache.keyOf(TextSpan(text: 'abc', style: style)),
+        isNot(
+          cache.keyOf(
+            TextSpan(
+              children: <InlineSpan>[
+                TextSpan(text: 'ab', style: style),
+                TextSpan(text: 'c', style: red),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(identical(plain, colored), isFalse);
+    });
+
+    test('排版宽度变化时清空旧缓存', () {
+      final cache = newCache();
+      final TextSpan span = TextSpan(text: '宽度切换', style: style);
+
+      final IParagraph wide = cache.build(span, 400);
+      expect(cache.size, 1);
+
+      // 宽度变了，旧段落是按旧约束排的，必须作废。
+      expect(cache.size, 1);
+      final IParagraph narrow = cache.build(span, 300);
+      expect(identical(wide, narrow), isFalse);
+      expect(cache.size, 1);
+    });
+
+    test('首行缩进变化时清空缓存', () {
+      final cache = newCache();
+      final TextSpan span = TextSpan(text: '视觉缩进' * 8, style: style);
+
+      final IParagraph before = cache.build(span, 400);
+      expect(cache.size, 1);
+
+      cache.updateFirstLineIndent(28);
+      expect(cache.size, 0, reason: '缩进宽度变了，旧段落排版结果作废');
+
+      final IParagraph after = cache.build(span, 400);
+      expect(identical(before, after), isFalse);
+      expect(after.length, span.toPlainText().length);
+    });
+
+    test('缓存超出上限被清空后仍能正常命中', () {
+      final cache = newCache();
+      const TextSpan stable = TextSpan(text: '稳定行', style: style);
+
+      for (int i = 0; i < DebugCodeParagraphCache.capacity + 5; i++) {
+        cache.build(TextSpan(text: '行$i', style: style), 400);
+      }
+      expect(cache.size, lessThanOrEqualTo(DebugCodeParagraphCache.capacity));
+
+      // 清空只影响旧条目，不能影响后续复用。
+      final IParagraph a = cache.build(stable, 400);
+      final IParagraph b = cache.build(stable, 400);
+      expect(identical(a, b), isTrue);
+      expect(a.length, 3);
+    });
+  });
+
+  group('段落坐标换算', () {
+    test('单行段落的长度与行数', () {
+      final IParagraph paragraph = newCache().build(
+        TextSpan(text: 'abcdef', style: style),
+        400,
+      );
+
+      expect(paragraph.length, 6);
+      expect(paragraph.lineCount, 1);
+
+      final Offset? head = paragraph.getOffset(const TextPosition(offset: 0));
+      expect(head, isNotNull);
+      expect(head!.dy, 0);
+      expect(head.dx, 0);
+    });
+
+    test('显式换行按行拆开且行边界不跨换行符', () {
+      final IParagraph paragraph = newCache().build(
+        TextSpan(text: 'a\nbb\nccc', style: style),
+        400,
+      );
+
+      expect(paragraph.length, 8);
+      expect(paragraph.lineCount, 3);
+
+      // 索引：0='a' 1='\n' 2='b' 3='b' 4='\n' 5..7='ccc'
+      final TextRange boundary = paragraph.getLineBoundary(
+        const TextPosition(offset: 3),
+      );
+      expect(boundary.start, 2);
+      expect(boundary.end, 4);
+    });
+
+    test('字符偏移与像素偏移可往返', () {
+      final IParagraph paragraph = newCache().build(
+        TextSpan(text: 'abcdef', style: style),
+        400,
+      );
+
+      final Offset? offset = paragraph.getOffset(const TextPosition(offset: 3));
+      expect(offset, isNotNull);
+
+      final TextPosition back = paragraph.getPosition(offset!);
+      expect(back.offset, inInclusiveRange(2, 4));
+    });
+
+    test('视觉首行缩进会改变换行位置', () {
+      final String text = 'a' * 200;
+      final IParagraph plain = newCache().build(
+        TextSpan(text: text, style: style),
+        200,
+      );
+
+      final IParagraph indented = (newCache()..updateFirstLineIndent(100))
+          .build(TextSpan(text: text, style: style), 200);
+
+      expect(indented.length, 200);
+      expect(
+        indented.lineCount,
+        greaterThan(plain.lineCount),
+        reason: '首行可用宽度被缩进吃掉，同样字符必须多占行',
+      );
+    });
+  });
+
+  group('选区换算', () {
+    test('文本按行拆分，行号加行内偏移可原样读回', () {
+      final CodeLineEditingController controller =
+          CodeLineEditingController.fromText('第一章\n第二章\n第三章');
+
+      expect(controller.codeLines.length, 3);
+      expect(controller.codeLines[0].text, '第一章');
+      expect(controller.codeLines[2].text, '第三章');
+
+      controller.selection = const CodeLineSelection.collapsed(
+        index: 1,
+        offset: 2,
+      );
+      expect(controller.selection.baseIndex, 1);
+      expect(controller.selection.baseOffset, 2);
+      expect(controller.selection.extentIndex, 1);
+      expect(controller.selection.extentOffset, 2);
+    });
+
+    test('全选覆盖首行首到末行尾', () {
+      final CodeLineEditingController controller =
+          CodeLineEditingController.fromText('aaa\nbb\nc');
+
+      controller.selectAll();
+
+      expect(controller.selection.baseIndex, 0);
+      expect(controller.selection.baseOffset, 0);
+      expect(controller.selection.extentIndex, 2);
+      expect(controller.selection.extentOffset, 1);
+      expect(controller.isAllSelected, isTrue);
+    });
+
+    test('左右移动跨行时行号与行内偏移同步换算', () {
+      final CodeLineEditingController controller =
+          CodeLineEditingController.fromText('aaaa\nbbbb');
+
+      // 行首继续左移必须落到上一行末尾，而不是停在上一行行首。
+      controller.selection = const CodeLineSelection.collapsed(
+        index: 1,
+        offset: 0,
+      );
+      controller.moveCursor(AxisDirection.left);
+      expect(controller.selection.baseIndex, 0);
+      expect(controller.selection.baseOffset, 4);
+
+      // 行尾继续右移必须落到下一行行首。
+      controller.moveCursor(AxisDirection.right);
+      expect(controller.selection.baseIndex, 1);
+      expect(controller.selection.baseOffset, 0);
+    });
+
+    test('跨行选区可拆成起止位置', () {
+      const CodeLineSelection selection = CodeLineSelection(
+        baseIndex: 0,
+        baseOffset: 1,
+        extentIndex: 1,
+        extentOffset: 3,
+      );
+
+      expect(selection.isSameLine, isFalse);
+      expect(selection.isCollapsed, isFalse);
+      expect(selection.start.index, 0);
+      expect(selection.start.offset, 1);
+      expect(selection.end.index, 1);
+      expect(selection.end.offset, 3);
+    });
+
+    test('页首页尾把光标送到全文两端', () {
+      final CodeLineEditingController controller =
+          CodeLineEditingController.fromText('aaaa\nbbbb');
+
+      controller.moveCursorToPageEnd();
+      expect(controller.selection.baseIndex, 1);
+      expect(controller.selection.baseOffset, 4);
+
+      controller.moveCursorToPageStart();
+      expect(controller.selection.baseIndex, 0);
+      expect(controller.selection.baseOffset, 0);
+    });
+
+    test('空文档下光标停在唯一空行的起点', () {
+      final CodeLineEditingController controller =
+          CodeLineEditingController.fromText('');
+
+      expect(controller.codeLines.length, 1);
+      expect(controller.codeLines[0].text, '');
+
+      controller.selection = const CodeLineSelection.collapsed(
+        index: 0,
+        offset: 0,
+      );
+      controller.moveCursorToLineEnd();
+      expect(controller.selection.baseIndex, 0);
+      expect(controller.selection.baseOffset, 0);
+    });
+  });
+}
