@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 34;
+  static const int seedVersion = 35;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -17447,6 +17447,34 @@ SF	科幻	n
 弄る	摆弄	v5
 明ける	天亮	v1
 リミッター	限制器	n
+言われてみれば	这么说来	conj
+言われてみると	这么说来	conj
+言われてみたら	这么说来	conj
+その通り	确实如此	n
+そのとおり	确实如此	n
+んだよね	吧	conj
+のかもしれない	也许	conj
+おかげで	多亏	conj
+気がする	感觉	n
+気がした	感觉	n
+それなのに	尽管如此	conj
+たびに	每次	conj
+うちに	期间	conj
+せいで	因为	conj
+せいだ	因为	conj
+っけ	来着	conj
+ってこと	意思	n
+踏切	道口	n
+沿い	沿	n
+祝い	庆祝	n
+控え	待命	n
+存じ	知道	n
+オオカミ	狼	n
+ウルフ	狼	n
+クマ	熊	n
+ケージ	笼子	n
+ヤード	场地	n
+民	民众	n
 ''';
 
   /// 首次加载词典与开关状态
