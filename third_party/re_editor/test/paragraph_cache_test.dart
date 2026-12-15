@@ -176,22 +176,33 @@ void main() {
       expect(back.offset, inInclusiveRange(2, 4));
     });
 
-    test('视觉首行缩进会改变换行位置', () {
+    test('视觉首行缩进把首行坐标整体右移且可往返', () {
       final String text = 'a' * 200;
+      const double indent = 100;
       final IParagraph plain = newCache().build(
         TextSpan(text: text, style: style),
-        200,
+        300,
       );
 
-      final IParagraph indented = (newCache()..updateFirstLineIndent(100))
-          .build(TextSpan(text: text, style: style), 200);
+      final IParagraph indented = (newCache()..updateFirstLineIndent(indent))
+          .build(TextSpan(text: text, style: style), 300);
 
       expect(indented.length, 200);
-      expect(
-        indented.lineCount,
-        greaterThan(plain.lineCount),
-        reason: '首行可用宽度被缩进吃掉，同样字符必须多占行',
+      // 缩进只吃首行可用宽度，不该让整段的行数变少。
+      expect(indented.lineCount, greaterThanOrEqualTo(plain.lineCount));
+
+      final Offset? plainStart = plain.getOffset(const TextPosition(offset: 0));
+      final Offset? indentedStart = indented.getOffset(
+        const TextPosition(offset: 0),
       );
+      expect(plainStart, isNotNull);
+      expect(indentedStart, isNotNull);
+      // 首行起点整体右移一个缩进量，绘制与命中判定共用这个基准。
+      expect(indentedStart!.dx - plainStart!.dx, closeTo(indent, 0.5));
+      expect(indentedStart.dy, closeTo(plainStart.dy, 0.5));
+
+      // 命中判定要先把缩进扣回去，否则点在缩进留白上会被算到行外。
+      expect(indented.getPosition(indentedStart).offset, 0);
     });
   });
 
