@@ -107,6 +107,12 @@ const List<RegressionCase> regressionCases = <RegressionCase>[
   RegressionCase('彼は歩きながらスマホを見ている。', '走着', '同时', 'v33'),
   RegressionCase('そう考えながら俺はその場に腰を下ろした。', '思考着', '同时', 'v33'),
   RegressionCase('時間がないので急ごう。', '所以', '', 'v33'),
+  // v34：句末语气复合词（はずだ／わけだ／かもしれない）必须前置，不能留在谓语后
+  RegressionCase('来るはずだ。', '应该来', '来应该', 'v34'),
+  RegressionCase('泣くわけだ。', '当然哭', '哭当然', 'v34'),
+  RegressionCase('来るかもしれない。', '也许来', '来的如果不能', 'v34'),
+  // v34：土地被误标 adv 后吞掉定语，「暖かい土地」退化成「土地」
+  RegressionCase('鳥って、寒くなると暖かい土地へ渡るものじゃなかったっけ。', '暖和的土地', '土地度过', 'v34'),
 ];
 
 void main() {
@@ -136,7 +142,7 @@ void main() {
   });
 
   test('seedVersion 不得回退（当前 24 起）', () {
-    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(24));
+    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(26));
   });
 
   test('终稿护栏 _finalPolish 仍在生效（可能形＋否定）', () {

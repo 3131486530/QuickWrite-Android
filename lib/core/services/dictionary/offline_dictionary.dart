@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 25;
+  static const int seedVersion = 26;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -376,8 +376,8 @@ class OfflineDictionaryService extends ChangeNotifier {
 ところ	地方	nl
 とき	时候	n
 ため	为了	n
-はず	应该	n
-わけ	缘故	n
+はず	应该	adv
+わけ	难怪	adv
 つもり	打算	n
 うち	我家	nl
 あいだ	之间	n
@@ -852,7 +852,7 @@ class OfflineDictionaryService extends ChangeNotifier {
 美少女	美少女	n
 ステータス	状态值	n
 全員	全员	n
-土地	土地	adv
+土地	土地	n
 時計	钟表	n
 事実	事实	n
 ため息	叹气	n
@@ -3567,7 +3567,7 @@ SF	科幻	n
 -弱まっ	减弱	v5
 -薄れ	变淡	v1
 -濃く	变浓	v5
-かも	也许	n
+かも	也许	adv
 かしら	吧	n
 けれども	但是	conj
 だからこそ	正因为如此	n
@@ -9651,7 +9651,7 @@ SF	科幻	n
 はずがない	不可能	n
 わけがない	不可能	n
 に違いない	一定	n
-かもしれない	也许	n
+かもしれない	也许	adv
 ことが多い	常常	n
 ことになる	于是	n
 ことにする	决定	n
@@ -10046,7 +10046,7 @@ SF	科幻	n
 林	树林	n
 湖	湖	n
 池	池	n
-大地	大地	adv
+大地	大地	n
 道	路	nl
 村	村庄	n
 町	镇	n
@@ -10172,7 +10172,7 @@ SF	科幻	n
 曇り	阴天	n
 宇宙	宇宙	n
 天	天	n
-地	地	adv
+地	地	n
 海原	大海	nl
 冷気	寒气	n
 酸素	氧	n
@@ -10372,7 +10372,7 @@ SF	科幻	n
 かしこまりました	明白了	n
 承知しました	遵命	n
 なるほどね	原来如此	n
-わけだ	难怪	n
+わけだ	当然	adv
 なさい	请	n
 ください	请	n
 くださいませんか	能否请您	n
@@ -10585,7 +10585,7 @@ SF	科幻	n
 通行	通行	n
 直感	直觉	n
 自立	自立	n
-高地	高地	adv
+高地	高地	n
 分布	分布	n
 分身	分身	n
 大部屋	大厅	nl
@@ -16221,11 +16221,9 @@ SF	科幻	n
 納得がいって	信服	prt
 置いてある	放着	prt
 早く	早点	adv
-はずがない	不可能	prt
 はずはない	不可能	prt
 はずだった	应该	prt
 はずです	应该	prt
-ばかり	光是	prt
 ところだった	差点	prt
 の上に	上	n
 の上で	上	n
@@ -16260,11 +16258,9 @@ SF	科幻	n
 おく	放	v5
 でおく	预先	n
 足あと	脚印	n
-足跡	脚印	n
 決まり	规定	n
 私物	私人物品	n
 みたいだ	好像	n
-みたいに	像…一样	n
 -いじめ	欺负	v1
 -いじめる	欺负	v1
 -通じ	通	v5
@@ -16325,6 +16321,916 @@ SF	科幻	n
 テイム	驯服	n
 キング	王	n
 ルナティック	疯狂	na
+-食べり	吃	v5
+-分かり	明白	v5
+-見えり	看得见	v5
+-上げり	举起	v5
+-終わり	结束	v5
+-止まり	停下	v5
+-考えり	思考	v5
+-変わり	改变	v5
+-聞こえり	听得见	v5
+-始めり	开始	v5
+-感じり	感觉	v5
+-震えり	颤抖	v5
+-続けり	继续	v5
+-現れり	出现	v5
+-止めり	停止	v5
+-流れり	流动	v5
+-広がり	蔓延	v5
+-消えり	消失	v5
+-上がり	上升	v5
+-切れり	断掉	v5
+-入れり	放入	v5
+-落ちり	落下	v5
+-閉じり	关闭	v5
+-開けり	打开	v5
+-伝えり	传达	v5
+-信じり	相信	v5
+-受けり	接受	v5
+-終えり	结束	v5
+-受け取り	接收	v5
+-頑張り	努力	v5
+-向けり	朝向	v5
+-揺れり	摇晃	v5
+-決めり	决定	v5
+-焦げり	焦	v5
+-逃げり	逃	v5
+-見つめり	凝视	v5
+-立ち上がり	站起来	v5
+-答えり	回答	v5
+-確かめり	确认	v5
+-使えり	能用	v5
+-跳ねり	跳	v5
+-下げり	降低	v5
+-合わせり	配上	v5
+-比べり	比较	v5
+-思えり	觉得	v5
+-生きり	活着	v5
+-訴えり	诉说	v5
+-慌てり	慌张	v5
+-覚えり	记住	v5
+-揚げり	炸	v5
+-出せり	能拿出	v5
+-捨てり	丢弃	v5
+-増えり	增加	v5
+-取れり	取下	v5
+-超えり	超过	v5
+-抜けり	脱落	v5
+-起きり	发生	v5
+-助かり	得救	v5
+-慣れり	习惯	v5
+-見つかり	被找到	v5
+-言えり	能说	v5
+-離れり	离开	v5
+-調べり	调查	v5
+-見せり	展示	v5
+-怒鳴り	吼	v5
+-広げり	扩大	v5
+-引っ張り	拉拽	v5
+-隠れり	躲藏	v5
+-求めり	要求	v5
+-倒れり	倒下	v5
+-疲れり	疲惫	v5
+-足りり	足够	v5
+-過ぎり	过	v5
+-別れり	分别	v5
+-サボり	偷懒	v5
+-埋めり	埋	v5
+-伸びり	伸长	v5
+-横切り	横穿	v5
+-会えり	能见面	v5
+-乗せり	载	v5
+-間違えり	弄错	v5
+-立てり	立起	v5
+-溢れり	溢出	v5
+-始まり	开始	v5
+-触れり	触碰	v5
+-負けり	输	v5
+-教えり	教	v5
+-見つけり	找到	v5
+-忘れり	忘记	v5
+-押し付けり	强加	v5
+-崩れ落ちり	崩塌	v5
+-恐れ入り	惶恐	v5
+-傾けり	倾斜	v5
+-重なり	重叠	v5
+-焼けり	烧	v5
+-外れり	脱开	v5
+-頬張り	塞满嘴	v5
+-抱えり	抱着	v5
+-冷めり	变凉	v5
+-構えり	摆好架势	v5
+-当たり	碰到	v5
+-作れり	能做	v5
+-押し寄せり	涌来	v5
+-変えり	改变	v5
+-見慣れり	看惯	v5
+-伝わり	传开	v5
+-冷えり	变冷	v5
+-遅れり	迟到	v5
+-途切れり	中断	v5
+-崩れり	崩坏	v5
+-迎えり	迎接	v5
+-起こり	发生	v5
+-帰れり	能回去	v5
+-教わり	学到	v5
+-染めり	染	v5
+-曲がり	转弯	v5
+-進めり	推进	v5
+-辞めり	辞职	v5
+-混じり	混入	v5
+-叩きつけり	猛击	v5
+-整えり	整理好	v5
+-伏せり	趴下	v5
+-抱きしめり	拥抱	v5
+-褒めり	表扬	v5
+-付けり	加上	v5
+-繋がり	相连	v5
+-降りり	下车	v5
+-砕けり	碎裂	v5
+-書けり	能写	v5
+-押さえり	按住	v5
+-聞き取り	听清	v5
+-知らせり	通知	v5
+-諦めり	放弃	v5
+-遠ざかり	远去	v5
+-塞がり	堵住	v5
+-浮かび上がり	浮起	v5
+-下がり	下降	v5
+-収まり	收进	v5
+-裂けり	裂开	v5
+-見当たり	找到	v5
+-持ち上がり	抬起	v5
+-バレり	暴露	v5
+-戻れり	能回去	v5
+-授かり	得到	v5
+-名乗り	自称	v5
+-見れり	能看	v5
+-連れり	带领	v5
+-溜まり	积攒	v5
+-並べり	排开	v5
+-駆けり	疾驰	v5
+-買えり	能买	v5
+-広まり	传开	v5
+-済ませり	办完	v5
+-生まれり	出生	v5
+-浮かべり	露出	v5
+-込めり	注入	v5
+-突きつけり	抵住	v5
+-付き合えり	能陪	v5
+-話しかけり	搭话	v5
+-助けり	帮助	v5
+-耐えり	忍耐	v5
+-振り返り	回头	v5
+-濡れり	淋湿	v5
+-眺めり	眺望	v5
+-詰まり	堵塞	v5
+-寄せり	靠拢	v5
+-預けり	寄存	v5
+-掛かり	挂着	v5
+-切り替えり	切换	v5
+-掛けり	挂上	v5
+-尋ねり	询问	v5
+-数えり	数	v5
+-浮き上がり	浮上	v5
+-呼び掛けり	招呼	v5
+-突き上げり	顶起	v5
+-盛り上がり	热闹起来	v5
+-見上げり	仰望	v5
+-付け合わせり	搭配	v5
+-添えり	附加	v5
+-尽きり	耗尽	v5
+-揚がり	炸好	v5
+-詰めり	装入	v5
+-届けり	送达	v5
+-加えり	加入	v5
+-馳せり	奔驰	v5
+-見合わせり	暂缓	v5
+-与えり	给予	v5
+-戦えり	能战	v5
+-働かせり	使工作	v5
+-貯めり	存	v5
+-引き締まり	绷紧	v5
+-借りり	借	v5
+-高まり	提高	v5
+-突き抜けり	穿透	v5
+-飽きり	厌倦	v5
+-噛みしめり	细品	v5
+-和らげり	缓和	v5
+-混ぜり	混合	v5
+-使い切り	用完	v5
+-張り上げり	提高嗓门	v5
+-飢えり	饥饿	v5
+-揃えり	备齐	v5
+-売れり	畅销	v5
+-知れり	被知道	v5
+-仕入れり	采购	v5
+-できり	能	v5
+-くれり	给我	v5
+-あげり	给	v5
+-くださり	赐予	v5
+-ござり	有	v5
+-なさり	做	v5
+-いらっしゃり	在	v5
+との	~	prt
+という	~	n
+といった	~	n
+っていう	~	n
+にして	~	n
+ですね	~	n
+です	~	n
+でした	~	n
+ましょう	~	n
+じゃ	~	conj
+って	~	prt
+さん	~	n
+ちゃん	~	n
+くん	~	n
+ら	~	n
+はない	~	n
+がない	~	n
+ではない	~	n
+んです	~	n
+のか	~	n
+カクヨム	カクヨム	n
+った	~	n
+ちゃ	~	n
+っ	~	n
+ます	~	n
+ますか	~	n
+ますね	~	n
+ません	~	n
+りません	~	n
+ざいます	~	n
+ざいました	~	n
+だっ	~	n
+だろ	吧	n
+でしょう	吧	n
+でしょ	吧	n
+ば	~	prt
+けれ	~	n
+ってば	~	n
+ぞ	~	prt
+ぜ	~	prt
+さ	~	n
+ね	~	prt
+よ	~	prt
+わ	~	prt
+な	~	prt
+ん	~	n
+なければ	如果不	n
+ている	着	n
+ていた	着	n
+かっ	~	n
+ちゃう	了	n
+んだ	的	n
+ょう	~	n
+動け	动	n
+湧い	涌出	n
+貼り	贴	n
+ゴル爺	ゴル爷	n
+湧き	涌出	n
+鍛え	锻炼	n
+スポーツ推薦	スポーツ推荐	n
+縫い	缝	n
+望遠レンズ	望远レンズ	n
+務め	担任	n
+昇り	上升	n
+傾く	倾斜	n
+絶え間	间隙	n
+問う	问	n
+お納め	收下	n
+結び	系结	n
+傾いて	倾斜着	n
+た	~	n
+て	~	n
+だ	~	n
+そ	~	n
+ま	~	n
+い	~	n
+こ	~	n
+く	~	n
+す	~	n
+お	~	n
+る	~	n
+う	~	n
+あ	~	n
+れ	~	n
+つ	~	n
+ろ	~	n
+ず	~	n
+せ	~	n
+り	~	n
+ぁ	~	n
+たい	~	n
+ど	~	n
+け	~	n
+え	~	n
+ー	~	n
+ち	~	n
+ひ	~	n
+み	~	n
+き	~	n
+ふ	~	n
+たく	~	n
+せる	~	n
+ご	~	n
+ほ	~	n
+ざ	~	n
+ろう	~	n
+みたい	~	n
+め	~	n
+くて	~	n
+いて	~	n
+む	~	n
+ぶ	~	n
+たり	~	prt
+ぎ	~	n
+べき	~	n
+ぐ	~	n
+けた	让了	n
+すぎ	~	n
+すぎる	~	n
+ぇ	~	n
+ッ	~	n
+ゃ	~	n
+げ	~	n
+ぬ	~	n
+ゆ	~	n
+ぼ	~	n
+じ	~	n
+ぱ	~	n
+び	~	n
+ぉ	~	n
+じゅ	~	n
+ぽ	~	n
+ツ	~	n
+ぺ	~	n
+そりゃ	~	n
+ょ	~	n
+リ	~	n
+くぅ	~	n
+ル	~	n
+ぃ	~	n
+ぎゅ	~	n
+ひぇ	~	n
+ス	~	n
+ナ	~	n
+ぴ	~	n
+づ	~	n
+グ	~	n
+ひぃ	~	n
+おぉ	~	n
+ふうぅ	~	n
+ぐぅ	~	n
+べ	~	n
+ダ	~	n
+うぅ	~	n
+げぇ	~	n
+ド	~	n
+ぅ	~	n
+ちょ	~	n
+そりゃぁ	~	n
+きゃぁ	~	n
+てぇ	~	n
+ゃぁ	~	n
+すげぇ	~	n
+けぇ	~	n
+ァ	~	n
+プ	~	n
+りゃ	~	n
+レ	~	n
+むぎゅ	~	n
+ひいぃ	~	n
+どぉぉ	~	n
+れぇ	~	n
+ジ	~	n
+フ	~	n
+すぎたぁ	~	n
+ぷ	~	n
+ボ	~	n
+サ	~	n
+ほぅ	~	n
+゛	~	n
+すりゃ	~	n
+こたぁ	~	n
+だこりゃ	~	n
+たぁ	~	n
+ダーメだこりゃ	~	n
+こりゃぁ	~	n
+ガ	~	n
+ざぁ	~	n
+せぇ	~	n
+たれ	~	n
+あふ	~	n
+つて	~	n
+ちょい	~	n
+こだ	~	n
+そそる	~	n
+たて	~	n
+ふざけた	~	n
+ゃい	~	n
+ぷちぷち	~	n
+ぼる	~	n
+すま	~	n
+そく	~	n
+みて	~	n
+ろく	~	n
+ごめ	~	n
+あう	~	n
+だく	~	n
+こり	~	n
+ちぎ	~	n
+えり	~	n
+ほぼ	~	n
+すれ	~	n
+ゃり	~	n
+ざる	~	n
+めき	~	n
+ぎこち	~	n
+めい	~	n
+げた	~	n
+だり	~	prt
+めく	~	n
+きれ	~	n
+つべこべ	~	n
+てく	~	n
+てこい	~	n
+おめ	~	n
+ろうじて	~	n
+うれ	~	n
+つづ	~	n
+つづけた	~	n
+てろ	~	n
+ずる	~	n
+ざす	~	n
+ろけ	~	n
+ぷりつけた	~	n
+ょぼ	~	n
+ぽど	~	n
+たお	~	n
+つまみ	~	n
+そそ	~	n
+ぐり	~	n
+おそまつ	~	n
+たる	~	n
+こくり	~	n
+ちょこ	~	n
+ぺろり	~	n
+こじ	~	n
+けほ	~	n
+おろ	~	n
+ゃく	~	n
+てす	~	n
+れず	~	n
+あざ	~	n
+ちまえ	~	n
+いびつ	~	n
+ぎる	~	n
+べきだ	~	n
+あき	~	n
+ひく	~	n
+いじり	~	n
+ぶつけ	~	n
+だれ	~	n
+びゃく	~	n
+せろ	~	n
+だいて	~	n
+いじ	~	n
+ぎゅう	~	n
+おずおず	~	n
+げほ	~	n
+ぶつり	~	n
+てえ	~	n
+けたく	~	n
+ひび	~	n
+ふざけ	~	n
+てみせ	~	n
+すり	~	n
+みじ	~	n
+たあ	~	n
+ゆう	~	n
+ひそひそ	~	n
+ちび	~	n
+だぁれ	~	n
+あい	~	n
+まき	~	n
+びび	~	n
+くぶ	~	n
+つだ	~	n
+てみせる	~	n
+くく	~	n
+りきり	~	n
+たうえ	~	n
+りだ	~	n
+いだ	~	n
+ふざ	~	n
+ゆい	~	n
+おごり	~	n
+ぬく	~	n
+まみ	~	n
+たみたい	~	n
+ゃべ	~	n
+ろす	~	n
+ざくり	~	n
+くい	~	n
+びきり	~	n
+こち	~	n
+ざり	~	n
+ぁる	~	n
+いちいち	~	n
+ぺこり	~	n
+まぶ	~	n
+ひい	~	n
+ひすぎ	~	n
+てくたくた	~	n
+くた	~	n
+だるひ	~	n
+じみだ	~	n
+きれず	~	n
+ゃれ	~	n
+ちまき	~	n
+ぷつぷつ	~	n
+てきつ	~	n
+たじたじ	~	n
+おつり	~	n
+じゅるり	~	n
+えまい	~	n
+せたり	~	n
+ぬこだ	~	n
+いざ	~	n
+ほい	~	n
+くぐ	~	n
+こりゃあ	~	n
+びて	~	n
+れぬ	~	n
+てどど	~	n
+づく	~	n
+ぬち	~	n
+てごりごり	~	n
+みじみ	~	n
+るお	~	n
+いけい	~	n
+てうずうず	~	n
+ぼそぼそ	~	n
+ちまい	~	n
+ふすま	~	n
+てむ	~	n
+ぱく	~	n
+ぱくて	~	n
+こす	~	n
+こめ	~	n
+つこくて	~	n
+うつす	~	n
+たまれ	~	n
+くちびる	~	n
+りつ	~	n
+こたえ	~	n
+ずきり	~	n
+つけたり	~	n
+いぶ	~	n
+ひいち	~	n
+めろ	~	n
+ずぶ	~	n
+ょせ	~	n
+おだ	~	n
+びいて	~	n
+どく	~	n
+たどる	~	n
+きまえろ	~	n
+ずぶぬれ	~	n
+じろじろ	~	n
+うず	~	n
+こた	~	n
+そび	~	n
+だま	~	n
+けてこ	~	n
+ふりこむ	~	n
+あお	~	n
+たろ	~	n
+どめ	~	n
+ぎくり	~	n
+ひた	~	n
+どまる	~	n
+ごほ	~	n
+ぐぐ	~	n
+くせえ	~	n
+たくせ	~	n
+たそ	~	n
+たころ	~	n
+けず	~	n
+たみたいだ	~	n
+ひり	~	n
+ぬめり	~	n
+ぶちまけ	~	n
+てゆき	~	n
+ろめき	~	n
+びく	~	n
+みだ	~	n
+べて	~	n
+あつ	~	n
+めざめ	~	n
+あふれだ	~	n
+すお	~	n
+てみろ	~	n
+りすぎる	~	n
+ろうて	~	n
+ぼむ	~	n
+たぐい	~	n
+おそろ	~	n
+つぶて	~	n
+てみせた	~	n
+めまい	~	n
+おぼ	~	n
+ーーー	~	n
+おどき	~	n
+ぱりだ	~	n
+つひ	~	n
+ひそ	~	n
+ゆるくう	~	n
+じみ	~	n
+むす	~	n
+おろす	~	n
+りげ	~	n
+まそ	~	n
+うふ	~	n
+ちくり	~	n
+じむ	~	n
+せま	~	n
+べえ	~	n
+ごみ	~	n
+あむあむ	~	n
+くくり	~	n
+ぐぬぬ	~	n
+ゃべり	~	n
+ほころ	~	n
+ゃぐ	~	n
+ぷり	~	n
+てつぶ	~	n
+ふざけて	~	n
+ずく	~	n
+ずき	~	n
+ぺた	~	n
+つま	~	n
+みせ	~	n
+いそ	~	n
+めり	~	n
+ごくまれ	~	n
+ぱたぱた	~	n
+ぬるり	~	n
+えろえろ	~	n
+おびき	~	n
+まお	~	n
+ぐれ	~	n
+すき	~	na
+すべ	~	n
+つろぎ	~	n
+おこぼれ	~	n
+こみ	~	n
+ふけ	~	n
+どき	~	n
+どいて	~	n
+こい	~	n
+おせ	~	n
+ぼろう	~	n
+ッッ	~	n
+まざま	~	n
+ざみ	~	n
+ぬけぬけ	~	n
+ぐたり	~	n
+まおう	~	n
+たたず	~	n
+てあそ	~	n
+すす	~	n
+だめだ	~	n
+あす	~	n
+ほいほい	~	n
+てあ	~	n
+ゃべる	~	n
+どる	~	n
+だめだめ	~	n
+たどたど	~	n
+つけたい	~	n
+たたま	~	n
+すすり	~	n
+そす	~	n
+ひつ	~	n
+つこく	~	n
+つぐ	~	n
+すだ	~	n
+びき	~	n
+じめ	~	n
+すきだ	~	n
+こすり	~	n
+うめき	~	n
+うごめ	~	n
+ぐじゅり	~	n
+くお	~	n
+まご	~	n
+どす	~	n
+たこ	~	n
+うずくまる	~	n
+ろめいて	~	n
+びゅおう	~	n
+いび	~	n
+すべすべ	~	n
+べつ	~	n
+たすけて	~	n
+まつげ	~	n
+おこづ	~	n
+ふた	~	n
+めいて	~	n
+くつ	~	n
+めげず	~	n
+ごあい	~	n
+げえ	~	n
+おじ	~	n
+えりたい	~	n
+いてき	~	n
+つづく	~	n
+いけた	~	n
+うそだ	~	n
+ろけて	~	n
+だりす	~	n
+だる	~	n
+てふ	~	n
+ほころぶ	~	n
+ぶるり	~	n
+つれい	~	n
+ぶれ	~	n
+ぷつり	~	n
+えきれず	~	n
+そろ	~	n
+ざく	~	n
+いだだ	~	n
+るぷ	~	n
+じくり	~	n
+ひみつ	~	n
+ずるり	~	n
+ふりす	~	n
+ぽたぽた	~	n
+こぼす	~	n
+びくり	~	n
+きこえ	~	n
+うずく	~	n
+つづけて	~	n
+れすぎて	~	n
+まごう	~	n
+こぼれま	~	n
+みすぼ	~	n
+めど	~	n
+きみ	~	pn
+ぽつり	~	n
+だれま	~	n
+いみ	~	n
+あほ	~	n
+ぁい	~	n
+あた	~	n
+ちぎれ	~	n
+つるり	~	n
+お゛	~	n
+あめ	~	n
+ぼあ	~	n
+えお	~	n
+どろ	~	n
+こいせ	~	n
+せこ	~	n
+だいじょび	~	n
+りす	~	n
+だいじょぶ	~	n
+りそ	~	n
+いずれ	~	n
+つぶる	~	n
+ざま	~	n
+てだ	~	n
+ひそめざる	~	n
+ぽう	~	n
+きりあ	~	n
+ゃど	~	n
+ぽり	~	n
+ひじ	~	n
+あま	~	n
+ぶつけて	~	n
+ゃあ	~	n
+まぐれ	~	n
+みた	~	n
+うぷ	~	n
+ちぎる	~	n
+あえず	~	n
+あちこちひ	~	n
+ゃげた	~	n
+ぬふり	~	n
+まつ	~	n
+おじい	~	n
+りたく	~	n
+ごい	~	n
+ふつ	~	n
+たぎる	~	n
+-閉めり	关上	v5
+-投げり	扔	v5
+-下りり	下去	v5
+-攻めり	进攻	v5
+-舐めり	舔	v5
+-育てり	养育	v5
+-甘えり	撒娇	v5
+-零れり	洒出	v5
+-曲げり	弯曲	v5
+-撫でり	抚摸	v5
+-首を振り	摇头	v5
+-照れり	害羞	v5
+-呉れり	给	v5
+-下さり	赐予	v5
+-差し上げり	奉上	v5
+-召し上がり	享用	v5
+-おっしゃり	说	v5
+-見送り	送行	v5
+-見守り	守望	v5
+-言い換えり	换说法	v5
+-読み取り	读取	v5
+-取り上げり	拿起	v5
+-引き上げり	拉起	v5
+-引き受けり	接下	v5
+-打ち明けり	坦白	v5
+-立ち止まり	停步	v5
+-立ち寄り	顺路	v5
+-追いかけり	追赶	v5
+-手に入れり	弄到手	v5
+-思いやり	体谅	v5
+-生き残り	活下来	v5
+-死に絶えり	灭绝	v5
+-顔を上げり	抬头	v5
+-目を向けり	看向	v5
+-耳を傾けり	倾听	v5
+-首を傾げり	歪头	v5
+-足を止めり	停步	v5
+-声を上げり	出声	v5
+-息が詰まり	窒息	v5
+-気になり	挂心	v5
+-気を付けり	小心	v5
+-思い当たり	想到	v5
+-驚かせり	使吃惊	v5
+-喜ばせり	使高兴	v5
+-悲しませり	使悲伤	v5
+-怒らせり	惹怒	v5
+-呆れり	无语	v5
+-諦めさせり	使放弃	v5
+-許せり	能原谅	v5
+-信じられり	能相信	v5
+-繋げり	连接	v5
+-重ねり	叠放	v5
+-当てり	使命中	v5
+-混ざり	混杂	v5
+-溶けり	融化	v5
+-炒めり	炒	v5
+-和えり	拌	v5
+-盛り付けり	摆盘	v5
+-皿に取り	装盘	v5
+-温めり	加热	v5
+-片付けり	收拾	v5
+-拭き取り	擦掉	v5
+-申し上げり	禀报	v5
+-断わり	拒绝	v5
+-率いり	率领	v5
+-命じり	下令	v5
+-命ずり	命令	v5
+-呼びかけり	号召	v5
+-見守られり	被守望	v5
+-避けり	躲开	v5
+-膨れり	鼓起	v5
+-暴れり	闹腾	v5
+-蒸れり	闷热	v5
+-溢れ出り	涌出	v5
+ザ	~	n
+ことだ	应该	n
+-縮まり	缩短	v5
+-挟まり	卡住	v5
+-おきり	起身	v5
+-おりり	下	v5
+-いきり	活着	v5
+いたら	如果	v5
+いれば	如果	v5
+ていたら	如果着	v5
+-かえる	回去	v5
+-はいる	进入	v5
+つかる	泡	v5
+湧く	涌出	v5
+齧る	啃	v5
+かじる	啃	v5
+計る	测量	v5
+図る	图谋	v5
+しかたない	没办法	a
+仕方ない	没办法	a
+水豚	水豚	n
+湯銭	浴费	n
+湯花	汤花	n
+湯加減	水温	n
+火傷	烫伤	n
+手拭い	毛巾	n
+腰をやる	伤腰	v5
+-つかっ	泡	v5
+-湧い	涌出	v5
+-湧き	涌出	v5
 ''';
 
   /// 首次加载词典与开关状态
@@ -16721,7 +17627,73 @@ SF	科幻	n
   /// 顺序为 状语 + 主语 + 场所 + 谓语 + 与格 + 宾语 + 剩余修饰。
   /// 名词短语靠词性判断能不能组成「…的」定语，谓语按活用后缀补
   /// 「了 / 着 / 想 / 不 / 被」；存在句（いる / ある）把 に 提到谓语前。
-  String _renderClause(List<_Tok> toks) {
+  /// v34：「Vのが好き」「Vのは難しい」这类名词化主语＋谓语。
+  /// の 后接 が／は／も 时 が／は 是格助词，按接续切开会读成「吃，但喜欢」。
+  /// 感情形容词（好き／嫌い／ほしい）中文要把谓词提到前面：「喜欢吃」；
+  /// 其他形容词保持原序：「来这里很难」。
+  static const Map<String, String> _noGaFront = <String, String>{
+    '好き': '喜欢', '好きだ': '喜欢', '大好き': '很喜欢', '大嫌い': '很讨厌',
+    '嫌い': '讨厌', '嫌いだ': '讨厌',
+    'ほしい': '想要', '欲しい': '想要', '欲しいんだ': '想要',
+    '上手': '擅长', '得意': '擅长', '下手': '不擅长', '苦手': '不擅长',
+  };
+
+  static const Map<String, String> _noGaTail = <String, String>{
+    'いい': '比较好', 'よい': '比较好', '良い': '比较好', 'よかった': '比较好',
+  };
+
+  String? _renderNoGaLike(List<_Tok> toks) {
+    int noIdx = -1;
+    int predIdx = -1;
+    _Tok? pred;
+    for (int i = 0; i + 2 < toks.length; i++) {
+      if (toks[i].kind != _tokPart || toks[i].source != 'の') continue;
+      final _Tok g = toks[i + 1];
+      if (g.kind != _tokPart) continue;
+      if (g.source != 'が' && g.source != 'は' && g.source != 'も') continue;
+      _Tok? cand;
+      int cidx = -1;
+      for (int k = i + 2; k < toks.length; k++) {
+        final _Tok t = toks[k];
+        if (t.kind == _tokWord || t.kind == _tokNoun) {
+          cand = t;
+          cidx = k;
+          break;
+        }
+      }
+      if (cand == null) continue;
+      final String s = cand.source;
+      final bool ok = _noGaFront.containsKey(s) ||
+          _noGaTail.containsKey(s) ||
+          ((cand.pos.startsWith('a') || cand.pos.startsWith('na')) &&
+              !cand.pos.startsWith('adv'));
+      if (!ok) continue;
+      noIdx = i;
+      predIdx = cidx;
+      pred = cand;
+      break;
+    }
+    if (noIdx < 0 || pred == null) return null;
+    final List<_Tok> pre = toks.sublist(0, noIdx);
+    // 前项为空说明不是名词化主语（の 是领格），交回常规渲染
+    if (pre.isEmpty) return null;
+    final List<_Tok> post = toks.sublist(predIdx + 1);
+    final String head = _renderClause(pre, true);
+    final String tailZh = post.isEmpty ? '' : _renderClause(post, true);
+    final String front = _noGaFront[pred.source] ?? '';
+    if (front.isNotEmpty) {
+      return _tidy(front + head + tailZh);
+    }
+    final String tailWord = _noGaTail[pred.source] ??
+        (pred.target.isNotEmpty ? pred.target : pred.text);
+    return _tidy(head + tailWord + tailZh);
+  }
+
+  String _renderClause(List<_Tok> toks, [bool noLike = false]) {
+    if (!noLike) {
+      final String? liked = _renderNoGaLike(toks);
+      if (liked != null) return liked;
+    }
     final List<String> subj = <String>[];
     final List<String> obj = <String>[];
     final List<String> dat = <String>[];
@@ -16743,6 +17715,9 @@ SF	科幻	n
     // 最近一个谓词的译名，供「〜前に／〜後に」这类时间从句回取
     String prevPredZh = '';
     int lastPredIdx = -99;
+    // v34：宾语收集时已存在的谓词索引。て形连用时用它判断宾语归前一个动词
+    // （手紙を書いて送った）还是归后一个动词（湯から上がって草を食べた）。
+    int objPredIdx = -99;
     String prevPredPos = '';
     for (int i = 0; i < toks.length; i++) {
       final _Tok t = toks[i];
@@ -16905,6 +17880,7 @@ SF	科幻	n
           subjIdx = i;
         } else if (kind == 'obj') {
           obj.add(chunk);
+          objPredIdx = lastPredIdx;
         } else if (kind == 'dat') {
           if (t.source == 'に') {
             dat.add(chunk);
@@ -16934,8 +17910,20 @@ SF	科幻	n
           // 按场所格会读成「在全力…」，整句语序随之崩坏（在全力只我逃）。
           adv.add('用' + chunk);
         } else if (t.source == 'まで') {
-          // まで 表极端：小さな水かさまで → 「连小小的水量都」
-          adv.add('连' + chunk + '都');
+          // v34：まで 主要是终点（夜まで待った／ここまで来た → 直到夜晚、到这里），
+          // 只有表极端（小さな水かさまで）才是「连…都」。全按极端译会把
+          // 高频时间/场所终点句读成「连夜晚都等了」。
+          const List<String> untilWords = <String>[
+            '夜', '朝', '晚', '早', '昼', '今天', '明天', '昨天', '今日', '现在',
+            '当时', '最后', '末', '这里', '那里', '哪里', '此处', '车站', '村',
+            '镇', '家', '森', '山', '河', '川', '天空', '池', '泉', '边', '端',
+            '上', '下', '中', '前', '后'
+          ];
+          if (untilWords.any((String w) => chunk.contains(w))) {
+            adv.add('直到' + chunk);
+          } else {
+            adv.add('连' + chunk + '都');
+          }
         } else {
           // で 表场所时中文要补方位词，否则「機械室の椅子で」只剩「在机房的椅子」
           final String locHead =
@@ -16981,6 +17969,9 @@ SF	科幻	n
                 t.eaten.contains('ている') ||
                 t.eaten.contains('ていた')) &&
             afterAttr.source != 'の' &&
+            // v34：句末语气复合词（はず／わけだ／かもしれない）改为 adv 前置后，
+            // 不能再让前一个谓词把它们当定中中心词，否则「来るはずだ」读成「来的应该」。
+            !afterAttr.pos.startsWith('adv') &&
             afterAttr.text != '的';
         if (attrib) attrHead = afterAttr;
       }
@@ -17069,12 +18060,48 @@ SF	科幻	n
         // （見上げた空には星が光っていた → 丢「仰望」）；紧邻的补助动词
         // （食べ+てしまう）仍按同一谓语处理，不前置
         const Set<String> noInfoPred = <String>{'~', '做', '叫', '有'};
+        // v34：补助动词与前一个谓词是同一个谓语（食べ+てしまう），不能拆成两个动作；
+        // 但实义动词紧邻连用（書いて送った／食べて寝た／開けて入った）必须各译一次，
+        // 否则前一个动词整段静默丢失，只剩「送了信」「睡了饭」。
+        const Set<String> auxChainSrc = <String>{
+          'しまう', '仕舞う', 'おく', '置く', 'くる', '来る', 'いく', '行く', 'ゆく',
+          'みる', '見る', 'いる', '居る', 'ある', '有る', 'なる', '成る'
+        };
+        final String prevPredSrc =
+            (lastPredIdx >= 0 && lastPredIdx < toks.length)
+                ? toks[lastPredIdx].source
+                : '';
+        final bool auxFollow = auxChainSrc.contains(t.source) ||
+            auxChainSrc.contains(prevPredSrc);
         if (predTarget.isNotEmpty &&
-            i - lastPredIdx > 1 &&
+            (i - lastPredIdx > 1 || !auxFollow) &&
             !noInfoPred.contains(predTarget)) {
           final String prevClause =
               _semPreOf(eaten, prevPredPos) + predTarget + _semPostOf(eaten);
-          adv.add(prevClause.endsWith('，') ? prevClause : prevClause + '，');
+          // v34：日文「手紙を書いて送った」的宾语属于前一个动词，前置时必须带走，
+          // 否则宾语会错挂到后一个动词上（送了手纸），前一个动作没有对象。
+          String prevBody = prevClause;
+          // て形前置在中文里是已完成动作，补「了」：写手纸 → 写了信
+          if ((eaten.contains('て') || eaten.contains('で')) &&
+              !prevClause.contains('了') &&
+              !prevClause.contains('着') &&
+              !prevClause.contains('请') &&
+              !prevClause.contains('不要') &&
+              // 急いで／慌てて 这类「いで」是副词性て形，中文「我赶紧」不能加「了」
+              !prevClause.endsWith('紧') &&
+              !prevClause.endsWith('忙') &&
+              !prevClause.endsWith('慌')) {
+            prevBody = prevClause + '了';
+          }
+          // 只有宾语出现在前一个动词之前时才归前一个动词；
+          // 「湯から上がって草を食べた」的草是在上がっ 之后收集的，必须留给食べる。
+          if (obj.isNotEmpty &&
+              objPredIdx < lastPredIdx &&
+              !prevClause.contains('，')) {
+            prevBody = prevBody + obj.join();
+            obj.clear();
+          }
+          adv.add(prevBody.endsWith('，') ? prevBody : prevBody + '，');
           predTarget = '';
           eaten = '';
         }
@@ -17157,9 +18184,12 @@ SF	科幻	n
       }
       // 空译名条目本身不输出，但要先把挂起的修饰成分落盘，否则会整段丢失
       if (t.target == '~') continue;
+      // v34：句末语气副词（はずだ→应该、わけだ→当然、かもしれない→也许）
+      // 在谓词之后，若被 !seenPred 拦下会进 tail，读成「来应该」「哭当然」。
+      // 中文里这类语气词必须前置，故 pos=adv 且无挂起成分时照旧走 adv 槽。
       if (pend.isEmpty &&
-          !seenPred &&
-          (_advTargets.contains(t.target) || t.pos == 'adv')) {
+          (_advTargets.contains(t.target) || t.pos == 'adv') &&
+          (!seenPred || t.pos == 'adv')) {
         adv.add(t.target);
         continue;
       }
@@ -17199,11 +18229,19 @@ SF	科幻	n
     // 补出「很」，过去时「た／だ」又被当语气丢掉：「立ち上がって、休んだ」
     // 退化成「站起来，很休息」。这里按源形尾字纠回动词过去式。
     bool bentPast = false;
-    if ((eaten.startsWith('だ') || eaten.startsWith('た')) &&
+    // v34：只认真正的过去式词尾（た／だ／けた／った…），不能见「た」就算，
+    // 否则「冷たいけど」「だろう」也会被当过去式，形容词的「很」被删成「烫了」。
+    final bool pastEaten = eaten.length <= 2 &&
+        (eaten.endsWith('た') || eaten.endsWith('だ')) &&
+        !eaten.startsWith('たい') &&
+        !eaten.startsWith('だろ');
+    if (pastEaten &&
         predSrc.isNotEmpty &&
         !predPos.startsWith('adv')) {
       final String tailCh = predSrc.substring(predSrc.length - 1);
-      if ('んっいしきぎびみりえけげせてでねべめれ'.contains(tailCh)) {
+      // 单字源形（寝／出／食）是活用后的词干，不可能带形容词的「很」
+      if ('んっいしきぎびみりえけげせてでねべめれる'.contains(tailCh) ||
+          predSrc.length == 1) {
         bentPast = true;
       }
     }
@@ -17565,7 +18603,18 @@ SF	科幻	n
     }
     // 「〜ないでください／〜ください」被活用尾整段吃掉时，请求语气会完全消失
     // （行かないでください → 「不去」）。v20 只补了「ないで」的否定，没补请求。
-    if (eaten.contains('ください')) return '不要';
+    // v34：原先只要含 ください 就返回「不要」，「早く来てください」会译成「不要来」，
+    // 语义整句反了。否定落在「ない」，单纯的请求是「请」。
+    if (eaten.contains('ください')) {
+      return (eaten.contains('ない') || eaten.contains('なか')) ? '不要' : '请';
+    }
+    // v34：「行かなくちゃ／行かなきゃ」是义务（必须去），活用尾吃掉后落进否定分支
+    // 会译成「不去」，语义同样反了。
+    if (eaten.contains('なくちゃ') ||
+        eaten.contains('なきゃ') ||
+        eaten.contains('なくては')) {
+      return '必须';
+    }
     // 进行/状态补助动词：ている/でいる 中文语序是「正…着」，只留句末「着」会变成孤立尾巴
     if ((eaten.contains('てい') || eaten.contains('でい') ||
             eaten.contains('てる') || eaten.contains('でる')) &&
@@ -18610,6 +19659,18 @@ SF	科幻	n
     final _Tok? prev = _prevReal(toks, i);
     if (prev == null) return false;
     if (_contAlways.contains(src)) return true;
+    // v34：「Vのが好き」「大きいのがいい」里的 が 是格助词（の 已把前项名词化），
+    // 按接续切开会读成「吃，但喜欢」「稍微大，但很去吧」。
+    if (src == 'が') {
+      // 紧邻前项是助词 の（_prevReal 会跳过助词，只看 の 会漏判）
+      int j = i - 1;
+      while (j >= 0 && toks[j].kind == _tokChar) {
+        j--;
+      }
+      if (j >= 0 && toks[j].kind == _tokPart && toks[j].source == 'の') {
+        return false;
+      }
+    }
     return _isPredTok(prev);
   }
 
@@ -19213,6 +20274,18 @@ SF	科幻	n
       if (isGuess) break;
       for (final List<int> codes in _suffixRunes) {
         if (cursor + codes.length > runes.length) continue;
+        // v34 回归护栏（勿删）：单字「か」只有在句末才是疑问助词。若后面紧跟
+        // も／ら／な／し／ど，说明是 かもしれない・から・かしら・かどう 的词头，
+        // 吞掉后「来るかもしれない」被切成「来るか／もし／れない」，读成「来的如果不能」。
+        if (codes.length == 1 && codes[0] == 0x304B) {
+          final int nx = cursor + 1 < runes.length ? runes[cursor + 1] : 0;
+          // な 不算词头：「いかないと」里的 か＋な 是否定活用的一部分，
+          // 拦下来会把「不早的话」改回「早的」。
+          if (nx == 0x3082 || nx == 0x3089 ||
+              nx == 0x3057 || nx == 0x3069) {
+            continue;
+          }
+        }
         bool same = true;
         for (int k = 0; k < codes.length; k++) {
           if (runes[cursor + k] != codes[k]) {
