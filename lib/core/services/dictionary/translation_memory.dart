@@ -619,40 +619,71 @@ class TranslationMemoryService extends ChangeNotifier {
     return grams;
   }
 
-  /// 按句末标点切句，过短的片段并回前一句
+  /// 按标点切句——必须与库文件的断句规则保持一致
+  ///
+  /// 库文件是按句入库的（断点 。！？!?、；;，括号内不断，对话引号内整段不切），
+  /// 这里如果继续按"句末标点 + 短片段并回前一句"切，切出来的串和库里存的句对
+  /// 对不上，逐句检索会全部落空。所以两边共用同一套规则，不做事后合并。
   List<String> _splitSentences(String text) {
     final List<String> result = <String>[];
     final StringBuffer current = StringBuffer();
-    final List<int> runes = text.runes.toList();
+    int paren = 0;
+    int quote = 0;
     bool isEnd(int code) =>
         code == 0x3002 || // 。
         code == 0xFF01 || // ！
-        code == 0x003F || // ?
         code == 0xFF1F || // ？
-        code == 0x0021; // !
-    for (final int rune in runes) {
+        code == 0x0021 || // !
+        code == 0x003F; // ?
+    bool isComma(int code) =>
+        code == 0x3001 || // 、
+        code == 0xFF1B || // ；
+        code == 0x003B; // ;
+    bool isParenOpen(int code) =>
+        code == 0xFF08 || // （
+        code == 0x0028 || // (
+        code == 0x3010 || // 【
+        code == 0xFF3B || // ［
+        code == 0x005B; // [
+    bool isParenClose(int code) =>
+        code == 0xFF09 || // ）
+        code == 0x0029 || // )
+        code == 0x3011 || // 】
+        code == 0xFF3D || // ］
+        code == 0x005D; // ]
+    bool isQuoteOpen(int code) => code == 0x300C || code == 0x300E; // 「 『
+    bool isQuoteClose(int code) => code == 0x300D || code == 0x300F; // 」 』
+
+    void flush() {
+      final String piece = current.toString().trim();
+      if (piece.isNotEmpty) result.add(piece);
+      current.clear();
+    }
+
+    for (final int rune in text.runes) {
       current.writeCharCode(rune);
-      if (isEnd(rune)) {
-        final String sentence = current.toString().trim();
-        current.clear();
-        if (sentence.isEmpty) continue;
-        if (result.isNotEmpty &&
-            sentence.runes.length < 6 &&
-            !sentence.startsWith('「')) {
-          result[result.length - 1] = result.last + sentence;
-        } else {
-          result.add(sentence);
-        }
+      if (isParenOpen(rune)) {
+        paren++;
+        continue;
       }
-    }
-    final String rest = current.toString().trim();
-    if (rest.isNotEmpty) {
-      if (result.isNotEmpty && rest.runes.length < 6) {
-        result[result.length - 1] = result.last + rest;
-      } else {
-        result.add(rest);
+      if (isParenClose(rune)) {
+        if (paren > 0) paren--;
+        continue;
       }
+      if (paren > 0) continue;
+      if (isQuoteOpen(rune)) {
+        quote++;
+        continue;
+      }
+      if (isQuoteClose(rune)) {
+        if (quote > 0) quote--;
+        continue;
+      }
+      // 对话整段作为一个语义单元，不在引号内部切
+      if (quote > 0) continue;
+      if (isEnd(rune) || isComma(rune)) flush();
     }
+    flush();
     return result;
   }
 }
