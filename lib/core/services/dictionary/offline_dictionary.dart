@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 31;
+  static const int seedVersion = 32;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -571,7 +571,7 @@ class OfflineDictionaryService extends ChangeNotifier {
 現場	现场	n
 一行	一行	n
 解決	解决	n
-返事	回覆	n
+返事	回复	n
 センター	中心	n
 今度	下次	n
 書面	文件	n
@@ -6964,7 +6964,7 @@ SF	科幻	n
 噤	噤	n
 噛み付	咬住	n
 嬢	小姐	n
-嫌	厌	na
+嫌	讨厌	na
 嬲	戏弄	n
 孕	怀	n
 掴	抓	n
@@ -12928,7 +12928,7 @@ SF	科幻	n
 何枚	几片	n
 聖獣	圣兽	n
 脇腹	侧腹	n
-心得	心得	n
+心得	明白	n
 頭目	头目	n
 鼻歌	哼歌	n
 役人	官员	n
@@ -17302,6 +17302,43 @@ SF	科幻	n
 帳面	账本	n
 行き先	目的地	n
 手すり	扶手	n
+礼儀正しい	有礼貌	a
+礼儀正しく	有礼貌	a
+礼儀正しかっ	有礼貌	a
+きもちいい	舒服	a
+きもちよかっ	舒服	a
+きもち	心情	n
+ごつごつ	粗糙	adv
+ごつごつし	粗糙	v5
+握りこぶし	拳头	n
+-合わない	不合适	a
+-合わなかっ	不合适	a
+貢ぎ物	贡品	n
+変わってない	没变	v5
+変わってなかっ	没变	a
+返す言葉	无言以对	n
+言い分	说法	n
+水の筋	水流	n
+間があった	停顿	v5
+間がある	停顿	v5
+心得た	明白	v5
+心得る	明白	v1
+囁ささやい	低声说	a
+明かり	灯光	n
+明かりつき	带灯	n
+家賃	房租	n
+あたりまえ	当然	na
+気がつい	察觉	v5
+気がついたら	回过神来	v5
+あくび	哈欠	n
+大げさ	夸张	na
+一番風呂	第一个澡	n
+日課	日常功课	n
+はぐれ	走散	v1
+言い伝え	传说	n
+かっこつけ	装酷	v1
+潜れん	潜不了	v5
+重み	重量	n
 ''';
 
   /// 首次加载词典与开关状态

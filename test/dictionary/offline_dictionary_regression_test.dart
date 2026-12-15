@@ -144,6 +144,22 @@ const List<RegressionCase> regressionCases = <RegressionCase>[
   RegressionCase('死ぬ覚悟で来た場所に、先客が鼻歌まじりで入っていたんだもの。', '先来的客人', '尖上', 'v39'),
   RegressionCase('ホルンは手すりを握りしめた。', '扶手', '号角', 'v39'),
   RegressionCase('『ぬくの湯の聖獣について』', '关于热水的圣兽', '圣兽关于', 'v39'),
+  RegressionCase('「心得た」', '明白', '心得', 'v40'),
+  RegressionCase('「礼儀正しい狼だったね」', '有礼貌', '正确礼仪', 'v40'),
+  RegressionCase('「きもちいい」', '舒服', '', 'v40'),
+  RegressionCase('水の筋を見に行く。', '水流', '水的筋', 'v40'),
+  RegressionCase('握りこぶしくらいの大きさで、皮がごつごつしている。', '粗糙', '皮着', 'v40'),
+  RegressionCase('「あんたに貢ぎ物を持ってきたのよ」', '贡品', '貢东西', 'v40'),
+  RegressionCase('頭の上で、チヨが囁ささやいた。', '低声说', '烤了', 'v40'),
+  RegressionCase('「明かり？」', '灯光', '明借', 'v40'),
+  RegressionCase('「ないよ。家賃はいらないからね」', '房租', '', 'v40'),
+  RegressionCase('「あたりまえでしょ」', '当然', '周围前', 'v40'),
+  RegressionCase('「返事は、まだか」', '回复', '回覆', 'v40'),
+  RegressionCase('そのころ主は湯の中であくびをしていた。', '哈欠', '', 'v40'),
+  RegressionCase('「大げさだなぁ」', '夸张', '', 'v40'),
+  RegressionCase('「気がついたら、ひとりだったよ」', '回过神来', '', 'v40'),
+  RegressionCase('僕は、返す言葉がなかった。', '无言以对', '归还的话语', 'v40'),
+  RegressionCase('「変わってないね」', '没变', '不改变', 'v40'),
 ];
 
 void main() {
@@ -173,7 +189,7 @@ void main() {
   });
 
   test('seedVersion 不得回退（当前 24 起）', () {
-    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(31));
+    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(32));
   });
 
   test('终稿护栏 _finalPolish 仍在生效（可能形＋否定）', () {

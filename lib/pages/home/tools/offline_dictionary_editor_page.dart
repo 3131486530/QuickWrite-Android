@@ -67,7 +67,21 @@ class _DictRow {
 enum _RowFilter { all, predicate, drop, blank, invalid }
 
 /// 词性分类维度：第三列词性归入大类，便于逐类核对与补词
-enum _PosFilter { all, noun, verb, adj, na, adv, other }
+enum _PosFilter {
+  all,
+  noun,
+  pn,
+  num,
+  verb,
+  sahen,
+  adj,
+  na,
+  adv,
+  conj,
+  prt,
+  intj,
+  other,
+}
 
 /// 离线词典编辑页
 ///
@@ -1160,119 +1174,6 @@ class _OfflineDictionaryEditorPageState
     );
   }
 
-  Future<void> _exportToClipboard() async {
-    final String text = _sourceMode ? _codeController.text : _composeText();
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('词表已复制到剪贴板')));
-  }
-
-  /// 原文重复的条目只保留最后一条，与解析时的覆盖规则一致
-  /// 词表质量体检与清洗：删掉会污染译文的坏条目，把没翻出来的条目打回待补。
-  ///
-  /// 坏条目有三类，都是实测会直接拉低译文质量的：
-  /// 1. 原文是纯假名却标成名词/形容词的语法碎片（んだ→的、のに→虽然），
-  ///    命中后会把助动词链拆碎，译文出现「说的什么的老爸」这种断句；
-  /// 2. 原文为空或无效行；
-  /// 3. 译文仍是日文假名（涌い→涌い），等于没翻译，留着只会拉低可读性。
-  Future<void> _healthClean() async {
-    final RegExp kanaOnly =
-        RegExp(r'^[\u3041-\u309f\u30a1-\u30ff\u30fc]+$');
-    final RegExp kanaAny = RegExp(r'[\u3041-\u309f]');
-    final List<_DictRow> next = <_DictRow>[];
-    final Set<String> seen = <String>{};
-    int junk = 0;
-    int blankCleared = 0;
-    int kanaCleared = 0;
-    int dup = 0;
-    for (final _DictRow row in _rows) {
-      final String src = row.source.trim();
-      if (!row.valid || src.isEmpty) {
-        junk++;
-        continue;
-      }
-      final bool solidPos = row.pos == 'n' || row.pos == 'a' || row.pos == 'na';
-      if (kanaOnly.hasMatch(src) && solidPos) {
-        junk++;
-        continue;
-      }
-      final String key = '${row.predicate ? '-' : ''}$src';
-      if (!seen.add(key)) {
-        dup++;
-        continue;
-      }
-      final String tgt = row.target.trim();
-      if (tgt.isEmpty || tgt == '~') {
-        if (tgt.isEmpty && !row.predicate && row.pos.isEmpty) {
-          blankCleared++;
-          continue;
-        }
-        next.add(row);
-        continue;
-      }
-      if (kanaAny.hasMatch(tgt.replaceAll(RegExp(r'[\u30a1-\u30ff]'), ''))) {
-        // 译文残留平假名说明没翻出来，清空打回「待补译文」筛选项
-        kanaCleared++;
-        next.add(_DictRow(
-          source: row.source,
-          target: '',
-          predicate: row.predicate,
-          pos: row.pos,
-        ));
-        continue;
-      }
-      next.add(row);
-    }
-    if (junk + blankCleared + kanaCleared + dup == 0) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('词表状态良好，没有可清理条目')));
-      return;
-    }
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: const Text('词表质量体检'),
-          content: Text('语法碎片/无效行 $junk 条\n'
-              '空占位 $blankCleared 条\n'
-              '译文仍是假名 $kanaCleared 条（清空后转入待补）\n'
-              '重复 $dup 条\n\n'
-              '确认后一起清理，词条数将从 ${_rows.length} 变成 ${next.length}。'),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('清理'),
-            ),
-          ],
-        );
-      },
-    );
-    if (confirmed != true) {
-      return;
-    }
-    _rows
-      ..clear()
-      ..addAll(next);
-    if (kanaCleared > 0) {
-      _filter = _RowFilter.blank;
-    }
-    _refresh();
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('已清理 ${junk + blankCleared + kanaCleared + dup} 条，'
-          '$kanaCleared 条转入待补译文'),
-    ));
-  }
-
   /// 把引擎累积的未收录缺口导出成待补模板（日文 + 空译文 + 预填词性），
   /// 直接粘回导入框就能继续补词。
   Future<void> _exportGaps() async {
@@ -1311,184 +1212,6 @@ class _OfflineDictionaryEditorPageState
     }
     ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('已复制 $count 条待补缺口到剪贴板（词性已预填）')));
-  }
-
-  Future<void> _dedupe() async {
-    final Map<String, int> lastIndex = <String, int>{};
-    for (int i = 0; i < _rows.length; i++) {
-      final _DictRow row = _rows[i];
-      if (!row.valid) {
-        continue;
-      }
-      lastIndex['${row.predicate ? '-' : ''}${row.source}'] = i;
-    }
-    int removeCount = 0;
-    for (int i = 0; i < _rows.length; i++) {
-      final _DictRow row = _rows[i];
-      if (!row.valid) {
-        continue;
-      }
-      final String key = '${row.predicate ? '-' : ''}${row.source}';
-      if (lastIndex[key] != i) {
-        removeCount++;
-      }
-    }
-    if (removeCount == 0) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('没有重复条目')));
-      return;
-    }
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: const Text('去重整理？'),
-          content: Text('将删除 $removeCount 条重复原文，保留后出现的那条。'),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('整理'),
-            ),
-          ],
-        );
-      },
-    );
-    if (confirmed != true) {
-      return;
-    }
-    final List<_DictRow> kept = <_DictRow>[];
-    for (int i = 0; i < _rows.length; i++) {
-      final _DictRow row = _rows[i];
-      if (!row.valid) {
-        kept.add(row);
-        continue;
-      }
-      final String key = '${row.predicate ? '-' : ''}${row.source}';
-      if (lastIndex[key] == i) {
-        kept.add(row);
-      }
-    }
-    _rows
-      ..clear()
-      ..addAll(kept);
-    _refresh();
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('已删除 $removeCount 条重复条目')));
-  }
-
-  /// 一次性清掉无法解析的行
-  Future<void> _removeInvalid() async {
-    int count = 0;
-    for (final _DictRow row in _rows) {
-      if (!row.valid) {
-        count++;
-      }
-    }
-    if (count == 0) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('没有格式异常的行')));
-      return;
-    }
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: const Text('删除异常行？'),
-          content: Text('将删除 $count 行无法解析的内容（缺少分隔符）。'),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('删除'),
-            ),
-          ],
-        );
-      },
-    );
-    if (confirmed != true) {
-      return;
-    }
-    _rows.removeWhere((_DictRow row) => !row.valid);
-    _refresh();
-  }
-
-  /// 按原文排序，方便人工核对
-  void _sortBySource() {
-    final List<_DictRow> validRows = _rows
-        .where((_DictRow row) => row.valid)
-        .toList();
-    final List<_DictRow> invalidRows = _rows
-        .where((_DictRow row) => !row.valid)
-        .toList();
-    validRows.sort((_DictRow a, _DictRow b) {
-      final int bySource = a.source.compareTo(b.source);
-      if (bySource != 0) {
-        return bySource;
-      }
-      if (a.predicate == b.predicate) {
-        return 0;
-      }
-      return a.predicate ? 1 : -1;
-    });
-    _rows
-      ..clear()
-      ..addAll(validRows)
-      ..addAll(invalidRows);
-    _refresh();
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('已按原文排序')));
-  }
-
-  Future<void> _restoreSeed() async {
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) {
-        return AlertDialog(
-          title: const Text('恢复内置词表？'),
-          content: const Text('当前词表会被内置词表覆盖，自定义条目无法找回。'),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('覆盖'),
-            ),
-          ],
-        );
-      },
-    );
-    if (confirmed != true) {
-      return;
-    }
-    final DictionaryParseResult result = await OfflineDictionaryService.instance
-        .restoreSeed();
-    if (!mounted) {
-      return;
-    }
-    final String text = OfflineDictionaryService.instance.rawText;
-    _loadFromText(text);
-    setState(() {
-      _syncSourceEditor(text);
-      _sourceMode = false;
-      _rebuildVisible();
-      _dirty = false;
-      _sourceStats = null;
-    });
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('已恢复内置词表，共 ${result.entryCount} 条')));
   }
 
   // ── 构建 ──────────────────────────────────────────────────────
@@ -1573,28 +1296,14 @@ class _OfflineDictionaryEditorPageState
             onSelected: (String value) {
               if (value == 'import') {
                 _importFromText();
-              } else if (value == 'export') {
-                _exportToClipboard();
               } else if (value == 'auto') {
                 _autoService();
               } else if (value == 'scan') {
                 _scanMissing();
               } else if (value == 'test') {
                 _openTranslateTest();
-              } else if (value == 'health') {
-                _healthClean();
               } else if (value == 'gaps') {
                 _exportGaps();
-              } else if (value == 'dedupe') {
-                _dedupe();
-              } else if (value == 'invalid') {
-                _removeInvalid();
-              } else if (value == 'sort') {
-                _sortBySource();
-              } else if (value == 'restore') {
-                _restoreSeed();
-              } else if (value == 'maint') {
-                _openMaintenanceMenu();
               }
             },
             itemBuilder: (BuildContext context) =>
@@ -1615,11 +1324,6 @@ class _OfflineDictionaryEditorPageState
                   PopupMenuItem<String>(
                     value: 'gaps',
                     child: Text('导出待补缺口…'),
-                  ),
-                  PopupMenuDivider(),
-                  PopupMenuItem<String>(
-                    value: 'maint',
-                    child: Text('维护工具…'),
                   ),
                 ],
           ),
@@ -1777,13 +1481,28 @@ class _OfflineDictionaryEditorPageState
                   const SizedBox(width: 8),
                   _posChip(_posLabel('名词', _PosFilter.noun), _PosFilter.noun),
                   const SizedBox(width: 8),
+                  _posChip(_posLabel('专有名词', _PosFilter.pn), _PosFilter.pn),
+                  const SizedBox(width: 8),
+                  _posChip(_posLabel('数词', _PosFilter.num), _PosFilter.num),
+                  const SizedBox(width: 8),
                   _posChip(_posLabel('动词', _PosFilter.verb), _PosFilter.verb),
+                  const SizedBox(width: 8),
+                  _posChip(
+                    _posLabel('动作名词', _PosFilter.sahen),
+                    _PosFilter.sahen,
+                  ),
                   const SizedBox(width: 8),
                   _posChip(_posLabel('形容词', _PosFilter.adj), _PosFilter.adj),
                   const SizedBox(width: 8),
                   _posChip(_posLabel('形容动词', _PosFilter.na), _PosFilter.na),
                   const SizedBox(width: 8),
                   _posChip(_posLabel('副词', _PosFilter.adv), _PosFilter.adv),
+                  const SizedBox(width: 8),
+                  _posChip(_posLabel('接续词', _PosFilter.conj), _PosFilter.conj),
+                  const SizedBox(width: 8),
+                  _posChip(_posLabel('助词', _PosFilter.prt), _PosFilter.prt),
+                  const SizedBox(width: 8),
+                  _posChip(_posLabel('感叹词', _PosFilter.intj), _PosFilter.intj),
                   const SizedBox(width: 8),
                   _posChip(_posLabel('其他', _PosFilter.other), _PosFilter.other),
                 ],
@@ -1882,14 +1601,19 @@ class _OfflineDictionaryEditorPageState
     }
     final String pos = row.pos;
     if (filter == _PosFilter.noun) {
-      return pos == 'n' || pos == 'pn' || pos == 'nl' || pos == 'num';
+      return pos == 'n' || pos == 'nl';
+    }
+    if (filter == _PosFilter.pn) {
+      return pos == 'pn';
+    }
+    if (filter == _PosFilter.num) {
+      return pos == 'num';
     }
     if (filter == _PosFilter.verb) {
-      return pos == 'v5' ||
-          pos == 'v1' ||
-          pos == 'vk' ||
-          pos == 'vs' ||
-          pos == 'aux';
+      return pos == 'v5' || pos == 'v1' || pos == 'vk';
+    }
+    if (filter == _PosFilter.sahen) {
+      return pos == 'vs';
     }
     if (filter == _PosFilter.adj) {
       return pos == 'a' || pos == 'adj';
@@ -1898,61 +1622,18 @@ class _OfflineDictionaryEditorPageState
       return pos == 'na';
     }
     if (filter == _PosFilter.adv) {
-      return pos == 'adv' || pos == 'prt' || pos == 'intj' || pos == 'conj';
+      return pos == 'adv';
+    }
+    if (filter == _PosFilter.conj) {
+      return pos == 'conj';
+    }
+    if (filter == _PosFilter.prt) {
+      return pos == 'prt' || pos == 'aux';
+    }
+    if (filter == _PosFilter.intj) {
+      return pos == 'intj';
     }
     return !_knownPos.contains(pos);
-  }
-
-  /// 只整理词表格式、与自动翻译无关的动作收进二级入口
-  Future<void> _openMaintenanceMenu() async {
-    final String? action = await showDialog<String>(
-      context: context,
-      builder: (BuildContext context) => SimpleDialog(
-        title: const Text('维护工具'),
-        children: <Widget>[
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(context).pop('health'),
-            child: const Text('词表质量体检…'),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(context).pop('dedupe'),
-            child: const Text('去重整理'),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(context).pop('sort'),
-            child: const Text('按原文排序'),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(context).pop('invalid'),
-            child: const Text('删除异常行'),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(context).pop('export'),
-            child: const Text('复制全部到剪贴板'),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(context).pop('restore'),
-            child: const Text('恢复内置词表'),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || action == null) {
-      return;
-    }
-    if (action == 'health') {
-      _healthClean();
-    } else if (action == 'dedupe') {
-      _dedupe();
-    } else if (action == 'sort') {
-      _sortBySource();
-    } else if (action == 'invalid') {
-      _removeInvalid();
-    } else if (action == 'export') {
-      _exportToClipboard();
-    } else if (action == 'restore') {
-      _restoreSeed();
-    }
   }
 
   Widget _buildSourceEditor() {
