@@ -19,6 +19,12 @@ class RegressionCase {
 }
 
 const List<RegressionCase> regressionCases = <RegressionCase>[
+  RegressionCase('鳥居の前で、担ぎ手たちが足を止める。', '抬轿人', '扛的手', 'v43'),
+  RegressionCase('浩一と同い年のスーパースターだ。', '同岁', '同年', 'v43'),
+  RegressionCase('それと共に、日の暮れが早くなってきているようだ。', '黄昏', '日暮被', 'v43'),
+  RegressionCase('もちろん、これだけで不適切な発言を完全に防げるわけではないため、配信の遅延や運営側の確認なども必要になる。', '运营', '运営', 'v43'),
+  RegressionCase('「以上で、社内限定の研修配信を終了します。', '直播', '分发的信', 'v43'),
+  RegressionCase('トーマスは拳を収めた。', '收起', '拳収', 'v43'),
   RegressionCase('猪は、鼻を鳴らした。そんなこと、と言われちゃった。', '被说', '那种事情，说了', 'v36'),
   RegressionCase('でも、前に言われたことを思い出した。歩き回っているのと、役に立っているのは別のことなんだって。', '走来走去', '旋转', 'v36'),
   RegressionCase('「いいね。かけ湯も、そこでできるよ」', '冲身热水', '施加', 'v36'),

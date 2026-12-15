@@ -738,22 +738,6 @@ class _OfflineDictionaryEditorPageState
               ],
             ),
           ),
-          PopupMenuButton<String>(
-            tooltip: '更多',
-            icon: const Icon(Icons.more_vert_rounded),
-            onSelected: (String value) {
-              if (value == 'auto') {
-                _autoService();
-              }
-            },
-            itemBuilder: (BuildContext context) =>
-                const <PopupMenuEntry<String>>[
-                  PopupMenuItem<String>(
-                    value: 'auto',
-                    child: Text('一键体检与自动补词'),
-                  ),
-                ],
-          ),
           FilledButton.tonalIcon(
             onPressed: _saving ? null : _save,
             icon: _saving
@@ -1233,113 +1217,6 @@ class _OfflineDictionaryEditorPageState
       child: Text(
         label,
         style: context.bodySmall?.copyWith(color: foreground, height: 1.2),
-      ),
-    );
-  }
-  Future<void> _autoService() async {
-    final OfflineDictionaryService engine = OfflineDictionaryService.instance;
-    final String text = _sourceMode ? _codeController.text : _composeText();
-    final Map<String, Object> report = engine.autoDiagnose(text);
-    final List<List<String>> gaps = engine.autoSuggestFromGaps(limit: 300);
-    final int entries = report['entries'] as int? ?? 0;
-    final int emptyTarget = report['emptyTarget'] as int? ?? 0;
-    final int kanaTarget = report['kanaTarget'] as int? ?? 0;
-    final int dupSource = report['dupSource'] as int? ?? 0;
-    final int missingPos = report['missingPos'] as int? ?? 0;
-    final String summary = '词条 $entries · 空译文 $emptyTarget · 译文仍是假名 $kanaTarget'
-        ' · 重复 $dupSource · 缺词性 $missingPos · 待补缺口 ${gaps.length}';
-    if (!mounted) {
-      return;
-    }
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('自动体检与补词'),
-        content: Text(
-          '$summary\n\n'
-          '确认后会：\n'
-          '1. 清掉空译文与译文仍为假名的坏条目；\n'
-          '2. 去掉重复词条；\n'
-          '3. 把待补缺口加入清单（词性已预填）并切到「待补译文」筛选。',
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('执行'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) {
-      return;
-    }
-    final String repaired = engine.autoRepairDictionary(text);
-    final List<_DictRow> next = <_DictRow>[];
-    for (final String rawLine in repaired.split('\n')) {
-      final String line = rawLine.replaceAll('\r', '').trimRight();
-      if (line.trim().isEmpty || line.trimLeft().startsWith('#')) {
-        continue;
-      }
-      final List<String> cells = line.split('\t');
-      if (cells.length < 2) {
-        continue;
-      }
-      String source = cells[0].trim();
-      bool predicate = false;
-      if (source.startsWith('-')) {
-        predicate = true;
-        source = source.substring(1).trim();
-      }
-      if (source.isEmpty) {
-        continue;
-      }
-      next.add(_DictRow(
-        source: source,
-        target: cells[1].trim(),
-        predicate: predicate,
-        pos: cells.length > 2 ? cells[2].trim() : '',
-      ));
-    }
-    final int repairedCount = _rows.length - next.length;
-    final Set<String> known = <String>{
-      for (final _DictRow row in next) row.source,
-    };
-    int added = 0;
-    for (final List<String> gap in gaps) {
-      if (gap.length < 3) {
-        continue;
-      }
-      final String source = gap[0];
-      if (source.isEmpty || known.contains(source)) {
-        continue;
-      }
-      known.add(source);
-      next.add(_DictRow(
-        source: source,
-        target: '',
-        predicate: false,
-        pos: gap[2],
-      ));
-      added++;
-    }
-    _rows
-      ..clear()
-      ..addAll(next);
-    _refresh();
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _filter = _RowFilter.blank;
-      _rebuildVisible();
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('体检完成：清理 $repairedCount 条，新增待补 $added 条'),
       ),
     );
   }
