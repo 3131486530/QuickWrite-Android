@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 29;
+  static const int seedVersion = 30;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -6022,7 +6022,7 @@ SF	科幻	n
 ずいぶ	相当	n
 ごくり	咕咚	n
 だめ	不行	na
-ドレス	多雷斯	n
+ドレス	连衣裙	n
 てそ	吧	n
 あふれ	溢出	n
 すべき	应该	n
@@ -16089,7 +16089,7 @@ SF	科幻	n
 ファーストキス	初吻	n
 シーチキン	金枪鱼罐头	n
 モブ	路人	n
-メダル	代币	n
+メダル	奖牌	n
 ザッ	唰	intj
 クッションフロア	软地板	n
 リク	里克	pn
@@ -17281,6 +17281,23 @@ SF	科幻	n
 -うろつい	徘徊	v5
 -うろつき	徘徊	v5
 かたまり	块	n
+トースト	吐司	n
+ミュート	静音	n
+トン	吨	n
+ソロ	单人	n
+ゼミ	研讨课	n
+ラボ	实验室	n
+ネギ	葱	n
+リス	松鼠	n
+タコ	章鱼	n
+ガチ	认真的	na
+ブルー	蓝色	n
+フォーマット	格式	n
+チャート	图表	n
+スレ	帖子	n
+ジャージ	运动服	n
+ベージュ	米色	n
+パール	珍珠	n
 ''';
 
   /// 首次加载词典与开关状态

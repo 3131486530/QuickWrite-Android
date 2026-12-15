@@ -66,6 +66,9 @@ class _DictRow {
 /// 条目列表筛选维度
 enum _RowFilter { all, predicate, drop, blank, invalid }
 
+/// 词性分类维度：第三列词性归入大类，便于逐类核对与补词
+enum _PosFilter { all, noun, verb, adj, na, adv, other }
+
 /// 离线词典编辑页
 ///
 /// 提供两种视图：
@@ -104,6 +107,32 @@ class _OfflineDictionaryEditorPageState
 
   String _query = '';
   _RowFilter _filter = _RowFilter.all;
+
+  /// 词性分类筛选
+  _PosFilter _posFilter = _PosFilter.all;
+
+  /// 词性分类计数缓存
+  Map<_PosFilter, int>? _posStats;
+
+  /// 已归类词性，用于「其他」分类判定
+  static const Set<String> _knownPos = <String>{
+    'n',
+    'pn',
+    'nl',
+    'num',
+    'v5',
+    'v1',
+    'vk',
+    'vs',
+    'aux',
+    'a',
+    'adj',
+    'na',
+    'adv',
+    'prt',
+    'intj',
+    'conj',
+  };
 
   /// 筛选后命中的行下标，查询或筛选变化时重算一次
   List<int> _visible = <int>[];
@@ -329,6 +358,9 @@ class _OfflineDictionaryEditorPageState
       if (!hitFilter) {
         continue;
       }
+      if (!_matchPos(row, _posFilter)) {
+        continue;
+      }
       if (query.isNotEmpty) {
         final bool hit =
             row.source.contains(query) ||
@@ -347,6 +379,7 @@ class _OfflineDictionaryEditorPageState
   void _refresh({bool dirty = true}) {
     setState(() {
       _rowsStats = null;
+      _posStats = null;
       _rebuildVisible();
       if (dirty) {
         _dirty = true;
@@ -1560,6 +1593,8 @@ class _OfflineDictionaryEditorPageState
                 _sortBySource();
               } else if (value == 'restore') {
                 _restoreSeed();
+              } else if (value == 'maint') {
+                _openMaintenanceMenu();
               }
             },
             itemBuilder: (BuildContext context) =>
@@ -1578,26 +1613,13 @@ class _OfflineDictionaryEditorPageState
                   ),
                   PopupMenuItem<String>(value: 'import', child: Text('导入词表…')),
                   PopupMenuItem<String>(
-                    value: 'export',
-                    child: Text('复制全部到剪贴板'),
-                  ),
-                  PopupMenuItem<String>(
                     value: 'gaps',
                     child: Text('导出待补缺口…'),
                   ),
                   PopupMenuDivider(),
                   PopupMenuItem<String>(
-                    value: 'health',
-                    child: Text('词表质量体检…'),
-                  ),
-                  PopupMenuDivider(),
-                  PopupMenuItem<String>(value: 'dedupe', child: Text('去重整理')),
-                  PopupMenuItem<String>(value: 'sort', child: Text('按原文排序')),
-                  PopupMenuItem<String>(value: 'invalid', child: Text('删除异常行')),
-                  PopupMenuDivider(),
-                  PopupMenuItem<String>(
-                    value: 'restore',
-                    child: Text('恢复内置词表'),
+                    value: 'maint',
+                    child: Text('维护工具…'),
                   ),
                 ],
           ),
@@ -1745,6 +1767,29 @@ class _OfflineDictionaryEditorPageState
               ),
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: <Widget>[
+                  _posChip('词性：全部', _PosFilter.all),
+                  const SizedBox(width: 8),
+                  _posChip(_posLabel('名词', _PosFilter.noun), _PosFilter.noun),
+                  const SizedBox(width: 8),
+                  _posChip(_posLabel('动词', _PosFilter.verb), _PosFilter.verb),
+                  const SizedBox(width: 8),
+                  _posChip(_posLabel('形容词', _PosFilter.adj), _PosFilter.adj),
+                  const SizedBox(width: 8),
+                  _posChip(_posLabel('形容动词', _PosFilter.na), _PosFilter.na),
+                  const SizedBox(width: 8),
+                  _posChip(_posLabel('副词', _PosFilter.adv), _PosFilter.adv),
+                  const SizedBox(width: 8),
+                  _posChip(_posLabel('其他', _PosFilter.other), _PosFilter.other),
+                ],
+              ),
+            ),
+          ),
         ],
       ],
     );
@@ -1784,6 +1829,130 @@ class _OfflineDictionaryEditorPageState
         });
       },
     );
+  }
+
+  /// 词性分类 chip，标签带该分类条数
+  Widget _posChip(String label, _PosFilter filter) {
+    return FilterChip(
+      label: Text(label),
+      selected: _posFilter == filter,
+      onSelected: (bool selected) {
+        setState(() {
+          _posFilter = selected ? filter : _PosFilter.all;
+          _rebuildVisible();
+        });
+      },
+    );
+  }
+
+  /// 分类标签：条数为 0 时只显示名称
+  String _posLabel(String name, _PosFilter filter) {
+    final int count = _posCounts()[filter] ?? 0;
+    return count > 0 ? '$name $count' : name;
+  }
+
+  /// 各词性分类条数，列表变化后重算一次
+  Map<_PosFilter, int> _posCounts() {
+    final Map<_PosFilter, int>? cached = _posStats;
+    if (cached != null) {
+      return cached;
+    }
+    final Map<_PosFilter, int> counts = <_PosFilter, int>{};
+    for (final _PosFilter filter in _PosFilter.values) {
+      counts[filter] = 0;
+    }
+    for (final _DictRow row in _rows) {
+      for (final _PosFilter filter in _PosFilter.values) {
+        if (_matchPos(row, filter)) {
+          counts[filter] = (counts[filter] ?? 0) + 1;
+        }
+      }
+    }
+    _posStats = counts;
+    return counts;
+  }
+
+  /// 判断条目是否命中词性分类
+  bool _matchPos(_DictRow row, _PosFilter filter) {
+    if (filter == _PosFilter.all) {
+      return true;
+    }
+    if (!row.valid) {
+      return false;
+    }
+    final String pos = row.pos;
+    if (filter == _PosFilter.noun) {
+      return pos == 'n' || pos == 'pn' || pos == 'nl' || pos == 'num';
+    }
+    if (filter == _PosFilter.verb) {
+      return pos == 'v5' ||
+          pos == 'v1' ||
+          pos == 'vk' ||
+          pos == 'vs' ||
+          pos == 'aux';
+    }
+    if (filter == _PosFilter.adj) {
+      return pos == 'a' || pos == 'adj';
+    }
+    if (filter == _PosFilter.na) {
+      return pos == 'na';
+    }
+    if (filter == _PosFilter.adv) {
+      return pos == 'adv' || pos == 'prt' || pos == 'intj' || pos == 'conj';
+    }
+    return !_knownPos.contains(pos);
+  }
+
+  /// 只整理词表格式、与自动翻译无关的动作收进二级入口
+  Future<void> _openMaintenanceMenu() async {
+    final String? action = await showDialog<String>(
+      context: context,
+      builder: (BuildContext context) => SimpleDialog(
+        title: const Text('维护工具'),
+        children: <Widget>[
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop('health'),
+            child: const Text('词表质量体检…'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop('dedupe'),
+            child: const Text('去重整理'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop('sort'),
+            child: const Text('按原文排序'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop('invalid'),
+            child: const Text('删除异常行'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop('export'),
+            child: const Text('复制全部到剪贴板'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop('restore'),
+            child: const Text('恢复内置词表'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || action == null) {
+      return;
+    }
+    if (action == 'health') {
+      _healthClean();
+    } else if (action == 'dedupe') {
+      _dedupe();
+    } else if (action == 'sort') {
+      _sortBySource();
+    } else if (action == 'invalid') {
+      _removeInvalid();
+    } else if (action == 'export') {
+      _exportToClipboard();
+    } else if (action == 'restore') {
+      _restoreSeed();
+    }
   }
 
   Widget _buildSourceEditor() {
