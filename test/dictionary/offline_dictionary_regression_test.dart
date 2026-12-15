@@ -160,6 +160,22 @@ const List<RegressionCase> regressionCases = <RegressionCase>[
   RegressionCase('「気がついたら、ひとりだったよ」', '回过神来', '', 'v40'),
   RegressionCase('僕は、返す言葉がなかった。', '无言以对', '归还的话语', 'v40'),
   RegressionCase('「変わってないね」', '没变', '不改变', 'v40'),
+  RegressionCase('湯の中がだんだん埋まっていく。', '被淹没', '热水里渐渐埋。', 'v41'),
+  RegressionCase('「3日3晩、雪を運ぶのか」', '三天三夜', '3日3晩', 'v41'),
+  RegressionCase('黄ばんだ頁ページを何枚もめくる。やがて、1か所で指が止まった。', '泛黄;书页', '页页面;黄砰', 'v41'),
+  RegressionCase('「人を癒やし、魔を鎮め、争いを好まぬ獣。古い書に、呼び名があったはずだ」', '不喜欢', '纷争好野兽', 'v41'),
+  RegressionCase('その写しは夜のうちに塔を出ていった。', '抄本', '那抄写', 'v41'),
+  RegressionCase('誰も、喋しゃべらない。湯気と雪だけが、ゆっくり動いていた。', '不说话', '做的喋', 'v41'),
+  RegressionCase('僕は、入口の岩の横に石を並べて囲いを作った。', '围栏', '石头囲', 'v41'),
+  RegressionCase('「眠れば、群れを狙われる」', '被盯上', '被瞄准', 'v41'),
+  RegressionCase('湯が毛の奥まで染みこんで、冷え切っていた体がほどけていった。目と鼻と耳だけを水面に出すと、ちょうど楽な姿勢になる。', '渗进', '都在染', 'v41'),
+  RegressionCase('後ろ足から、ゆっくり体を沈める。', '身体沉', '身体沈', 'v41'),
+  RegressionCase('ところが角狼は泥鼠の前で足を止めた。何か言葉を交わし、湯を浴び、最後には深く頭を垂れて去っていった。', '交换', '交我', 'v41'),
+  RegressionCase('母狐は、子どもの隣に体を沈めた。', '身体沉', '身体沈', 'v41'),
+  RegressionCase('僕はまだ岩の上で、狼の毛皮に埋まっていた。何もしていない。口を動かしただけなんだ。', '埋着', '着着;毛皮在', 'v41'),
+  RegressionCase('3頭まとめて、雪の山に突っこんだ。', '钻进', '雪的山突。', 'v41'),
+  RegressionCase('前足が、勝手に堰のほうへ向きかける。それを、湯の中でそっと引っこめた。', '收回', '悄悄引。', 'v41'),
+  RegressionCase('冬の熊は村では「穴持たず」と呼ぶ。出たら、戸を閉めて春まで山に入るなと言われていた。', '无穴熊', '穴持', 'v41'),
 ];
 
 void main() {
@@ -189,7 +205,7 @@ void main() {
   });
 
   test('seedVersion 不得回退（当前 24 起）', () {
-    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(32));
+    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(33));
   });
 
   test('终稿护栏 _finalPolish 仍在生效（可能形＋否定）', () {

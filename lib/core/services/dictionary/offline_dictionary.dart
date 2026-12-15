@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 32;
+  static const int seedVersion = 33;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -17339,6 +17339,39 @@ SF	科幻	n
 かっこつけ	装酷	v1
 潜れん	潜不了	v5
 重み	重量	n
+沈めた	沉	v1
+沈めて	沉	v1
+跳ね返った	弹回	v5
+跳ね返る	弹回	v5
+写し	抄本	n
+引っこめた	收回	v1
+引っこめる	收回	v1
+寄ってくる	靠近	v5
+寄ってきた	靠近	v5
+囲い	围栏	n
+埋まっていく	被淹没	v5
+埋まる	埋	v5
+突っこんだ	钻进	v5
+突っこむ	钻进	v5
+しゃべらない	不说话	v5
+好まぬ	不喜欢	v5
+黄ばんだ	泛黄	v5
+頁ページ	书页	n
+3日3晩	三天三夜	n
+穴持たず	无穴熊	n
+清めよ	洗净	v1
+閑話	闲话	n
+刷毛	刷子	n
+沈める	沉	v1
+染みこん	渗进	v5
+埋まっていた	埋着	v5
+染みこんで	渗进	v5
+狙われる	被盯上	v5
+交わし	交换	v5
+好まれる	喜欢	v5
+寄っていく	靠近	v5
+掘って	挖	v1
+日替わり湯	每日换汤	n
 ''';
 
   /// 首次加载词典与开关状态
