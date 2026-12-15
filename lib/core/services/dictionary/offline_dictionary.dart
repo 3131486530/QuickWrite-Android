@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 38;
+  static const int seedVersion = 39;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -245,6 +245,10 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 用户可以在此基础上增删，也可以整体清空换成自己的词表。
   static const String seedText = '''# 离线词典 内置词表 v37
 とにかく	总之	adv
+どのくらい	多久	adv
+どのぐらい	多久	adv
+どれくらい	多久	adv
+どういう	什么样的	adj
 私	我	pn
 僕	我	pn
 俺	我	pn
@@ -3402,8 +3406,8 @@ class OfflineDictionaryService extends ChangeNotifier {
 ではなく	而不是	n
 なんじゃない	吧	n
 んじゃない	吧	n
-んだけど	但	n
-んだが	但	n
+んだけど	但	conj
+んだが	但	conj
 のか？	？	n
 ファンタジー	奇幻	n
 ロマンス	恋爱	n
@@ -16563,7 +16567,7 @@ SF	科幻	n
 がない	~	n
 ではない	~	n
 んです	~	prt
-のか	~	n
+のか	~	prt
 カクヨム	カクヨム	n
 った	~	n
 ちゃ	~	n
@@ -18075,6 +18079,10 @@ SF	科幻	n
     String prevPredPos = '';
     for (int i = 0; i < toks.length; i++) {
       final _Tok t = toks[i];
+      // v48：…んだ／…のだ／…んです 位于从句末尾时只是说明语气，译出来的「的」
+      // 会让后面的宾语、补语无处落脚（何を言ってるんだ →「正说的什么」）。
+      // 连体位置不能丢：「藁で編んだ蓑」要靠它读成「稻草编的蓑衣」。
+      if (_moodTailSrcs.contains(t.source) && _isTailOnly(toks, i)) continue;
       // 时间形式名词当作普通词时也要带上谓词：のぼせる前に → 在上升之前
       if (_isTimeRelSrc(t.source)) {
         final String rel = t.target.isNotEmpty ? t.target : '之前';
@@ -18752,9 +18760,14 @@ SF	科幻	n
     if (_negMarks.any((String m) => eaten.contains(m) || window.contains(m))) {
       if (body.isNotEmpty && !_startsWithNegation(body)) body = '不是' + body;
     }
+    // v48：…んだ／…のだ 已从句末语气尾（_strongMarks）里剔除——它们是说明语气，
+    // 不是名词化，补「的」会把句末宾语堵回去（何を言ってるんだ →「正说的什么」）。
+    // 只留 だよ／だぞ 这类终助词，补「的」仍成立（来た順だよ → 来的顺序哦）。
     if (_strongMarks
         .any((String m) => eaten.contains(m) || window.contains(m))) {
-      if (body.isNotEmpty) body = body + '的';
+      if (body.isNotEmpty && _strongMarks.any((String m) => window.contains(m))) {
+        body = body + '的';
+      }
     }
     // 日语 SOV → 中文 SVO：单一谓词的子句把「を」宾语移到谓语之后，
     // 「手をかざす」读作「举起手」而不是「手举起」。形容词/名词谓语保持原位。
@@ -20464,8 +20477,26 @@ SF	科幻	n
   ];
 
   /// 强调语气：句尾窗口命中时补一个「的」
+  /// v48：句末说明语气的形式名词/语气尾，连体位置仍需保留「的」
+  static const Set<String> _moodTailSrcs = <String>{
+    'んだ', 'んだよ', 'んだね', 'んだな', 'んだわ', 'んです',
+    'のだ', 'のだよ', 'のです', 'のよ', 'のね'
+  };
+
+  /// 从句末尾：后面只剩标点或空译名
+  static bool _isTailOnly(List<_Tok> toks, int i) {
+    for (int k = i + 1; k < toks.length; k++) {
+      final _Tok x = toks[k];
+      if (x.kind == _tokChar) continue;
+      if (x.source.isEmpty && x.target.isEmpty) continue;
+      if (x.target == '~') continue;
+      return false;
+    }
+    return true;
+  }
+
   static const List<String> _strongMarks = <String>[
-    'んだ', 'のだ', 'んです', 'のです', 'だよ', 'だぞ',
+    'だよ', 'だぞ',
   ];
 
   /// 口语归一化，只用于判断语气，不改写原文
