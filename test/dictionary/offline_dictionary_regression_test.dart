@@ -1,0 +1,137 @@
+// 离线词典防回归测试：把 v19～v28 的历史修复项固化成可执行断言。
+//
+// 背景：v19/v22 的 `_fixPos` 在 v26 重构中静默消失，说明「只写报告」防不住覆盖。
+// 本文件与 regression_cases.tsv 同源，改引擎后只要有一条不绿，就是历史修复被破坏。
+// 修复项清单见同目录 regression_cases.tsv 的分段注释。
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:quick_write/core/services/dictionary/offline_dictionary.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// 一条断言：原文 / 必须出现 / 不得出现 / 来源版本
+class RegressionCase {
+  const RegressionCase(this.source, this.must, this.never, this.origin);
+
+  final String source;
+  final String must;
+  final String never;
+  final String origin;
+}
+
+const List<RegressionCase> regressionCases = <RegressionCase>[
+  RegressionCase('そして、長い長い息を吐いた。', '了', '很吐', 'v19'),
+  RegressionCase('今日はよく休んだ。', '', '很休息', 'v19'),
+  RegressionCase('転んだ拍子に、手をついた。', '', '很摔', 'v19'),
+  RegressionCase('昨日は雨だった。', '', '很雨', 'v19'),
+  RegressionCase('草の先には、白い霜がついていた。', '着', '关于在', 'v19'),
+  RegressionCase('彼は背中を向けている。', '', '背在', 'v19'),
+  RegressionCase('私には分からない。', '我', '关于在', 'v19'),
+  RegressionCase('ここでは泳げない。', '', '关于在', 'v19'),
+  RegressionCase('起き上がろうとして、また倒れた。', '想', '', 'v19'),
+  RegressionCase('岩亀までが動いた。', '连', '', 'v19'),
+  RegressionCase('思ったのは、それだけだ。', '', '吗', 'v19'),
+  RegressionCase('先生に褒められた。', '被', '', 'v19'),
+  RegressionCase('子供を泣かせた。', '让', '', 'v19'),
+  RegressionCase('なんだか、地面がやけに近いんだ。', '总觉得;近', '吗', 'v20'),
+  RegressionCase('森の主たちを手足のように使う。', '像', '地使用', 'v20'),
+  RegressionCase('「死ぬなんて、言わないでください」', '不要', '', 'v20'),
+  RegressionCase('ケーキを全部食べてしまった。', '了', '', 'v20'),
+  RegressionCase('溶けるだけだからね。', '', '吗', 'v20'),
+  RegressionCase('湯の量は、石ひとつで変えられる。', '凭', '关于', 'v21'),
+  RegressionCase('ここはどこだ。', '是', '', 'v21'),
+  RegressionCase('寒いかな。', '吧', '吗', 'v21'),
+  RegressionCase('目が回る。', '头晕', '', 'v21'),
+  RegressionCase('線路に上がって、空を見た。', '', '很上', 'v22'),
+  RegressionCase('彼は笑って、何も言わなかった。', '', '很笑', 'v22'),
+  RegressionCase('機械室の椅子で、少しだけ目を閉じた。', '上', '', 'v22'),
+  RegressionCase('これは難しい質問だなぁ。', '是', '', 'v22'),
+  RegressionCase('泥鼠が鼻で押して運び', '用鼻', '', 'v22'),
+  RegressionCase('どこだか分かって', '', '吗', 'v22'),
+  RegressionCase('猪は困った顔で、自分の体を見下ろした。', '带着', '在为难', 'v23'),
+  RegressionCase('所長は震える声で言った。', '用', '', 'v23'),
+  RegressionCase('長湯はしないで、のぼせる前に上がってね。', '在;之前', '', 'v23'),
+  RegressionCase('日なたは駄目だね。', '', '驮眼睛', 'v23'),
+  RegressionCase('いちばん浅い所でも溺れちゃう。', '最', '一砰', 'v24'),
+  RegressionCase('返事はなかった。', '没有', '', 'v24'),
+  RegressionCase('眠れていないんだ。', '不能睡', '正睡', 'v24'),
+  RegressionCase('「ばか」', '', '吗', 'v24'),
+  RegressionCase('行くなら、来年の春、帰りに寄ればいい。', '的话', '变成去', 'v24'),
+  RegressionCase('大聖堂でも、同じ話を聞いた。', '也', '但是', 'v24'),
+  RegressionCase('動かなかった。', '', '吗', 'v24'),
+  RegressionCase('もう頑張りません。', '不', '了', 'v25'),
+  RegressionCase('誰も立たなかった。', '没', '不站', 'v25'),
+  RegressionCase('熱いかぁ。', '吗', '', 'v25'),
+  RegressionCase('決まりだから。', '', '吗', 'v25'),
+  RegressionCase('兎は洗い場で足を流した。', '兔子', '', 'v25'),
+  RegressionCase('見張り台の上で見ていた。', '上', '去', 'v26'),
+  RegressionCase('走るな。', '别', '', 'v26'),
+  RegressionCase('また熊が丸くなった。', '又', '又熊', 'v26'),
+  RegressionCase('変わった生き物がいる。', '', '了', 'v26'),
+  RegressionCase('人には僕の言葉は通じないみたいだ。', '好像', '', 'v26'),
+  RegressionCase('来るはずがない。', '不', '', 'v26'),
+  RegressionCase('先生に褒められました。', '被', '', 'v27'),
+  RegressionCase('茶色い毛に覆われた短い前足', '覆盖', '', 'v27'),
+  RegressionCase('主人と人狼がおられます。', '', '被', 'v27'),
+  RegressionCase('今度こそ、伝わったみたいだ。', '好像', '想传', 'v27'),
+  RegressionCase('「ここの決まりはあんたが決めてるんでしょ」', '规定', '定下的唉', 'v27'),
+  RegressionCase('寒い。', '很冷', '', 'guard'),
+  RegressionCase('痛い。', '很痛', '', 'guard'),
+  RegressionCase('毎日、兄にいじめられている。', '被', '', 'guard'),
+  RegressionCase('これは何か。', '吗', '', 'guard'),
+  RegressionCase('雨が降ったら、行かない。', '的话', '', 'guard'),
+  RegressionCase('毎日、兄にいじめられている。', '被;欺负', '', 'v28'),
+  RegressionCase('眠れていないんだ。', '不能睡', '没在能', 'v28'),
+  RegressionCase('兄に笑われた。', '被', '', 'v28'),
+  RegressionCase('食べさせられた。', '让;被', '', 'v28'),
+  RegressionCase('財布を入れた。', '放', '被', 'v28g'),
+  RegressionCase('店が売れた。', '畅销', '被', 'v28g'),
+  RegressionCase('結構まずい事態である。', '不妙', '难吃', 'v29'),
+  RegressionCase('此畜生！！！', '混蛋', '畜生', 'v29'),
+  RegressionCase('これは問題である。', '这是问题', '问题是', 'v29'),
+  RegressionCase('こんな感じのルナティックさなので、お昼ご飯はないというわけだ。', '疯狂', 'ルナテ', 'v29'),
+  RegressionCase('くそ。', '可恶', '', 'v29'),
+  RegressionCase('全力で逃げる。', '用全力', '', 'v29g'),
+  RegressionCase('あの顔色はかなり疲れている顔である', '相当;颜色', '吐', 'v30'),
+  RegressionCase('彼はかなり怒っている', '相当;生气', '吐', 'v30'),
+  RegressionCase('昨日は本当にやばかった', '糟糕', '笨蛋', 'v30'),
+  RegressionCase('火入れをした竈の上で鍋を煮る。', '在点火的灶上煮锅', '煮点火的灶上;在点火的灶煮锅', 'v31'),
+  RegressionCase('茶色い毛に覆われた短い前足で地面を掘る。', '用被茶色的毛覆盖的短的前脚挖地面', '在被茶色的毛覆盖的短的前脚', 'v31'),
+  RegressionCase('妹が作った甘い菓子を全部食べた。', '妹妹做的甜的点心', '妹妹吃了做的甜的点心', 'v31'),
+  RegressionCase('壁に掛けられた古い絵を見上げた。', '在墙上挂', '仰望了被挂在墙上;被挂上的旧的画仰望', 'v31'),
+  RegressionCase('見張り台の上で見ていた。', '在瞭望台上', '在瞭望台正看着', 'v31'),
+];
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  final OfflineDictionaryService dictionary = OfflineDictionaryService.instance;
+
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await dictionary.ensureLoaded();
+  });
+
+  group('历史修复回归（v19～v28）', () {
+    for (final RegressionCase c in regressionCases) {
+      test('[${c.origin}] ${c.source}', () {
+        final String out = dictionary.translate(c.source);
+        for (final String token in c.must.split(';')) {
+          if (token.isEmpty) continue;
+          expect(out, contains(token), reason: '译文缺少「\$token」（来源 \${c.origin}）：\$out');
+        }
+        for (final String token in c.never.split(';')) {
+          if (token.isEmpty) continue;
+          expect(out, isNot(contains(token)), reason: '译文出现「\$token」（来源 \${c.origin}）：\$out');
+        }
+      });
+    }
+  });
+
+  test('seedVersion 不得回退（当前 24 起）', () {
+    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(24));
+  });
+
+  test('终稿护栏 _finalPolish 仍在生效（可能形＋否定）', () {
+    expect(dictionary.translate('眠れていないんだ。'), isNot(contains('没在能')));
+  });
+}
