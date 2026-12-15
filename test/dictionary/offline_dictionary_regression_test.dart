@@ -201,6 +201,14 @@ const List<RegressionCase> regressionCases = <RegressionCase>[
   RegressionCase('それから、いっせいに沢へ駆け出していった。', '一齐', '在，向溪流', 'v45'),
   RegressionCase('上着を脱いで椅子にかけた。', '挂上', '浇', 'v45'),
   RegressionCase('森を抜けると、岩に囲まれた窪地があった。', '有', '岩石有', 'v45'),
+  RegressionCase('泥鼠が満足そうに鳴く。', '叫', '响', 'v46'),
+  RegressionCase('いちばん年かさの老人が白いひげをなでた。', '抚摸', '变成的', 'v46'),
+  RegressionCase('聞き覚えがあったんだ。', '耳熟', '记住听', 'v46'),
+  RegressionCase('その音にそっくりだった。', '一模一样', '反复', 'v46'),
+  RegressionCase('今度こそ仕留めるために。', '了结', '收尾', 'v46'),
+  RegressionCase('風通しが悪く、人通りも少ないこの部屋は秘め事に丁度いい。', '行人往来', '好秘事情人', 'v46'),
+  RegressionCase('拳の応酬はどんどん速度を増す。', '交锋', '応酬', 'v46'),
+  RegressionCase('梓が指さしたポスターには、テレビでよく見かける芸能人が写っていた。', '映出', '写着', 'v46'),
 ];
 
 void main() {
@@ -230,17 +238,17 @@ void main() {
   });
 
   test('seedVersion 不得回退（当前 24 起）', () {
-    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(36));
+    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(37));
   });
 
   test('终稿护栏 _finalPolish 仍在生效（可能形＋否定）', () {
     expect(dictionary.translate('眠れていないんだ。'), isNot(contains('没在能')));
   });
 
-  test('内置词表条数不得回退（v45 起 16695 条）', () {
+  test('内置词表条数不得回退（v46 起 16740 条）', () {
     final DictionaryParseResult builtin =
         OfflineDictionaryService.parse(OfflineDictionaryService.seedText);
-    expect(builtin.entryCount, greaterThanOrEqualTo(16695));
+    expect(builtin.entryCount, greaterThanOrEqualTo(16740));
   });
 
   test('内置词表随版本升级，不会被旧落盘文本永久占位', () async {

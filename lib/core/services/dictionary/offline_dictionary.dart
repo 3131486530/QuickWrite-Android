@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 36;
+  static const int seedVersion = 37;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -243,7 +243,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 覆盖名词、动词、形容词、副词、外来语与助词；谓词条目以 - 前缀标记，
   /// 右值写 ~ 表示这个词中文里不需要，译文里直接删掉。
   /// 用户可以在此基础上增删，也可以整体清空换成自己的词表。
-  static const String seedText = '''# 离线词典 内置词表 v36
+  static const String seedText = '''# 离线词典 内置词表 v37
 私	我	pn
 僕	我	pn
 俺	我	pn
@@ -17503,6 +17503,47 @@ SF	科幻	n
 足止め	阻挡	n
 まばたきもしない	不眨眼	a
 -あった	有	v5
+返る	回	v5
+引っかかる/引っ掛かる	卡住	v5
+拭う	擦拭	v5
+小突く	轻戳	v5
+立ち塞がる	挡住	v5
+人通り	行人往来	n
+踊り場	楼梯平台	n
+聞き覚え	耳熟	n
+応酬	交锋	n
+大人びる	显得成熟	v1
+そっくり	一模一样	na
+なでる	抚摸	v1
+下ろす	放下	v5
+空ける	腾出	v1
+鳴く	叫	v5
+留める	留住	v1
+かぶる	戴	v5
+あふれる	溢出	v1
+とれる	能采到	v1
+鎮める	平息	v1
+交わす	交换	v5
+凝る	凝固	v5
+巨獣	巨兽	n
+肥料	肥料	n
+容器	容器	n
+骸骨	骸骨	n
+奈落	深渊	n
+墓石	墓碑	n
+惨め	凄惨	na
+周回	绕圈	n
+巨木	巨木	n
+祭り	祭典	n
+思想	思想	n
+祭る	祭祀	v5
+奉る	献上	v5
+裂く	撕裂	v5
+捧げる	献上	v1
+惚れる	倾心	v1
+写る	映出	v5
+剥き出す	露出	v5
+仕留める	了结	v1
 ''';
 
 
