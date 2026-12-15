@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 28;
+  static const int seedVersion = 29;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -17245,6 +17245,42 @@ SF	科幻	n
 食べられなくはない	也不是不能吃	v1
 食べられな	不能吃	v1
 言われなくても	就算不说	conj
+-つつい	戳	v5
+-つつか	戳	v5
+-つつこ	戳	v5
+-つつく	戳	v5
+つつき	戳	n
+-転がっ	滚	v5
+-転がら	滚	v5
+-転がり	滚	v5
+-転がる	滚	v5
+-転が	滚	v5
+-転がり出	滚出	v5
+-のぞい	露	v5
+-齧っ	啃	v5
+-齧ら	啃	v5
+-齧り	啃	v5
+-振り切れ	打满	v1
+-振り切れる	打满	v1
+-書きつけ	写下	v1
+-書きつける	写下	v1
+汲ん	舀	a
+ころころ	咕噜咕噜	adv
+うり坊	小野猪	n
+ころん	咕噜	adv
+はしゃぎ	欢闹	n
+-はしゃい	欢闹	v5
+-はしゃぐ	欢闹	v5
+ひとかたまり	一团	n
+-踏ま	踩	v5
+-踏ん	踩	v5
+-狩ら	狩猎	v5
+-すすっ	吸	v5
+-すすり	吸	v5
+-うろつく	徘徊	v5
+-うろつい	徘徊	v5
+-うろつき	徘徊	v5
+かたまり	块	n
 ''';
 
   /// 首次加载词典与开关状态
