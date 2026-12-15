@@ -93,11 +93,17 @@ class TranslationMemoryService extends ChangeNotifier {
   /// 用户导入的库放在应用根目录下的这个子目录
   static const String _dirName = 'translation_memory';
 
-  /// 库文件首行的格式标记
+  /// 旧版库文件首行的格式标记（gzip 压缩文本，每行以单个 Tab 分隔日文与中文）
   static const String _headerMark = '#QWTM1';
 
-  /// 库文件后缀
+  /// Markdown 库文件的标题标记（纯文本，句对放在表格里，可直接用文本编辑器改）
+  static const String _markdownMark = '# QWTM1';
+
+  /// 旧版库文件后缀
   static const String _suffix = '.qwtm';
+
+  /// Markdown 库文件后缀
+  static const String _markdownSuffix = '.md';
 
   /// 模糊命中的相似度下限
   ///
@@ -259,7 +265,10 @@ class TranslationMemoryService extends ChangeNotifier {
     final List<FileSystemEntity> items = dir.listSync();
     for (final FileSystemEntity entity in items) {
       if (entity is! File) continue;
-      if (!entity.path.endsWith(_suffix)) continue;
+      if (!entity.path.endsWith(_suffix) &&
+          !entity.path.endsWith(_markdownSuffix)) {
+        continue;
+      }
       try {
         _addBytes(await entity.readAsBytes(), external: true);
       } catch (error) {
@@ -268,50 +277,133 @@ class TranslationMemoryService extends ChangeNotifier {
     }
   }
 
-  /// 解析一个库文件并并入内存索引
-  bool _addBytes(Uint8List bytes, {required bool external}) {
-    final String text;
+  /// 解码库文件字节为文本
+  ///
+  /// 旧版库是 gzip 压缩文本，Markdown 库是纯文本，这里两种都接受。
+  String? _decodeLibraryText(Uint8List bytes) {
     try {
-      text = utf8.decode(gzip.decode(bytes));
+      return utf8.decode(gzip.decode(bytes));
     } catch (_) {
-      return false;
+      // 不是 gzip，按纯文本再试一次
     }
+    try {
+      return utf8.decode(bytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 解析库文件
+  ///
+  /// 返回 null 表示格式不认识。两种格式共用同一个页头（格式标记 + 一行 JSON 元数据），
+  /// 句对可以是每行一个 Tab 分隔，也可以是 Markdown 表格的两列。
+  _LibraryDoc? _parseLibrary(Uint8List bytes) {
+    final String? text = _decodeLibraryText(bytes);
+    if (text == null) return null;
     final List<String> lines = const LineSplitter().convert(text);
-    if (lines.isEmpty) return false;
-    if (lines.first.trim() != _headerMark) return false;
+
+    int cursor = 0;
+    while (cursor < lines.length && lines[cursor].trim().isEmpty) {
+      cursor++;
+    }
+    if (cursor >= lines.length) return null;
+    final String mark = lines[cursor].trim();
+    final bool markdown = mark == _markdownMark;
+    if (!markdown && mark != _headerMark) return null;
+    cursor++;
 
     Map<String, dynamic> header = <String, dynamic>{};
-    int start = 1;
-    for (int i = 1; i < lines.length && i < 3; i++) {
+    int start = cursor;
+    for (int i = cursor; i < lines.length && i < cursor + 12; i++) {
       final String line = lines[i].trim();
-      if (line.isEmpty) continue;
-      if (line.startsWith('{')) {
-        try {
-          final dynamic decoded = jsonDecode(line);
-          if (decoded is Map<String, dynamic>) header = decoded;
-        } catch (_) {
-          return false;
-        }
-        start = i + 1;
-        break;
+      if (!line.startsWith('{')) continue;
+      try {
+        final dynamic decoded = jsonDecode(line);
+        if (decoded is Map<String, dynamic>) header = decoded;
+      } catch (_) {
+        return null;
       }
+      start = i + 1;
+      break;
     }
 
+    final List<List<String>> pairs = <List<String>>[];
+    for (int i = start; i < lines.length; i++) {
+      final String line = lines[i];
+      final String trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      if (trimmed.startsWith('```')) continue;
+      if (trimmed.startsWith('#')) continue;
+      if (trimmed.startsWith('|')) {
+        final List<String> cells = _splitMarkdownRow(trimmed);
+        if (cells.length < 2) continue;
+        final String ja = cells[0].trim();
+        final String zh = cells[1].trim();
+        if (ja.isEmpty || zh.isEmpty) continue;
+        if (_isTableDivider(ja)) continue;
+        if (ja == '日文' && zh == '中文') continue;
+        pairs.add(<String>[ja, zh]);
+        continue;
+      }
+      final int tab = line.indexOf('\t');
+      if (tab <= 0 || tab >= line.length - 1) continue;
+      final String ja = line.substring(0, tab).trim();
+      final String zh = line.substring(tab + 1).trim();
+      if (ja.isEmpty || zh.isEmpty) continue;
+      pairs.add(<String>[ja, zh]);
+    }
+
+    return _LibraryDoc(header: header, pairs: pairs, markdown: markdown);
+  }
+
+  /// 按未转义的竖线切开 Markdown 表格行
+  List<String> _splitMarkdownRow(String row) {
+    String body = row;
+    if (body.startsWith('|')) body = body.substring(1);
+    if (body.endsWith('|')) body = body.substring(0, body.length - 1);
+    final List<String> cells = <String>[];
+    final StringBuffer buffer = StringBuffer();
+    for (int i = 0; i < body.length; i++) {
+      final String char = body[i];
+      if (char == '\\' && i + 1 < body.length && body[i + 1] == '|') {
+        buffer.write('|');
+        i++;
+        continue;
+      }
+      if (char == '|') {
+        cells.add(buffer.toString());
+        buffer.clear();
+        continue;
+      }
+      buffer.write(char);
+    }
+    cells.add(buffer.toString());
+    return cells;
+  }
+
+  /// 判断表格分隔行（|---|:--:|）
+  bool _isTableDivider(String text) {
+    if (text.isEmpty || !text.contains('-')) return false;
+    for (final int rune in text.runes) {
+      if (rune != 0x2D && rune != 0x3A && rune != 0x20) return false;
+    }
+    return true;
+  }
+
+  /// 解析一个库文件并并入内存索引
+  bool _addBytes(Uint8List bytes, {required bool external}) {
+    final _LibraryDoc? doc = _parseLibrary(bytes);
+    if (doc == null) return false;
+
+    final Map<String, dynamic> header = doc.header;
     final String id = (header['id'] as String?)?.trim().isNotEmpty == true
         ? (header['id'] as String).trim()
         : 'unknown';
     if (!_loadedIds.add(id)) return false;
 
     int count = 0;
-    for (int i = start; i < lines.length; i++) {
-      final String line = lines[i];
-      if (line.isEmpty) continue;
-      final int tab = line.indexOf('\t');
-      if (tab <= 0 || tab >= line.length - 1) continue;
-      final String ja = line.substring(0, tab);
-      final String zh = line.substring(tab + 1);
-      if (ja.trim().isEmpty || zh.trim().isEmpty) continue;
-      _entries.add(TmEntry(ja, zh));
+    for (final List<String> pair in doc.pairs) {
+      _entries.add(TmEntry(pair[0], pair[1]));
       count++;
     }
 
@@ -446,7 +538,8 @@ class TranslationMemoryService extends ChangeNotifier {
 
   /// 导入一个库文件
   ///
-  /// 先校验格式，通过后复制到应用目录并重新加载。返回错误说明，成功时返回 null。
+  /// 支持旧版 `.qwtm`（gzip 压缩文本）与 Markdown `.md`（表格承载句对）两种格式。
+  /// 校验通过后连同原格式复制到应用目录并重新加载。返回错误说明，成功时返回 null。
   Future<String?> importFile(String path) async {
     final File source = File(path);
     if (!await source.exists()) return '文件不存在';
@@ -457,31 +550,23 @@ class TranslationMemoryService extends ChangeNotifier {
       return '读取失败：$error';
     }
 
-    Map<String, dynamic> header = <String, dynamic>{};
-    try {
-      final List<String> lines =
-          const LineSplitter().convert(utf8.decode(gzip.decode(bytes)));
-      if (lines.isEmpty || lines.first.trim() != _headerMark) {
-        return '不是检索库文件（缺格式标记）';
-      }
-      for (int i = 1; i < lines.length && i < 3; i++) {
-        final String line = lines[i].trim();
-        if (line.startsWith('{')) {
-          final dynamic decoded = jsonDecode(line);
-          if (decoded is Map<String, dynamic>) header = decoded;
-          break;
-        }
-      }
-    } catch (error) {
-      return '解析失败：$error';
-    }
-
-    final String id = (header['id'] as String?)?.trim() ?? '';
+    final _LibraryDoc? doc = _parseLibrary(bytes);
+    if (doc == null) return '不是检索库文件（缺格式标记）';
+    final String id = (doc.header['id'] as String?)?.trim() ?? '';
     if (id.isEmpty) return '库文件缺少作品标识';
+    if (doc.pairs.isEmpty) return '库文件里没有可用的句对';
 
     final Directory dir = _externalDir();
     if (!dir.existsSync()) dir.createSync(recursive: true);
-    final File target = File('${dir.path}/$id$_suffix');
+
+    // 同一本库可能以另一种后缀存在，先清掉，避免 id 重复被静默跳过
+    for (final String suffix in <String>[_suffix, _markdownSuffix]) {
+      final File stale = File('${dir.path}/$id$suffix');
+      if (await stale.exists()) await stale.delete();
+    }
+
+    final String suffix = doc.markdown ? _markdownSuffix : _suffix;
+    final File target = File('${dir.path}/$id$suffix');
     try {
       await target.writeAsBytes(bytes, flush: true);
     } catch (error) {
@@ -493,10 +578,13 @@ class TranslationMemoryService extends ChangeNotifier {
 
   /// 删除一本导入的库
   Future<void> removeBook(String id) async {
-    final File file = File('${_externalDir().path}/$id$_suffix');
-    if (await file.exists()) await file.delete();
+    for (final String suffix in <String>[_suffix, _markdownSuffix]) {
+      final File file = File('${_externalDir().path}/$id$suffix');
+      if (await file.exists()) await file.delete();
+    }
     await reload();
   }
+
 
   Directory _externalDir() {
     final String root = AppPaths.instance.appRootPath;
@@ -567,4 +655,23 @@ class TranslationMemoryService extends ChangeNotifier {
     }
     return result;
   }
+}
+
+
+/// 一次解析出来的库内容
+class _LibraryDoc {
+  _LibraryDoc({
+    required this.header,
+    required this.pairs,
+    required this.markdown,
+  });
+
+  /// 元数据（id/title/author/url/episodes/pairs 及中文标题等）
+  final Map<String, dynamic> header;
+
+  /// 句对，每项为 [日文, 中文]
+  final List<List<String>> pairs;
+
+  /// 是否来自 Markdown 格式
+  final bool markdown;
 }
