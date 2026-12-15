@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/models/kakuyomu_models.dart';
-import 'package:quick_write/core/services/dictionary/offline_dictionary.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_progress.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
@@ -96,16 +95,14 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
           title: kakuTranslate(episode.title),
           loadContent: () async {
             await _saveProgress(detail.id, episode, episodeIndex);
-            // 离线词典开关打开时，正文取出后先按词表替换为中文；
-            // 首次调用会顺带加载词表，避免刚装好应用时读到未翻译的原文
-            final OfflineDictionaryService dictionary =
-                OfflineDictionaryService.instance;
-            await dictionary.ensureLoaded();
+            // 先加载检索库与词表：正文段落优先用库里已译好的句子，
+            // 没有命中的段落再交给离线词典逐词替换
+            await warmUpKakuyomuDictionary();
             final String text = await KakuyomuApi.instance.fetchEpisodeText(
               workId: detail.id,
               episodeId: episode.id,
             );
-            return dictionary.translate(text);
+            return _translateBody(text);
           },
         ),
       );
@@ -116,6 +113,21 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
       chapters: chapters,
       initialChapterIndex: index,
     );
+  }
+
+  /// 正文逐段翻译
+  ///
+  /// 每段先查本地检索库，命中就用库里已经译好的中文；
+  /// 没命中的段落再交给离线词典逐词替换，保证不会有日文残留。
+  String _translateBody(String text) {
+    final List<String> lines = text.split(RegExp(r'\n+'));
+    final List<String> translated = <String>[];
+    for (final String line in lines) {
+      final String trimmed = line.trim();
+      if (trimmed.isEmpty) continue;
+      translated.add(kakuTranslate(trimmed));
+    }
+    return translated.join('\n\n');
   }
 
   /// 记一次阅读进度，失败只当没记

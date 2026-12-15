@@ -52,9 +52,17 @@ class ToolsPage extends StatelessWidget {
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
           context,
+          icon: HomePageEnum.translationMemory.icon,
+          title: HomePageEnum.translationMemory.title,
+          subtitle: '读过的作品整本存成日文句对库，日文翻译先在这里检索已译好的句子',
+          onTap: () => homeState.setPage(HomePageEnum.translationMemory),
+        ),
+        const SizedBox(height: _itemSpacing),
+        _buildToolTile(
+          context,
           icon: HomePageEnum.dictionary.icon,
           title: HomePageEnum.dictionary.title,
-          subtitle: '本地日文词表，把カクヨム正文替换成中文',
+          subtitle: '兜底通道：库里没有的句子按本地词表逐词替换',
           onTap: () => homeState.setPage(HomePageEnum.dictionary),
         ),
         const SizedBox(height: _itemSpacing),

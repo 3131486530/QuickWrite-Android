@@ -1,0 +1,569 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:quick_write/core/services/app_paths.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// 本地检索翻译库里的一条句对：日文原句 → 中文译文
+class TmEntry {
+  const TmEntry(this.ja, this.zh);
+
+  /// 日文原句（入库时的原文，仅用于展示）
+  final String ja;
+
+  /// 人工校对过的中文译文
+  final String zh;
+}
+
+/// 库里的一本作品
+class TmBook {
+  const TmBook({
+    required this.id,
+    required this.title,
+    required this.author,
+    required this.url,
+    required this.entryCount,
+    required this.bytes,
+    required this.external,
+  });
+
+  /// 作品标识，同时作为库文件名
+  final String id;
+
+  /// 作品标题
+  final String title;
+
+  /// 作者
+  final String author;
+
+  /// 作品地址
+  final String url;
+
+  /// 句对数
+  final int entryCount;
+
+  /// 库文件字节数
+  final int bytes;
+
+  /// 是否为用户导入的库（导入的可以删除，内置的不能删）
+  final bool external;
+}
+
+/// 一次检索结果
+class TmHit {
+  const TmHit({required this.zh, required this.score, required this.exact});
+
+  /// 命中的中文译文
+  final String zh;
+
+  /// 相似度，精确命中为 1.0
+  final double score;
+
+  /// 是否为归一化后完全一致的精确命中
+  final bool exact;
+}
+
+/// 本地检索翻译库
+///
+/// 每读完一本 カクヨム 作品，就把整本的日文原句与校对过的中文译文存进句对库。
+/// 翻译时先在这个库里检索最相似的日文句：命中就直接给出已经译好的中文，
+/// 未命中才退回离线词典逐词替换。库只存文本，不需要算力、不需要训练，
+/// 加一本作品立刻生效，每本约 1~3MB。
+class TranslationMemoryService extends ChangeNotifier {
+  TranslationMemoryService._();
+
+  /// 全局单例
+  static final TranslationMemoryService instance =
+      TranslationMemoryService._();
+
+  /// 是否启用检索库的存储键
+  static const String _enabledKey = 'tm.enabled';
+
+  /// 检索次数与命中次数的存储键
+  static const String _requestsKey = 'tm.requests';
+  static const String _hitsKey = 'tm.hits';
+
+  /// 内置库的清单文件
+  static const String _assetManifestPath = 'assets/tm/manifest.json';
+
+  /// 用户导入的库放在应用根目录下的这个子目录
+  static const String _dirName = 'translation_memory';
+
+  /// 库文件首行的格式标记
+  static const String _headerMark = '#QWTM1';
+
+  /// 库文件后缀
+  static const String _suffix = '.qwtm';
+
+  /// 模糊命中的相似度下限
+  ///
+  /// 低于这个分数说明句子结构已经不同，宁可退回离线词典也不要给错译文。
+  static const double _fuzzyThreshold = 0.62;
+
+  /// 单一二元组最多允许挂多少条句对参与打分
+  ///
+  /// 高频二元组（「の」「て」这类）挂的句子太多，扫全量既慢又没有区分度，直接跳过。
+  static const int _maxPostingScan = 4000;
+
+  /// 模糊检索要求的最小句长（归一化后的字符数）
+  ///
+  /// 太短的句子二元组太少，相似度容易虚高，只接受精确命中。
+  static const int _minFuzzyLength = 6;
+
+  bool _enabled = true;
+  bool _loaded = false;
+  bool _loading = false;
+  Future<void>? _loadingFuture;
+
+  final List<TmBook> _books = <TmBook>[];
+  final List<TmEntry> _entries = <TmEntry>[];
+
+  /// 归一化日文句 → 句对下标
+  final Map<String, int> _exact = <String, int>{};
+
+  /// 二元组 → 句对下标列表
+  final Map<String, List<int>> _posting = <String, List<int>>{};
+
+  final Set<String> _loadedIds = <String>{};
+
+  int _bytes = 0;
+  int _requestCount = 0;
+  int _hitCount = 0;
+
+  /// 是否启用检索库
+  bool get enabled => _enabled;
+
+  /// 是否已完成首次加载
+  bool get isLoaded => _loaded;
+
+  /// 是否正在加载
+  bool get isLoading => _loading;
+
+  /// 库里是否还没有任何句对
+  bool get isEmpty => _entries.isEmpty;
+
+  /// 作品列表，可删除的排在前面
+  List<TmBook> get books => List<TmBook>.unmodifiable(_books);
+
+  /// 句对总数
+  int get entryCount => _entries.length;
+
+  /// 库占用的字节数
+  int get totalBytes => _bytes;
+
+  /// 累计检索次数
+  int get requestCount => _requestCount;
+
+  /// 累计命中次数
+  int get hitCount => _hitCount;
+
+  /// 累计命中率
+  double get hitRate => _requestCount == 0 ? 0 : _hitCount / _requestCount;
+
+  /// 是否启用检索库
+  Future<void> setEnabled(bool value) async {
+    if (_enabled == value) return;
+    _enabled = value;
+    notifyListeners();
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_enabledKey, value);
+  }
+
+  /// 重置命中统计
+  Future<void> resetStats() async {
+    _requestCount = 0;
+    _hitCount = 0;
+    notifyListeners();
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_requestsKey);
+    await prefs.remove(_hitsKey);
+  }
+
+  /// 加载检索库
+  ///
+  /// 只加载一次；并发调用共用同一个 Future，避免重复读取。
+  Future<void> ensureLoaded() {
+    if (_loaded) return Future<void>.value();
+    final Future<void>? running = _loadingFuture;
+    if (running != null) return running;
+    final Future<void> future = _load();
+    _loadingFuture = future;
+    return future;
+  }
+
+  Future<void> _load() async {
+    _loading = true;
+    notifyListeners();
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      _enabled = prefs.getBool(_enabledKey) ?? true;
+      _requestCount = prefs.getInt(_requestsKey) ?? 0;
+      _hitCount = prefs.getInt(_hitsKey) ?? 0;
+      await _loadAssets();
+      await _loadExternal();
+      _rebuildIndex();
+      _loaded = true;
+    } catch (error, stack) {
+      debugPrint('本地检索翻译库加载失败: $error\n$stack');
+    } finally {
+      _loading = false;
+      _loadingFuture = null;
+      notifyListeners();
+    }
+  }
+
+  /// 重新加载（导入或删除库之后调用）
+  Future<void> reload() async {
+    _loaded = false;
+    _loadingFuture = null;
+    _books.clear();
+    _entries.clear();
+    _exact.clear();
+    _posting.clear();
+    _loadedIds.clear();
+    _bytes = 0;
+    await ensureLoaded();
+  }
+
+  /// 读取内置库
+  Future<void> _loadAssets() async {
+    String manifest = '';
+    try {
+      manifest = await rootBundle.loadString(_assetManifestPath);
+    } catch (_) {
+      return;
+    }
+    final dynamic decoded = jsonDecode(manifest);
+    if (decoded is! Map) return;
+    final dynamic files = decoded['files'];
+    if (files is! List) return;
+    for (final dynamic item in files) {
+      if (item is! String || item.isEmpty) continue;
+      try {
+        final ByteData data = await rootBundle.load('assets/tm/$item');
+        _addBytes(data.buffer.asUint8List(), external: false);
+      } catch (error) {
+        debugPrint('内置检索库 $item 读取失败: $error');
+      }
+    }
+  }
+
+  /// 读取用户导入的库
+  Future<void> _loadExternal() async {
+    final Directory dir = _externalDir();
+    if (!dir.existsSync()) return;
+    final List<FileSystemEntity> items = dir.listSync();
+    for (final FileSystemEntity entity in items) {
+      if (entity is! File) continue;
+      if (!entity.path.endsWith(_suffix)) continue;
+      try {
+        _addBytes(await entity.readAsBytes(), external: true);
+      } catch (error) {
+        debugPrint('导入检索库 ${entity.path} 读取失败: $error');
+      }
+    }
+  }
+
+  /// 解析一个库文件并并入内存索引
+  bool _addBytes(Uint8List bytes, {required bool external}) {
+    final String text;
+    try {
+      text = utf8.decode(gzip.decode(bytes));
+    } catch (_) {
+      return false;
+    }
+    final List<String> lines = const LineSplitter().convert(text);
+    if (lines.isEmpty) return false;
+    if (lines.first.trim() != _headerMark) return false;
+
+    Map<String, dynamic> header = <String, dynamic>{};
+    int start = 1;
+    for (int i = 1; i < lines.length && i < 3; i++) {
+      final String line = lines[i].trim();
+      if (line.isEmpty) continue;
+      if (line.startsWith('{')) {
+        try {
+          final dynamic decoded = jsonDecode(line);
+          if (decoded is Map<String, dynamic>) header = decoded;
+        } catch (_) {
+          return false;
+        }
+        start = i + 1;
+        break;
+      }
+    }
+
+    final String id = (header['id'] as String?)?.trim().isNotEmpty == true
+        ? (header['id'] as String).trim()
+        : 'unknown';
+    if (!_loadedIds.add(id)) return false;
+
+    int count = 0;
+    for (int i = start; i < lines.length; i++) {
+      final String line = lines[i];
+      if (line.isEmpty) continue;
+      final int tab = line.indexOf('\t');
+      if (tab <= 0 || tab >= line.length - 1) continue;
+      final String ja = line.substring(0, tab);
+      final String zh = line.substring(tab + 1);
+      if (ja.trim().isEmpty || zh.trim().isEmpty) continue;
+      _entries.add(TmEntry(ja, zh));
+      count++;
+    }
+
+    _books.add(TmBook(
+      id: id,
+      title: (header['title'] as String?)?.trim() ?? id,
+      author: (header['author'] as String?)?.trim() ?? '',
+      url: (header['url'] as String?)?.trim() ?? '',
+      entryCount: count,
+      bytes: bytes.length,
+      external: external,
+    ));
+    _bytes += bytes.length;
+    return true;
+  }
+
+  /// 重建精确表与二元组倒排
+  void _rebuildIndex() {
+    _exact.clear();
+    _posting.clear();
+    for (int i = 0; i < _entries.length; i++) {
+      final String key = _normalize(_entries[i].ja);
+      if (key.isEmpty) continue;
+      _exact[key] = i;
+      for (final String gram in _bigrams(key)) {
+        _posting.putIfAbsent(gram, () => <int>[]).add(i);
+      }
+    }
+  }
+
+  /// 检索一个句子
+  ///
+  /// 先做归一化精确匹配，再退回二元组相似度。都不命中返回 null，
+  /// 由调用方决定退回离线词典。
+  TmHit? lookupSentence(String text) {
+    if (!_enabled || _entries.isEmpty) return null;
+    final String key = _normalize(text);
+    if (key.isEmpty) return null;
+
+    final int? exactIndex = _exact[key];
+    if (exactIndex != null) {
+      return TmHit(zh: _entries[exactIndex].zh, score: 1, exact: true);
+    }
+    if (key.runes.length < _minFuzzyLength) return null;
+
+    final List<String> grams = _bigrams(key);
+    if (grams.isEmpty) return null;
+
+    final Map<int, int> common = <int, int>{};
+    for (final String gram in grams) {
+      final List<int>? posted = _posting[gram];
+      if (posted == null || posted.length > _maxPostingScan) continue;
+      for (final int index in posted) {
+        common[index] = (common[index] ?? 0) + 1;
+      }
+    }
+    if (common.isEmpty) return null;
+
+    int bestIndex = -1;
+    double best = 0;
+    common.forEach((int index, int shared) {
+      final String candidate = _normalize(_entries[index].ja);
+      if (candidate.isEmpty) return;
+      final int candidateGrams = _bigrams(candidate).length;
+      if (candidateGrams == 0) return;
+      final double dice = 2 * shared / (grams.length + candidateGrams);
+      if (dice > best) {
+        best = dice;
+        bestIndex = index;
+      }
+    });
+    if (bestIndex < 0 || best < _fuzzyThreshold) return null;
+    return TmHit(zh: _entries[bestIndex].zh, score: best, exact: false);
+  }
+
+  /// 翻译一段日文
+  ///
+  /// 先拿整段去库里查：整本入库的段落就是按原段落存的，整段命中时直接给出
+  /// 那一整段译文，语境和断句都是最完整的。
+  /// 整段没命中再按句切开逐句检索，全部句子都命中才拼成一整段；
+  /// 只要有一句没命中就返回 null，交回离线词典，避免半段译文拼出读不懂的句子。
+  String? translateParagraph(String text) {
+    if (!_enabled || _entries.isEmpty) return null;
+    final String trimmed = text.trim();
+    if (trimmed.isEmpty) return null;
+
+    final TmHit? whole = lookupSentence(trimmed);
+    if (whole != null && whole.exact) {
+      _countRequest(true);
+      return whole.zh;
+    }
+
+    final List<String> sentences = _splitSentences(trimmed);
+    if (sentences.isEmpty) {
+      _countRequest(false);
+      return null;
+    }
+
+    final StringBuffer buffer = StringBuffer();
+    for (final String sentence in sentences) {
+      final TmHit? hit = lookupSentence(sentence);
+      if (hit == null) {
+        // 逐句拼不出来时，整段高度相似也可以直接用
+        if (whole != null && whole.score >= 0.9) {
+          _countRequest(true);
+          return whole.zh;
+        }
+        _countRequest(false);
+        return null;
+      }
+      buffer.write(hit.zh);
+    }
+    _countRequest(true);
+    return buffer.toString();
+  }
+
+  /// 记一次检索
+  ///
+  /// 翻译在 build 过程中被调用，这里不能 notifyListeners，
+  /// 否则会在构建期触发重建报错；统计数据由页面读取时刷新。
+  void _countRequest(bool hit) {
+    _requestCount++;
+    if (hit) _hitCount++;
+  }
+
+  /// 把统计写回本地
+  Future<void> persistStats() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_requestsKey, _requestCount);
+    await prefs.setInt(_hitsKey, _hitCount);
+  }
+
+  /// 导入一个库文件
+  ///
+  /// 先校验格式，通过后复制到应用目录并重新加载。返回错误说明，成功时返回 null。
+  Future<String?> importFile(String path) async {
+    final File source = File(path);
+    if (!await source.exists()) return '文件不存在';
+    final Uint8List bytes;
+    try {
+      bytes = await source.readAsBytes();
+    } catch (error) {
+      return '读取失败：$error';
+    }
+
+    Map<String, dynamic> header = <String, dynamic>{};
+    try {
+      final List<String> lines =
+          const LineSplitter().convert(utf8.decode(gzip.decode(bytes)));
+      if (lines.isEmpty || lines.first.trim() != _headerMark) {
+        return '不是检索库文件（缺格式标记）';
+      }
+      for (int i = 1; i < lines.length && i < 3; i++) {
+        final String line = lines[i].trim();
+        if (line.startsWith('{')) {
+          final dynamic decoded = jsonDecode(line);
+          if (decoded is Map<String, dynamic>) header = decoded;
+          break;
+        }
+      }
+    } catch (error) {
+      return '解析失败：$error';
+    }
+
+    final String id = (header['id'] as String?)?.trim() ?? '';
+    if (id.isEmpty) return '库文件缺少作品标识';
+
+    final Directory dir = _externalDir();
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    final File target = File('${dir.path}/$id$_suffix');
+    try {
+      await target.writeAsBytes(bytes, flush: true);
+    } catch (error) {
+      return '写入失败：$error';
+    }
+    await reload();
+    return null;
+  }
+
+  /// 删除一本导入的库
+  Future<void> removeBook(String id) async {
+    final File file = File('${_externalDir().path}/$id$_suffix');
+    if (await file.exists()) await file.delete();
+    await reload();
+  }
+
+  Directory _externalDir() {
+    final String root = AppPaths.instance.appRootPath;
+    return Directory('$root${Platform.pathSeparator}$_dirName');
+  }
+
+  /// 归一化：全角转半角、去空白、去标点，只留下比对用的字
+  String _normalize(String text) {
+    final StringBuffer buffer = StringBuffer();
+    for (final int rune in text.runes) {
+      int code = rune;
+      if (code >= 0xFF01 && code <= 0xFF5E) code -= 0xFEE0;
+      if (code == 0x3000) code = 0x20;
+      buffer.writeCharCode(code);
+    }
+    String normalized = buffer.toString().toLowerCase();
+    normalized = normalized.replaceAll(
+      RegExp(r'[\s、。，,．.！!？?「」『』（）()【】…‥・：:；;〜~—―\-]'),
+      '',
+    );
+    return normalized;
+  }
+
+  /// 归一化字符串的相邻二元组
+  List<String> _bigrams(String key) {
+    final List<int> runes = key.runes.toList();
+    if (runes.length < 2) return const <String>[];
+    final List<String> grams = <String>[];
+    for (int i = 0; i < runes.length - 1; i++) {
+      grams.add(String.fromCharCodes(<int>[runes[i], runes[i + 1]]));
+    }
+    return grams;
+  }
+
+  /// 按句末标点切句，过短的片段并回前一句
+  List<String> _splitSentences(String text) {
+    final List<String> result = <String>[];
+    final StringBuffer current = StringBuffer();
+    final List<int> runes = text.runes.toList();
+    bool isEnd(int code) =>
+        code == 0x3002 || // 。
+        code == 0xFF01 || // ！
+        code == 0x003F || // ?
+        code == 0xFF1F || // ？
+        code == 0x0021; // !
+    for (final int rune in runes) {
+      current.writeCharCode(rune);
+      if (isEnd(rune)) {
+        final String sentence = current.toString().trim();
+        current.clear();
+        if (sentence.isEmpty) continue;
+        if (result.isNotEmpty &&
+            sentence.runes.length < 6 &&
+            !sentence.startsWith('「')) {
+          result[result.length - 1] = result.last + sentence;
+        } else {
+          result.add(sentence);
+        }
+      }
+    }
+    final String rest = current.toString().trim();
+    if (rest.isNotEmpty) {
+      if (result.isNotEmpty && rest.runes.length < 6) {
+        result[result.length - 1] = result.last + rest;
+      } else {
+        result.add(rest);
+      }
+    }
+    return result;
+  }
+}

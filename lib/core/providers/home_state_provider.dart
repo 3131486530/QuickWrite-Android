@@ -12,7 +12,8 @@ enum HomePageEnum {
   tools(6, '工具', Icons.grid_view_rounded),
   help(7, '帮助', Icons.help_outline_rounded),
   kakuyomu(8, 'カクヨム', Icons.menu_book_rounded),
-  dictionary(9, '离线词典', Icons.translate);
+  dictionary(9, '离线词典', Icons.translate),
+  translationMemory(10, '本地检索翻译库', Icons.auto_awesome_motion_rounded);
 
   final int pageIndex; // 页面索引
   final String title; // 页面标题
