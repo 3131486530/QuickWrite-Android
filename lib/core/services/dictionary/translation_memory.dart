@@ -302,15 +302,25 @@ class TranslationMemoryService extends ChangeNotifier {
     if (text == null) return null;
     final List<String> lines = const LineSplitter().convert(text);
 
-    int cursor = 0;
-    while (cursor < lines.length && lines[cursor].trim().isEmpty) {
-      cursor++;
+    // 格式标记不要求在第 1 行：导出的 .md 常被加上 AIGC 元数据头、
+    // 末尾再追加一行说明，这里在前 64 行里找标记行，找到即认定格式。
+    int cursor = -1;
+    bool markdown = false;
+    final int scanEnd = lines.length < 64 ? lines.length : 64;
+    for (int i = 0; i < scanEnd; i++) {
+      final String candidate = lines[i].trim();
+      if (candidate == _markdownMark) {
+        cursor = i + 1;
+        markdown = true;
+        break;
+      }
+      if (candidate == _headerMark) {
+        cursor = i + 1;
+        markdown = false;
+        break;
+      }
     }
-    if (cursor >= lines.length) return null;
-    final String mark = lines[cursor].trim();
-    final bool markdown = mark == _markdownMark;
-    if (!markdown && mark != _headerMark) return null;
-    cursor++;
+    if (cursor < 0) return null;
 
     Map<String, dynamic> header = <String, dynamic>{};
     int start = cursor;
