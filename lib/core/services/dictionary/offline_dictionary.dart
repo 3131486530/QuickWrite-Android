@@ -16968,9 +16968,17 @@ SF	科幻	n
             t.target.isNotEmpty &&
             t.target != '~' &&
             !t.eaten.contains('て') &&
-            !t.eaten.contains('で') &&
+            // 「住んでいる」的 で 是 ている 的浊化，不是て形中顿，不能一起排除
+            (!t.eaten.contains('で') ||
+                t.eaten.contains('でい') ||
+                t.eaten.contains('んで')) &&
             (!t.pos.startsWith('a') ||
-                (t.eaten.isEmpty && t.source.endsWith('い'))) &&
+                (t.eaten.isEmpty && t.source.endsWith('い')) ||
+                // 词表把「住」标成 a，但住んでいる 是持续体动词，能作定语
+                t.eaten.contains('でいる') ||
+                t.eaten.contains('でいた') ||
+                t.eaten.contains('ている') ||
+                t.eaten.contains('ていた')) &&
             afterAttr.source != 'の' &&
             afterAttr.text != '的';
         if (attrib) attrHead = afterAttr;
@@ -17027,11 +17035,24 @@ SF	科幻	n
           // 表情类名词不带完成态：困った顔 → 为难的表情（不是「为难了的脸」）
           final String attrPost =
               _isExpressionNoun(attrHead?.text ?? '') ? '' : _semPostOf(t.eaten);
-          det.add(headAttr +
-              attrPre +
-              attrVerb +
-              attrPost +
-              '的');
+          String attrPiece =
+              headAttr + attrPre + attrVerb + attrPost + '的';
+          // 定语从句里的「に」短语是变化结果或场所，必须并进定语本身，
+          // 否则会掉到中心词前面：村人の子供になった俺 → 「村民的小孩变成的我」。
+          if (dat.isNotEmpty && headAttr.isEmpty) {
+            final String datAll = dat.join();
+            if (_changeVerbs.any((String v) => attrVerb.contains(v))) {
+              final bool hasCheng =
+                  attrVerb.contains('成') || attrVerb.contains('为');
+              attrPiece =
+                  attrPre + attrVerb + (hasCheng ? '' : '为') + datAll + '的';
+              dat.clear();
+            } else if (_liveVerbs.any((String v) => attrVerb.contains(v))) {
+              attrPiece = '在' + datAll + attrPre + attrVerb + '的';
+              dat.clear();
+            }
+          }
+          det.add(attrPiece);
           predTarget = '';
           eaten = '';
           lastPredIdx = i;
@@ -17101,8 +17122,29 @@ SF	科幻	n
             after.text.isNotEmpty &&
             predTarget.isNotEmpty;
         if (rentai) {
-          det.add(
-              _attrPredOf(eaten, t.pos, predTarget) + '的');
+          // 定语位置的「に」短语必须并进定语，否则会掉到主句前面：
+          // 村人の子供になった俺 → 「村民的小孩变成的我」。
+          // 变化类谓词读「变成X的／转生为X的」，存在居住类读「在X住的」。
+          final String preR = _semPreOf(eaten, t.pos, t.source);
+          bool datUsed = false;
+          if (dat.isNotEmpty) {
+            final String datAll = dat.join();
+            if (_changeVerbs.any((String v) => predTarget.contains(v))) {
+              final bool hasCheng =
+                  predTarget.contains('成') || predTarget.contains('为');
+              det.add(
+                  preR + predTarget + (hasCheng ? '' : '为') + datAll + '的');
+              dat.clear();
+              datUsed = true;
+            } else if (_liveVerbs.any((String v) => predTarget.contains(v))) {
+              det.add('在' + datAll + preR + predTarget + '的');
+              dat.clear();
+              datUsed = true;
+            }
+          }
+          if (!datUsed) {
+            det.add(_attrPredOf(eaten, t.pos, predTarget) + '的');
+          }
           predTarget = '';
           eaten = '';
         }
@@ -18072,7 +18114,31 @@ SF	科幻	n
       }
       i = j;
     }
-    return out;
+    // サ変名詞＋する 在日语里是一个动词（転生した／勉強している）。分开切会
+    // 把「した」读成空动词「了」，名词被当普通成分甩到别的槽位
+    // （農家の息子に転生した俺 → 「农家的儿子的转生我」）。
+    final List<_Tok> merged = <_Tok>[];
+    for (int m = 0; m < out.length; m++) {
+      final _Tok a = out[m];
+      if (a.kind == _tokWord &&
+          a.pos.startsWith('n') &&
+          a.target.isNotEmpty &&
+          a.target != '~' &&
+          !_suruVeto.contains(a.source) &&
+          m + 1 < out.length) {
+        final _Tok b = out[m + 1];
+        if (b.kind == _tokWord &&
+            b.predicate &&
+            _suruForms.contains(b.source)) {
+          merged.add(
+              _Tok.word(a.source + b.source, a.target, b.eaten, true, 'v5'));
+          m++;
+          continue;
+        }
+      }
+      merged.add(a);
+    }
+    return merged;
   }
 
   /// 日文语法成分 -> 中文虚词；空串表示中文没有对应成分，直接吞掉。
@@ -18293,6 +18359,29 @@ SF	科幻	n
 
   /// 存在 / 状态谓语：に 表示场所而非与格
   static const List<String> _existVerbs = <String>['有', '在', '住', '存在'];
+
+  /// 变化类谓语：に 短语是变化结果，定语位置读「变成X的／转生为X的」
+  static const List<String> _changeVerbs = <String>[
+    '变成', '成为', '变作', '化作', '转生', '转世', '就任', '就职',
+    '当选', '变',
+  ];
+
+  /// 居住 / 生活类谓语：定语位置的 に 是场所，读「在X住的」
+  static const List<String> _liveVerbs = <String>[
+    '住', '居住', '生活', '工作', '停留', '栖身',
+  ];
+
+  /// サ変動詞的「する」各种活用形：与前面的名词合并成一个动词
+  static const Set<String> _suruForms = <String>{
+    'する', 'した', 'して', 'している', 'していた', 'します', 'しました',
+    'し', 'しろ', 'すれば', 'しよう',
+  };
+
+  /// 这些名词不接「する」当动词用，合并会误伤语法
+  static const Set<String> _suruVeto = <String>{
+    'そう', 'どう', 'こう', 'ああ', 'ため', 'はず', 'わけ', 'こと',
+    'もの', 'の', 'ん', 'それ', 'これ', 'あれ', 'どこ', 'ここ', 'そこ',
+  };
 
   /// 位移动词：这类谓词前的 へ/に 短语是方向状语，按中文语序提到动词前
   static const List<String> _moveVerbs = <String>[

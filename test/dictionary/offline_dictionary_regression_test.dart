@@ -99,6 +99,10 @@ const List<RegressionCase> regressionCases = <RegressionCase>[
   RegressionCase('妹が作った甘い菓子を全部食べた。', '妹妹做的甜的点心', '妹妹吃了做的甜的点心', 'v31'),
   RegressionCase('壁に掛けられた古い絵を見上げた。', '在墙上挂', '仰望了被挂在墙上;被挂上的旧的画仰望', 'v31'),
   RegressionCase('見張り台の上で見ていた。', '在瞭望台上', '在瞭望台正看着', 'v31'),
+  RegressionCase('村人の子供になった俺。', '变成村民', '小孩变成的我', 'v32'),
+  RegressionCase('農家の息子に転生した俺の記録。', '转生为', '的转生我', 'v32'),
+  RegressionCase('兄は医者になった。', '变成了医生', '变的医生', 'v32'),
+  RegressionCase('彼は東京に住んでいる学生だ。', '在东京', '居住着东京', 'v32'),
 ];
 
 void main() {
