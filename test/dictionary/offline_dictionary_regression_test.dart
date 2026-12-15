@@ -132,6 +132,18 @@ const List<RegressionCase> regressionCases = <RegressionCase>[
   RegressionCase('そこには、人間たちが想像すらしていなかった高度な知性と有機インフラが構築された「タコ文明」の最高議事堂が存在した。', '章鱼', '塔科', 'v38'),
   RegressionCase('探索者の世界において、ソロで活動する者はいないわけではないが、全体から見れば少数派だ。', '单人', '索罗', 'v38'),
   RegressionCase('「……その分析データは、本艦のラボでも確認した」 護は奥歯を噛み締めながら、スコッチネルのケースを一瞥した。', '实验室', '拉波', 'v38'),
+
+  RegressionCase('「竜の寝湯ねゆよ！　入った魔物は、骨まで煮えるって言われてるの！」', '浴池', '卧汤', 'v39'),
+  RegressionCase('「何を見ておる」', '看了什么', '，在', 'v39'),
+  RegressionCase('「これ、取ってもいい？」', '拿', '拿取', 'v39'),
+  RegressionCase('「グモだ。名は」', '蜘蛛', '', 'v39'),
+  RegressionCase('ハートをクリックで、簡単に応援の気持ちを伝えられます。（ログインが必要です）', '爱心', '心脏', 'v39'),
+  RegressionCase('同じ夜、オルト村の見張り台にホルン所長が立っていた。', '霍恩', '号角', 'v39'),
+  RegressionCase('ミルテは震える手で腰の帳面を開いた。', '账本', '帐面', 'v39'),
+  RegressionCase('「狼のガキか」', '小鬼', '加基', 'v39'),
+  RegressionCase('死ぬ覚悟で来た場所に、先客が鼻歌まじりで入っていたんだもの。', '先来的客人', '尖上', 'v39'),
+  RegressionCase('ホルンは手すりを握りしめた。', '扶手', '号角', 'v39'),
+  RegressionCase('『ぬくの湯の聖獣について』', '关于热水的圣兽', '圣兽关于', 'v39'),
 ];
 
 void main() {
@@ -161,7 +173,7 @@ void main() {
   });
 
   test('seedVersion 不得回退（当前 24 起）', () {
-    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(26));
+    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(31));
   });
 
   test('终稿护栏 _finalPolish 仍在生效（可能形＋否定）', () {
