@@ -192,7 +192,7 @@ class _TranslationMemoryPageState extends State<TranslationMemoryPage> {
           child: OutlinedButton.icon(
             onPressed: _importing ? null : _pickLibraryFile,
             icon: const Icon(Icons.file_open_rounded, size: 18),
-            label: Text(_importing ? '导入中…' : '导入库文件'),
+            label: Text(_importing ? '导入中…' : '导入库文件（可多选）'),
           ),
         ),
         const SizedBox(width: 12),
@@ -364,15 +364,23 @@ class _TranslationMemoryPageState extends State<TranslationMemoryPage> {
     });
   }
 
+  /// 选择并批量导入库文件
+  ///
+  /// 一次可以选多本，导入器自己会跳过已经导入过的库、并对重复句去重。
   Future<void> _pickLibraryFile() async {
     setState(() => _importing = true);
     try {
-      final picked = await FilePicker.pickFile(type: FileType.any);
-      final String? path = picked?.path;
-      if (path == null) return;
-      final String? error = await _memory.importFile(path);
+      final List<PlatformFile> picked =
+          await FilePicker.pickFiles(type: FileType.any);
+      final List<String> paths = <String>[];
+      for (final PlatformFile file in picked) {
+        final String? path = file.path;
+        if (path != null && path.isNotEmpty) paths.add(path);
+      }
+      if (paths.isEmpty) return;
+      final TmImportOutcome outcome = await _memory.importFiles(paths);
       if (!mounted) return;
-      _showMessage(error ?? '库文件已导入');
+      _showMessage(outcome.summary);
     } catch (error) {
       if (mounted) _showMessage('导入失败：$error');
     } finally {

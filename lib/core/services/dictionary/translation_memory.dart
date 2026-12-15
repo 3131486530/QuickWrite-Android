@@ -105,6 +105,16 @@ class TranslationMemoryService extends ChangeNotifier {
   /// Markdown 库文件后缀
   static const String _markdownSuffix = '.md';
 
+  /// 纯文本库后缀：每行 `日文=中文`，没有页头也没有元数据，体积最小
+  static const String _textSuffix = '.txt';
+
+  /// 认得出的一律当库文件处理
+  static const List<String> _librarySuffixes = <String>[
+    _textSuffix,
+    _markdownSuffix,
+    _suffix,
+  ];
+
   /// 模糊命中的相似度下限
   ///
   /// 低于这个分数说明句子结构已经不同，宁可退回离线词典也不要给错译文。
@@ -135,6 +145,12 @@ class TranslationMemoryService extends ChangeNotifier {
   final Map<String, List<int>> _posting = <String, List<int>>{};
 
   final Set<String> _loadedIds = <String>{};
+
+  /// 已经入过库的归一化日文句，用来跨库去重
+  final Set<String> _seenKeys = <String>{};
+
+  /// 上一次加载时因为重复被丢掉的句对数
+  int _droppedDuplicates = 0;
 
   int _bytes = 0;
   int _requestCount = 0;
@@ -231,6 +247,8 @@ class TranslationMemoryService extends ChangeNotifier {
     _exact.clear();
     _posting.clear();
     _loadedIds.clear();
+    _seenKeys.clear();
+    _droppedDuplicates = 0;
     _bytes = 0;
     await ensureLoaded();
   }
@@ -265,12 +283,9 @@ class TranslationMemoryService extends ChangeNotifier {
     final List<FileSystemEntity> items = dir.listSync();
     for (final FileSystemEntity entity in items) {
       if (entity is! File) continue;
-      if (!entity.path.endsWith(_suffix) &&
-          !entity.path.endsWith(_markdownSuffix)) {
-        continue;
-      }
+      if (!_isLibraryName(entity.path)) continue;
       try {
-        _addBytes(await entity.readAsBytes(), external: true);
+        _addBytes(await entity.readAsBytes(), external: true, path: entity.path);
       } catch (error) {
         debugPrint('导入检索库 ${entity.path} 读取失败: $error');
       }
@@ -295,8 +310,10 @@ class TranslationMemoryService extends ChangeNotifier {
 
   /// 解析库文件
   ///
-  /// 返回 null 表示格式不认识。两种格式共用同一个页头（格式标记 + 一行 JSON 元数据），
-  /// 句对可以是每行一个 Tab 分隔，也可以是 Markdown 表格的两列。
+  /// 返回 null 表示格式不认识。三种格式：
+  /// 1. 纯文本 `.txt`：每行 `日文=中文`，没有页头和元数据，体积最小；
+  /// 2. Markdown `.md`：页头 `# QWTM1` + 一行 JSON 元数据，句对放在两列表格；
+  /// 3. 旧版 `.qwtm`：页头 `#QWTM1` + 一行 JSON 元数据，句对每行一个 Tab 分隔。
   _LibraryDoc? _parseLibrary(Uint8List bytes) {
     final String? text = _decodeLibraryText(bytes);
     if (text == null) return null;
@@ -305,22 +322,31 @@ class TranslationMemoryService extends ChangeNotifier {
     // 格式标记不要求在第 1 行：导出的 .md 常被加上 AIGC 元数据头、
     // 末尾再追加一行说明，这里在前 64 行里找标记行，找到即认定格式。
     int cursor = -1;
-    bool markdown = false;
+    String format = _textSuffix;
     final int scanEnd = lines.length < 64 ? lines.length : 64;
     for (int i = 0; i < scanEnd; i++) {
       final String candidate = lines[i].trim();
       if (candidate == _markdownMark) {
         cursor = i + 1;
-        markdown = true;
+        format = _markdownSuffix;
         break;
       }
       if (candidate == _headerMark) {
         cursor = i + 1;
-        markdown = false;
+        format = _suffix;
         break;
       }
     }
-    if (cursor < 0) return null;
+    // 没有页头就按纯文本库解析：整篇都是 `日文=中文` 的行
+    if (cursor < 0) {
+      final List<List<String>>? plain = _parsePlainTextPairs(lines);
+      if (plain == null) return null;
+      return _LibraryDoc(
+        header: <String, dynamic>{},
+        pairs: plain,
+        format: _textSuffix,
+      );
+    }
 
     Map<String, dynamic> header = <String, dynamic>{};
     int start = cursor;
@@ -363,7 +389,49 @@ class TranslationMemoryService extends ChangeNotifier {
       pairs.add(<String>[ja, zh]);
     }
 
-    return _LibraryDoc(header: header, pairs: pairs, markdown: markdown);
+    return _LibraryDoc(header: header, pairs: pairs, format: format);
+  }
+
+  /// 解析纯文本库：每行 `日文=中文`，没有页头也没有元数据
+  ///
+  /// 用「带等号的行占非空行的比例」判断是不是库：普通文章几乎不会整篇每行都带等号，
+  /// 比例太低说明选错了文件，宁可拒绝也不要把一整篇文章塞进检索库。
+  List<List<String>>? _parsePlainTextPairs(List<String> lines) {
+    final List<List<String>> pairs = <List<String>>[];
+    int filled = 0;
+    for (final String raw in lines) {
+      if (raw.trim().isEmpty) continue;
+      filled++;
+      // 只按第一个等号切分：日文原句里可能出现等号，中文译文里也可能有
+      final int eq = raw.indexOf('=');
+      if (eq <= 0) continue;
+      final String ja = raw.substring(0, eq).trim();
+      final String zh = raw.substring(eq + 1).trim();
+      if (ja.isEmpty || zh.isEmpty) continue;
+      pairs.add(<String>[ja, zh]);
+    }
+    if (pairs.isEmpty) return null;
+    if (filled > 0 && pairs.length * 5 < filled * 3) return null;
+    return pairs;
+  }
+
+  /// 判断一个文件名是不是库文件
+  bool _isLibraryName(String path) {
+    for (final String suffix in _librarySuffixes) {
+      if (path.toLowerCase().endsWith(suffix)) return true;
+    }
+    return false;
+  }
+
+  /// 从文件路径推作品标识
+  ///
+  /// 纯文本库没有元数据，只能用文件名当标识；文件名里不能出现的字符一律换掉，
+  /// 避免写回应用目录时踩到非法路径。
+  String _idFromPath(String? path) {
+    if (path == null || path.isEmpty) return '';
+    final String name = path.split(Platform.pathSeparator).last;
+    final String base = name.replaceAll(RegExp(r'\.[^.]+$'), '').trim();
+    return base.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
   }
 
   /// 按未转义的竖线切开 Markdown 表格行
@@ -401,25 +469,39 @@ class TranslationMemoryService extends ChangeNotifier {
   }
 
   /// 解析一个库文件并并入内存索引
-  bool _addBytes(Uint8List bytes, {required bool external}) {
+  bool _addBytes(Uint8List bytes, {required bool external, String? path}) {
     final _LibraryDoc? doc = _parseLibrary(bytes);
     if (doc == null) return false;
 
     final Map<String, dynamic> header = doc.header;
-    final String id = (header['id'] as String?)?.trim().isNotEmpty == true
-        ? (header['id'] as String).trim()
-        : 'unknown';
+    String id = (header['id'] as String?)?.trim() ?? '';
+    if (id.isEmpty) id = _idFromPath(path);
+    if (id.isEmpty) id = 'unknown';
     if (!_loadedIds.add(id)) return false;
 
+    // 同一句日文只在库里留一条：跨库重复的句子直接丢掉，
+    // 既省内存也不让倒排索引里挂一堆权重相同的副本
     int count = 0;
     for (final List<String> pair in doc.pairs) {
+      final String key = _normalize(pair[0]);
+      if (key.isEmpty) continue;
+      if (!_seenKeys.add(key)) {
+        _droppedDuplicates++;
+        continue;
+      }
       _entries.add(TmEntry(pair[0], pair[1]));
       count++;
     }
+    if (count == 0) {
+      _loadedIds.remove(id);
+      return false;
+    }
 
+    String title = (header['title'] as String?)?.trim() ?? '';
+    if (title.isEmpty) title = id;
     _books.add(TmBook(
       id: id,
-      title: (header['title'] as String?)?.trim() ?? id,
+      title: title,
       author: (header['author'] as String?)?.trim() ?? '',
       url: (header['url'] as String?)?.trim() ?? '',
       entryCount: count,
@@ -548,47 +630,100 @@ class TranslationMemoryService extends ChangeNotifier {
 
   /// 导入一个库文件
   ///
-  /// 支持旧版 `.qwtm`（gzip 压缩文本）与 Markdown `.md`（表格承载句对）两种格式。
+  /// 支持纯文本 `.txt`（每行 `日文=中文`）、Markdown `.md` 与旧版 `.qwtm`。
   /// 校验通过后连同原格式复制到应用目录并重新加载。返回错误说明，成功时返回 null。
   Future<String?> importFile(String path) async {
-    final File source = File(path);
-    if (!await source.exists()) return '文件不存在';
-    final Uint8List bytes;
-    try {
-      bytes = await source.readAsBytes();
-    } catch (error) {
-      return '读取失败：$error';
-    }
+    final TmImportOutcome outcome = await importFiles(<String>[path]);
+    if (outcome.imported.isNotEmpty) return null;
+    if (outcome.duplicates.isNotEmpty) return outcome.duplicates.first;
+    if (outcome.failed.isNotEmpty) return outcome.failed.first;
+    return '没有可导入的库文件';
+  }
 
-    final _LibraryDoc? doc = _parseLibrary(bytes);
-    if (doc == null) return '不是检索库文件（缺格式标记）';
-    final String id = (doc.header['id'] as String?)?.trim() ?? '';
-    if (id.isEmpty) return '库文件缺少作品标识';
-    if (doc.pairs.isEmpty) return '库文件里没有可用的句对';
+  /// 批量导入库文件
+  ///
+  /// 一次可以选多本，逐本解析：已经导入过的库直接跳过，不会覆盖；
+  /// 库内重复的句子在重建索引时按归一化日文自动去重。返回逐类汇总。
+  Future<TmImportOutcome> importFiles(List<String> paths) async {
+    final List<String> imported = <String>[];
+    final List<String> duplicates = <String>[];
+    final List<String> failed = <String>[];
 
     final Directory dir = _externalDir();
     if (!dir.existsSync()) dir.createSync(recursive: true);
 
-    // 同一本库可能以另一种后缀存在，先清掉，避免 id 重复被静默跳过
-    for (final String suffix in <String>[_suffix, _markdownSuffix]) {
-      final File stale = File('${dir.path}/$id$suffix');
-      if (await stale.exists()) await stale.delete();
+    for (final String path in paths) {
+      final String name = path.split(Platform.pathSeparator).last;
+      final File source = File(path);
+      if (!await source.exists()) {
+        failed.add('$name：文件不存在');
+        continue;
+      }
+      final Uint8List bytes;
+      try {
+        bytes = await source.readAsBytes();
+      } catch (error) {
+        failed.add('$name：读取失败');
+        continue;
+      }
+
+      final _LibraryDoc? doc = _parseLibrary(bytes);
+      if (doc == null) {
+        failed.add('$name：不是检索库文件');
+        continue;
+      }
+      if (doc.pairs.isEmpty) {
+        failed.add('$name：文件里没有可用的句对');
+        continue;
+      }
+
+      String id = (doc.header['id'] as String?)?.trim() ?? '';
+      if (id.isEmpty) id = _idFromPath(path);
+      if (id.isEmpty) {
+        failed.add('$name：库文件缺少作品标识');
+        continue;
+      }
+
+      // 同一本库只要已经存在就跳过，不再覆盖也不重复入桶
+      bool exists = false;
+      for (final String suffix in _librarySuffixes) {
+        if (await File('${dir.path}/$id$suffix').exists()) {
+          exists = true;
+          break;
+        }
+      }
+      if (exists) {
+        final String title = (doc.header['title'] as String?)?.trim() ?? '';
+        duplicates.add('《${title.isEmpty ? id : title}》已经导入过');
+        continue;
+      }
+
+      final File target = File('${dir.path}/$id${doc.format}');
+      try {
+        await target.writeAsBytes(bytes, flush: true);
+      } catch (error) {
+        failed.add('$name：写入失败');
+        continue;
+      }
+      imported.add(id);
     }
 
-    final String suffix = doc.markdown ? _markdownSuffix : _suffix;
-    final File target = File('${dir.path}/$id$suffix');
-    try {
-      await target.writeAsBytes(bytes, flush: true);
-    } catch (error) {
-      return '写入失败：$error';
+    int dropped = 0;
+    if (imported.isNotEmpty) {
+      await reload();
+      dropped = _droppedDuplicates;
     }
-    await reload();
-    return null;
+    return TmImportOutcome(
+      imported: imported,
+      duplicates: duplicates,
+      failed: failed,
+      duplicateEntries: dropped,
+    );
   }
 
   /// 删除一本导入的库
   Future<void> removeBook(String id) async {
-    for (final String suffix in <String>[_suffix, _markdownSuffix]) {
+    for (final String suffix in _librarySuffixes) {
       final File file = File('${_externalDir().path}/$id$suffix');
       if (await file.exists()) await file.delete();
     }
@@ -704,7 +839,7 @@ class _LibraryDoc {
   _LibraryDoc({
     required this.header,
     required this.pairs,
-    required this.markdown,
+    required this.format,
   });
 
   /// 元数据（id/title/author/url/episodes/pairs 及中文标题等）
@@ -713,6 +848,47 @@ class _LibraryDoc {
   /// 句对，每项为 [日文, 中文]
   final List<List<String>> pairs;
 
-  /// 是否来自 Markdown 格式
-  final bool markdown;
+  /// 文件后缀，决定写回应用目录时用什么扩展名
+  final String format;
+}
+
+/// 一次批量导入的汇总
+class TmImportOutcome {
+  const TmImportOutcome({
+    required this.imported,
+    required this.duplicates,
+    required this.failed,
+    required this.duplicateEntries,
+  });
+
+  /// 成功导入的库标识
+  final List<String> imported;
+
+  /// 因为已经导入过而跳过的说明
+  final List<String> duplicates;
+
+  /// 解析或写入失败的说明
+  final List<String> failed;
+
+  /// 入库时因为日文重复被丢掉的句对数
+  final int duplicateEntries;
+
+  /// 是否有任何一本被处理
+  bool get isEmpty => imported.isEmpty && duplicates.isEmpty && failed.isEmpty;
+
+  /// 给用户看的一句话汇总
+  String get summary {
+    final List<String> parts = <String>[];
+    if (imported.isNotEmpty) {
+      final String extra =
+          duplicateEntries > 0 ? '（去重跳过 $duplicateEntries 句）' : '';
+      parts.add('已导入 ${imported.length} 本$extra');
+    }
+    if (duplicates.isNotEmpty) parts.add('跳过 ${duplicates.length} 本重复');
+    if (failed.isNotEmpty) {
+      parts.add('失败 ${failed.length} 本：${failed.first}');
+    }
+    if (parts.isEmpty) return '没有可导入的库文件';
+    return parts.join('；');
+  }
 }
