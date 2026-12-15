@@ -222,7 +222,7 @@ class OfflineDictionaryService extends ChangeNotifier {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 24;
+  static const int seedVersion = 25;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -16215,6 +16215,7 @@ SF	科幻	n
 ばいい	就好	prt
 ければいい	就好	prt
 のに	却	prt
+ので	所以	prt
 納得がいかない	不服气	a
 納得がいかなかった	很不服气	a
 納得がいって	信服	prt
@@ -18622,7 +18623,62 @@ SF	科幻	n
     final int n = toks.length;
     while (i < n) {
       final _Tok t = toks[i];
+      // 「Vながら」：中文是「V着，…」。连接词放句首会读成「同时也我进入作业」，
+      // 所以不设连接词，直接在前一分句末尾补「着」（字面字符，noun 会被定语逻辑加上「的」）。
+      if ((t.kind == _tokPart || t.kind == _tokWord) && t.source == 'ながら') {
+        final _Tok? pvn = _prevReal(toks, i);
+        if (pvn != null) {
+          // な形容词（残念ながら）不能读「遗憾着」，只有真动词才补「着」
+          if (_isPredTok(pvn) &&
+              (pvn.pos.startsWith('v') || pvn.eaten.isNotEmpty)) {
+            cur.add(_Tok.char('着'));
+          }
+          if (cur.isNotEmpty) {
+            clauses.add(_Clause(cur, conn));
+            cur = <_Tok>[];
+            conn = '';
+          }
+          pending = '';
+          i += 1;
+          continue;
+        }
+      }
       // 「て」+「も」序列作接续助词
+      // 「Vない＋と」是条件（不早点去的话会被骂），不能读成「不早，就…」
+      if (t.kind == _tokPart && t.source == 'と') {
+        final _Tok? pvt = _prevReal(toks, i);
+        if (pvt != null &&
+            pvt.eaten.isNotEmpty &&
+            (pvt.eaten.endsWith('ない') || pvt.eaten.endsWith('なかっ'))) {
+          if (cur.isNotEmpty) {
+            clauses.add(_Clause(cur, conn));
+            cur = <_Tok>[];
+            conn = '';
+          }
+          pending = '的话';
+          i += 1;
+          continue;
+        }
+      }
+      // 谓词后的「の」＋「で」是接续（所以）；拆成「的＋在」会读成「不是的破破烂烂」。
+      // 词表有 ので 条目时走正常路径，这里兜住被拆开的情况。
+      if (t.kind == _tokPart &&
+          t.source == 'の' &&
+          i + 1 < n &&
+          toks[i + 1].kind == _tokPart &&
+          toks[i + 1].source == 'で') {
+        final _Tok? pvd = _prevReal(toks, i);
+        if (pvd != null && _isPredTok(pvd)) {
+          if (cur.isNotEmpty) {
+            clauses.add(_Clause(cur, conn));
+            cur = <_Tok>[];
+            conn = '';
+          }
+          pending = '所以';
+          i += 2;
+          continue;
+        }
+      }
       if (t.kind == _tokChar &&
           (t.text == 'て' || t.text == 'で') &&
           i + 1 < n &&
@@ -19110,7 +19166,9 @@ SF	科幻	n
     'たかった', 'たかっ', 'でしょう', 'られる', 'させる', 'ている',
     'ていた', 'ちゃう', 'ちゃっ', 'だろう', 'すぎる', 'てる', 'てた',
     'すぎ', 'そう', 'です', 'でしょ', 'だった', 'だっ', 'だろ', 'れば',
-    'れる', 'せる', 'たく', 'たい', 'なく', 'ない', 'ながら', 'よう',
+    // v33 回归护栏（勿删）：ながら 不在这里当活用尾。被吞掉后分句层看不到
+    // 接续语，「考えながら」整句只剩「思考的」，「歩きながら」丢掉并列。
+    'れる', 'せる', 'たく', 'たい', 'なく', 'ない', 'よう',
     'ます', 'ましょ', 'ず', 'ぬ', 'た', 'て', 'る', 'れ', 'ろ', 'ん',
     'っ', 'だ', 'で', 'か', 'き', 'く', 'い', 'し', 'す', 'せ', 'そ',
     'さ', 'ま', 'う',
