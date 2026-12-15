@@ -16730,6 +16730,11 @@ SF	科幻	n
     final List<String> det = <String>[];
     String pend = '';
     String relSubj = '';
+    // v31a：从句主语标记。が 引导的从句主语常被误当主句主语
+    // （背の高い草が生い茂る道 → 草…的道走了），需要能回溯降级。
+    bool subjGa = false;
+    int subjDetDepth = 0;
+    int subjIdx = -99;
     String core = '';
     String predTarget = '';
     String eaten = '';
@@ -16755,6 +16760,27 @@ SF	科幻	n
           predTarget = '';
           eaten = '';
           prevPredZh = '';
+          continue;
+        }
+      }
+      // 词表把「の上で／の中から」收成单个名词条目（竈の上で → 上），
+      // 「で／から」被词条一起吃掉，位置短语于是落成名词被甩到句末
+      // （火入れをした竈の上で鍋を煮る → 煮点火的灶上锅）。
+      // 这里按词条尾部助词把 pend 合成位置状语，让它在谓词前归位。
+      if ((t.kind == _tokWord || t.kind == _tokNoun) &&
+          t.source.startsWith('の')) {
+        final String relTail = _relTailOf(t.source);
+        if (relTail.isNotEmpty && pend.isNotEmpty) {
+          // 方位在 target 里（の上で → 上），text 是原始字形，要用 target 兜底
+          final String place = pend + (t.target.isNotEmpty ? t.target : t.text);
+          if (relTail == 'から') {
+            adv.add('从' + place);
+          } else if (relTail == 'に') {
+            dat.add('在' + place);
+          } else {
+            adv.add('在' + place);
+          }
+          pend = '';
           continue;
         }
       }
@@ -16873,6 +16899,9 @@ SF	科幻	n
         }
         if (kind == 'subj') {
           subj.add(chunk);
+          subjGa = t.source == 'が';
+          subjDetDepth = det.length;
+          subjIdx = i;
         } else if (kind == 'obj') {
           obj.add(chunk);
         } else if (kind == 'dat') {
@@ -16948,14 +16977,59 @@ SF	科幻	n
       }
       if (t.predicate) {
         if (attrib) {
+          // 从句主语降级：草が生い茂る道 的「草」是从句主语，占着主句主语句位
+          // 会让整句读成「草…的道走了」。只有 が 标记才降级——は 多是主题，
+          // 贸然降级会把「私は走る人を見た」的「我」吃掉。
+          // 位置按入槽时的定语深度决定：入槽时已有定语（背の高い 草）就排在后面，
+          // 没有定语（妹が 作った）就排最前，否则会读成「做的妹妹」。
+          // 中心词必须是真名词：いないので 这类「谓词＋の」不是定语从句，
+          // 误降级会把「今はゴブリンがいないので」读成「在不的在哥布林」。
+          // 只在主语与定语谓词近邻（≤3 个 token）时降级：长句里隔着
+          // て形中顿、多个格短语时，降级反而把成分拖到更远的位置
+          // （ゴブリンが俺を見つけた瞬間… → 理由在森林…）。短从句才做。
+          if (subjGa &&
+              subj.isNotEmpty &&
+              i - subjIdx <= 3 &&
+              attrHead != null &&
+              attrHead.pos.startsWith('n')) {
+            final String attrSubj = subj.removeLast();
+            subjGa = false;
+            if (attrSubj.isNotEmpty) {
+              if (subjDetDepth == 0) {
+                det.insert(0, attrSubj);
+              } else {
+                det.add(attrSubj);
+              }
+            }
+          }
           // 谓词前的「を」宾语并进定语：火入れ + した → 点火了的
           final String headAttr = obj.isNotEmpty ? obj.removeLast() : '';
+          // 受身定语的「に」短语是施事或附着点，不能留在 dat 里被甩到句末
+          // （茶色い毛に覆われた短い前足 → 「…的前脚挖地面茶色的毛」）。
+          // 附着类动词的 に 是位置（壁に掛けられた → 挂在墙上的），用「在…」；
+          // 其余按施事处理（毛に覆われた → 被茶色的毛覆盖的）。
+          // 受身标记来自活用尾（覆わ + れた），必须先生成 pre 再判断，
+          // 直接看 t.target 永远不含「被」，历史上就是这样漏掉的。
+          String attrPre = _semPreOf(t.eaten, t.pos, t.source);
+          String attrVerb = t.target;
+          if (attrPre.startsWith('被') && dat.isNotEmpty) {
+            final String datTail = dat.removeLast();
+            if (datTail.isNotEmpty) {
+              if (_isAttachVerb(t.source)) {
+                // 壁に掛けられた → 在墙上的，位置格不是施事
+                attrPre = '在';
+                attrVerb = datTail + _locHead(datTail) + attrVerb;
+              } else {
+                attrVerb = datTail + attrVerb;
+              }
+            }
+          }
           // 表情类名词不带完成态：困った顔 → 为难的表情（不是「为难了的脸」）
           final String attrPost =
               _isExpressionNoun(attrHead?.text ?? '') ? '' : _semPostOf(t.eaten);
           det.add(headAttr +
-              _semPreOf(t.eaten, t.pos, t.source) +
-              t.target +
+              attrPre +
+              attrVerb +
               attrPost +
               '的');
           predTarget = '';
@@ -18733,6 +18807,25 @@ SF	科幻	n
     return '';
   }
 
+  /// 附着／悬挂类动词：壁に掛けられた 的 に 是位置不是施事，
+  /// 按施事读会变成「被墙挂上的」，方向与语义都偏。
+  static const Set<String> _attachVerbs = <String>{
+    '掛け', '掛か', '掛けられ', '置か', '置い', '貼っ', '貼ら',
+    '並べ', '並ん', '据え', '座っ', '立て', '立っ', '描か', '書か', '縫わ',
+    '埋ま', '埋め', '積も', '積ん', '浮か', '染ま', '濡れ', '汚れ',
+  };
+
+  bool _isAttachVerb(String src) {
+    if (src.isEmpty) return false;
+    final String stem = src.endsWith('る') || src.endsWith('た')
+        ? src.substring(0, src.length - 1)
+        : src;
+    for (final String v in _attachVerbs) {
+      if (src.startsWith(v) || stem.startsWith(v)) return true;
+    }
+    return false;
+  }
+
   /// 时间形式名词：前に／後で／以後这类要接「在…之前／之后」
   static bool _isTimeRel(String chunk) {
     for (final String w in <String>['之前', '以前', '之后', '以后', '之後']) {
@@ -18793,6 +18886,36 @@ SF	科幻	n
   }
 
   /// 身体部位的「で」是工具格：鼻で押す → 用鼻子推，不是「在鼻子上」
+  /// 「の上で／の中から」这类被词表收成单词条的方位短语，返回尾部助词；
+  /// 不是方位短语（の音／の代わり）或没有格助词（の上）时返回空串。
+  static String _relTailOf(String src) {
+    const Set<String> dirs = <String>{
+      '上', '中', '下', '前', '后', '横', '旁', '隣', '间', '向', '侧', '外',
+      '内', '里', '表', '近', '周', '底', '顶', '端',
+    };
+    if (src.length < 2) return '';
+    String body = src.substring(1);
+    String tail = '';
+    for (final String p in <String>[
+      'から', 'まで', 'で', 'に', 'へ', 'を', 'は', 'が', 'も',
+    ]) {
+      if (body.endsWith(p)) {
+        tail = p;
+        body = body.substring(0, body.length - p.length);
+        break;
+      }
+    }
+    if (tail.isEmpty || body.isEmpty) return '';
+    bool hasDir = false;
+    for (final String d in dirs) {
+      if (body.contains(d)) {
+        hasDir = true;
+        break;
+      }
+    }
+    return hasDir ? tail : '';
+  }
+
   static bool _isBodyPart(String chunk) {
     const Set<String> body = <String>{
       '鼻', '手', '脚', '足', '口', '嘴', '眼', '目', '耳', '头', '指', '爪',
@@ -18806,7 +18929,16 @@ SF	科幻	n
         core = core.substring(0, core.length - 1);
       }
     }
-    return body.contains(core) || body.contains(chunk);
+    if (body.contains(core) || body.contains(chunk)) return true;
+    // 带修饰的身体部位（短い前足／茶色い毛に覆われた前脚）译名是长短语，
+    // 精确匹配永远落空，会退化成场所格「在…」，按后缀再认一次。
+    // 多字部位（前脚／后脚）无长度上限，单字部位（手／脚／足）要求短尾巴，
+    // 否则「门口」「路口」这类地名会被当成身体部位读成「用…」。
+    for (final String p in body) {
+      if (!chunk.endsWith(p)) continue;
+      if (p.length > 1 || chunk.length <= 8) return true;
+    }
+    return false;
   }
 
   /// 交通工具名词的「で」读「乘…」，不是「在…里面」
