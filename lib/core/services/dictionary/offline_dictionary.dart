@@ -17825,7 +17825,7 @@ SF	科幻	n
     if (text.isEmpty || _index.isEmpty) return text;
     final List<int> runes = text.runes.toList(growable: false);
     final List<_Tok> toks = _tokenize(runes);
-    final StringBuffer out = StringBuffer();
+    final List<String> buf = <String>[];
     final List<_Tok> seg = <_Tok>[];
     String carry = '';
     for (final _Tok t in toks) {
@@ -17841,21 +17841,32 @@ SF	科幻	n
       if (face.length == 1 && _breakChars.contains(face)) {
         if (seg.isNotEmpty) {
           final List<String> part = _renderSegment(seg, carry);
-          out.write(part[0]);
+          buf.add(part[0]);
           carry = part[1];
           seg.clear();
         }
-        out.write(face);
+        buf.add(face);
         continue;
       }
       seg.add(t);
     }
     if (seg.isNotEmpty) {
       final List<String> part = _renderSegment(seg, carry);
-      out.write(part[0]);
+      buf.add(part[0]);
+      carry = part[1];
+    }
+    // 句末没有后续段可挂的连接词（「熱いから。」主句省略、「…のに。」转折），
+    // 后置已无位置，改前置「因为／明明」，否则整段连接词被静默丢弃。
+    final String lead = _leadByZh[carry] ?? '';
+    if (lead.isNotEmpty && buf.isNotEmpty) {
+      int idx = buf.length - 1;
+      while (idx > 0 && buf[idx].length == 1 && _breakChars.contains(buf[idx])) {
+        idx--;
+      }
+      buf[idx] = lead + buf[idx];
     }
     return _finalPolish(
-        _normalizeDictPunct(_hoistGuess(_dropFakeAsk(text, out.toString()))));
+        _normalizeDictPunct(_hoistGuess(_dropFakeAsk(text, buf.join()))));
   }
 
   /// 终稿护栏（v28 新增，任何重构都不要删）
@@ -19447,15 +19458,17 @@ SF	科幻	n
               }
             }
             if (hit != null) {
+              final int back = _conjTailStart(run);
+              final int used = back > 0 ? back : run.length;
               out.add(_Tok.word(
                   hitSource,
-                  hit.senseFor(k < runes.length
-                      ? String.fromCharCodes(<int>[runes[k]])
+                  hit.senseFor(i + used < runes.length
+                      ? String.fromCharCodes(<int>[runes[i + used]])
                       : ''),
-                  run,
+                  run.substring(0, used),
                   hit.predicate,
                   hit.pos));
-              i = k;
+              i = i + used;
               continue;
             }
             // 整串还原失败时不能整段丢掉：くわえてつかった 这种两个词连写的串，
@@ -19548,15 +19561,18 @@ SF	科幻	n
                   }
                 }
                 if (hitE != null) {
+                  final String tail = String.fromCharCodes(runes.sublist(k, q));
+                  final int back = _conjTailStart(tail);
+                  final int tailEnd = back > 0 ? k + back : q;
                   out.add(_Tok.word(
                       hitSrc,
-                      hitE.senseFor(q < n
-                          ? String.fromCharCodes(<int>[runes[q]])
+                      hitE.senseFor(tailEnd < n
+                          ? String.fromCharCodes(<int>[runes[tailEnd]])
                           : ''),
-                      String.fromCharCodes(runes.sublist(k, q)),
+                      String.fromCharCodes(runes.sublist(k, tailEnd)),
                       hitE.predicate,
                       hitE.pos));
-                  i = q;
+                  i = tailEnd;
                   continue;
                 }
               }
@@ -19617,7 +19633,24 @@ SF	科幻	n
       int j = i + entry.length;
       String eaten = '';
       if (entry.predicate) {
-        final int end = _consumePredicateSuffix(runes, j);
+        int end = _consumePredicateSuffix(runes, j);
+        // 活用语尾正好含连接助词（寒いけれど／高いけど）时不能一起吃掉，
+        // 否则助词层拿不到切句点，译文里「但」整段消失。
+        final String raw0 = String.fromCharCodes(runes.sublist(j, end));
+        final int cback = _conjTailStart(raw0);
+        if (cback > 0) {
+          end = j + cback;
+        } else if (raw0.isNotEmpty) {
+          int k2 = end;
+          while (k2 < runes.length &&
+              k2 - end < 3 &&
+              runes[k2] >= 0x3041 &&
+              runes[k2] <= 0x309f) {
+            k2++;
+          }
+          final String comb = raw0 + String.fromCharCodes(runes.sublist(end, k2));
+          if (_startsConjWord(comb)) end = j;
+        }
         eaten = String.fromCharCodes(runes.sublist(j, end));
         // 「ん」是句尾语气（んじゃねぇ / してんの），不能被活用语尾吞掉
         final int nin = eaten.indexOf('ん');
@@ -20121,7 +20154,56 @@ SF	科幻	n
       (t.predicate ||
           t.eaten.isNotEmpty ||
           t.pos.startsWith('v') ||
-          t.pos.startsWith('a'));
+          t.pos.startsWith('a') ||
+          t.pos.startsWith('na'));
+
+  /// 句末接续助词的汉语前置说法（主句省略时中文不能后置连接词）
+  static const Map<String, String> _contLead = <String, String>{
+    'から': '因为', 'ので': '因为', 'のに': '明明',
+    'けど': '虽然', 'けれど': '虽然', 'けれども': '虽然',
+    'ながら': '一边', 'ても': '即使',
+  };
+
+  /// 被活用/形态还原吃掉的尾巴里若正好是连接助词，返回其起点偏移；否则 -1。
+  /// 「荒くしたけど」「寒いけれど」这类：整串还原命中辞书形后会把连接助词一起
+  /// 吃掉，助词层再也没机会切句，译文里「但」就整段消失。
+  static int _conjTailStart(String tail) {
+    // 「〜からね」「〜けどよ」的尾部语气词不影响连接词本身，先剥掉再匹配
+    String t = tail;
+    const String tails = 'ねよねえよなぁさわぞぜか';
+    while (t.isNotEmpty && tails.contains(t[t.length - 1])) {
+      t = t.substring(0, t.length - 1);
+    }
+    for (int p = 1; p < t.length; p++) {
+      final String cand = t.substring(p);
+      if (cand.length < 2) continue;
+      if (_contPart.containsKey(cand) || _contLead.containsKey(cand)) return p;
+    }
+    return -1;
+  }
+
+  /// 整串（含被活用语尾吃掉的碎片）是否正好是一个连接助词
+  static bool _startsConjWord(String s) {
+    String t = s;
+    const String tails = 'ねよねえよなぁさわぞぜか';
+    while (t.isNotEmpty && tails.contains(t[t.length - 1])) {
+      t = t.substring(0, t.length - 1);
+    }
+    return t.length >= 2 &&
+        (_contPart.containsKey(t) || _contLead.containsKey(t));
+  }
+
+  /// 挂在空 body 子句上仍值得保留的连接词（'就'／'也' 这类弱连接不保留，
+  /// 否则 と＋おる、こと 被误判接续时会凭空冒出「就」）
+  static const Set<String> _carryKeep = <String>{
+    '所以', '因为', '却', '明明', '但', '但是', '虽然',
+    '的话', '即使', '同时', '而且', '之后',
+  };
+
+  /// 段末悬空的连接词（无后续段可挂）改前置时的汉语说法
+  static const Map<String, String> _leadByZh = <String, String>{
+    '所以': '因为', '却': '明明', '但': '虽然', '但是': '虽然',
+  };
 
   static _Tok? _nextReal(List<_Tok> toks, int i) {
     for (int k = i + 1; k < toks.length; k++) {
@@ -20156,6 +20238,14 @@ SF	科幻	n
     // v35：「Vてから」是时间先后（之后），不是因果接续。走接续分支会被无条件
     // 映射成「所以」（考えてから → 想了很久，所以她…），交给切句逻辑挂「之后」。
     if (src == 'から' && _teFormPrev(prev)) {
+      return false;
+    }
+    // Vっ＋とる（食っとる／乗っとる）的 と 是补助动词，不是接续助词。
+    // 拆句会凭空挂一个「就」（食っとるからだ → 「吃草。就冬天」）。
+    if (src == 'と' &&
+        (prev.source.endsWith('っ') ||
+            prev.source.endsWith('つ') ||
+            prev.eaten.endsWith('っ'))) {
       return false;
     }
     // v34：「Vのが好き」「大きいのがいい」里的 が 是格助词（の 已把前项名词化），
@@ -20372,14 +20462,24 @@ SF	科幻	n
     final _SplitResult split = _splitClauses(toks);
     final List<String> bodies = <String>[];
     final List<String> conns = <String>[];
+    // 空 body 的子句（只剩语气词 ね／よ）不能连它的连接词一起丢：
+    // 「熱かったからね。」的「所以」正挂在这种子句上，丢掉整段因果就没了。
+    String carryConn = '';
     for (final _Clause c in split.clauses) {
       final String body = _tidy(_renderClause(c.toks));
-      if (body.isEmpty) continue;
+      final String cn = carryConn.isEmpty ? c.conn : carryConn + c.conn;
+      if (body.isEmpty) {
+        carryConn = _carryKeep.contains(cn) ? cn : '';
+        continue;
+      }
       bodies.add(body);
-      conns.add(c.conn);
+      conns.add(cn);
+      carryConn = '';
     }
+    String trail0 = split.trailing;
+    if (carryConn.isNotEmpty) trail0 = carryConn + trail0;
     if (bodies.isEmpty) {
-      String t0 = split.trailing.isEmpty ? carry : split.trailing;
+      String t0 = trail0.isEmpty ? carry : trail0;
       String head0 = '';
       if (t0.startsWith('的话')) {
         head0 = '的话';
@@ -20387,7 +20487,10 @@ SF	科幻	n
       }
       return <String>[head0, t0];
     }
-    String text = carry + conns[0] + bodies.first;
+    // 跨句承接的连接词若与段内连接词重复（「所以…所以…」），只留段内那个
+    String useCarry = carry;
+    if (useCarry.isNotEmpty && conns.contains(useCarry)) useCarry = '';
+    String text = useCarry + conns[0] + bodies.first;
     for (int i = 1; i < bodies.length; i++) {
       // 条件/假定（なら・たら・れば）在中文里后置：「去的话，…」
       if (conns[i].startsWith('的话')) {
@@ -20427,7 +20530,7 @@ SF	科幻	n
         !text.endsWith('吗') &&
         !text.endsWith('吧');
     if (askEnd && text.isNotEmpty) text += '吗';
-    String tail = split.trailing;
+    String tail = trail0;
     if (tail.startsWith('的话')) {
       text += '的话';
       tail = tail.substring(2);
