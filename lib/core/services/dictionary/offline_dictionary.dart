@@ -231,7 +231,7 @@ class OfflineDictionaryEngine {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 39;
+  static const int seedVersion = 40;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -17558,6 +17558,14 @@ SF	科幻	n
 写る	映出	v5
 剥き出す	露出	v5
 仕留める	了结	v1
+発表	发表	n
+復興	复兴	n
+貯蔵庫	储藏库	n
+戦い	战斗	n
+破壊	破坏	n
+映し出	映出	v5
+蔵	藏	n
+染まっ	染上	v5
 ''';
 
   /// 首次加载词典与开关状态
@@ -17832,10 +17840,76 @@ SF	科幻	n
     return 'n';
   }
 
+  /// v51：被动句整体化。
+  ///
+  /// 「破壊されていた」这类「サ変名词 + される」在词表里只能逐段命中，
+  /// 渲染出来是「破坏被在」。这里把词干与被动助动词吃成一个谓词条目，
+  /// 译文统一成「被＋词干」，时态按后续 いる／いた 折算。
+  static List<_Tok> _foldPassive(List<_Tok> toks) {
+    if (toks.length < 2) return toks;
+    const Set<String> passive = <String>{
+      'され', 'されて', 'された', 'されます', 'されない', 'されてい',
+      'られ', 'られて', 'られた', 'られます', 'られない', 'られてい',
+    };
+    const Set<String> auxPast = <String>{'いた', 'いました'};
+    const Set<String> auxNow = <String>{'いる', 'います', 'おる', 'おります'};
+    const Set<String> stemPos = <String>{'n', 'nl', 'vs', 'na'};
+    final List<_Tok> out = <_Tok>[];
+    for (int i = 0; i < toks.length; i++) {
+      final _Tok t = toks[i];
+      final bool isPassive = t.kind == _tokWord && passive.contains(t.source);
+      if (!isPassive || out.isEmpty) {
+        out.add(t);
+        continue;
+      }
+      _Tok stem = out.last;
+      // v51：受身句里的「〜によって」引出的是施事，不是手段。留着译「由」会
+      // 得到「拘束了殿下由」。这里把该短语改标成 に 格，交给既有的施事槽位，
+      // 渲染成「被殿下拘束了」。
+      bool makerAsAgent = false;
+      if (stem.kind == _tokWord &&
+          out.length >= 3 &&
+          (out[out.length - 2].source == 'によって' ||
+              out[out.length - 2].source == 'により') &&
+          out[out.length - 3].kind == _tokWord &&
+          out[out.length - 3].target.isNotEmpty) {
+        // [施事名词][によって][动词词干] 时，把 によって 换成 に 格标记，
+        // 名词落进施事槽位，渲染成「被施事＋动词」。
+        out.removeLast();
+        out[out.length - 1] = _Tok.part('に');
+        makerAsAgent = true;
+      }
+      if (stem.kind != _tokWord ||
+          stem.target.isEmpty ||
+          stem.predicate ||
+          !stemPos.contains(stem.pos)) {
+        out.add(t);
+        continue;
+      }
+      // 后面的 いる／いた 要一起吞掉，否则会单独渲染成「在」；时态词尾仍由
+      // _semPostOf 按 eaten 决定，这里不重复拼。
+      String auxSrc = '';
+      if (i + 1 < toks.length && toks[i + 1].kind == _tokWord) {
+        final String nx = toks[i + 1].source;
+        if (auxPast.contains(nx) || auxNow.contains(nx)) {
+          auxSrc = nx;
+          i++;
+        }
+      }
+      if (makerAsAgent) {
+        out.add(_Tok.word(stem.source, stem.target, t.source + auxSrc, true, 'v'));
+      } else {
+        out.removeLast();
+        out.add(_Tok.word(stem.source, stem.target, t.source + auxSrc, true, 'v'));
+      }
+    }
+    return out;
+  }
+
   String applyDictionaryFlowing(String text) {
     if (text.isEmpty || _index.isEmpty) return text;
     final List<int> runes = text.runes.toList(growable: false);
-    final List<_Tok> toks = _tokenize(runes);
+    final List<_Tok> toks = _foldPassive(_tokenize(runes));
     final List<String> buf = <String>[];
     final List<_Tok> seg = <_Tok>[];
     String carry = '';
@@ -19070,6 +19144,10 @@ SF	科幻	n
         datMove.add(role + dat[k]);
       }
     }
+    // v51：サ変受身（発見された／拘束された）的受事常被切成宾语留在 obj 里，
+    // 下面两条「可能形与受身同形」的剥离规则会把真实的被动态整个抹掉。
+    final bool sahenPassive =
+        eaten.startsWith('され') || eaten.startsWith('せら');
     if (body.startsWith('被')) {
       datStay.insertAll(0, datMove);
       datMove.clear();
@@ -19084,7 +19162,10 @@ SF	科幻	n
     if (body.startsWith('被') && dat.isNotEmpty) {
       body = '被' + dat.join() + body.substring(1);
       dat.clear();
-    } else if (body.startsWith('被') && dat.isEmpty && obj.isNotEmpty) {
+    } else if (body.startsWith('被') &&
+        dat.isEmpty &&
+        obj.isNotEmpty &&
+        !sahenPassive) {
       // 带宾语的「被…」多是可能形与一段受身同形（気持ちを伝えられます），
       // 受身句的受事在主语位上不会有宾语，这里读作主动更通顺。
       // v35：判据只能是宾语，不能再把 advFront 当条件——否则副词一出现就把
@@ -19093,6 +19174,7 @@ SF	科幻	n
     } else if (body.startsWith('被') &&
         dat.isEmpty &&
         obj.isEmpty &&
+        !sahenPassive &&
         !advFront
             .where((String a) => a.trim().isNotEmpty)
             .every((String a) => _timeAdvs.contains(a))) {
@@ -19305,6 +19387,11 @@ SF	科幻	n
     // 受身标记与 に 格施事方向同时错乱，这是 v19 的受身修复在重构中被覆盖的实证。
     // 判据改用「词干末字属未然形ア段」：受身未然形一定是ア段（笑わ＋れた /
     // 褒めら＋れた），他动词过去「入れ＋た」词干末字是エ段，不会被误判。
+    // v51：サ変受身（発見された／破壊されていた／放置される）词干末字不是
+    // ア段，走不到下面的未然形判定，被动态会整段丢失（「谷物的袋子发现了」）。
+    // 使役受身（させられ）另有「被迫」口径，先拦掉。
+    if (eaten.startsWith('させら') || eaten.startsWith('させられ')) return '被迫';
+    if (eaten.startsWith('され') || eaten.startsWith('せら')) return '被';
     final bool keigoRare = eaten.contains('おられ');
     final bool aDanTail = src.isNotEmpty && _aDanTails.contains(src.runes.last);
     if (!keigoRare &&
