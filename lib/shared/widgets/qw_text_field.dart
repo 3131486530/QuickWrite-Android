@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
@@ -190,6 +192,12 @@ class _QwTextFieldState extends State<QwTextField>
   /// 是否已排入帧末贴挂任务，避免 build 反复注册回调
   bool _painterAttachScheduled = false;
 
+  /// 设置变更订阅
+  ///
+  /// 本类混入 SingleTickerProviderStateMixin，无法改为 ConsumerState，
+  /// 因此就近订阅 Riverpod 容器，把设置变化转发到本地重建
+  ProviderSubscription<int>? _settingsSubscription;
+
   /// 呼吸动画一次完整起伏（亮 → 暗 → 亮）的时长
   ///
   /// 与正文编辑器（re_editor 的 _CodeCursorBlinkController）呼吸周期一致，
@@ -227,7 +235,6 @@ class _QwTextFieldState extends State<QwTextField>
       vsync: this,
       duration: _breathHalfPeriod,
     )..addListener(_onBreathTick);
-    SettingsService.instance.addListener(_onSettingsChanged);
     _painter = QwTextFieldPainter(
       controller: widget.controller,
       focusedColor: Colors.transparent,
@@ -245,6 +252,16 @@ class _QwTextFieldState extends State<QwTextField>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _syncPainterColors();
+    // 光标模式与光标颜色属于设置项，变化后需重建以同步内置光标
+    _settingsSubscription ??= ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).listen<int>(settingsProvider.select((state) => state.revision), (
+      previous,
+      next,
+    ) {
+      _onSettingsChanged();
+    });
   }
 
   @override
@@ -411,7 +428,8 @@ class _QwTextFieldState extends State<QwTextField>
   @override
   void dispose() {
     ContextMenu.showingListenable.removeListener(_syncUnfocusedSelection);
-    SettingsService.instance.removeListener(_onSettingsChanged);
+    _settingsSubscription?.close();
+    _settingsSubscription = null;
     _watchedFocusNode?.removeListener(_onFocusNodeChanged);
     _watchedFocusNode = null;
     _painterAttachScheduled = false;

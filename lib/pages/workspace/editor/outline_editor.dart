@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:uuid/uuid.dart';
 import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/core/constants/constants.dart';
@@ -538,9 +539,6 @@ class OutlineEditorState extends ConsumerState<OutlineEditor>
       hitTestId: _hitTestNodeIdAt,
     );
 
-    // 监听设置变化，以便布局设置变更时重新构建
-    SettingsService.instance.addListener(_onSettingsChanged);
-
     // 标题输入框不属于节点文本控制器，单独监听文本变化
     _lastOutlineTitle = _titleController.text;
     _titleController.addListener(_onTitleTextChanged);
@@ -561,7 +559,6 @@ class OutlineEditorState extends ConsumerState<OutlineEditor>
     // 关闭时未保存的新插入图片不再有落盘机会，直接清理避免残留文件
     _cleanupUnsavedImages();
     _scrollGuard.dispose();
-    SettingsService.instance.removeListener(_onSettingsChanged);
     _titleController.removeListener(_onTitleTextChanged);
     for (final controller in _controllers.values) {
       controller.dispose();
@@ -8190,6 +8187,11 @@ _focusNodeWithSelection(targetId, moveCursorToEnd: true);
 
   @override
   Widget build(BuildContext context) {
+    // 设置变化（布局设置、专注模式、首字加粗）经 Riverpod 广播后重建
+    ref.listen<int>(
+      settingsProvider.select((state) => state.revision),
+      (previous, next) => _onSettingsChanged(),
+    );
     // 编辑器内容不随应用界面字号缩放，保留编辑器自身的字体大小设置
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),

@@ -1,6 +1,8 @@
 
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
@@ -539,9 +541,9 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
   @override
   Widget build(BuildContext context) {
     // 监听设置变化，字体或字号改变时重建节点
-    return ListenableBuilder(
-      listenable: SettingsService.instance,
-      builder: (context, _) {
+    return Consumer(
+      builder: (context, ref, _) {
+        ref.watch(settingsProvider.select((state) => state.revision));
         final node = widget.node;
         final depth = widget.depth;
         final hasChildren = node.children.isNotEmpty;

@@ -1,5 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/font_service_controller.dart';
 import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/bottom_overlay.dart';
@@ -90,7 +92,11 @@ class _WhiteboardSettingsSheetState extends State<WhiteboardSettingsSheet> {
         result?.path;
     if (path == null) return; // 用户取消了选择
 
-    final info = await FontService().importFontFile(path);
+    // 无 WidgetRef 的 State 内直接经 ProviderScope 取控制器，保证字体列表随之刷新
+    final info = await ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(fontProvider.notifier).importFontFile(path);
     if (!mounted) return;
     if (info == null) {
       SnackBarService.show(context, '字体文件无法解析，请更换字体文件');

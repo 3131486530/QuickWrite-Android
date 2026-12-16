@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -439,7 +441,7 @@ class OutlineEditorTopBar extends StatelessWidget {
 ///
 /// 显示在第一个节点上方，不属于大纲节点，不参与节点的格式与样式设置；
 /// 仅提供纯文本编辑，字号略大于一级标题并加粗显示。
-class OutlineTitleField extends StatelessWidget {
+class OutlineTitleField extends ConsumerWidget {
   /// 标题文本控制器
   final TextEditingController controller;
 
@@ -474,11 +476,12 @@ class OutlineTitleField extends StatelessWidget {
   static const double _fontSizeOffset = 10.0;
 
   @override
-  Widget build(BuildContext context) {
-    // 监听设置变化，字体或字号调整时同步更新标题样式；
-    // 同时监听焦点节点，标题获得/失去焦点时切换专注模式的淡化状态
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 设置变化（字体、字号、对齐、专注模式）由 Riverpod 广播后重建；
+    // 焦点节点仍由 ListenableBuilder 监听，标题获得/失去焦点时切换淡化状态
+    ref.watch(settingsProvider.select((state) => state.revision));
     return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[SettingsService.instance, focusNode]),
+      listenable: focusNode,
       builder: (context, _) {
         final settings = SettingsService.instance;
         // 标题样式：字体 / 字号 / 对齐 / 颜色均可独立自定义，未设置时回退到默认表现
@@ -573,9 +576,9 @@ class OutlineTopicTitleLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 监听设置变化，字体或字号调整时同步更新标题样式
-    return ListenableBuilder(
-      listenable: SettingsService.instance,
-      builder: (context, _) {
+    return Consumer(
+      builder: (context, ref, _) {
+        ref.watch(settingsProvider.select((state) => state.revision));
         final settings = SettingsService.instance;
         final TextStyle style = TextStyle(
           fontFamily: settings.outlineFontFamily,

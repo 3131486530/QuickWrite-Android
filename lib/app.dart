@@ -5,11 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/riverpod/offline_dictionary_controller.dart';
 import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
 import 'package:quick_write/core/providers/riverpod/translation_memory_controller.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/router/router.dart';
-import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/startup/deferred_bootstrap.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/pages/home/kakuyomu/kakuyomu_text.dart';
@@ -31,9 +31,10 @@ Widget _wrapWithAppFontScale(BuildContext context, Widget? child, double scale) 
 /// 这里在应用根部覆盖 textSelectionTheme 的 selectionHandleColor，
 /// 并监听设置变化即时生效；未自定义光标颜色时仍回落到主题主色。
 Widget _wrapWithCursorHandleColor(BuildContext context, Widget? child) {
-  return ListenableBuilder(
-    listenable: SettingsService.instance,
-    builder: (context, _) {
+  return Consumer(
+    builder: (context, ref, _) {
+      // 光标颜色属于设置项，设置变化后需重建以应用新的手柄颜色
+      ref.watch(settingsProvider.select((state) => state.revision));
       final ThemeData theme = Theme.of(context);
       final Color handleColor = ColorUtils.getCursorColorForTheme(
         context,

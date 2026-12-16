@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/shared/widgets/qw_switch.dart';
 
@@ -90,10 +92,10 @@ class OutlineEditorSettingsCard extends StatelessWidget {
       elevation: 8,
       borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
-      child: ListenableBuilder(
-        // 监听设置变化，使各设置项始终回显当前设置
-        listenable: SettingsService.instance,
-        builder: (context, _) {
+      child: Consumer(
+        builder: (context, ref, _) {
+          // 设置变化后重建，使各设置项始终回显当前设置
+          ref.watch(settingsProvider.select((state) => state.revision));
           final settings = SettingsService.instance;
 
           return SingleChildScrollView(

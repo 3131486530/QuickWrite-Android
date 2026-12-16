@@ -16,6 +16,7 @@ import 'package:quick_write/pages/workspace/widgets/quick_phrase_popup.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:re_editor/re_editor.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 快捷操作按钮尺寸
@@ -72,8 +73,6 @@ class _MobileQuickInputBarState extends ConsumerState<MobileQuickInputBar>
     WidgetsBinding.instance.addObserver(this);
     // 编辑器焦点变化决定快捷栏的显隐
     FocusManager.instance.addListener(_onFocusChanged);
-    // 快捷栏开关变化需要重新判断显隐
-    SettingsService.instance.addListener(_onSettingsChanged);
   }
 
   @override
@@ -88,7 +87,6 @@ class _MobileQuickInputBarState extends ConsumerState<MobileQuickInputBar>
     _removePhrasePopup();
     WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance.removeListener(_onFocusChanged);
-    SettingsService.instance.removeListener(_onSettingsChanged);
     super.dispose();
   }
 
@@ -434,6 +432,11 @@ class _MobileQuickInputBarState extends ConsumerState<MobileQuickInputBar>
 
   @override
   Widget build(BuildContext context) {
+    // 快捷栏开关变化后需重新判断显隐，并关闭已失效的快捷短语浮层
+    ref.listen<int>(
+      settingsProvider.select((state) => state.revision),
+      (previous, next) => _onSettingsChanged(),
+    );
     // 切换标签页时重新判断显隐
     ref.watch(workspaceStateProvider).instance;
 

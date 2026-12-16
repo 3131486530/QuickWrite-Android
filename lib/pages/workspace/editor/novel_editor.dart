@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/models/outline_keyword.dart';
 import 'package:quick_write/core/providers/window_provider.dart';
@@ -403,7 +404,6 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
   /// [didChangeDependencies] 会在依赖变化时重复调用，而 [ChangeNotifier] 的
   /// 监听列表不去重，每次重复绑定都会多加一份回调：设置变化时回调被调用多次，
   /// 且销毁时只解绑一次，剩余监听会指向已卸载的组件。
-  bool _settingsListenerBound = false;
 
   @override
   void initState() {
@@ -464,11 +464,6 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // 监听设置变化（页边距、行间线、排版等），仅首次绑定
-    if (!_settingsListenerBound) {
-      _settingsListenerBound = true;
-      SettingsService.instance.addListener(_onSettingsChanged);
-    }
     // 监听自定义高亮配置变化（service 随书籍工作台绑定，切换书籍时需重新绑定）
     final CustomHighlightService newService = ref.read(workspaceStateProvider).instance
         .customHighlightService;
@@ -507,7 +502,6 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
     EditorFocusKeep.untrack(_focusNode);
     EditorFocusKeep.untrackTitleInput(_titleFocusNode);
     _titleFocusNode.dispose();
-    SettingsService.instance.removeListener(_onSettingsChanged);
     _customHighlightService?.removeListener(_onSettingsChanged);
     _outlineKeywordService?.removeListener(_onSettingsChanged);
     _scrollController.dispose();
@@ -2021,6 +2015,12 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
     // 敏感词词库或标红开关变化后立即重绘正文标红
     ref.listen<int>(
       sensitiveWordProvider.select((state) => state.revision),
+      (previous, next) => _onSettingsChanged(),
+    );
+    // 设置变化（页边距、行间线、排版等）同样经 Riverpod 广播，
+    // 与敏感词词库共用同一个刷新入口
+    ref.listen<int>(
+      settingsProvider.select((state) => state.revision),
       (previous, next) => _onSettingsChanged(),
     );
 

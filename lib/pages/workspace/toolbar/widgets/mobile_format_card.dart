@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -92,10 +94,12 @@ class _MobileFormatCardState extends ConsumerState<MobileFormatCard> {
         // 卡片高度限制在可用空间内，空间不足时内容转为内部纵向滚动，保证设置项都能触达
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: widget.maxHeight),
-          child: ListenableBuilder(
-            // 监听设置变化，使各设置项始终回显当前设置
-            listenable: SettingsService.instance,
-            builder: (context, _) {
+          child: Consumer(
+            builder: (context, ref, _) {
+              // 设置变化后重建，使各设置项始终回显当前设置
+              ref.watch(settingsProvider.select((state) => state.revision));
+              // 字体导入或下载完成后同步字体下拉候选
+              ref.watch(fontProvider.select((state) => state.revision));
               return SingleChildScrollView(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(_padding, 16, _padding, 18),
@@ -905,7 +909,7 @@ class _MobileFormatCardState extends ConsumerState<MobileFormatCard> {
         result?.path;
     if (path == null) return null; // 用户取消了选择
 
-    final info = await FontService().importFontFile(path);
+    final info = await ref.read(fontProvider.notifier).importFontFile(path);
     if (!mounted) return null;
     if (info == null) {
       SnackBarService.show(context, '字体文件无法解析，请更换字体文件');

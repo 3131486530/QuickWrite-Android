@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
+import 'package:quick_write/core/providers/riverpod/font_service_controller.dart';
 import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/bottom_overlay.dart';
@@ -279,6 +280,12 @@ class AppearanceSection extends ConsumerWidget {
         .toList();
   }
 
+  /// 取字体状态控制器
+  ///
+  /// 字体弹窗内容为无状态组件、部分方法不持有 WidgetRef，统一经 ProviderScope 取控制器
+  FontController _fontController(BuildContext context) =>
+      ProviderScope.containerOf(context, listen: false).read(fontProvider.notifier);
+
   /// 显示界面字体选择对话框（移动端）
   void _showFontDialog(BuildContext context, ThemeHandle themeProvider) {
     showDialogBase(
@@ -335,13 +342,11 @@ class _FontPickerContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fontService = FontService();
-
-    // 监听字体服务：下载进度与已安装字体列表变化时自动刷新
-    return ListenableBuilder(
-      listenable: fontService,
-      builder: (context, _) {
-        final importedFonts = fontService.importedFonts;
+    // 字体状态由 Riverpod 提供：下载进度与已安装字体列表变化时自动刷新
+    return Consumer(
+      builder: (context, ref, _) {
+        final FontState fontState = ref.watch(fontProvider);
+        final importedFonts = fontState.importedFonts;
 
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
@@ -355,7 +360,7 @@ class _FontPickerContent extends StatelessWidget {
               ),
               const _FontGroupLabel('推荐字体'),
               for (final font in FontService.recommendedFonts) ...[
-                _buildRecommendedTile(context, font),
+                _buildRecommendedTile(context, font, fontState),
                 const SizedBox(height: 8),
               ],
               if (importedFonts.isNotEmpty) ...[
@@ -368,7 +373,7 @@ class _FontPickerContent extends StatelessWidget {
                     onTap: () => _apply(context, font.fontFamily),
                     action: _TileIconButton(
                       icon: Icons.delete_outline_rounded,
-                      onTap: () => _deleteFont(font.fontFamily),
+                      onTap: () => _deleteFont(context, font.fontFamily),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -387,14 +392,17 @@ class _FontPickerContent extends StatelessWidget {
   ///
   /// 未安装时展示名称并提供下载入口，下载中展示进度，
   /// 已安装时与普通字体一样可选并可删除
-  Widget _buildRecommendedTile(BuildContext context, RecommendedFont font) {
-    final fontService = FontService();
-    final installed = fontService.userFontByFileName(font.fileName);
+  Widget _buildRecommendedTile(
+    BuildContext context,
+    RecommendedFont font,
+    FontState fontState,
+  ) {
+    final installed = fontState.userFontByFileName(font.fileName);
     if (installed == null) {
       return _FontOptionTile(
         label: font.displayName,
-        action: fontService.downloadingFileName == font.fileName
-            ? _TileProgress(progress: fontService.downloadProgress)
+        action: fontState.downloadingFileName == font.fileName
+            ? _TileProgress(progress: fontState.downloadProgress)
             : _TileIconButton(
                 icon: Icons.download_rounded,
                 onTap: () => _downloadFont(context, font),
@@ -439,7 +447,7 @@ class _FontPickerContent extends StatelessWidget {
         result?.path;
     if (path == null) return; // 用户取消了选择
 
-    final info = await FontService().importFontFile(path);
+    final info = await _fontController(context).importFontFile(path);
     if (!context.mounted) return;
     if (info == null) {
       SnackBarService.show(context, '字体文件无法解析，请更换字体文件');
@@ -453,15 +461,15 @@ class _FontPickerContent extends StatelessWidget {
   ///
   /// 下载进度由字体服务记录，对话框关闭后再打开仍会恢复展示
   Future<void> _downloadFont(BuildContext context, RecommendedFont font) async {
-    final info = await FontService().downloadFont(font);
+    final info = await _fontController(context).downloadFont(font);
     if (info == null && context.mounted) {
       SnackBarService.show(context, '字体下载失败，请检查网络后重试');
     }
   }
 
   /// 删除已安装的字体，并修正引用了该字体的设置
-  Future<void> _deleteFont(String fontFamily) async {
-    final deleted = await FontService().deleteUserFont(fontFamily);
+  Future<void> _deleteFont(BuildContext context, String fontFamily) async {
+    final deleted = await _fontController(context).deleteUserFont(fontFamily);
     if (!deleted) return;
 
     // 删除后引用该字体的设置会失效，交由设置服务恢复为默认字体

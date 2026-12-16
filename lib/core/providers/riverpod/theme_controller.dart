@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/theme/app_theme.dart';
@@ -191,9 +192,11 @@ class ThemeController extends Notifier<ThemeState> {
     if (settingsService.isInitialized) {
       debugPrint('从设置服务加载主题: ${initial.themeMode}');
     }
-    // 监听设置服务的变化（例如：设置被其他地方修改）
-    settingsService.addListener(_onSettingsChanged);
-    ref.onDispose(() => settingsService.removeListener(_onSettingsChanged));
+    // 设置变更由 Riverpod 广播（设置被其他地方修改也算），变更后同步进状态
+    ref.listen<int>(
+      settingsProvider.select((state) => state.revision),
+      (previous, next) => _onSettingsChanged(),
+    );
     return initial;
   }
 

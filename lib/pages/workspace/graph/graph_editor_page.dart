@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/models/graph/graph_document.dart';
 import 'package:quick_write/core/services/graph_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -30,10 +32,10 @@ class GraphEditorPage extends StatefulWidget {
   final GraphDocument document;
 
   @override
-  State<GraphEditorPage> createState() => _GraphEditorPageState();
+  ConsumerState<GraphEditorPage> createState() => _GraphEditorPageState();
 }
 
-class _GraphEditorPageState extends State<GraphEditorPage> {
+class _GraphEditorPageState extends ConsumerState<GraphEditorPage> {
   /// 画布最小逻辑尺寸（缩放前），节点超出时按需扩张
   static const double _minCanvasSize = 3000;
 
@@ -84,7 +86,6 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   void initState() {
     super.initState();
     _doc = widget.document;
-    SettingsService.instance.addListener(_onSettingsChanged);
     if (_doc.nodes.length > GraphService.softNodeLimit) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
@@ -97,18 +98,12 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
   @override
   void dispose() {
     _saveTimer?.cancel();
-    SettingsService.instance.removeListener(_onSettingsChanged);
     _transform.dispose();
     // 退出时兜底落盘，避免最后一次改动未写入
     if (_dirty) {
       GraphService.instance.save(widget.bookTitle, _doc);
     }
     super.dispose();
-  }
-
-  /// 白板字体 / 字号 / 颜色设置变化时重绘节点
-  void _onSettingsChanged() {
-    if (mounted) setState(() {});
   }
 
   /// 当前白板节点文字样式
@@ -452,6 +447,8 @@ class _GraphEditorPageState extends State<GraphEditorPage> {
 
   @override
   Widget build(BuildContext context) {
+    // 白板字体 / 字号 / 颜色设置变化后重绘节点
+    ref.watch(settingsProvider.select((state) => state.revision));
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(

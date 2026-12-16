@@ -28,9 +28,18 @@ class RecommendedFont {
   });
 }
 
-class FontService extends ChangeNotifier {
+class FontService {
   static final FontService _instance = FontService._internal();
   factory FontService() => _instance;
+
+  /// 引擎内部状态变化时的回调
+  ///
+  /// 由 Riverpod 的字体状态控制器挂载，把字体列表与下载进度同步进状态快照；
+  /// 引擎自身不再维护监听者列表
+  VoidCallback? onChanged;
+
+  /// 通知状态发生变化
+  void _notify() => onChanged?.call();
   
   FontService._internal();
   
@@ -205,7 +214,7 @@ class FontService extends ChangeNotifier {
 
     _downloadingFileName = font.fileName;
     _downloadProgress = null;
-    notifyListeners();
+    _notify();
 
     // 按优先级依次尝试各下载源，任一成功即结束
     var downloaded = false;
@@ -216,7 +225,7 @@ class FontService extends ChangeNotifier {
           target.path,
           onReceiveProgress: (received, total) {
             _downloadProgress = total > 0 ? received / total : null;
-            notifyListeners();
+            _notify();
           },
         );
         downloaded = true;
@@ -252,7 +261,7 @@ class FontService extends ChangeNotifier {
   void _clearDownloadState() {
     _downloadingFileName = null;
     _downloadProgress = null;
-    notifyListeners();
+    _notify();
   }
 
   /// 删除用户字体
@@ -271,7 +280,7 @@ class FontService extends ChangeNotifier {
       debugPrint('删除字体文件失败: ${font.filePath}, $e');
     }
     _userFonts.removeAt(index);
-    notifyListeners();
+    _notify();
     return true;
   }
 

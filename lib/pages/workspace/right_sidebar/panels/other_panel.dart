@@ -1,5 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/utils/bottom_overlay.dart';
 import 'package:quick_write/core/constants/quick_input_action.dart';
 import 'package:quick_write/core/constants/word_count_floating_mode.dart';
@@ -43,38 +45,19 @@ class OtherPanel extends StatefulWidget {
   const OtherPanel({super.key, this.scope = OtherPanelScope.all});
 
   @override
-  State<OtherPanel> createState() => _OtherPanelState();
+  ConsumerState<OtherPanel> createState() => _OtherPanelState();
 }
 
-class _OtherPanelState extends State<OtherPanel> {
+class _OtherPanelState extends ConsumerState<OtherPanel> {
   /// 字数浮窗字体下拉框重建标记（选择字体文件后强制回显当前字体）
   int _wordCountFontDropdownNonce = 0;
 
   @override
-  void initState() {
-    super.initState();
-    // 监听设置变化
-    SettingsService.instance.addListener(_onSettingsChanged);
-  }
-
-  @override
-  void dispose() {
-    // 取消监听设置变化
-    SettingsService.instance.removeListener(_onSettingsChanged);
-    super.dispose();
-  }
-
-  /// 处理设置变化
-  void _onSettingsChanged() {
-    if (mounted) {
-      setState(() {
-        // 重新构建以应用新的设置
-      });
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
+    // 设置变化后重建，以应用新的设置值
+    ref.watch(settingsProvider.select((state) => state.revision));
+    // 字体导入完成后同步字体候选列表
+    ref.watch(fontProvider.select((state) => state.revision));
     final settingsService = SettingsService.instance;
     final colorScheme = Theme.of(context).colorScheme;
     
@@ -702,7 +685,7 @@ class _OtherPanelState extends State<OtherPanel> {
         result?.path;
     if (path == null) return; // 用户取消了选择
 
-    final info = await FontService().importFontFile(path);
+    final info = await ref.read(fontProvider.notifier).importFontFile(path);
     if (!mounted) return;
     if (info == null) {
       SnackBarService.show(context, '字体文件无法解析，请更换字体文件');

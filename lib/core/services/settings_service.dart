@@ -36,10 +36,19 @@ import 'font_service.dart';
 /// await SettingsService.instance.updateThemeMode(ThemeMode.dark);
 /// await SettingsService.instance.updateSettings(newSettings);
 /// ```
-class SettingsService extends ChangeNotifier {
+class SettingsService {
   // ================= 单例模式 =================
   static final SettingsService instance = SettingsService._internal();
   SettingsService._internal();
+
+  /// 设置变更时的回调
+  ///
+  /// 由 Riverpod 的设置变更控制器挂载，用于把设置变化广播成状态更新；
+  /// 服务本身不再维护监听者列表
+  VoidCallback? onChanged;
+
+  /// 通知设置发生变化
+  void _notify() => onChanged?.call();
 
   // ================= 常量定义 =================
 
@@ -342,7 +351,7 @@ class SettingsService extends ChangeNotifier {
     _settings = merged;
     _syncQuickInputSymbols();
     final success = await _saveSettings(stamp: stamp);
-    notifyListeners();
+    _notify();
 
     debugPrint('已应用云端设置: $success');
   }
@@ -371,11 +380,11 @@ class SettingsService extends ChangeNotifier {
     final success = await _saveSettings();
 
     if (success) {
-      notifyListeners();
+      _notify();
     } else if (_settings == newSettings) {
       // 写入失败时回滚，避免界面主题与磁盘配置不一致
       _settings = previous;
-      notifyListeners();
+      _notify();
     }
 
     return success;
@@ -406,7 +415,7 @@ class SettingsService extends ChangeNotifier {
   Future<bool> updateCustomThemes(List<CustomTheme> themes) async {
     final success = await _themeStore.syncAll(themes);
     _customThemes = themes;
-    notifyListeners();
+    _notify();
     if (success) {
       // 主题文件已更新，交由云同步服务安排一次同步
       CloudSyncService.instance.notifyLocalChange();
@@ -1807,7 +1816,7 @@ class SettingsService extends ChangeNotifier {
     if (debounce) {
       // 防抖模式：立即通知监听器以更新 UI，延迟写入文件以避免频繁 IO
       _pendingSaveRollback ??= previous;
-      notifyListeners();
+      _notify();
       _scheduleDebouncedSave();
       return true;
     }
@@ -1819,7 +1828,7 @@ class SettingsService extends ChangeNotifier {
     if (success) {
       // 本次修改已落盘，此前挂起的回滚点不再需要
       _pendingSaveRollback = null;
-      notifyListeners();
+      _notify();
       // 配置文件已更新，交由云同步服务安排一次同步
       CloudSyncService.instance.notifyLocalChange();
     } else if (_settings == newSettings) {
@@ -1841,7 +1850,7 @@ class SettingsService extends ChangeNotifier {
     if (target == null || target == _settings) return;
     _settings = target;
     _syncQuickInputSymbols();
-    notifyListeners();
+    _notify();
   }
 
   /// 调度防抖保存任务

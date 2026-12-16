@@ -5,6 +5,7 @@ import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:re_editor/re_editor.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 字数浮窗
@@ -71,29 +72,9 @@ class _WordCountFloatingWindowState extends ConsumerState<WordCountFloatingWindo
   }
 
   @override
-  void initState() {
-    super.initState();
-    // 设置变化（开关、显示位置、码字速度）需要重新构建以应用
-    SettingsService.instance.addListener(_onSettingsChanged);
-  }
-
-  @override
-  void dispose() {
-    SettingsService.instance.removeListener(_onSettingsChanged);
-    super.dispose();
-  }
-
-  /// 处理设置变化
-  void _onSettingsChanged() {
-    if (mounted) {
-      setState(() {
-        // 重新构建以应用新的设置
-      });
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
+    // 设置变化（开关、显示位置、码字速度）后需重建以应用
+    ref.watch(settingsProvider.select((state) => state.revision));
     // 移动端专属功能
     
     // 未开启时不显示
