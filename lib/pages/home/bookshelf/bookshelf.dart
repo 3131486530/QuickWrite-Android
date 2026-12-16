@@ -1,7 +1,8 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
-import 'package:quick_write/core/providers/writing_stats_provider.dart';
+import 'package:quick_write/core/providers/riverpod/writing_stats_controller.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 import 'package:quick_write/shared/dialogs/integrity_check_dialog.dart';
 import 'widgets/widgets.dart';
@@ -10,14 +11,14 @@ import 'widgets/widgets.dart';
 ///
 /// 展示用户的书籍列表，包括：
 /// - 所有书籍的网格列表，支持拖拽排序
-class BookshelfPage extends StatefulWidget {
+class BookshelfPage extends ConsumerStatefulWidget {
   const BookshelfPage({super.key});
 
   @override
-  State<BookshelfPage> createState() => _BookshelfPageState();
+  ConsumerState<BookshelfPage> createState() => _BookshelfPageState();
 }
 
-class _BookshelfPageState extends State<BookshelfPage> {
+class _BookshelfPageState extends ConsumerState<BookshelfPage> {
   // 用于控制首帧后才真正渲染拖拽网格，避免在数据加载前就渲染拖拽网格，导致异常行为
   bool _isReady = false;
   // 最近一次已经反映到界面的同步轮次，用于识别同步是否带来了新数据
@@ -60,7 +61,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
     if (!mounted) return;
 
     context.read<BookshelfProvider>().refresh();
-    context.read<WritingStatsProvider>().refresh();
+    ref.read(writingStatsProvider.notifier).refresh();
   }
 
   @override

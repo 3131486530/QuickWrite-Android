@@ -7,7 +7,6 @@ import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/theme_provider.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
-import 'package:quick_write/core/providers/writing_stats_provider.dart';
 import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
@@ -75,8 +74,6 @@ class _MyWriterAppState extends ConsumerState<MyWriterApp> {
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         // 注册书架 Provider，管理书籍列表
         ChangeNotifierProvider(create: (_) => BookshelfProvider()),
-        // 注册码字统计 Provider，管理统计数据与筛选状态
-        ChangeNotifierProvider(create: (_) => WritingStatsProvider()),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) {

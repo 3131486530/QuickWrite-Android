@@ -1,9 +1,9 @@
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
+import 'package:quick_write/core/providers/riverpod/writing_stats_controller.dart';
 import 'package:quick_write/core/providers/writing_session_tracker.dart';
-import 'package:quick_write/core/providers/writing_stats_provider.dart';
 import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/services/backup_service.dart';
 import 'package:quick_write/core/services/chapter_word_count_service.dart';
@@ -50,14 +50,16 @@ class _DirUsage {
 /// - 清除缓存文件（窗口状态、编辑位置等临时数据）
 /// - 重置码字统计数据
 /// - 清除所有备份文件
-class DataManagementSection extends StatefulWidget {
+class DataManagementSection extends ConsumerStatefulWidget {
   const DataManagementSection({super.key});
 
   @override
-  State<DataManagementSection> createState() => _DataManagementSectionState();
+  ConsumerState<DataManagementSection> createState() =>
+      _DataManagementSectionState();
 }
 
-class _DataManagementSectionState extends State<DataManagementSection> {
+class _DataManagementSectionState
+    extends ConsumerState<DataManagementSection> {
   /// 统计过程中最多遍历的文件数量，避免超大目录阻塞界面
   static const int _maxScannedFiles = 20000;
 
@@ -282,7 +284,7 @@ class _DataManagementSectionState extends State<DataManagementSection> {
         WritingSessionTracker.resetAllLive();
         // 刷新统计页数据，避免重置后仍展示重置前的缓存结果
         if (context.mounted) {
-          await context.read<WritingStatsProvider>().refresh();
+          await ref.read(writingStatsProvider.notifier).refresh();
         }
         if (!context.mounted) return;
         SnackBarService.showSuccess(context, '码字统计数据已重置');

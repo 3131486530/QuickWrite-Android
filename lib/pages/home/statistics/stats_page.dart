@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
-import 'package:quick_write/core/providers/writing_stats_provider.dart';
+import 'package:quick_write/core/providers/riverpod/writing_stats_controller.dart';
 import 'package:quick_write/core/services/chapter_word_count_service.dart';
 import 'package:quick_write/core/services/writing_stats_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
@@ -47,7 +47,7 @@ class _StatsPageState extends ConsumerState<StatsPage>
         HomePageEnum.stats.pageIndex) {
       return;
     }
-    context.read<WritingStatsProvider>().refresh();
+    ref.read(writingStatsProvider.notifier).refresh();
     // 今日章节字数由独立服务缓存，同步强制重载避免展示旧数据
     ChapterWordCountService.instance.ensureLoaded(forceNotify: true);
   }
@@ -71,24 +71,24 @@ class _StatsPageState extends ConsumerState<StatsPage>
       },
     );
 
-    final statsProvider = context.watch<WritingStatsProvider>();
+    final stats = ref.watch(writingStatsProvider);
     final bookshelf = context.watch<BookshelfProvider>();
 
     // 窄屏使用单列纵向排布
-    return _buildMobileLayout(context, statsProvider, bookshelf);
+    return _buildMobileLayout(context, stats, bookshelf);
   }
 
   /// 移动端布局：单列纵向排布，各区块独占整行避免横向挤压
   Widget _buildMobileLayout(
     BuildContext context,
-    WritingStatsProvider statsProvider,
+    WritingStatsState stats,
     BookshelfProvider bookshelf,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return RefreshIndicator(
       onRefresh: () async {
-        await statsProvider.refresh();
+        await ref.read(writingStatsProvider.notifier).refresh();
         // 章节字数由独立服务缓存，下拉刷新时同步重载
         await ChapterWordCountService.instance.ensureLoaded(forceNotify: true);
       },
@@ -104,7 +104,6 @@ class _StatsPageState extends ConsumerState<StatsPage>
             const Spacer(),
             _buildStatsSettingsButton(
               context,
-              statsProvider,
               iconSize: 20,
               offset: const Offset(0, -1),
             ),
@@ -118,25 +117,25 @@ class _StatsPageState extends ConsumerState<StatsPage>
             Expanded(
               child: CustomDropdown(
                 width: double.infinity,
-                value: statsProvider.selectedBookUuid,
+                value: stats.selectedBookUuid,
                 items: _buildBookItems(bookshelf),
-                onChanged: (value) => statsProvider.setSelectedBook(value),
+                onChanged: (value) => ref.read(writingStatsProvider.notifier).setSelectedBook(value),
               ),
             ),
             const SizedBox(width: 8),
-            _buildRefreshButton(context, statsProvider),
+            _buildRefreshButton(context, stats),
           ],
         ),
         const SizedBox(height: 16),
 
         // 今日数据卡片
         TodayStatsCard(
-          stat: statsProvider.selectedDateStat,
-          consecutiveDays: statsProvider.consecutiveDays,
-          includePasteWords: statsProvider.includePasteWords,
+          stat: stats.selectedDateStat,
+          consecutiveDays: stats.consecutiveDays,
+          includePasteWords: stats.includePasteWords,
         ),
         // 今日章节字数（仅开关开启时展示）
-        if (statsProvider.chapterWordCountEnabled) ...[
+        if (stats.chapterWordCountEnabled) ...[
           const SizedBox(height: 12),
           const TodayChapterWordCountCard(),
         ],
@@ -144,13 +143,13 @@ class _StatsPageState extends ConsumerState<StatsPage>
 
         // 码字日历
         WritingCalendar(
-          month: statsProvider.calendarMonth,
-          calendarStats: statsProvider.calendarStats,
-          selectedDate: statsProvider.selectedDate,
-          onDateSelected: (date) => statsProvider.setSelectedDate(date),
-          onPreviousMonth: () => statsProvider.changeCalendarMonth(-1),
-          onNextMonth: () => statsProvider.changeCalendarMonth(1),
-          onBackToToday: () => statsProvider.backToToday(),
+          month: stats.calendarMonth,
+          calendarStats: stats.calendarStats,
+          selectedDate: stats.selectedDate,
+          onDateSelected: (date) => ref.read(writingStatsProvider.notifier).setSelectedDate(date),
+          onPreviousMonth: () => ref.read(writingStatsProvider.notifier).changeCalendarMonth(-1),
+          onNextMonth: () => ref.read(writingStatsProvider.notifier).changeCalendarMonth(1),
+          onBackToToday: () => ref.read(writingStatsProvider.notifier).backToToday(),
         ),
         const SizedBox(height: 20),
 
@@ -159,19 +158,19 @@ class _StatsPageState extends ConsumerState<StatsPage>
           children: [
             Text('创作趋势', style: context.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
             const Spacer(),
-            SizedBox(width: 160, child: _buildRangeSelector(statsProvider)),
+            SizedBox(width: 160, child: _buildRangeSelector(stats)),
           ],
         ),
         const SizedBox(height: 12),
 
         // 字数统计图表 / 时长统计图表（纵向堆叠，保证图表绘图区宽度）
-        _buildWordCountChart(context, statsProvider, colorScheme),
+        _buildWordCountChart(context, stats, colorScheme),
         const SizedBox(height: 12),
-        _buildDurationChart(context, statsProvider, colorScheme),
+        _buildDurationChart(context, stats, colorScheme),
         const SizedBox(height: 16),
 
         // 数据总览
-          OverviewCard(stats: statsProvider.overviewStats),
+          OverviewCard(stats: stats.overviewStats),
         ],
       ),
     );
@@ -182,8 +181,7 @@ class _StatsPageState extends ConsumerState<StatsPage>
   /// 点击打开设置弹窗，集中管理粘贴字数、设定字数与空闲判定时间。
   /// [iconSize] 控制图标大小，[offset] 用于微调图标的视觉位置
   Widget _buildStatsSettingsButton(
-    BuildContext context,
-    WritingStatsProvider statsProvider, {
+    BuildContext context, {
     double iconSize = 16,
     Offset offset = const Offset(0, 1),
   }) {
@@ -201,7 +199,6 @@ class _StatsPageState extends ConsumerState<StatsPage>
           color: colorScheme.onSurfaceVariant,
           onPressed: () => showWritingStatsSettingsDialog(
             context: context,
-            provider: statsProvider,
           ),
         ),
       ),
@@ -209,10 +206,10 @@ class _StatsPageState extends ConsumerState<StatsPage>
   }
 
   /// 构建刷新按钮
-  Widget _buildRefreshButton(BuildContext context, WritingStatsProvider statsProvider) {
+  Widget _buildRefreshButton(BuildContext context, WritingStatsState stats) {
     final colorScheme = Theme.of(context).colorScheme;
     // 刷新中禁用按钮并切换为进度指示，避免连续点击触发重复查询
-    final bool isLoading = statsProvider.isLoading;
+    final bool isLoading = stats.isLoading;
     return CursorTooltipTarget(
       showTooltip: true,
       tooltipContent: Text(isLoading ? '刷新中' : '刷新', style: context.bodySmall),
@@ -227,32 +224,32 @@ class _StatsPageState extends ConsumerState<StatsPage>
                 ),
               )
             : const Icon(Icons.refresh_rounded),
-        onPressed: isLoading ? null : () => statsProvider.refresh(),
+        onPressed: isLoading ? null : () => ref.read(writingStatsProvider.notifier).refresh(),
       ),
     );
   }
 
   /// 构建本周/本月切换控件
-  Widget _buildRangeSelector(WritingStatsProvider statsProvider) {
+  Widget _buildRangeSelector(WritingStatsState stats) {
     return SegmentedControl(
       labels: const ['本周', '本月'],
-      selectedIndex: statsProvider.chartRangeMode == ChartRangeMode.week ? 0 : 1,
+      selectedIndex: stats.chartRangeMode == ChartRangeMode.week ? 0 : 1,
       onChanged: (index) =>
-          statsProvider.setChartRangeMode(index == 0 ? ChartRangeMode.week : ChartRangeMode.month),
+          ref.read(writingStatsProvider.notifier).setChartRangeMode(index == 0 ? ChartRangeMode.week : ChartRangeMode.month),
     );
   }
 
   /// 构建创作字数统计图表
   Widget _buildWordCountChart(
     BuildContext context,
-    WritingStatsProvider statsProvider,
+    WritingStatsState stats,
     ColorScheme colorScheme,
   ) {
     return StatsChartCard(
       title: '创作字数统计',
       icon: Icons.show_chart_rounded,
-      points: _toWordCountPoints(statsProvider.wordCountChartStats),
-      summaryText: _buildWordSummary(statsProvider.wordCountChartStats),
+      points: _toWordCountPoints(stats.wordCountChartStats),
+      summaryText: _buildWordSummary(stats.wordCountChartStats),
       lineColor: colorScheme.primary,
       valueLabel: '字数',
       valueFormatter: _formatWordCountAxis,
@@ -263,14 +260,14 @@ class _StatsPageState extends ConsumerState<StatsPage>
   /// 构建创作时长统计图表
   Widget _buildDurationChart(
     BuildContext context,
-    WritingStatsProvider statsProvider,
+    WritingStatsState stats,
     ColorScheme colorScheme,
   ) {
     return StatsChartCard(
       title: '创作时长统计',
       icon: Icons.timeline_rounded,
-      points: _toDurationPoints(statsProvider.durationChartStats),
-      summaryText: _buildDurationSummary(statsProvider.durationChartStats),
+      points: _toDurationPoints(stats.durationChartStats),
+      summaryText: _buildDurationSummary(stats.durationChartStats),
       lineColor: colorScheme.tertiary,
       valueLabel: '时长',
       valueFormatter: _formatDurationAxis,
