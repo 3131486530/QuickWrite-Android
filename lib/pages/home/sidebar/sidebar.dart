@@ -4,8 +4,8 @@ import 'package:provider/provider.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/cloud_sync_provider.dart';
+import 'package:quick_write/core/providers/riverpod/home_sidebar_controller.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
-import 'package:quick_write/core/providers/home_sidebar_provider.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
@@ -19,9 +19,9 @@ class SidebarWidget extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // 使用 context.watch 监听 SidebarProvider 和 HomeStateProvider 的变化
     // 当状态改变时，会自动重新构建此组件
-    final sidebarProvider = context.watch<HomeSidebarProvider>();
+    final sidebarState = ref.watch(homeSidebarProvider);
     final homeStateProvider = context.watch<HomeStateProvider>();
-    final bool isExpanded = sidebarProvider.isExpanded;
+    final bool isExpanded = sidebarState.isExpanded;
 
     return _buildContainer(
       context,
@@ -29,7 +29,7 @@ class SidebarWidget extends ConsumerWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 8, left: 8, right: 8),
-          child: _buildLogo(context, sidebarProvider),
+          child: _buildLogo(context, sidebarState, ref),
         ),
 
         // 中间导航区 (使用 Expanded 包裹 ListView，防止无限高度溢出报错)
@@ -99,7 +99,11 @@ class SidebarWidget extends ConsumerWidget {
   // ---------------------------------------------------------
 
   /// LOGO 区域：点击图标可展开/折叠侧边栏
-  Widget _buildLogo(BuildContext context, HomeSidebarProvider sidebarProvider) {
+  Widget _buildLogo(
+    BuildContext context,
+    HomeSidebarState sidebarState,
+    WidgetRef ref,
+  ) {
     // LOGO 文字区域
     final Widget titleArea = _buildTitleArea(context);
 
@@ -111,8 +115,8 @@ class SidebarWidget extends ConsumerWidget {
           // LOGO按钮区域（MouseRegion在外层，避免与InkWell嵌套冲突）
           MouseRegion(
             // 使用 Provider 的方法更新悬停状态，而不是 setState
-            onEnter: (_) => sidebarProvider.setLogoHovered(true),
-            onExit: (_) => sidebarProvider.setLogoHovered(false),
+            onEnter: (_) => ref.read(homeSidebarProvider.notifier).setLogoHovered(true),
+            onExit: (_) => ref.read(homeSidebarProvider.notifier).setLogoHovered(false),
             child: Material(
               color: Colors.transparent,
               shape: RoundedRectangleBorder(
@@ -124,7 +128,7 @@ class SidebarWidget extends ConsumerWidget {
                     Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
                 onTap: () {
                   // 使用 Provider 的方法切换展开状态，而不是 setState
-                  sidebarProvider.toggleExpanded();
+                  ref.read(homeSidebarProvider.notifier).toggleExpanded();
                 },
                 child: SizedBox(
                   width: 48,
@@ -132,9 +136,9 @@ class SidebarWidget extends ConsumerWidget {
                   // Center 提供松约束，避免图片被外层紧约束拉伸到 48
                   child: Center(
                     // 悬停时显示展开/折叠箭头，默认显示应用图标
-                    child: sidebarProvider.isLogoHovered
+                    child: sidebarState.isLogoHovered
                         ? Icon(
-                            sidebarProvider.isExpanded
+                            sidebarState.isExpanded
                                 ? Icons.keyboard_double_arrow_left_rounded
                                 : Icons.keyboard_double_arrow_right_rounded,
                             size: 24,
@@ -145,7 +149,7 @@ class SidebarWidget extends ConsumerWidget {
               ),
             ),
           ),
-          if (sidebarProvider.isExpanded)
+          if (sidebarState.isExpanded)
             Expanded(child: titleArea),
         ],
       ),
