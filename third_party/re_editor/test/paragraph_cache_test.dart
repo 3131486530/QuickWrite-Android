@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_editor/re_editor.dart';
+import 'package:re_highlight/re_highlight.dart';
 
 /// fork 内单测：覆盖段落坐标换算、选区换算、段落缓存命中三层契约。
 ///
@@ -477,6 +478,39 @@ void main() {
       const List<String> lines = <String>['a', 'b', 'c'];
       expect(DebugHighlightIncrement.sharedPrefixLines(lines, lines), 3);
       expect(DebugHighlightIncrement.suffixLines(lines, 3), isEmpty);
+    });
+  });
+
+  group('高亮引擎行数契约', () {
+    // 只走 canHighlight: false 的纯文本分支：它不需要任何语言规则，但和正常
+    // 路径共用同一套 renderer，因此足以验证「结果条数 == 行数」这条契约。
+    final Highlight highlight = Highlight();
+
+    int count(List<String> lines) => DebugHighlightEngine.renderedLineCount(
+      highlight: highlight,
+      codes: CodeLines.of(lines.map(CodeLine.new)),
+      languages: const <String>['plain'],
+      canHighlight: false,
+    );
+
+    test('多行文档结果条数等于行数', () {
+      expect(count(<String>['void main() {}', 'final x = 1;']), 2);
+    });
+
+    test('末尾空行也占一条结果', () {
+      expect(
+        count(<String>['void main() {}', '']),
+        2,
+        reason: '补齐缺行，否则以空行结尾的文档每键都会回退全量',
+      );
+    });
+
+    test('中间空行不丢行', () {
+      expect(count(<String>['a', '', 'b']), 3);
+    });
+
+    test('空文档不返回任何结果', () {
+      expect(count(<String>[]), 0);
     });
   });
 }

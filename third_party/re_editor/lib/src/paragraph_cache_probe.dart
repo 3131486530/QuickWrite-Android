@@ -69,3 +69,28 @@ class DebugHighlightIncrement {
     return <String>[for (int i = 0; i < codes.length; i++) codes[i].text];
   }
 }
+
+/// `flutter test` 专用探针：直接跑高亮引擎的单次渲染。
+///
+/// 只用来验证引擎契约——「返回多少条结果就等于有多少行」。上层复用前缀结果
+/// 时只能靠行数判断能不能拼接，这条契约一旦破了，长文会退化成每键全量。
+@visibleForTesting
+class DebugHighlightEngine {
+  /// 渲染 [codes]，返回结果条数（每条对应一行）。
+  static int renderedLineCount({
+    required Highlight highlight,
+    required CodeLines codes,
+    required List<String> languages,
+    bool canHighlight = true,
+  }) {
+    final List<_HighlightResult> results = _CodeHighlightEngine._run(
+      _HighlightPayload(
+        highlight: highlight,
+        codes: codes,
+        languages: languages,
+        canHighlight: canHighlight,
+      ),
+    );
+    return results.length;
+  }
+}

@@ -191,11 +191,24 @@ class _CodeHighlighter extends ValueNotifier<List<_HighlightResult>> {
     final CodeLines codes = _controller.codeLines;
     final List<String>? applied = _appliedLines;
     final List<_HighlightResult> appliedValue = value;
+    if (codes.isEmpty) {
+      // An empty document has nothing to colour and nothing to ask the engine.
+      value = const <_HighlightResult>[];
+      _appliedLines = _snapshot(codes);
+      return;
+    }
     int start = 0;
     if (applied != null && appliedValue.length == applied.length) {
       start = _highlightSharedPrefixLines(applied, codes);
       if (start == codes.length && codes.length == applied.length) {
         // Nothing changed, so there is nothing to recompute.
+        _appliedLines = _snapshot(codes);
+        return;
+      }
+      if (start >= codes.length) {
+        // Rows were only removed from the tail: the reusable head already
+        // covers every remaining line, so the engine has nothing left to do.
+        value = appliedValue.take(start).toList();
         _appliedLines = _snapshot(codes);
         return;
       }
@@ -339,6 +352,11 @@ class _CodeHighlightEngine {
 
   @pragma('vm:entry-point')
   static List<_HighlightResult> _run(_HighlightPayload payload) {
+    if (payload.codes.isEmpty) {
+      // The renderer starts with one empty line; for an empty document that
+      // placeholder is not a line of anything.
+      return const <_HighlightResult>[];
+    }
     final String code = payload.codes.asString(TextLineBreak.lf, false);
     final HighlightResult result;
     if (!payload.canHighlight) {
@@ -350,7 +368,16 @@ class _CodeHighlightEngine {
     }
     final _HighlightLineRenderer renderer = _HighlightLineRenderer();
     result.render(renderer);
-    return renderer.lineResults;
+    final List<_HighlightResult> lineResults = renderer.lineResults;
+    // The renderer only emits a line when text or a line break reaches it, so a
+    // trailing empty line can be missing. Padding keeps the invariant the caller
+    // relies on: as many results as there are lines. Without it every document
+    // ending in an empty line would fail the length check and fall back to a
+    // full pass on every keystroke.
+    for (int i = lineResults.length; i < payload.codes.length; i++) {
+      lineResults.add(_HighlightResult([]));
+    }
+    return lineResults;
   }
 
 }
