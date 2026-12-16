@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/services/app_info_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/services/update_service.dart';
@@ -9,22 +10,43 @@ import 'package:quick_write/core/services/update_service.dart';
 /// 首帧后先让书架稳定下来再查更新，避开冷启动的首次操作窗口。
 const Duration _startupCheckDelay = Duration(seconds: 5);
 
-/// 应用更新状态管理 Provider
+/// 更新状态快照
+///
+/// 不可变值对象：每次变化都产生新实例，Riverpod 依赖 == 判断是否通知，
+/// 避免可变对象被原地修改导致的「值没变」误判。
+@immutable
+class UpdateState {
+  const UpdateState({this.hasUpdate = false, this.latestVersion});
+
+  /// 是否存在比本机更新的版本
+  final bool hasUpdate;
+
+  /// 最新版本号，未检查出更新时为 null
+  final String? latestVersion;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UpdateState &&
+          other.hasUpdate == hasUpdate &&
+          other.latestVersion == latestVersion;
+
+  @override
+  int get hashCode => Object.hash(hasUpdate, latestVersion);
+}
+
+/// 应用更新状态容器
+final updateProvider = NotifierProvider<UpdateController, UpdateState>(
+  UpdateController.new,
+);
+
+/// 应用更新状态管理
 ///
 /// 应用启动后按设置静默检查一次更新，并把检查结果保存在内存中，
 /// 供侧边栏、底部导航与关于页共享展示「有更新」提示。
-class UpdateProvider extends ChangeNotifier {
-  /// 是否存在比本机更新的版本
-  bool _hasUpdate = false;
-
-  /// 最新版本号，未检查出更新时为 null
-  String? _latestVersion;
-
-  /// 是否存在可用的新版本
-  bool get hasUpdate => _hasUpdate;
-
-  /// 最新版本号
-  String? get latestVersion => _latestVersion;
+class UpdateController extends Notifier<UpdateState> {
+  @override
+  UpdateState build() => const UpdateState();
 
   /// 启动检查
   ///
@@ -53,7 +75,7 @@ class UpdateProvider extends ChangeNotifier {
       await _refresh();
       return;
     }
-    _update(hasUpdate: false, latestVersion: null);
+    _set(hasUpdate: false, latestVersion: null);
   }
 
   /// 向更新源查询最新版本并记录结果
@@ -65,7 +87,7 @@ class UpdateProvider extends ChangeNotifier {
       final result = await UpdateService.checkForUpdate(
         AppInfoService.instance.version,
       );
-      _update(
+      _set(
         hasUpdate: result.hasUpdate,
         latestVersion: result.hasUpdate ? result.latestVersion : null,
       );
@@ -79,11 +101,13 @@ class UpdateProvider extends ChangeNotifier {
     }
   }
 
-  /// 更新内部状态，仅在发生变化时通知监听者
-  void _update({required bool hasUpdate, required String? latestVersion}) {
-    if (_hasUpdate == hasUpdate && _latestVersion == latestVersion) return;
-    _hasUpdate = hasUpdate;
-    _latestVersion = latestVersion;
-    notifyListeners();
+  /// 更新状态，仅在内容发生变化时替换实例
+  void _set({required bool hasUpdate, required String? latestVersion}) {
+    final UpdateState next = UpdateState(
+      hasUpdate: hasUpdate,
+      latestVersion: latestVersion,
+    );
+    if (state == next) return;
+    state = next;
   }
 }

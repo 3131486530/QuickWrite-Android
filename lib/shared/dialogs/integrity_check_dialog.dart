@@ -1,10 +1,10 @@
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
+import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 import 'package:quick_write/core/services/data_integrity_service.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
@@ -40,7 +40,7 @@ Future<bool> showIntegrityCheckDialog(
 }
 
 /// 校验结果对话框内容
-class _IntegrityCheckDialogContent extends StatefulWidget {
+class _IntegrityCheckDialogContent extends ConsumerStatefulWidget {
   final IntegrityCheckResult result;
 
   const _IntegrityCheckDialogContent({
@@ -48,12 +48,12 @@ class _IntegrityCheckDialogContent extends StatefulWidget {
   });
 
   @override
-  State<_IntegrityCheckDialogContent> createState() =>
+  ConsumerState<_IntegrityCheckDialogContent> createState() =>
       _IntegrityCheckDialogContentState();
 }
 
 class _IntegrityCheckDialogContentState
-    extends State<_IntegrityCheckDialogContent> {
+    extends ConsumerState<_IntegrityCheckDialogContent> {
   bool _isProcessing = false;
   String? _statusMessage;
 
@@ -119,8 +119,8 @@ class _IntegrityCheckDialogContentState
 
       // 4. 刷新书架数据
       if (mounted) {
-        final bookshelfProvider = context.read<BookshelfProvider>();
-        await bookshelfProvider.refresh();
+        final bookshelfController = ref.read(bookshelfProvider.notifier);
+        await bookshelfController.refresh();
       }
 
       if (mounted) {

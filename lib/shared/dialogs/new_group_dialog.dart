@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
 /// 显示新建分组对话框
@@ -17,7 +17,7 @@ Future<void> showNewGroupDialog({
     confirmText: '创建',
     cancelText: '取消',
     onConfirm: (name) async {
-      final result = await context.read<BookshelfProvider>().addGroup(name: name);
+      final result = await ProviderScope.containerOf(context).read(bookshelfProvider.notifier).addGroup(name: name);
       if (result == 1) {
         return '分组名已存在';
       }

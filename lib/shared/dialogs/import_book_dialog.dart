@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/services/book_import_service.dart';
 import 'package:quick_write/core/services/book_import_source.dart';
@@ -32,7 +32,7 @@ Future<void> showImportBookDialog(BuildContext context) {
 }
 
 /// 导入书籍对话框内容
-class _ImportBookDialogContent extends StatefulWidget {
+class _ImportBookDialogContent extends ConsumerStatefulWidget {
   final ValueNotifier<bool> interactiveNotifier;
 
   const _ImportBookDialogContent({
@@ -40,11 +40,11 @@ class _ImportBookDialogContent extends StatefulWidget {
   });
 
   @override
-  State<_ImportBookDialogContent> createState() =>
+  ConsumerState<_ImportBookDialogContent> createState() =>
       _ImportBookDialogContentState();
 }
 
-class _ImportBookDialogContentState extends State<_ImportBookDialogContent> {
+class _ImportBookDialogContentState extends ConsumerState<_ImportBookDialogContent> {
   // 当前页面索引（0: 文件导入, 1: 文件夹导入）
   int _currentPageIndex = 0;
 
@@ -177,8 +177,8 @@ class _ImportBookDialogContentState extends State<_ImportBookDialogContent> {
       return;
     }
 
-    final bookshelfProvider = context.read<BookshelfProvider>();
-    if (bookshelfProvider.books.any((book) => book.title == title)) {
+    final bookshelfController = ref.read(bookshelfProvider.notifier);
+    if (bookshelfController.books.any((book) => book.title == title)) {
       setState(() => _titleError = '书名已存在，请使用其他名称');
       return;
     }
@@ -248,7 +248,7 @@ class _ImportBookDialogContentState extends State<_ImportBookDialogContent> {
     // 章节文件已落盘，写库失败时要回收目录，否则会留下书架里看不到的残留
     var saved = false;
     try {
-      saved = await context.read<BookshelfProvider>().importBook(result) != null;
+      saved = await ref.read(bookshelfProvider.notifier).importBook(result) != null;
     } catch (e) {
       debugPrint('导入书籍写入书架失败: $e');
     }

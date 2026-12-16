@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/core/constants/constants.dart';
@@ -55,12 +55,13 @@ import 'widgets/outline_node_widgets.dart';
 import 'widgets/outline_editor_widgets.dart';
 import 'widgets/outline_settings_card.dart';
 import 'widgets/outline_shortcut_panel.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 大纲编辑器
 ///
 /// 支持树形结构、折叠展开、快捷键操作。
 /// 通过快捷键完成节点的增删、缩进、导航等操作。
-class OutlineEditor extends StatefulWidget {
+class OutlineEditor extends ConsumerStatefulWidget {
   /// 颜色方案
   final ColorScheme colorScheme;
 
@@ -156,7 +157,7 @@ class OutlineEditor extends StatefulWidget {
   });
 
   @override
-  State<OutlineEditor> createState() => OutlineEditorState();
+  ConsumerState<OutlineEditor> createState() => OutlineEditorState();
 }
 
 /// 滚动视图的布局度量：内外边距、居中内缩量与底部预留高度
@@ -170,7 +171,7 @@ typedef _ScrollLayoutMetrics = ({
   double paddedCenterInset,
 });
 
-class OutlineEditorState extends State<OutlineEditor>
+class OutlineEditorState extends ConsumerState<OutlineEditor>
     with WidgetsBindingObserver, TickerProviderStateMixin,
         OutlineEditorKeyboardMixin
     implements FindReplaceTarget {
@@ -594,7 +595,7 @@ class OutlineEditorState extends State<OutlineEditor>
         _saveLastEditedKey();
       }
       if (mounted) {
-        unawaited(context.read<WorkspaceProvider>().flushAutoSave());
+        unawaited(ref.read(workspaceStateProvider).instance.flushAutoSave());
       }
     }
     // 应用从后台恢复时开启滚动保护，防止 TextField 自动滚动到光标位置
@@ -2297,7 +2298,7 @@ class OutlineEditorState extends State<OutlineEditor>
     final int end = selection.end.clamp(0, node.text.length);
     if (start >= end) return;
 
-    final WorkspaceProvider provider = context.read<WorkspaceProvider>();
+    final WorkspaceProvider provider = ref.read(workspaceStateProvider).instance;
     final OutlineLinkTarget? target = await OutlineLinkDialog.show(
       context: context,
       chapters: provider.chapters,
@@ -2448,7 +2449,7 @@ class OutlineEditorState extends State<OutlineEditor>
       return;
     }
 
-    final bool located = await context.read<WorkspaceProvider>().navigateToOutlineLink(target);
+    final bool located = await ref.read(workspaceStateProvider).instance.navigateToOutlineLink(target);
     if (!located && mounted) {
       SnackBarService.showError(context, '无法定位关联目标，目标可能已被修改或删除');
     }
@@ -8211,15 +8212,18 @@ _focusNodeWithSelection(targetId, moveCursorToEnd: true);
   /// 计算查找匹配状态的哈希摘要
   ///
   /// 摘要只包含匹配区间与当前索引，使字数更新、自动保存等无关通知不触发重建。
-  int _watchFindSyncHash(BuildContext context) {
-    return context.select<WorkspaceProvider, int>((p) {
-      final matches = p.findMatches;
-      int hash = p.currentMatchIndex ^ matches.length;
-      for (final m in matches) {
-        hash = Object.hash(hash, m.baseOffset, m.extentOffset);
-      }
-      return hash;
-    });
+  int _watchFindSyncHash() {
+    return ref.watch(
+      workspaceStateProvider.select((snapshot) {
+        final p = snapshot.instance;
+        final matches = p.findMatches;
+        int hash = p.currentMatchIndex ^ matches.length;
+        for (final m in matches) {
+          hash = Object.hash(hash, m.baseOffset, m.extentOffset);
+        }
+        return hash;
+      }),
+    );
   }
 
   /// 将查找匹配高亮同步到各节点控制器
@@ -8227,10 +8231,10 @@ _focusNodeWithSelection(targetId, moveCursorToEnd: true);
   /// 同步需要遍历所有节点控制器并逐行设置 findMatches，开销与节点数成正比，
   /// 因此只在匹配项或当前索引真正变化时执行。
   void _syncFindHighlightsIfNeeded(BuildContext context) {
-    final int findSyncHash = _watchFindSyncHash(context);
+    final int findSyncHash = _watchFindSyncHash();
     if (findSyncHash == _lastFindSyncHash) return;
     _lastFindSyncHash = findSyncHash;
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
     _syncFindHighlightsToControllers(
       workspaceProvider.findMatches,
       workspaceProvider.currentMatchIndex,
@@ -8256,7 +8260,7 @@ _focusNodeWithSelection(targetId, moveCursorToEnd: true);
 
     // 检测窗口从最小化恢复的情况，开启滚动保护防止 TextField 自动滚动到光标位置
     // 仅监听最小化状态，窗口其他状态变化时不重建大纲编辑器
-    final bool isMinimized = context.select<WindowProvider, bool>((p) => p.isMinimized);
+    final bool isMinimized = ref.watch(windowProvider.select((p) => p.isMinimized));
     if (_wasMinimized && !isMinimized) {
       _scrollGuard.protect(const Duration(milliseconds: 150));
     }
@@ -8509,8 +8513,10 @@ _focusNodeWithSelection(targetId, moveCursorToEnd: true);
         constraints: constraints,
         pageViewMode: settings.outlinePageViewMode,
         // 纸张相对整个窗口居中所需的横向偏移量
-        paperCenterOffset: context.select<WorkspaceProvider, double>(
-          (provider) => provider.paperCenterOffset,
+        paperCenterOffset: ref.watch(
+          workspaceStateProvider.select(
+            (snapshot) => snapshot.instance.paperCenterOffset,
+          ),
         ),
         colorScheme: colorScheme,
         paperColor: editorBackgroundColor,

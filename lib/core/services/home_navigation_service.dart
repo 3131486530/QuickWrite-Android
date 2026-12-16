@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 
 /// 主页内页面切换请求
 ///
-/// 菜单栏等脱离页面上下文的位置无法直接访问页面级的 [HomeStateProvider]，
+/// 菜单栏等脱离页面上下文的位置无法直接访问页面级的 [HomeStateController]，
 /// 通过该通知器把切换请求转交给主页处理
 class HomeNavigationService {
   HomeNavigationService._();

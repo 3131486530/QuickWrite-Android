@@ -1,18 +1,18 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/cloud_sync_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 
 /// 云同步 - 同步待确认横幅
 ///
 /// 同步因风险较高被暂停时显示在页面顶部，列出暂停的具体原因与处理方式，
 /// 让用户清楚侧边栏红点提示的由来；没有待确认内容时不占任何空间
-class SyncRiskBanner extends StatelessWidget {
+class SyncRiskBanner extends ConsumerWidget {
   const SyncRiskBanner({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final risk = context.watch<CloudSyncProvider>().pendingRisk;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final risk = ref.watch(cloudSyncProvider).pendingRisk;
     if (risk == null) return const SizedBox.shrink();
 
     final colorScheme = Theme.of(context).colorScheme;

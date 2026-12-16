@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/punctuation_symbols.dart';
 import 'package:quick_write/core/constants/quick_input_action.dart';
 import 'package:quick_write/core/models/quick_phrase.dart';
@@ -16,6 +15,8 @@ import 'package:quick_write/pages/workspace/widgets/quick_phrase_manager_dialog.
 import 'package:quick_write/pages/workspace/widgets/quick_phrase_popup.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:re_editor/re_editor.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 快捷操作按钮尺寸
 const double _buttonSize = 42;
@@ -30,14 +31,14 @@ const double _iconSize = 18;
 /// 默认分别为关键词高亮开关与其他设置入口。
 /// 选择「快捷短语」动作后，点击图标即在其上方弹出短语浮层，
 /// 点击短语将完整内容键入编辑器，浮层底部提供短语编辑入口。
-class MobileQuickInputBar extends StatefulWidget {
+class MobileQuickInputBar extends ConsumerStatefulWidget {
   const MobileQuickInputBar({super.key});
 
   @override
-  State<MobileQuickInputBar> createState() => _MobileQuickInputBarState();
+  ConsumerState<MobileQuickInputBar> createState() => _MobileQuickInputBarState();
 }
 
-class _MobileQuickInputBarState extends State<MobileQuickInputBar>
+class _MobileQuickInputBarState extends ConsumerState<MobileQuickInputBar>
     with WidgetsBindingObserver {
   /// 快捷输入栏高度
   static const double _barHeight = 42;
@@ -146,7 +147,7 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar>
 
   /// 当前标签页的正文编辑器状态，无正文编辑器时返回 null
   NovelEditorState? _currentEditorState() {
-    final tab = context.read<WorkspaceProvider>().currentTab;
+    final tab = ref.read(workspaceStateProvider).instance.currentTab;
     if (tab == null ||
         tab.textController == null ||
         tab.isReadOnly ||
@@ -191,26 +192,26 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar>
   void _handleSettingsTap() {
     // 先收起输入法，避免键盘遮挡展开的设置面板
     FocusManager.instance.primaryFocus?.unfocus();
-    context.read<WorkspaceProvider>().openRightSidebar(RightSidebarType.other);
+    ref.read(workspaceStateProvider).instance.openRightSidebar(RightSidebarType.other);
   }
 
   /// 打开或关闭当前编辑器的查找替换栏
   void _handleFindReplaceTap() {
-    context.read<WorkspaceProvider>().toggleFindReplace();
+    ref.read(workspaceStateProvider).instance.toggleFindReplace();
   }
 
   /// 打开全文搜索面板
   void _handleFullTextSearchTap() {
     // 先收起输入法，避免键盘遮挡展开的搜索面板
     FocusManager.instance.primaryFocus?.unfocus();
-    context.read<WorkspaceProvider>().openRightSidebar(RightSidebarType.search);
+    ref.read(workspaceStateProvider).instance.openRightSidebar(RightSidebarType.search);
   }
 
   /// 以阅读模式打开当前章节
   ///
   /// 阅读模式占满全屏，先收起输入法避免键盘遮住正文
   Future<void> _handleReadingModeTap() async {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     FocusManager.instance.primaryFocus?.unfocus();
     await openReadingModeFromEditor(context, provider);
   }
@@ -221,7 +222,7 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar>
   /// 入口页负责按模板新建与打开已有文档，具体画布在独立页面编辑。
   /// 新页面占满全屏，先收起输入法避免键盘残留。
   void _handleWhiteboardTap() {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).push(
       NoTransitionPageRoute<bool>(
@@ -235,7 +236,7 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar>
   /// 打开前先记录编辑器是否处于光标焦点，收起输入法后再弹窗；
   /// 拿到名字时若原本在正文中输入，则把名字插入回去，否则仅复制。
   Future<void> _handleRandomNameTap() async {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final bool editorHadFocus = provider.hasRecentEditorInput;
     // 收起输入法、挂起编辑器取焦、等待键盘占位归零统一由面板内部处理。
     // 此处若先 unfocus，键盘会先开始下落，面板紧接着弹出仍会被剩余占位顶起一次，
@@ -434,7 +435,7 @@ class _MobileQuickInputBarState extends State<MobileQuickInputBar>
   @override
   Widget build(BuildContext context) {
     // 切换标签页时重新判断显隐
-    context.watch<WorkspaceProvider>();
+    ref.watch(workspaceStateProvider).instance;
 
     if (!_shouldShow) return const SizedBox.shrink();
 

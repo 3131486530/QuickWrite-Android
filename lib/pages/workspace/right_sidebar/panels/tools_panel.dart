@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
@@ -13,13 +12,15 @@ import 'package:quick_write/pages/workspace/sensitive_word/sensitive_word_check_
 import 'package:quick_write/pages/workspace/widgets/quick_phrase_panel.dart';
 import 'package:quick_write/pages/workspace/widgets/quick_symbol_panel.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 工具面板
 ///
 /// 右侧边栏的工具面板，上方为功能区（随机取名、敏感词），下方为按配置顺序
 /// 展示的可见区块（书籍信息、码字统计）。两个区域的显示开关与区域内顺序由标题栏的
 /// "显示设置"配置，配置状态由父级 [RightSidebar] 持有并通过参数传入。
-class ToolsPanel extends StatefulWidget {
+class ToolsPanel extends ConsumerStatefulWidget {
   /// 功能区可见项的显示顺序列表（元素为 [ToolsSection] 的 id）
   final List<String> functionOrder;
 
@@ -39,10 +40,10 @@ class ToolsPanel extends StatefulWidget {
   });
 
   @override
-  State<ToolsPanel> createState() => _ToolsPanelState();
+  ConsumerState<ToolsPanel> createState() => _ToolsPanelState();
 }
 
-class _ToolsPanelState extends State<ToolsPanel> {
+class _ToolsPanelState extends ConsumerState<ToolsPanel> {
   /// 当前是否渲染功能区
   bool get _showFunctions => widget.showFunctionSection && widget.functionOrder.isNotEmpty;
 
@@ -91,7 +92,7 @@ class _ToolsPanelState extends State<ToolsPanel> {
       case ToolsSection.bookInfo:
         return const BookInfoSection();
       case ToolsSection.stats:
-        return WritingStatsSection(tracker: context.watch<WorkspaceProvider>().sessionTracker);
+        return WritingStatsSection(tracker: ref.watch(workspaceStateProvider).instance.sessionTracker);
       case ToolsSection.nameGen:
       case ToolsSection.sensitiveWord:
       case ToolsSection.graph:
@@ -234,7 +235,7 @@ class _ToolsPanelState extends State<ToolsPanel> {
   /// 图谱按书籍存放在书籍目录下的 graphs 子目录，入口页负责新建与列表，
   /// 具体画布在独立页面编辑，不占用正文编辑器内核。
   void _openGraph() {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     Navigator.of(context).push(
       NoTransitionPageRoute<bool>(
         builder: (_) => GraphListPage(bookTitle: provider.bookTitle),
@@ -247,7 +248,7 @@ class _ToolsPanelState extends State<ToolsPanel> {
   /// 打开前记录编辑器是否处于光标焦点；取到名字后若原本在正文中输入，
   /// 则把名字直接回插到光标处，否则只保留已复制的剪贴板内容。
   Future<void> _openNameGenerator() async {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final bool editorHadFocus = provider.currentEditorHasFocus;
     final String? name = await showNameGeneratorDialog(context: context);
     if (!mounted || name == null) return;
@@ -260,7 +261,7 @@ class _ToolsPanelState extends State<ToolsPanel> {
   void _openSensitiveWordCheck() {
     showSensitiveWordCheckDialog(
       context: context,
-      provider: context.read<WorkspaceProvider>(),
+      provider: ref.read(workspaceStateProvider).instance,
     );
   }
 
@@ -279,19 +280,19 @@ class _ToolsPanelState extends State<ToolsPanel> {
   ///
   /// 从当前标签页对应的章节开始，可跨章连续翻页阅读。
   Future<void> _openReadingMode() async {
-    await openReadingModeForChapter(context, context.read<WorkspaceProvider>());
+    await openReadingModeForChapter(context, ref.read(workspaceStateProvider).instance);
   }
 
   /// 打开写作统计分区
   ///
   /// 侧栏切换到统计类型后仅展示码字统计区块，与移动端工具卡行为一致。
   void _openWritingStats() {
-    context.read<WorkspaceProvider>().openRightSidebar(RightSidebarType.stats);
+    ref.read(workspaceStateProvider).instance.openRightSidebar(RightSidebarType.stats);
   }
 
   /// 打开备份设置分区
   void _openBackupSettings() {
-    context.read<WorkspaceProvider>().openRightSidebar(RightSidebarType.backup);
+    ref.read(workspaceStateProvider).instance.openRightSidebar(RightSidebarType.backup);
   }
 
   /// 构建功能按钮卡片

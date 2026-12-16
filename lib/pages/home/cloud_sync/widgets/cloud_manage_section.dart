@@ -1,24 +1,24 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/cloud_sync_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
 /// 云同步 - 云端数据管理分组
 ///
 /// 提供云端同步数据的清理操作
-class CloudManageSection extends StatelessWidget {
+class CloudManageSection extends ConsumerWidget {
   const CloudManageSection({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final provider = context.watch<CloudSyncProvider>();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(cloudSyncProvider);
 
     return SettingSectionCard(
       title: '云端数据管理',
       children: [
-        _buildClearConflictCopiesTile(context, provider),
-        _buildClearCloudTile(context, provider),
+        _buildClearConflictCopiesTile(context, ref, state),
+        _buildClearCloudTile(context, ref, state),
       ],
     );
   }
@@ -29,26 +29,28 @@ class CloudManageSection extends StatelessWidget {
   /// 被当成「只在云端存在」的文件重新下载回来，副本就此复活
   Widget _buildClearConflictCopiesTile(
     BuildContext context,
-    CloudSyncProvider provider,
+    WidgetRef ref,
+    CloudSyncState state,
   ) {
     return SettingTile(
       icon: Icons.copy_all_outlined,
       title: '清理云端冲突副本',
       subtitle: '删除云端残留的冲突副本，本地文件不受影响',
-      enabled: provider.isConnected && !provider.isBusy,
+      enabled: state.isConnected && !state.isBusy,
       trailing: const Icon(Icons.chevron_right, size: 20),
-      onTap: () => _clearRemoteConflictCopies(context, provider),
+      onTap: () => _clearRemoteConflictCopies(context, ref, state),
     );
   }
 
   /// 先扫描云端残留副本，再按结果决定提示还是确认
   Future<void> _clearRemoteConflictCopies(
     BuildContext context,
-    CloudSyncProvider provider,
+    WidgetRef ref,
+    CloudSyncState state,
   ) async {
     List<String> keys;
     try {
-      keys = await provider.scanRemoteConflictCopies();
+      keys = await ref.read(cloudSyncProvider.notifier).scanRemoteConflictCopies();
     } catch (_) {
       if (!context.mounted) return;
       SnackBarService.show(context, '读取云端文件列表失败，请稍后重试');
@@ -75,17 +77,18 @@ class CloudManageSection extends StatelessWidget {
       type: ConfirmType.delete,
       confirmText: '删除',
       cancelText: '取消',
-      onConfirm: () => _deleteRemoteConflictCopies(context, provider, keys),
+      onConfirm: () => _deleteRemoteConflictCopies(context, ref, state, keys),
     );
   }
 
   /// 执行删除并提示结果
   Future<void> _deleteRemoteConflictCopies(
     BuildContext context,
-    CloudSyncProvider provider,
+    WidgetRef ref,
+    CloudSyncState state,
     List<String> keys,
   ) async {
-    final result = await provider.deleteRemoteConflictCopies(keys);
+    final result = await ref.read(cloudSyncProvider.notifier).deleteRemoteConflictCopies(keys);
     if (!context.mounted) return;
     SnackBarService.show(context, result.message);
   }
@@ -99,23 +102,25 @@ class CloudManageSection extends StatelessWidget {
   /// 清空云端数据：删除云端存储的全部同步数据
   Widget _buildClearCloudTile(
     BuildContext context,
-    CloudSyncProvider provider,
+    WidgetRef ref,
+    CloudSyncState state,
   ) {
     return SettingTile(
       icon: Icons.delete_forever_outlined,
       title: '清空云端数据',
       subtitle: '删除云端存储的全部同步数据，不影响本地文件',
       accentColor: Theme.of(context).colorScheme.error,
-      enabled: provider.isConnected && !provider.isBusy,
+      enabled: state.isConnected && !state.isBusy,
       trailing: const Icon(Icons.chevron_right, size: 20),
-      onTap: () => _confirmClearCloudData(context, provider),
+      onTap: () => _confirmClearCloudData(context, ref, state),
     );
   }
 
   /// 显示清空云端数据的确认对话框
   void _confirmClearCloudData(
     BuildContext context,
-    CloudSyncProvider provider,
+    WidgetRef ref,
+    CloudSyncState state,
   ) {
     showConfirmDialog(
       context: context,
@@ -128,16 +133,17 @@ class CloudManageSection extends StatelessWidget {
       type: ConfirmType.delete,
       confirmText: '清除',
       cancelText: '取消',
-      onConfirm: () => _clearCloudData(context, provider),
+      onConfirm: () => _clearCloudData(context, ref, state),
     );
   }
 
   /// 执行清空云端数据并提示结果
   Future<void> _clearCloudData(
     BuildContext context,
-    CloudSyncProvider provider,
+    WidgetRef ref,
+    CloudSyncState state,
   ) async {
-    final result = await provider.clearRemoteData();
+    final result = await ref.read(cloudSyncProvider.notifier).clearRemoteData();
     if (!context.mounted) return;
     // 清空成功要顺带说明后续动作，否则用户会以为云端从此保持为空
     SnackBarService.show(

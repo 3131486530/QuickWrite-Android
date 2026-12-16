@@ -1,10 +1,11 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/material_icons.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_format_card.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_tools_card.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 顶栏槽位图标需要展示的标签状态
 ///
@@ -22,7 +23,7 @@ typedef SlotTabInfo = ({String title, bool isActive, bool isModified});
 ///
 /// 移动端不显示标签栏，标签切换改由顶栏的章节、设定两个槽位图标承担：
 /// 选中的槽位高亮，有未保存修改时图标带圆点；与其余图标一致，长按只弹出图标名称。
-class MobileWorkspaceAppBar extends StatefulWidget {
+class MobileWorkspaceAppBar extends ConsumerStatefulWidget {
   /// 内容区高度（不含顶部状态栏安全区）
   static const double contentHeight = 52;
 
@@ -93,10 +94,10 @@ class MobileWorkspaceAppBar extends StatefulWidget {
   });
 
   @override
-  State<MobileWorkspaceAppBar> createState() => _MobileWorkspaceAppBarState();
+  ConsumerState<MobileWorkspaceAppBar> createState() => _MobileWorkspaceAppBarState();
 }
 
-class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
+class _MobileWorkspaceAppBarState extends ConsumerState<MobileWorkspaceAppBar> {
   /// 格式设置卡片是否打开，打开期间格式设置入口保持高亮
   bool _isFormatCardOpen = false;
 
@@ -220,7 +221,7 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
   /// 这里统一按最近一次聚焦的编辑位置恢复，键盘随之重新弹出。
   void _restoreEditorFocus() {
     if (!mounted) return;
-    context.read<WorkspaceProvider>().restoreEditorFocus();
+    ref.read(workspaceStateProvider).instance.restoreEditorFocus();
   }
 
   /// 计算卡片在顶部操作栏下方的弹出位置与可用高度
@@ -266,8 +267,8 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
     if (layout == null) return;
 
     // 当前标签页是否使用大纲编辑器，决定卡片作用于正文还是大纲
-    final bool isOutline = context.read<WorkspaceProvider>().currentTab?.usesOutlineEditor ?? false;
-    final customHighlightService = context.read<WorkspaceProvider>().customHighlightService;
+    final bool isOutline = ref.read(workspaceStateProvider).instance.currentTab?.usesOutlineEditor ?? false;
+    final customHighlightService = ref.read(workspaceStateProvider).instance.customHighlightService;
 
     setState(() => _isFormatCardOpen = true);
     await showGeneralDialog<void>(
@@ -313,7 +314,7 @@ class _MobileWorkspaceAppBarState extends State<MobileWorkspaceAppBar> {
     // 弹窗卡片的 context 不在工作台 Provider 之下，故由操作栏读取标签页类型后透传，
     // 供卡片决定章节专属动作是否可用
     final bool isChapterTab =
-        context.read<WorkspaceProvider>().currentTab?.type == EditorTabType.chapter;
+        ref.read(workspaceStateProvider).instance.currentTab?.type == EditorTabType.chapter;
     setState(() => _isToolsCardOpen = true);
     final action = await showGeneralDialog<MobileToolAction>(
       transitionDuration: Duration.zero,

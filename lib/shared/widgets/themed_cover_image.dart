@@ -1,7 +1,5 @@
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/theme_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 
 /// 封面图片组件
@@ -32,7 +30,6 @@ class ThemedCoverImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final themeProvider = context.watch<ThemeProvider>();
     final settingsService = SettingsService.instance;
     
     // 使用 AnimatedBuilder 监听 SettingsService 的变化
@@ -40,7 +37,7 @@ class ThemedCoverImage extends StatelessWidget {
       animation: settingsService,
       builder: (context, child) {
         // 判断是否需要添加暗色遮罩
-        final shouldDimCover = themeProvider.themeMode == ThemeMode.dark && 
+        final shouldDimCover = Theme.of(context).brightness == Brightness.dark && 
                                settingsService.dimCoverInDarkMode;
         
         Widget imageWidget;

@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:quick_write/core/providers/writing_stats_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:quick_write/core/providers/riverpod/writing_stats_controller.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
@@ -11,7 +12,6 @@ import 'package:quick_write/shared/widgets/qw_text_field.dart';
 /// 是否记录今日章节字数，以及空闲判定时间。
 Future<void> showWritingStatsSettingsDialog({
   required BuildContext context,
-  required WritingStatsProvider provider,
 }) {
   return showDialogBase(
     context: context,
@@ -19,24 +19,23 @@ Future<void> showWritingStatsSettingsDialog({
     width: 380,
     height: 340,
     adaptiveHeight: true,
-    content: _WritingStatsSettingsContent(provider: provider),
+    content: const _WritingStatsSettingsContent(),
   );
 }
 
 /// 统计设置弹窗内容
-class _WritingStatsSettingsContent extends StatefulWidget {
-  /// 码字统计 Provider，三项设置均通过它读写
-  final WritingStatsProvider provider;
-
-  const _WritingStatsSettingsContent({required this.provider});
+///
+/// 四项设置直接读写全局码字统计状态，弹窗本身不持有状态实例
+class _WritingStatsSettingsContent extends ConsumerStatefulWidget {
+  const _WritingStatsSettingsContent();
 
   @override
-  State<_WritingStatsSettingsContent> createState() =>
+  ConsumerState<_WritingStatsSettingsContent> createState() =>
       _WritingStatsSettingsContentState();
 }
 
 class _WritingStatsSettingsContentState
-    extends State<_WritingStatsSettingsContent> {
+    extends ConsumerState<_WritingStatsSettingsContent> {
   /// 空闲判定时间的最小值（秒）
   static const int _minIdleSeconds = 1;
 
@@ -53,7 +52,7 @@ class _WritingStatsSettingsContentState
   void initState() {
     super.initState();
     _idleController = TextEditingController(
-      text: widget.provider.idleThresholdSeconds.toString(),
+      text: ref.read(writingStatsProvider).idleThresholdSeconds.toString(),
     );
     _idleFocusNode = FocusNode()..addListener(_handleIdleFocusChanged);
   }
@@ -74,7 +73,7 @@ class _WritingStatsSettingsContentState
     final int? seconds = int.tryParse(text);
     if (seconds == null) return;
     if (seconds < _minIdleSeconds || seconds > _maxIdleSeconds) return;
-    widget.provider.setIdleThresholdSeconds(seconds);
+    ref.read(writingStatsProvider.notifier).setIdleThresholdSeconds(seconds);
   }
 
   /// 空闲判定时间输入框失焦时校正数值
@@ -84,68 +83,65 @@ class _WritingStatsSettingsContentState
     final int? seconds = int.tryParse(_idleController.text);
     // 输入为空或非法时恢复为已保存的值
     if (seconds == null) {
-      _idleController.text = widget.provider.idleThresholdSeconds.toString();
+      _idleController.text =
+          ref.read(writingStatsProvider).idleThresholdSeconds.toString();
       return;
     }
     // 超出范围时收敛到允许区间并写回输入框
     final int clamped = seconds.clamp(_minIdleSeconds, _maxIdleSeconds).toInt();
     _idleController.text = clamped.toString();
-    widget.provider.setIdleThresholdSeconds(clamped);
+    ref.read(writingStatsProvider.notifier).setIdleThresholdSeconds(clamped);
   }
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.provider,
-      builder: (context, _) {
-        final provider = widget.provider;
+    final stats = ref.watch(writingStatsProvider);
+    final notifier = ref.read(writingStatsProvider.notifier);
 
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _SettingTile(
-                icon: Icons.content_paste_rounded,
-                title: '包含粘贴字数',
-                subtitle: '统计时计入粘贴产生的字数',
-                trailing: QwSwitch(
-                  value: provider.includePasteWords,
-                  onChanged: (_) => provider.toggleIncludePasteWords(),
-                ),
-              ),
-              const _SettingDivider(),
-              _SettingTile(
-                icon: Icons.format_list_bulleted,
-                title: '包含设定字数',
-                subtitle: '开启后编辑设定项产生的字数计入统计',
-                trailing: QwSwitch(
-                  value: provider.includeSettingWords,
-                  onChanged: provider.setIncludeSettingWords,
-                ),
-              ),
-              const _SettingDivider(),
-              _SettingTile(
-                icon: Icons.menu_book_outlined,
-                title: '章节字数',
-                subtitle: '只记录今日所有章节的字数，跨天自动清空',
-                trailing: QwSwitch(
-                  value: provider.chapterWordCountEnabled,
-                  onChanged: provider.setChapterWordCountEnabled,
-                ),
-              ),
-              const _SettingDivider(),
-              _SettingTile(
-                icon: Icons.local_cafe_outlined,
-                title: '空闲判定时间',
-                subtitle: '超过该时间无编辑活动即视为空闲',
-                trailing: _buildIdleInput(context),
-              ),
-            ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SettingTile(
+            icon: Icons.content_paste_rounded,
+            title: '包含粘贴字数',
+            subtitle: '统计时计入粘贴产生的字数',
+            trailing: QwSwitch(
+              value: stats.includePasteWords,
+              onChanged: (_) => notifier.toggleIncludePasteWords(),
+            ),
           ),
-        );
-      },
+          const _SettingDivider(),
+          _SettingTile(
+            icon: Icons.format_list_bulleted,
+            title: '包含设定字数',
+            subtitle: '开启后编辑设定项产生的字数计入统计',
+            trailing: QwSwitch(
+              value: stats.includeSettingWords,
+              onChanged: notifier.setIncludeSettingWords,
+            ),
+          ),
+          const _SettingDivider(),
+          _SettingTile(
+            icon: Icons.menu_book_outlined,
+            title: '章节字数',
+            subtitle: '只记录今日所有章节的字数，跨天自动清空',
+            trailing: QwSwitch(
+              value: stats.chapterWordCountEnabled,
+              onChanged: notifier.setChapterWordCountEnabled,
+            ),
+          ),
+          const _SettingDivider(),
+          _SettingTile(
+            icon: Icons.local_cafe_outlined,
+            title: '空闲判定时间',
+            subtitle: '超过该时间无编辑活动即视为空闲',
+            trailing: _buildIdleInput(context),
+          ),
+        ],
+      ),
     );
   }
 

@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/utils/clipboard_state_cache.dart';
@@ -16,6 +15,8 @@ import 'package:quick_write/pages/workspace/sensitive_word/sensitive_word_check_
 import 'package:quick_write/pages/workspace/toolbar/widgets/paragraph_format_card.dart';
 import 'package:quick_write/shared/dialogs/export_dialog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 移动端工具卡片可执行的动作
 enum MobileToolAction {
@@ -310,7 +311,7 @@ class _ToolSection {
 /// 单个工具项（圆角底色图标 + 名称）
 ///
 /// [enabled] 为 false 时整体置灰并屏蔽点击，用于当前标签页不支持的动作
-class _ToolItem extends StatelessWidget {
+class _ToolItem extends ConsumerWidget {
   /// 置灰态的不透明度，与移动端顶栏图标按钮的禁用态保持一致
   static const double _disabledOpacity = 0.38;
 
@@ -330,7 +331,7 @@ class _ToolItem extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final Color disabledColor = colorScheme.onSurfaceVariant.withValues(
       alpha: _disabledOpacity,
@@ -385,7 +386,7 @@ Future<void> handleMobileToolAction(
   BuildContext context,
   MobileToolAction action,
 ) async {
-  final provider = context.read<WorkspaceProvider>();
+  final provider = ref.read(workspaceStateProvider).instance;
 
   switch (action) {
     case MobileToolAction.findReplace:

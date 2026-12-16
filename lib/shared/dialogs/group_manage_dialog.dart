@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/models/group.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
+import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
@@ -22,17 +22,17 @@ Future<void> showGroupManageDialog(BuildContext context) {
 }
 
 /// 分组管理内容
-class _GroupManageContent extends StatefulWidget {
+class _GroupManageContent extends ConsumerStatefulWidget {
   const _GroupManageContent();
 
   @override
-  State<_GroupManageContent> createState() => _GroupManageContentState();
+  ConsumerState<_GroupManageContent> createState() => _GroupManageContentState();
 }
 
-class _GroupManageContentState extends State<_GroupManageContent> {
+class _GroupManageContentState extends ConsumerState<_GroupManageContent> {
   @override
   Widget build(BuildContext context) {
-    final groups = context.watch<BookshelfProvider>().groups;
+    final groups = ref.watch(bookshelfProvider).groups;
 
     if (groups.isEmpty) {
       return const Center(
@@ -75,7 +75,7 @@ class _GroupManageContentState extends State<_GroupManageContent> {
     final newGroups = List<GroupModel>.from(groups);
     final item = newGroups.removeAt(oldIndex);
     newGroups.insert(newIndex, item);
-    context.read<BookshelfProvider>().reorderGroups(newGroups);
+    ref.read(bookshelfProvider.notifier).reorderGroups(newGroups);
   }
 
   /// 显示重命名对话框
@@ -89,7 +89,7 @@ class _GroupManageContentState extends State<_GroupManageContent> {
       cancelText: '取消',
       onConfirm: (newName) async {
         if (newName == group.name) return null; // 名称未变
-        final result = await context.read<BookshelfProvider>().renameGroup(
+        final result = await ref.read(bookshelfProvider.notifier).renameGroup(
           groupUuid: group.uuid,
           newName: newName,
         );
@@ -109,7 +109,7 @@ class _GroupManageContentState extends State<_GroupManageContent> {
       cancelText: '取消',
       icon: Icons.folder_delete_outlined,
       onConfirm: () {
-        context.read<BookshelfProvider>().deleteGroup(group.uuid);
+        ref.read(bookshelfProvider.notifier).deleteGroup(group.uuid);
         // 显示删除成功提示
         SnackBarService.show(context, '分组已删除');
       },

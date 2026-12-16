@@ -13,8 +13,68 @@ import 'package:quick_write/core/services/data_integrity_service.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:uuid/uuid.dart';
 import 'package:path/path.dart' as p;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// 数据完整性校验提示的推进状态
+/// 书架状态快照（不可变）
+///
+/// 迁移前内部维护可变列表并直接暴露引用；迁移后对外只发布本快照，
+/// 由 [BookshelfController] 在每次数据变更后重新构造。
+@immutable
+class BookshelfState {
+  const BookshelfState({
+    required this.revision,
+    required this.books,
+    required this.groups,
+    required this.isInitialized,
+    required this.isReorderingBooks,
+    required this.integrityCheckResult,
+    required this.shouldShowIntegrityDialog,
+  });
+
+  /// 变更序号：每次数据变化递增，作为 == 判定的唯一依据
+  final int revision;
+
+  /// 按拖拽顺序（orderIndex 升序）排列的书籍
+  final List<BookModel> books;
+
+  /// 按 orderIndex 升序排列的分组
+  final List<GroupModel> groups;
+
+  final bool isInitialized;
+  final bool isReorderingBooks;
+  final IntegrityCheckResult? integrityCheckResult;
+
+  /// 是否仍需向用户提示校验结果
+  final bool shouldShowIntegrityDialog;
+
+  /// 按 uuid 查找分组
+  GroupModel? getGroupByUuid(String uuid) {
+    for (final group in groups) {
+      if (group.uuid == uuid) return group;
+    }
+    return null;
+  }
+
+  /// 按修改时间取最新的一本书
+  BookModel? get recentBook {
+    if (books.isEmpty) return null;
+    return books.reduce(
+      (currentBook, nextBook) =>
+          currentBook.updatedAt.isAfter(nextBook.updatedAt)
+              ? currentBook
+              : nextBook,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BookshelfState && other.revision == revision);
+
+  @override
+  int get hashCode => revision.hashCode;
+}
 enum _IntegrityPromptState {
   /// 存在问题时可以弹出提示
   ready,
@@ -29,14 +89,22 @@ enum _IntegrityPromptState {
   resolved,
 }
 
-/// 书架状态管理 Provider
+/// 书架状态管理控制器
 /// 
 /// 管理书架中的书籍数据，负责以下处理：
 /// - 加载数据库中的书籍和分组
 /// - 提供书籍和分组的读取、修改、删除操作
 /// - 批量操作（恢复、删除）
 /// - 书籍的拖拽排序
-class BookshelfProvider extends ChangeNotifier {
+/// 书架状态控制器
+///
+/// 迁移自原书架 ChangeNotifier 实现：内部仍维护私有可变列表
+/// （书籍/分组在各方法中原位增删改），每次变更后通过 [_bump] 发布新的
+/// [BookshelfState] 快照，靠 [BookshelfState.revision] 递增使 == 判定失效，
+/// 保证订阅方必定重建。
+class BookshelfController extends Notifier<BookshelfState> {
+  /// 变更序号
+  int _revision = 0;
   List<BookModel> _allBooks = []; // 私有数据：书籍列表
   List<GroupModel> _allGroups = []; // 私有数据：分组列表
   bool _isInitialized = false;
@@ -66,6 +134,36 @@ class BookshelfProvider extends ChangeNotifier {
       _integrityPromptState == _IntegrityPromptState.ready &&
       (_integrityCheckResult?.hasIssues ?? false);
 
+
+  @override
+  BookshelfState build() {
+    // 创建时机与旧构造保持一致：provider 建立即异步初始化数据库
+    unawaited(Future.microtask(_initDatabase));
+    return const BookshelfState(
+      revision: 0,
+      books: <BookModel>[],
+      groups: <GroupModel>[],
+      isInitialized: false,
+      isReorderingBooks: false,
+      integrityCheckResult: null,
+      shouldShowIntegrityDialog: false,
+    );
+  }
+
+  /// 发布新状态快照（替代原 notifyListeners）
+  void _bump() {
+    _revision++;
+    state = BookshelfState(
+      revision: _revision,
+      books: books,
+      groups: groups,
+      isInitialized: _isInitialized,
+      isReorderingBooks: _isReorderingBooks,
+      integrityCheckResult: _integrityCheckResult,
+      shouldShowIntegrityDialog: shouldShowIntegrityDialog,
+    );
+  }
+
   /// 标记校验提示已弹出
   void beginIntegrityPrompt() {
     _integrityPromptState = _IntegrityPromptState.showing;
@@ -90,7 +188,7 @@ class BookshelfProvider extends ChangeNotifier {
     _integrityCheckResult =
         await DataIntegrityService.instance.checkIntegrity();
     _integrityPromptState = _IntegrityPromptState.ready;
-    notifyListeners();
+    _bump();
   }
 
   /// 安全移动文件夹
@@ -172,11 +270,6 @@ class BookshelfProvider extends ChangeNotifier {
     });
   }
 
-  // 构造函数中异步初始化数据库
-  BookshelfProvider() {
-    _initDatabase();
-  }
-
   /// 加载数据
   Future<void> _initDatabase() async {
     final stopwatch = Stopwatch()..start();
@@ -189,7 +282,7 @@ class BookshelfProvider extends ChangeNotifier {
     await Future.wait([_loadBooks(), _loadGroups()]);
 
     _isInitialized = true;
-    notifyListeners();
+    _bump();
     debugPrint('书架首屏数据就绪: ${stopwatch.elapsedMilliseconds}ms');
 
     // 完整性校验要逐本核对磁盘文件，放在首屏之后后台执行：
@@ -213,7 +306,7 @@ class BookshelfProvider extends ChangeNotifier {
 
     // 没有问题时不触发整屏重建，避免用户浏览书架时被二次重排打断
     if (_integrityCheckResult?.hasIssues ?? false) {
-      notifyListeners();
+      _bump();
     }
   }
 
@@ -257,7 +350,7 @@ class BookshelfProvider extends ChangeNotifier {
     }
 
     _evictChangedCoverCaches(previousUpdatedAt);
-    notifyListeners();
+    _bump();
   }
 
   /// 清除封面已变化的书籍封面缓存
@@ -392,12 +485,12 @@ class BookshelfProvider extends ChangeNotifier {
         book.orderUpdatedAt = original.orderUpdatedAt;
       }
       debugPrint('保存书籍排序失败，已还原内存顺序: $error');
-      notifyListeners();
+      _bump();
       rethrow;
     }
 
     // 通知 UI 重绘
-    notifyListeners();
+    _bump();
 
     // 排序结果已落盘，交由云同步服务安排一次同步
     CloudSyncService.instance.notifyLocalChange();
@@ -480,7 +573,7 @@ class BookshelfProvider extends ChangeNotifier {
 
     // 更新内存数据并通知 UI 重绘
     _allBooks.insert(0, newBook);
-    notifyListeners();
+    _bump();
 
     // 新书已落盘，交由云同步服务安排一次同步
     CloudSyncService.instance.notifyLocalChange();
@@ -570,7 +663,7 @@ class BookshelfProvider extends ChangeNotifier {
     
     // 更新内存数据
     _allBooks.insert(0, newBook);
-    notifyListeners();
+    _bump();
 
     // 导入的书籍已落盘，交由云同步服务安排一次同步
     CloudSyncService.instance.notifyLocalChange();
@@ -642,7 +735,7 @@ class BookshelfProvider extends ChangeNotifier {
       await DriftStore.instance.saveBooks(_allBooks);
     });
 
-    notifyListeners();
+    _bump();
 
     // 删除结果已落盘，交由云同步服务安排一次同步
     CloudSyncService.instance.notifyLocalChange();
@@ -728,7 +821,7 @@ class BookshelfProvider extends ChangeNotifier {
       await DriftStore.instance.saveBooks(_allBooks);
     });
 
-    notifyListeners();
+    _bump();
 
     // 删除结果已落盘，交由云同步服务安排一次同步
     CloudSyncService.instance.notifyLocalChange();
@@ -812,7 +905,7 @@ class BookshelfProvider extends ChangeNotifier {
       
       // 更新内存数据
       _allBooks.insert(0, restoredBook);
-      notifyListeners();
+      _bump();
 
       // 恢复结果已落盘，交由云同步服务安排一次同步
       CloudSyncService.instance.notifyLocalChange();
@@ -868,7 +961,7 @@ class BookshelfProvider extends ChangeNotifier {
     });
 
     _allGroups.add(newGroup);
-    notifyListeners();
+    _bump();
 
     // 分组已落盘，交由云同步服务安排一次同步
     CloudSyncService.instance.notifyLocalChange();
@@ -901,7 +994,7 @@ class BookshelfProvider extends ChangeNotifier {
       await DriftStore.instance.saveGroup(group);
     });
 
-    notifyListeners();
+    _bump();
 
     // 分组变更已落盘，交由云同步服务安排一次同步
     CloudSyncService.instance.notifyLocalChange();
@@ -946,7 +1039,7 @@ class BookshelfProvider extends ChangeNotifier {
       await DriftStore.instance.saveGroups(_allGroups);
     });
 
-    notifyListeners();
+    _bump();
 
     // 分组变更已落盘，交由云同步服务安排一次同步
     CloudSyncService.instance.notifyLocalChange();
@@ -974,7 +1067,7 @@ class BookshelfProvider extends ChangeNotifier {
       await DriftStore.instance.saveBooks(movedBooks);
     });
 
-    notifyListeners();
+    _bump();
 
     // 分组变更已落盘，交由云同步服务安排一次同步
     CloudSyncService.instance.notifyLocalChange();
@@ -1024,7 +1117,7 @@ class BookshelfProvider extends ChangeNotifier {
       await DriftStore.instance.saveBook(book);
     });
 
-    notifyListeners();
+    _bump();
 
     // 书籍信息已落盘，交由云同步服务安排一次同步
     CloudSyncService.instance.notifyLocalChange();
@@ -1043,9 +1136,15 @@ class BookshelfProvider extends ChangeNotifier {
     });
 
     _allGroups = newOrderedGroups;
-    notifyListeners();
+    _bump();
 
     // 排序结果已落盘，交由云同步服务安排一次同步
     CloudSyncService.instance.notifyLocalChange();
   }
 }
+
+/// 书架全局 Provider（由根部 ProviderScope 提供）
+final NotifierProvider<BookshelfController, BookshelfState> bookshelfProvider =
+    NotifierProvider<BookshelfController, BookshelfState>(
+      BookshelfController.new,
+    );

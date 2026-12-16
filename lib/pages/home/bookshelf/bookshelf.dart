@@ -1,7 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
-import 'package:quick_write/core/providers/writing_stats_provider.dart';
+import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
+import 'package:quick_write/core/providers/riverpod/writing_stats_controller.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 import 'package:quick_write/shared/dialogs/integrity_check_dialog.dart';
 import 'widgets/widgets.dart';
@@ -10,14 +10,14 @@ import 'widgets/widgets.dart';
 ///
 /// 展示用户的书籍列表，包括：
 /// - 所有书籍的网格列表，支持拖拽排序
-class BookshelfPage extends StatefulWidget {
+class BookshelfPage extends ConsumerStatefulWidget {
   const BookshelfPage({super.key});
 
   @override
-  State<BookshelfPage> createState() => _BookshelfPageState();
+  ConsumerState<BookshelfPage> createState() => _BookshelfPageState();
 }
 
-class _BookshelfPageState extends State<BookshelfPage> {
+class _BookshelfPageState extends ConsumerState<BookshelfPage> {
   // 用于控制首帧后才真正渲染拖拽网格，避免在数据加载前就渲染拖拽网格，导致异常行为
   bool _isReady = false;
   // 最近一次已经反映到界面的同步轮次，用于识别同步是否带来了新数据
@@ -31,7 +31,7 @@ class _BookshelfPageState extends State<BookshelfPage> {
     CloudSyncService.instance.addListener(_onCloudSyncChanged);
 
     // 上次选择稍后处理时，重新进入界面按最新文件状态再次检测并提示
-    context.read<BookshelfProvider>().refreshIntegrityPrompt();
+    ref.read(bookshelfProvider.notifier).refreshIntegrityPrompt();
     
     // 首帧渲染完成后的回调
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -59,40 +59,39 @@ class _BookshelfPageState extends State<BookshelfPage> {
     _syncedRevision = service.syncRevision;
     if (!mounted) return;
 
-    context.read<BookshelfProvider>().refresh();
-    context.read<WritingStatsProvider>().refresh();
+    ref.read(bookshelfProvider.notifier).refresh();
+    ref.read(writingStatsProvider.notifier).refresh();
   }
 
   @override
   Widget build(BuildContext context) {
-    // 从 Provider 中监听数据变化
-    // watch 的意思是：只要 Provider 里的 notifyListeners() 被调用，这个 build 方法就会重新执行
-    final provider = context.watch<BookshelfProvider>();
+    // 监听书架状态：状态更新时 build 会重新执行
+    final state = ref.watch(bookshelfProvider);
 
     // 如果数据库还没初始化完，显示 Loading 动画
-    if (!provider.isInitialized) {
+    if (!state.isInitialized) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     // 检查是否需要显示数据完整性校验对话框
-    // 是否提示由 Provider 记录：用户选择稍后处理时，重新进入界面才会再次提示
-    if (provider.shouldShowIntegrityDialog) {
-      final result = provider.integrityCheckResult!;
+    // 是否提示由书架状态记录：用户选择稍后处理时，重新进入界面才会再次提示
+    if (state.shouldShowIntegrityDialog) {
+      final result = state.integrityCheckResult!;
       // 延迟显示对话框，避免在 build 中直接显示
       WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (!mounted || !provider.shouldShowIntegrityDialog) return;
+        if (!mounted || !state.shouldShowIntegrityDialog) return;
 
-        provider.beginIntegrityPrompt();
+        ref.read(bookshelfProvider.notifier).beginIntegrityPrompt();
         final resolved = await showIntegrityCheckDialog(
           context,
           result,
         );
-        provider.completeIntegrityPrompt(resolved: resolved);
+        ref.read(bookshelfProvider.notifier).completeIntegrityPrompt(resolved: resolved);
       });
     }
 
-    final books = provider.books;
-    final recentBook = provider.recentBook;
+    final books = state.books;
+    final recentBook = state.recentBook;
 
     // 如果没有数据，显示空状态插画
     if (books.isEmpty || recentBook == null) {

@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -10,6 +9,8 @@ import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/pages/workspace/right_sidebar/widgets/custom_highlight_dialog.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 移动端格式设置卡片
 ///
@@ -17,7 +18,7 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 /// 正文提供字体、字号、样式（字体颜色、加粗、斜体、下划线），
 /// 标题提供字号、对齐方式与颜色。样式与颜色按钮复用同一套工具栏按钮组件。
 /// 当前标签页为大纲编辑器时，仅字体与字号作用于大纲，其余设置项不可用
-class MobileFormatCard extends StatefulWidget {
+class MobileFormatCard extends ConsumerStatefulWidget {
   /// 卡片最大宽度
   static const double maxWidth = 240;
 
@@ -52,10 +53,10 @@ class MobileFormatCard extends StatefulWidget {
   });
 
   @override
-  State<MobileFormatCard> createState() => _MobileFormatCardState();
+  ConsumerState<MobileFormatCard> createState() => _MobileFormatCardState();
 }
 
-class _MobileFormatCardState extends State<MobileFormatCard> {
+class _MobileFormatCardState extends ConsumerState<MobileFormatCard> {
   /// 卡片内容的内边距
   static const double _padding = 16;
 
@@ -682,7 +683,7 @@ class _MobileFormatCardState extends State<MobileFormatCard> {
       onTap: () {
         // 优先使用弹出方传入的服务：卡片挂在根 Navigator 上，直接读 Provider 会失败
         final service = widget.customHighlightService ??
-            context.read<WorkspaceProvider>().customHighlightService;
+            ref.read(workspaceStateProvider).instance.customHighlightService;
         showCustomHighlightDialog(context: context, service: service);
       },
       borderRadius: BorderRadius.circular(8),

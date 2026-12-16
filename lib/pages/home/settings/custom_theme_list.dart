@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/theme_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
 import 'package:quick_write/core/theme/builtin_themes.dart';
 import 'package:quick_write/core/theme/custom_theme.dart';
 import 'package:quick_write/core/theme/theme_palette.dart';
@@ -15,12 +15,12 @@ import 'package:uuid/uuid.dart';
 /// 展示默认配色、内置主题预设与已保存的自定义主题，
 /// 支持选中，自定义主题额外支持新建、编辑配色、重命名与删除，
 /// 内置方案（默认配色与内置主题预设）不可编辑、不可删除
-class CustomThemeSection extends StatelessWidget {
+class CustomThemeSection extends ConsumerWidget {
   const CustomThemeSection({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final themeProvider = context.watch<ThemeProvider>();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeProvider = themeHandle(ref);
     final customThemes = themeProvider.customThemes;
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -113,7 +113,7 @@ class CustomThemeSection extends StatelessWidget {
   ///
   /// [isCustom] 为 false 时表示内置预设，仅提供「复制为自定义主题」
   Widget _buildThemeMenu(
-    ThemeProvider themeProvider,
+    ThemeHandle themeProvider,
     CustomTheme theme, {
     required bool isCustom,
   }) {
@@ -137,7 +137,7 @@ class CustomThemeSection extends StatelessWidget {
   /// 显示主题条目的操作菜单
   void _showThemeMenu(
     BuildContext buttonContext,
-    ThemeProvider themeProvider,
+    ThemeHandle themeProvider,
     CustomTheme theme, {
     required bool isCustom,
   }) {
@@ -206,7 +206,7 @@ class CustomThemeSection extends StatelessWidget {
   /// 新建主题：创建后立即激活并进入配色编辑
   Future<void> _createTheme(
     BuildContext context,
-    ThemeProvider themeProvider,
+    ThemeHandle themeProvider,
   ) async {
     final theme = CustomTheme(
       id: const Uuid().v4(),
@@ -223,7 +223,7 @@ class CustomThemeSection extends StatelessWidget {
   /// 内置预设与自定义主题都支持复制，复制出的主题可独立编辑、重命名与删除
   Future<void> _duplicateTheme(
     BuildContext context,
-    ThemeProvider themeProvider,
+    ThemeHandle themeProvider,
     CustomTheme theme,
   ) async {
     final copy = CustomTheme(
@@ -260,7 +260,7 @@ class CustomThemeSection extends StatelessWidget {
   /// 编辑主题的关键色
   Future<void> _editTheme(
     BuildContext context,
-    ThemeProvider themeProvider,
+    ThemeHandle themeProvider,
     CustomTheme theme,
   ) {
     return showCustomThemeEditor(
@@ -273,7 +273,7 @@ class CustomThemeSection extends StatelessWidget {
   /// 重命名主题
   Future<void> _renameTheme(
     BuildContext context,
-    ThemeProvider themeProvider,
+    ThemeHandle themeProvider,
     CustomTheme theme,
   ) {
     return showInputDialog(
@@ -293,7 +293,7 @@ class CustomThemeSection extends StatelessWidget {
   /// 删除主题，删除当前激活主题时自动回落内置配色
   Future<void> _deleteTheme(
     BuildContext context,
-    ThemeProvider themeProvider,
+    ThemeHandle themeProvider,
     CustomTheme theme,
   ) async {
     final confirmed = await showConfirmDialog(

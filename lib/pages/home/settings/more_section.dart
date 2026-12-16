@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
-import 'package:quick_write/core/providers/update_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
+import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/services/app_info_service.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
 
@@ -9,13 +9,12 @@ import 'package:quick_write/pages/home/settings/setting_widgets.dart';
 ///
 /// 移动端没有固定侧边栏，关于页面在此提供入口，
 /// 云同步、回收站等工具类入口收纳在底部导航的「工具」页中。
-class MoreSection extends StatelessWidget {
+class MoreSection extends ConsumerWidget {
   const MoreSection({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final homeState = context.read<HomeStateProvider>();
-    final updateProvider = context.watch<UpdateProvider>();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final updateState = ref.watch(updateProvider);
 
     return SettingSectionCard(
       title: '更多',
@@ -23,10 +22,11 @@ class MoreSection extends StatelessWidget {
         _buildEntry(
           context,
           HomePageEnum.about,
-          subtitle: _aboutSubtitle(updateProvider),
-          onTap: () => homeState.setPage(HomePageEnum.about),
+          subtitle: _aboutSubtitle(updateState),
+          onTap: () =>
+              ref.read(homeStateProvider.notifier).setPage(HomePageEnum.about),
           // 启动检查发现有新版本时显示红点，提醒用户前往关于页查看
-          showUpdateDot: updateProvider.hasUpdate,
+          showUpdateDot: updateState.hasUpdate,
         ),
       ],
     );
@@ -36,10 +36,10 @@ class MoreSection extends StatelessWidget {
   ///
   /// 版本号直接展示在入口上，用户无需进入关于页即可确认当前版本；
   /// 检测到新版本时把副标题切换为更新提示，并保留版本号信息。
-  String _aboutSubtitle(UpdateProvider updateProvider) {
+  String _aboutSubtitle(UpdateState updateState) {
     final String version = AppInfoService.instance.displayVersion;
-    if (updateProvider.hasUpdate) {
-      final String? latest = updateProvider.latestVersion;
+    if (updateState.hasUpdate) {
+      final String? latest = updateState.latestVersion;
       return latest == null || latest.isEmpty
           ? '发现新版本 · 当前 v$version'
           : '发现新版本 v$latest · 当前 v$version';

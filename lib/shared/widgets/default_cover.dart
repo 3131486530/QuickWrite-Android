@@ -1,6 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/theme_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 
 /// 默认封面生成器
@@ -119,14 +117,13 @@ class DefaultCover {
     double fontSize = 24,
     double borderRadius = 8,
   }) {
-    final themeProvider = context.watch<ThemeProvider>();
     final settingsService = SettingsService.instance;
     
     // 使用 AnimatedBuilder 监听 SettingsService 的变化
     return AnimatedBuilder(
       animation: settingsService,
       builder: (context, child) {
-        final shouldDim = themeProvider.themeMode == ThemeMode.dark && 
+        final shouldDim = Theme.of(context).brightness == Brightness.dark && 
                           settingsService.dimCoverInDarkMode;
         
         return build(

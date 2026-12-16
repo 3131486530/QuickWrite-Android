@@ -6,7 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/models/outline_keyword.dart';
 import 'package:quick_write/core/providers/window_provider.dart';
@@ -32,12 +32,13 @@ import 'package:quick_write/pages/workspace/editor/widgets/outline_keyword_hover
 import 'package:quick_write/pages/workspace/editor/widgets/re_editor_ime_reporter.dart';
 import 'package:re_editor/re_editor.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 小说编辑器
 ///
 /// 基于 re_editor 实现的小说专用编辑器。
 /// 编辑器高度随正文篇幅自适应，纸张背景、页边距与滚动统一由外层容器负责。
-class NovelEditor extends StatefulWidget {
+class NovelEditor extends ConsumerStatefulWidget {
   /// 章节正文编辑控制器
   final CodeLineEditingController controller;
 
@@ -87,10 +88,10 @@ class NovelEditor extends StatefulWidget {
   });
 
   @override
-  State<NovelEditor> createState() => NovelEditorState();
+  ConsumerState<NovelEditor> createState() => NovelEditorState();
 }
 
-class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
+class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObserver {
   /// 大段粘贴阈值（不小于此值的文本在粘贴时统一换行符）
   static const int _largeTextThreshold = 5000;
 
@@ -472,8 +473,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
       SettingsService.instance.addListener(_onSettingsChanged);
     }
     // 监听自定义高亮配置变化（service 随书籍工作台绑定，切换书籍时需重新绑定）
-    final CustomHighlightService newService = context
-        .read<WorkspaceProvider>()
+    final CustomHighlightService newService = ref.read(workspaceStateProvider).instance
         .customHighlightService;
     if (!identical(newService, _customHighlightService)) {
       _customHighlightService?.removeListener(_onSettingsChanged);
@@ -482,8 +482,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     }
 
     // 监听大纲关键词索引变化（关键词增删改后立即刷新正文高亮）
-    final OutlineKeywordService newKeywordService = context
-        .read<WorkspaceProvider>()
+    final OutlineKeywordService newKeywordService = ref.read(workspaceStateProvider).instance
         .outlineKeywordService;
     if (!identical(newKeywordService, _outlineKeywordService)) {
       _outlineKeywordService?.removeListener(_onSettingsChanged);
@@ -492,8 +491,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     }
 
     // 监听敏感词词库与标红开关变化（切换后立即刷新正文标红）
-    final SensitiveWordService newSensitiveService = context
-        .read<WorkspaceProvider>()
+    final SensitiveWordService newSensitiveService = ref.read(workspaceStateProvider).instance
         .sensitiveWordService;
     if (!identical(newSensitiveService, _sensitiveWordService)) {
       _sensitiveWordService?.removeListener(_onSettingsChanged);
@@ -601,7 +599,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       if (mounted) {
-        unawaited(context.read<WorkspaceProvider>().flushAutoSave());
+        unawaited(ref.read(workspaceStateProvider).instance.flushAutoSave());
       }
     }
     // 开启滚动保护，防止应用从后台恢复时编辑器自动滚动到光标位置
@@ -1144,7 +1142,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
 
   /// 跳转到关键词绑定的节点
   void _jumpToOutlineKeyword(OutlineKeywordEntry entry) {
-    final WorkspaceProvider provider = context.read<WorkspaceProvider>();
+    final WorkspaceProvider provider = ref.read(workspaceStateProvider).instance;
     // 先发起跳转，再把浮层移除延后到帧末：
     // 直接在浮层自身的指针回调里销毁浮层，会中断本次事件分发
     unawaited(provider.navigateToOutlineKeyword(entry));
@@ -2032,8 +2030,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 构建编辑器主体内容
   Widget _buildEditorBody(BuildContext context) {
     // 检测窗口从最小化恢复的情况，请求编辑器焦点
-    final bool isMinimized = context.select<WindowProvider, bool>(
-      (p) => p.isMinimized,
+    final bool isMinimized = ref.watch(
+      windowProvider.select((p) => p.isMinimized),
     );
     if (_wasMinimized && !isMinimized && widget.isActive) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -2045,16 +2043,18 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     }
     _wasMinimized = isMinimized;
 
-    final WorkspaceProvider workspaceProvider = context
-        .read<WorkspaceProvider>();
-    final int highlightHash = context.select<WorkspaceProvider, int>((p) {
-      final matches = p.findMatches;
-      int hash = p.currentMatchIndex ^ matches.length;
-      for (final m in matches) {
-        hash = Object.hash(hash, m.baseOffset, m.extentOffset);
-      }
-      return hash;
-    });
+    final WorkspaceProvider workspaceProvider = ref.read(workspaceStateProvider).instance;
+    final int highlightHash = ref.watch(
+      workspaceStateProvider.select((snapshot) {
+        final p = snapshot.instance;
+        final matches = p.findMatches;
+        int hash = p.currentMatchIndex ^ matches.length;
+        for (final m in matches) {
+          hash = Object.hash(hash, m.baseOffset, m.extentOffset);
+        }
+        return hash;
+      }),
+    );
 
     final ReEditorSpanBuilder? spanBuilder = widget.spanBuilder;
     if (spanBuilder != null) {
@@ -2189,8 +2189,10 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 纸张相对整个窗口居中所需的横向偏移：编辑区夹在左右边栏之间，
     // 两侧边栏宽度不等时纸张需反向平移，抵消编辑区中心与窗口中心的偏差
     final double paperCenterOffset = pageViewEnabled
-        ? context.select<WorkspaceProvider, double>(
-            (provider) => provider.paperCenterOffset,
+        ? ref.watch(
+            workspaceStateProvider.select(
+              (snapshot) => snapshot.instance.paperCenterOffset,
+            ),
           )
         : 0.0;
     // 纸张两侧可自由分配的空白宽度
@@ -2478,16 +2480,18 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
       colorScheme.primary,
     );
     // 查找匹配变化时重建编辑器，供 span/painter 同步
-    context.select<WorkspaceProvider, int>((p) {
-      final matches = p.findMatches;
-      int hash = p.currentMatchIndex ^ matches.length;
-      for (final m in matches) {
-        hash = Object.hash(hash, m.start, m.end);
-      }
-      return hash;
-    });
-    final WorkspaceProvider workspaceProvider = context
-        .read<WorkspaceProvider>();
+    ref.watch(
+      workspaceStateProvider.select((snapshot) {
+        final p = snapshot.instance;
+        final matches = p.findMatches;
+        int hash = p.currentMatchIndex ^ matches.length;
+        for (final m in matches) {
+          hash = Object.hash(hash, m.start, m.end);
+        }
+        return hash;
+      }),
+    );
+    final WorkspaceProvider workspaceProvider = ref.read(workspaceStateProvider).instance;
     // 行间线样式：仅在开启时传入，关闭时交由编辑器跳过绘制
     final CodeLineSeparatorStyle? lineSeparator = settings.showLineSeparator
         ? CodeLineSeparatorStyle(
@@ -2573,7 +2577,7 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
               // hint: '开始输入内容……',
               toolbarController: _toolbarController,
               shortcutOverrideActions: _resolveShortcutOverrides(
-                context.read<WorkspaceProvider>(),
+                ref.read(workspaceStateProvider).instance,
               ),
               // 滚动条由外层统一绘制，这里屏蔽编辑器自带的滚动条
               scrollbarBuilder: (context, child, details) => child,

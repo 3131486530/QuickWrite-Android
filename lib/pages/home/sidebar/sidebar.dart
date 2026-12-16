@@ -1,26 +1,24 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/constants/constants.dart';
-import 'package:quick_write/core/providers/cloud_sync_provider.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
-import 'package:quick_write/core/providers/home_sidebar_provider.dart';
-import 'package:quick_write/core/providers/update_provider.dart';
+import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
+import 'package:quick_write/core/providers/riverpod/home_sidebar_controller.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
+import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
 /// 侧边栏组件
 ///
 /// 主界面的固定侧边栏，可展开/折叠，承载全部主页面入口
-class SidebarWidget extends StatelessWidget {
+class SidebarWidget extends ConsumerWidget {
   const SidebarWidget({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    // 使用 context.watch 监听 SidebarProvider 和 HomeStateProvider 的变化
-    // 当状态改变时，会自动重新构建此组件
-    final sidebarProvider = context.watch<HomeSidebarProvider>();
-    final homeStateProvider = context.watch<HomeStateProvider>();
-    final bool isExpanded = sidebarProvider.isExpanded;
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 展开态与页面导航态都由 Riverpod 管理，状态改变时自动重建本组件
+    final sidebarState = ref.watch(homeSidebarProvider);
+    final bool isExpanded = sidebarState.isExpanded;
 
     return _buildContainer(
       context,
@@ -28,7 +26,7 @@ class SidebarWidget extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 8, left: 8, right: 8),
-          child: _buildLogo(context, sidebarProvider),
+          child: _buildLogo(context, sidebarState, ref),
         ),
 
         // 中间导航区 (使用 Expanded 包裹 ListView，防止无限高度溢出报错)
@@ -36,16 +34,16 @@ class SidebarWidget extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.symmetric(vertical: 8),
             children: [
-              _buildNavItem(context, homeStateProvider, HomePageEnum.bookshelf, isExpanded: isExpanded),
-              _buildNavItem(context, homeStateProvider, HomePageEnum.stats, isExpanded: isExpanded),
-              _buildNavItem(context, homeStateProvider, HomePageEnum.recycle, isExpanded: isExpanded),
+              _buildNavItem(context, ref, HomePageEnum.bookshelf, isExpanded: isExpanded),
+              _buildNavItem(context, ref, HomePageEnum.stats, isExpanded: isExpanded),
+              _buildNavItem(context, ref, HomePageEnum.recycle, isExpanded: isExpanded),
               _buildNavItem(
                 context,
-                homeStateProvider,
+                ref,
                 HomePageEnum.about,
                 isExpanded: isExpanded,
                 // 启动检查发现有新版本时显示角标，提醒用户前往关于页查看
-                showBadge: context.watch<UpdateProvider>().hasUpdate,
+                showBadge: ref.watch(updateProvider).hasUpdate,
               ),
             ],
           ),
@@ -58,13 +56,13 @@ class SidebarWidget extends StatelessWidget {
             children: [
               _buildNavItem(
                 context,
-                homeStateProvider,
+                ref,
                 HomePageEnum.cloudSync,
                 isExpanded: isExpanded,
                 // 存在待用户确认的高风险同步时显示角标，提醒用户前往处理
-                showBadge: context.watch<CloudSyncProvider>().pendingRisk != null,
+                showBadge: ref.watch(cloudSyncProvider).pendingRisk != null,
               ),
-              _buildNavItem(context, homeStateProvider, HomePageEnum.settings, isExpanded: isExpanded),
+              _buildNavItem(context, ref, HomePageEnum.settings, isExpanded: isExpanded),
             ],
           ),
         ),
@@ -98,7 +96,11 @@ class SidebarWidget extends StatelessWidget {
   // ---------------------------------------------------------
 
   /// LOGO 区域：点击图标可展开/折叠侧边栏
-  Widget _buildLogo(BuildContext context, HomeSidebarProvider sidebarProvider) {
+  Widget _buildLogo(
+    BuildContext context,
+    HomeSidebarState sidebarState,
+    WidgetRef ref,
+  ) {
     // LOGO 文字区域
     final Widget titleArea = _buildTitleArea(context);
 
@@ -110,8 +112,8 @@ class SidebarWidget extends StatelessWidget {
           // LOGO按钮区域（MouseRegion在外层，避免与InkWell嵌套冲突）
           MouseRegion(
             // 使用 Provider 的方法更新悬停状态，而不是 setState
-            onEnter: (_) => sidebarProvider.setLogoHovered(true),
-            onExit: (_) => sidebarProvider.setLogoHovered(false),
+            onEnter: (_) => ref.read(homeSidebarProvider.notifier).setLogoHovered(true),
+            onExit: (_) => ref.read(homeSidebarProvider.notifier).setLogoHovered(false),
             child: Material(
               color: Colors.transparent,
               shape: RoundedRectangleBorder(
@@ -123,7 +125,7 @@ class SidebarWidget extends StatelessWidget {
                     Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
                 onTap: () {
                   // 使用 Provider 的方法切换展开状态，而不是 setState
-                  sidebarProvider.toggleExpanded();
+                  ref.read(homeSidebarProvider.notifier).toggleExpanded();
                 },
                 child: SizedBox(
                   width: 48,
@@ -131,9 +133,9 @@ class SidebarWidget extends StatelessWidget {
                   // Center 提供松约束，避免图片被外层紧约束拉伸到 48
                   child: Center(
                     // 悬停时显示展开/折叠箭头，默认显示应用图标
-                    child: sidebarProvider.isLogoHovered
+                    child: sidebarState.isLogoHovered
                         ? Icon(
-                            sidebarProvider.isExpanded
+                            sidebarState.isExpanded
                                 ? Icons.keyboard_double_arrow_left_rounded
                                 : Icons.keyboard_double_arrow_right_rounded,
                             size: 24,
@@ -144,7 +146,7 @@ class SidebarWidget extends StatelessWidget {
               ),
             ),
           ),
-          if (sidebarProvider.isExpanded)
+          if (sidebarState.isExpanded)
             Expanded(child: titleArea),
         ],
       ),
@@ -183,12 +185,12 @@ class SidebarWidget extends StatelessWidget {
   // ---------------------------------------------------------
   Widget _buildNavItem(
     BuildContext context,
-    HomeStateProvider homeStateProvider,
+    WidgetRef ref,
     HomePageEnum page, {
     required bool isExpanded,
     bool showBadge = false,
   }) {
-    final isSelected = homeStateProvider.currentPage == page;
+    final isSelected = ref.watch(homeStateProvider).currentPage == page;
     final colorScheme = Theme.of(context).colorScheme;
 
     // 使用 TooltipTarget 包裹，在导航栏收起状态时显示带箭头的提示框
@@ -214,7 +216,7 @@ class SidebarWidget extends StatelessWidget {
             hoverColor: colorScheme.primary.withValues(alpha: 0.1),
             onTap: () {
               // 使用 Provider 的方法设置页面，而不是调用父组件的回调函数
-              homeStateProvider.setPage(page);
+              ref.read(homeStateProvider.notifier).setPage(page);
             },
             child: Container(
               color: isSelected

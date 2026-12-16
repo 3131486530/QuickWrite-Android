@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/providers/window_provider.dart';
 import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
@@ -24,6 +24,7 @@ import 'widgets/cloud_sync_status_icon.dart';
 import 'widgets/mobile_workspace_app_bar.dart';
 import 'widgets/mobile_quick_input_bar.dart';
 import 'widgets/mobile_outline_toolbar.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 工作台页面
 class WorkspacePage extends StatelessWidget {
@@ -40,15 +41,14 @@ class WorkspacePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => WorkspaceProvider(),
-      child: _WorkspaceContent(bookId: bookId, mainWindowId: mainWindowId, onBookSaved: onBookSaved),
-    );
+    // 工作区状态统一由 workspaceStateProvider 提供，
+    // 实例的创建与释放在 _WorkspaceContentState 的 attach/detach 中完成
+    return _WorkspaceContent(bookId: bookId, mainWindowId: mainWindowId, onBookSaved: onBookSaved);
   }
 }
 
 // 工作台内容组件
-class _WorkspaceContent extends StatefulWidget {
+class _WorkspaceContent extends ConsumerStatefulWidget {
   // 书籍ID
   final String bookId;
 
@@ -61,12 +61,15 @@ class _WorkspaceContent extends StatefulWidget {
   const _WorkspaceContent({required this.bookId, this.mainWindowId, this.onBookSaved});
 
   @override
-  State<_WorkspaceContent> createState() => _WorkspaceContentState();
+  ConsumerState<_WorkspaceContent> createState() => _WorkspaceContentState();
 }
 
-class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindingObserver {
+class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> with WidgetsBindingObserver {
   // 上一次已知的可用宽度，避免重复更新
   double _lastKnownWidth = 0;
+
+  // 工作区控制器引用，dispose 时用来释放本次工作区实例
+  WorkspaceController? _workspaceController;
 
   // 软键盘当前是否弹出
   // 只记录显示状态而非键盘高度：键盘升降过程中内边距逐帧变化，
@@ -127,6 +130,8 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   @override
   void initState() {
     super.initState();
+    // 进入工作区即创建本次工作区实例（等价迁移前页面级 ChangeNotifierProvider）
+    _workspaceController = ref.read(workspaceStateProvider.notifier)..attach();
     // 监听窗口度量变化，仅用于跟踪软键盘的显示状态
     WidgetsBinding.instance.addObserver(this);
     // 底部信息栏的显示开关变化需要即时应用于布局
@@ -139,8 +144,8 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
 
-      final workspaceProvider = context.read<WorkspaceProvider>();
-      _windowProvider = context.read<WindowProvider>();
+      final workspaceProvider = ref.read(workspaceStateProvider).instance;
+      _windowProvider = ref.read(windowProvider);
 
       unawaited(
         workspaceProvider
@@ -236,7 +241,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
       // 延迟到当前 build 帧结束后再更新，避免在 build 阶段调用 notifyListeners 导致报错
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          context.read<WorkspaceProvider>().updateAvailableWidth(availableWidth);
+          ref.read(workspaceStateProvider).instance.updateAvailableWidth(availableWidth);
         }
       });
     }
@@ -271,6 +276,9 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     _windowProvider?.onAfterMaximize = null;
     _windowProvider?.onAfterUnmaximize = null;
     super.dispose();
+    // 退出工作区：释放本次工作区实例（等价迁移前页面级 provider 的 dispose）
+    _workspaceController?.detach();
+    _workspaceController = null;
   }
 
   /// 设置变化后重建，用于即时应用底部信息栏的显示开关
@@ -296,7 +304,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
     if (event.logicalKey != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
 
-    final WorkspaceProvider provider = context.read<WorkspaceProvider>();
+    final WorkspaceProvider provider = ref.read(workspaceStateProvider).instance;
     if (!provider.isEditorFullscreen) return KeyEventResult.ignored;
 
     _toggleEditorFullscreen();
@@ -305,7 +313,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
 
   /// 切换编辑区全屏模式
   void _toggleEditorFullscreen() {
-    final WorkspaceProvider provider = context.read<WorkspaceProvider>();
+    final WorkspaceProvider provider = ref.read(workspaceStateProvider).instance;
     _setEditorFullscreen(!provider.isEditorFullscreen);
   }
 
@@ -313,8 +321,8 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   ///
   /// 界面元素隐藏与系统窗口全屏同步切换，使编辑区铺满整个屏幕
   void _setEditorFullscreen(bool fullscreen) {
-    context.read<WorkspaceProvider>().setEditorFullscreen(fullscreen);
-    context.read<WindowProvider>().setFullScreen(fullscreen);
+    ref.read(workspaceStateProvider).instance.setEditorFullscreen(fullscreen);
+    ref.read(windowProvider).setFullScreen(fullscreen);
 
     // 进入全屏后界面元素全部隐藏，通过浮动提示告知退出方式
     if (fullscreen) {
@@ -331,7 +339,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     if (_isMobileContentsCardOpen) return;
 
     // 弹窗路由不在工作台 Provider 之下，先取出目录依赖的状态，在卡片内重新提供
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
     final colorScheme = Theme.of(context).colorScheme;
     final screenSize = MediaQuery.sizeOf(context);
     // 顶部系统状态栏高度取窗口视图的原始内边距，避免键盘开合引起卡片位置跳动
@@ -368,13 +376,10 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
               clipBehavior: Clip.antiAlias,
               // 卡片内容加绘制隔离：开合只改变浮层位置，无需重绘目录列表
               child: RepaintBoundary(
-                child: ChangeNotifierProvider<WorkspaceProvider>.value(
-                  value: workspaceProvider,
-                  // 向下提供关闭通道，面板里「打开章节后收起目录」仍能生效
-                  child: MobileContentsCardScope(
-                    onClose: () => Navigator.of(dialogContext).pop(),
-                    child: const LeftSidebar(forceExpanded: true),
-                  ),
+                // 面板里「打开章节后收起目录」仍能生效
+                child: MobileContentsCardScope(
+                  onClose: () => Navigator.of(dialogContext).pop(),
+                  child: const LeftSidebar(forceExpanded: true),
                 ),
               ),
             ),
@@ -385,7 +390,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     if (!mounted) return;
     setState(() => _isMobileContentsCardOpen = false);
     // 卡片收起后把光标还给编辑器：翻目录会打断输入，关闭后应能直接继续写
-    context.read<WorkspaceProvider>().restoreEditorFocus();
+    ref.read(workspaceStateProvider).instance.restoreEditorFocus();
   }
 
   /// 在右侧弹出属性与工具面板的浮动卡片
@@ -399,7 +404,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     _isMobileRightPanelCardOpening = true;
 
     // 弹窗路由不在工作台 Provider 之下，先取出面板依赖的状态，在卡片内重新提供
-    final WorkspaceProvider workspaceProvider = context.read<WorkspaceProvider>();
+    final WorkspaceProvider workspaceProvider = ref.read(workspaceStateProvider).instance;
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final Size screenSize = MediaQuery.sizeOf(context);
     // 顶部系统状态栏高度取窗口视图的原始内边距，避免键盘开合引起卡片位置跳动
@@ -441,23 +446,20 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
               clipBehavior: Clip.antiAlias,
               // 卡片内容加绘制隔离：开合只改变浮层位置，无需重绘面板列表
               child: RepaintBoundary(
-                child: ChangeNotifierProvider<WorkspaceProvider>.value(
-                  value: workspaceProvider,
-                  child: ListenableBuilder(
-                    listenable: workspaceProvider,
-                    // 面板内的关闭按钮只改 Provider 状态，这里据此收起浮层
-                    builder: (BuildContext context, Widget? child) {
-                      if (!workspaceProvider.isRightSidebarExpanded) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (!dialogContext.mounted) return;
-                          if (!_isMobileRightPanelCardOpen) return;
-                          Navigator.of(dialogContext).pop();
-                        });
-                      }
-                      return child ?? const SizedBox.shrink();
-                    },
-                    child: const RightSidebar(forceExpanded: true),
-                  ),
+                child: ListenableBuilder(
+                  listenable: workspaceProvider,
+                  // 面板内的关闭按钮只改工作区状态，这里据此收起浮层
+                  builder: (BuildContext context, Widget? child) {
+                    if (!workspaceProvider.isRightSidebarExpanded) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!dialogContext.mounted) return;
+                        if (!_isMobileRightPanelCardOpen) return;
+                        Navigator.of(dialogContext).pop();
+                      });
+                    }
+                    return child ?? const SizedBox.shrink();
+                  },
+                  child: const RightSidebar(forceExpanded: true),
                 ),
               ),
             ),
@@ -469,7 +471,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
     if (!mounted) return;
     setState(() => _isMobileRightPanelCardOpen = false);
     // 遮罩点击与系统返回只收起浮层，面板状态需要在这里同步归零
-    final WorkspaceProvider provider = context.read<WorkspaceProvider>();
+    final WorkspaceProvider provider = ref.read(workspaceStateProvider).instance;
     if (provider.isRightSidebarExpanded) provider.closeRightSidebar();
     // 面板收起后把光标还给编辑器，关闭面板后可继续写作
     provider.restoreEditorFocus();
@@ -477,7 +479,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
 
   /// 构建移动端布局：编辑区全屏，目录以浮动卡片弹出，属性面板收纳为右侧抽屉
   Widget _buildMobileLayout(BuildContext context) {
-    final workspaceProvider = context.watch<WorkspaceProvider>();
+    final workspaceProvider = ref.watch(workspaceStateProvider).instance;
     final colorScheme = Theme.of(context).colorScheme;
     // 右侧面板的开合与右抽屉保持同步
     _scheduleMobileRightPanelCard(workspaceProvider.isRightSidebarExpanded);
@@ -639,7 +641,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
       // 把从缓存恢复的展开状态归零，使其与关闭状态的卡片保持一致
       if (!_mobileRightDrawerSynced) {
         _mobileRightDrawerSynced = true;
-        if (expanded) context.read<WorkspaceProvider>().closeRightSidebar();
+        if (expanded) ref.read(workspaceStateProvider).instance.closeRightSidebar();
         return;
       }
 
@@ -688,7 +690,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   /// 右侧保留主题数与字数统计
   Widget _buildMobileBottomStatusBar(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final workspaceProvider = context.watch<WorkspaceProvider>();
+    final workspaceProvider = ref.watch(workspaceStateProvider).instance;
     final currentTab = workspaceProvider.currentTab;
 
     return Container(
@@ -851,7 +853,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   }) async {
     if (!mounted) return false;
     // 在 async gap 之前捕获 provider 引用，避免跨 async gap 使用 BuildContext
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final shouldLeave = await TabCloseGuard.confirmCloseWindow(
       context: context,
       provider: provider,
@@ -876,7 +878,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
 
     // 返回前补齐节流窗口内尚未推送的书架刷新，
     // 保证书架上的最近编辑时间与字数立刻是最新的
-    context.read<WorkspaceProvider>().flushBookshelfRefresh();
+    ref.read(workspaceStateProvider).instance.flushBookshelfRefresh();
 
     // 移动端工作台以 push 方式打开，返回时弹出当前页面以播放反向切换动效；
     // 工作台为唯一页面时无页面可弹出，直接跳转到书架

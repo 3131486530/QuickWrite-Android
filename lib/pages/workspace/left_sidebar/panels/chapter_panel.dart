@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/volume.dart';
@@ -25,19 +24,21 @@ import '../widgets/contents_list_widgets.dart';
 import '../widgets/contents_row_metrics.dart';
 import '../widgets/contents_top_bar.dart';
 import '../widgets/contents_sortable.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 
 /// 章节目录面板
 ///
 /// 显示书籍的章节列表，支持分卷
-class ChapterPanel extends StatefulWidget {
+class ChapterPanel extends ConsumerStatefulWidget {
   const ChapterPanel({super.key});
 
   @override
-  State<ChapterPanel> createState() => _ChapterPanelState();
+  ConsumerState<ChapterPanel> createState() => _ChapterPanelState();
 }
 
-class _ChapterPanelState extends State<ChapterPanel>
+class _ChapterPanelState extends ConsumerState<ChapterPanel>
     with AutomaticKeepAliveClientMixin, ContentsSortMixin {
   /// 未分卷组是否折叠
   bool _isUnassignedCollapsed = false;
@@ -144,7 +145,7 @@ class _ChapterPanelState extends State<ChapterPanel>
     _selectionController = BatchSelectionController(
       getSelectedIds: () => _selectedChapterIds,
       getFlatDisplayIds: () {
-        final provider = context.read<WorkspaceProvider>();
+        final provider = ref.read(workspaceStateProvider).instance;
         return _buildFlatDisplayChapters(provider.chapters, provider.volumes)
             .map((c) => c.uuid)
             .toList();
@@ -214,7 +215,7 @@ class _ChapterPanelState extends State<ChapterPanel>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final provider = Provider.of<WorkspaceProvider>(context);
+    final provider = ref.watch(workspaceStateProvider).instance;
 
     // 检测书籍切换，重新加载未分卷组的折叠状态
     final bookUuid = provider.currentBook?.uuid;
@@ -252,7 +253,7 @@ class _ChapterPanelState extends State<ChapterPanel>
   Widget build(BuildContext context) {
     super.build(context);
     final colorScheme = Theme.of(context).colorScheme;
-    final workspaceProvider = context.watch<WorkspaceProvider>();
+    final workspaceProvider = ref.watch(workspaceStateProvider).instance;
     final chapters = workspaceProvider.chapters;
 
     // 列表重建后处理待跳转的滚动偏移并重新计算吸顶分组
@@ -296,13 +297,13 @@ class _ChapterPanelState extends State<ChapterPanel>
       isBatchMode: _isBatchMode,
       isAllSelected: _isAllSelected(context),
       onToggleSelectAll: () {
-        final provider = context.read<WorkspaceProvider>();
+        final provider = ref.read(workspaceStateProvider).instance;
         _toggleSelectAll(provider.chapters);
       },
       onExitBatchMode: _exitBatchMode,
       addTooltip: '新建章节/分卷',
       onAdd: () {
-        final provider = context.read<WorkspaceProvider>();
+        final provider = ref.read(workspaceStateProvider).instance;
         // 从缓存读取上次选择的分卷
         final bookUuid = provider.currentBook?.uuid;
         final lastVolume = bookUuid != null ? MiscCacheService.instance.getLastSelectedVolume(bookUuid) : '';
@@ -328,7 +329,7 @@ class _ChapterPanelState extends State<ChapterPanel>
         SnackBarService.show(context, _isChapterReversed ? '已切换为倒序' : '已切换为正序');
       },
       onToggleSidebar: () {
-        context.read<WorkspaceProvider>().toggleLeftSidebar();
+        ref.read(workspaceStateProvider).instance.toggleLeftSidebar();
       },
       onMenuAction: (value) {
         if (value == 'batch') {
@@ -574,7 +575,7 @@ class _ChapterPanelState extends State<ChapterPanel>
   /// 同时刷新分组偏移、批量命中表与章节序号缓存，供吸顶、批量选择与行构建复用。
   @override
   List<ContentsRow> buildContentsRows() {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final chapters = provider.chapters;
     final volumes = provider.volumes;
 
@@ -676,7 +677,7 @@ class _ChapterPanelState extends State<ChapterPanel>
     // 否则用户只看到分卷弹回原位、不知道是保存失败
     () async {
       try {
-        await context.read<WorkspaceProvider>().reorderVolumes(oldDataIndex, newDataIndex);
+        await ref.read(workspaceStateProvider).instance.reorderVolumes(oldDataIndex, newDataIndex);
       } catch (_) {
         if (!mounted) return;
         SnackBarService.show(context, '保存分卷排序失败，顺序已还原，请重试');
@@ -692,7 +693,7 @@ class _ChapterPanelState extends State<ChapterPanel>
     required int oldIndexInGroup,
     required bool sameGroup,
   }) {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final chapterUuid = row.itemUuid!;
     // 目标分卷的条目总数（包含折叠分卷中未显示的行）
     final targetCount = provider.chapters.where((c) => c.volumeUuid == targetGroupUuid).length;
@@ -936,7 +937,7 @@ class _ChapterPanelState extends State<ChapterPanel>
 
   /// 从缓存加载未分卷组的折叠状态
   void _loadExpandedState() {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final bookUuid = provider.currentBook?.uuid;
     if (bookUuid != null) {
       _isUnassignedCollapsed = MiscCacheService.instance.isUnassignedCollapsed(bookUuid);
@@ -1053,7 +1054,7 @@ class _ChapterPanelState extends State<ChapterPanel>
   /// [volumeUuid] 为空字符串表示切换未分卷组
   void _toggleVolume(String volumeUuid) {
     final isUnassigned = volumeUuid.isEmpty;
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
 
     // 判断当前是否为展开状态
     final isCurrentlyExpanded = isUnassigned
@@ -1167,7 +1168,7 @@ class _ChapterPanelState extends State<ChapterPanel>
 
   /// 处理分卷菜单操作
   Future<void> _handleVolumeMenuAction(String action, String volumeUuid) async {
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
     final volumeName = workspaceProvider.getVolumeName(volumeUuid);
 
     switch (action) {
@@ -1237,7 +1238,7 @@ class _ChapterPanelState extends State<ChapterPanel>
 
   /// 显示在指定分卷下新建章节的输入弹窗
   void _showAddChapterToVolumeDialog(String volumeUuid) {
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
     final volumeName = workspaceProvider.getVolumeName(volumeUuid);
     // 根据该分卷的最新章节自动生成序号
     final initialTitle = ChapterNumberUtils.generateNextForVolume(workspaceProvider.chapters, volumeUuid);
@@ -1287,7 +1288,7 @@ class _ChapterPanelState extends State<ChapterPanel>
     _lastTapTime = now;
     _lastTappedChapterId = chapter.uuid;
 
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
 
     if (isDoubleTap) {
       // 双击：将已打开的预览标签页转为固定状态
@@ -1306,7 +1307,7 @@ class _ChapterPanelState extends State<ChapterPanel>
 
   /// 构建章节菜单项
   List<ContextMenuItem> _buildChapterMenuItems(ChapterModel chapter) {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final hasVolumes = provider.volumes.isNotEmpty;
     final theme = Theme.of(context);
 
@@ -1473,7 +1474,7 @@ class _ChapterPanelState extends State<ChapterPanel>
 
   /// 切换标签页时滚动到对应章节
   Future<void> _scrollToCurrentChapter() async {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final tab = provider.currentTab;
     if (tab == null) return;
 
@@ -1697,7 +1698,7 @@ class _ChapterPanelState extends State<ChapterPanel>
 
   /// 判断是否全选
   bool _isAllSelected(BuildContext context) {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final chapters = provider.chapters;
     // 按集合包含判断，长度相等不代表选中项就是当前书的全部章节
     return chapters.isNotEmpty && chapters.every((c) => _selectedChapterIds.contains(c.uuid));
@@ -1933,7 +1934,7 @@ class _ChapterPanelState extends State<ChapterPanel>
 
   /// 处理批量导出
   Future<void> _handleBatchExport() async {
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
     final selectedChapters = workspaceProvider.chapters
         .where((c) => _selectedChapterIds.contains(c.uuid))
         .toList();
@@ -1950,7 +1951,7 @@ class _ChapterPanelState extends State<ChapterPanel>
 
   /// 处理批量移动到分卷
   void _handleBatchMoveToVolume() {
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
     final volumes = workspaceProvider.volumes;
 
     // 没有分卷时无法移动
@@ -2001,7 +2002,7 @@ class _ChapterPanelState extends State<ChapterPanel>
 
   /// 执行批量移动
   Future<void> _performBatchMove(String targetVolumeUuid) async {
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
 
     final count = await workspaceProvider.batchMoveChaptersToVolume(
       chapterUuids: _selectedChapterIds.toList(),
@@ -2021,7 +2022,7 @@ class _ChapterPanelState extends State<ChapterPanel>
 
   /// 处理批量删除
   void _handleBatchDelete() {
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
     final count = _selectedChapterIds.length;
 
     showConfirmDialog(

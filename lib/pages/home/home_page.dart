@@ -1,10 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
-import 'package:quick_write/core/providers/cloud_sync_provider.dart';
-import 'package:quick_write/core/providers/recycle_bin_provider.dart';
-import 'package:quick_write/core/providers/update_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
+import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/services/home_navigation_service.dart';
 import 'package:quick_write/pages/home/about/about_page.dart';
 import 'package:quick_write/pages/home/bookshelf/bookshelf.dart';
@@ -24,10 +22,10 @@ class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  ConsumerState<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends ConsumerState<HomePage> {
   @override
   void initState() {
     super.initState();
@@ -49,17 +47,13 @@ class _HomePageState extends State<HomePage> {
   void _handleNavigationRequest() {
     final HomePageEnum? page = HomeNavigationService.consume();
     if (page == null || !mounted) return;
-    context.read<HomeStateProvider>().setPage(page);
+    ref.read(homeStateProvider.notifier).setPage(page);
   }
 
   @override
   Widget build(BuildContext context) {
-    // 云同步 Provider 提升到主页面层级，使侧边栏的待确认角标与云同步页面共享同一状态
-    return ChangeNotifierProvider(
-      create: (context) => CloudSyncProvider(),
-      // 采用底部导航栏
-      child: const _CompactHomeShell(),
-    );
+    // 云同步状态由根部 ProviderScope 提供，侧边栏角标与云同步页面共享同一份状态
+    return const _CompactHomeShell();
   }
 }
 
@@ -79,12 +73,8 @@ List<Widget> _buildHomePages() {
     // Index 1: 码字统计（Provider 已在 app 级别注册，便于书架页面更新时自动刷新）
     const StatsPage(),
 
-    // Index 2: 回收站
-    // 注册回收站 Provider，管理回收站数据
-    ChangeNotifierProvider(
-      create: (context) => RecycleBinProvider(),
-      child: const RecycleBinPage(),
-    ),
+    // Index 2: 回收站（数据由 Riverpod 提供，无需页面级 Provider 注册）
+    const RecycleBinPage(),
 
     // Index 3: 云同步（Provider 已在主页面层级注册，侧边栏的待确认角标需要共用）
     const CloudSyncPage(),
@@ -117,20 +107,20 @@ List<Widget> _buildHomePages() {
 // 移动端外壳：底部导航栏 + 左侧抽屉 + 内容区
 // ---------------------------------------------------------
 
-class _CompactHomeShell extends StatefulWidget {
+class _CompactHomeShell extends ConsumerStatefulWidget {
   const _CompactHomeShell();
 
   @override
-  State<_CompactHomeShell> createState() => _CompactHomeShellState();
+  ConsumerState<_CompactHomeShell> createState() => _CompactHomeShellState();
 }
 
-class _CompactHomeShellState extends State<_CompactHomeShell> {
+class _CompactHomeShellState extends ConsumerState<_CompactHomeShell> {
   /// 子页面的索引集合
   ///
   /// 不在底部导航中占位的页面（云同步、回收站、关于）作为子页面，
   /// 进入与返回它们时播放滑动动效
   static final Set<int> _subPageIndices = HomePageEnum.values
-      .where((page) => !HomeStateProvider.rootPages.contains(page))
+      .where((page) => !HomeState.rootPages.contains(page))
       .map((page) => page.pageIndex)
       .toSet();
 
@@ -144,12 +134,12 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
   ///
   /// 停留在子页面时返回其来源的根页面；处于底部导航页面时，
   /// 首次返回给出提示，在 [_backExitInterval] 内再次返回则退出应用。
-  void _handlePop(bool didPop, HomeStateProvider homeState) {
+  void _handlePop(bool didPop, HomeState homeState) {
     if (didPop) return;
 
     // 子页面：返回来源的根页面
     if (homeState.isSubPage) {
-      homeState.backToRootPage();
+      ref.read(homeStateProvider.notifier).backToRootPage();
       return;
     }
 
@@ -168,7 +158,7 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final homeState = context.watch<HomeStateProvider>();
+    final homeState = ref.watch(homeStateProvider);
 
     final theme = Theme.of(context);
     final bool isDark = theme.brightness == Brightness.dark;
@@ -203,10 +193,11 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
             ),
           ),
           bottomNavigationBar: _CompactBottomBar(
-            pages: HomeStateProvider.rootPages,
+            pages: HomeState.rootPages,
             selectedIndex: _primaryIndexOf(homeState),
-            onSelected: (index) =>
-                homeState.setPage(HomeStateProvider.rootPages[index]),
+            onSelected: (index) => ref
+                .read(homeStateProvider.notifier)
+                .setPage(HomeState.rootPages[index]),
           ),
         ),
       ),
@@ -217,8 +208,8 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
   ///
   /// 子页面停留期间底部导航高亮其来源的根页面以便点击返回；
   /// 其余页面返回其在底部导航中的位置。
-  int _primaryIndexOf(HomeStateProvider homeState) {
-    final rootPages = HomeStateProvider.rootPages;
+  int _primaryIndexOf(HomeState homeState) {
+    final rootPages = HomeState.rootPages;
     if (homeState.isSubPage) return rootPages.indexOf(homeState.lastRootPage);
     return rootPages.indexOf(homeState.currentPage);
   }
@@ -232,7 +223,7 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
 ///
 /// 与 Material 自带的 NavigationBar 不同，它不使用选中指示胶囊，
 /// 仅通过图标与文字的高亮表现当前页面。
-class _CompactBottomBar extends StatelessWidget {
+class _CompactBottomBar extends ConsumerWidget {
   const _CompactBottomBar({
     required this.pages,
     required this.selectedIndex,
@@ -249,10 +240,10 @@ class _CompactBottomBar extends StatelessWidget {
   final ValueChanged<int> onSelected;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     // 启动检查发现有新版本时，在设置项图标上叠加红点提示
-    final bool hasUpdate = context.watch<UpdateProvider>().hasUpdate;
+    final bool hasUpdate = ref.watch(updateProvider).hasUpdate;
 
     return Material(
       // 复用全局导航栏主题的背景色，保持与整体风格一致

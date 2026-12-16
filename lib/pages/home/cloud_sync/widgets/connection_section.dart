@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/cloud_sync_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
 import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_config_store.dart';
 import 'package:quick_write/pages/home/cloud_sync/widgets/setting_input_tile.dart';
@@ -12,14 +12,14 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 /// 提供 WebDAV 网盘（坚果云、Nextcloud 等）的连接配置
 ///
 /// 分组内还会展示平台识别结果，说明章节将以归档包还是逐章的方式上传
-class ConnectionSection extends StatefulWidget {
+class ConnectionSection extends ConsumerStatefulWidget {
   const ConnectionSection({super.key});
 
   @override
-  State<ConnectionSection> createState() => _ConnectionSectionState();
+  ConsumerState<ConnectionSection> createState() => _ConnectionSectionState();
 }
 
-class _ConnectionSectionState extends State<ConnectionSection> {
+class _ConnectionSectionState extends ConsumerState<ConnectionSection> {
   // ================= 状态属性 =================
 
   /// WebDAV 服务器地址输入控制器
@@ -45,11 +45,11 @@ class _ConnectionSectionState extends State<ConnectionSection> {
   void initState() {
     super.initState();
     // 回填已保存的连接配置，便于快速重连
-    final provider = context.read<CloudSyncProvider>();
-    _serverUrlController.text = provider.serverUrl;
-    _usernameController.text = provider.username;
-    if (provider.remoteDir.isNotEmpty) {
-      _remoteDirController.text = provider.remoteDir;
+    final state = ref.read(cloudSyncProvider);
+    _serverUrlController.text = state.serverUrl;
+    _usernameController.text = state.username;
+    if (state.remoteDir.isNotEmpty) {
+      _remoteDirController.text = state.remoteDir;
     }
 
     // 地址变化会改变平台识别结果（例如填入坚果云地址后章节改为打包上传），
@@ -76,7 +76,7 @@ class _ConnectionSectionState extends State<ConnectionSection> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<CloudSyncProvider>();
+    final state = ref.watch(cloudSyncProvider);
 
     return SettingSectionCard(
       title: '服务连接',
@@ -87,7 +87,7 @@ class _ConnectionSectionState extends State<ConnectionSection> {
         _buildPasswordTile(),
         _buildRemoteDirTile(),
         _buildStrategyTile(),
-        _buildActionRow(context, provider.isConnected, provider.isBusy),
+        _buildActionRow(context, state.isConnected, state.isBusy),
       ],
     );
   }
@@ -233,7 +233,7 @@ class _ConnectionSectionState extends State<ConnectionSection> {
   Future<void> _testConnection(BuildContext context) async {
     final config = _normalizedFormConfig;
     _syncFormWithConfig(config);
-    final result = await context.read<CloudSyncProvider>().testConnection(
+    final result = await ref.read(cloudSyncProvider.notifier).testConnection(
       config,
     );
     if (!context.mounted) return;
@@ -244,7 +244,7 @@ class _ConnectionSectionState extends State<ConnectionSection> {
   Future<void> _connect(BuildContext context) async {
     final config = _normalizedFormConfig;
     _syncFormWithConfig(config);
-    final result = await context.read<CloudSyncProvider>().connect(config);
+    final result = await ref.read(cloudSyncProvider.notifier).connect(config);
     if (!context.mounted) return;
     SnackBarService.show(context, result.message);
   }
@@ -278,9 +278,9 @@ class _ConnectionSectionState extends State<ConnectionSection> {
   /// 待确认的大改动时，必须先把这层后果说出来并改用警告样式，
   /// 否则用户会以为断开只是停掉定时器、内容已经安全
   void _disconnect(BuildContext context) {
-    final provider = context.read<CloudSyncProvider>();
-    final unsynced = provider.hasUnsyncedChanges;
-    final hasPendingRisk = provider.pendingRisk != null;
+    final state = ref.read(cloudSyncProvider);
+    final unsynced = state.hasUnsyncedChanges;
+    final hasPendingRisk = state.pendingRisk != null;
 
     final notes = <String>['断开后将停止自动同步，云端数据会被保留。'];
     if (unsynced) {
@@ -299,7 +299,7 @@ class _ConnectionSectionState extends State<ConnectionSection> {
       confirmText: '断开',
       cancelText: '取消',
       onConfirm: () {
-        context.read<CloudSyncProvider>().disconnect();
+        ref.read(cloudSyncProvider.notifier).disconnect();
       },
     );
   }

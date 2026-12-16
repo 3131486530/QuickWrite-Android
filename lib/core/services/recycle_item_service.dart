@@ -21,7 +21,7 @@ import 'package:quick_write/core/data/drift_store.dart';
 /// - 彻底删除回收项
 /// - 批量操作和清空回收站
 ///
-/// 同时被工作台窗口的 WorkspaceProvider 和主窗口的 RecycleBinProvider 使用，
+/// 同时被工作台窗口的 WorkspaceProvider 和主窗口的 RecycleBinController 使用，
 class RecycleItemService {
   // ================= 单例模式 =================
   static final RecycleItemService instance = RecycleItemService._internal();

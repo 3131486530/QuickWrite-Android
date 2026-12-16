@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/quick_phrase.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -9,13 +8,15 @@ import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/workspace/widgets/quick_phrase_manager_dialog.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 显示快捷短语面板
 ///
 /// 点选短语后插入到当前编辑器光标处；没有可插入的编辑器时复制到剪贴板，
 /// 与移动端快捷输入栏的插入行为保持一致。面板底部提供管理入口。
 Future<void> showQuickPhrasePanel(BuildContext context) async {
-  final WorkspaceProvider provider = context.read<WorkspaceProvider>();
+  final WorkspaceProvider provider = ProviderScope.containerOf(context, listen: false).read(workspaceStateProvider).instance;
   final QuickPhrase? selected = await showDialogBase<QuickPhrase>(
     context: context,
     title: '快捷短语',

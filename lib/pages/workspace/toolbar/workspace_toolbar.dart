@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -13,11 +12,13 @@ import 'package:quick_write/pages/workspace/toolbar/widgets/chapter_title_format
 import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_format_card.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 工作台顶部工具栏
 ///
 /// 包含字体格式区、功能区、设置图标区三个部分
-class WorkspaceToolbar extends StatefulWidget {
+class WorkspaceToolbar extends ConsumerStatefulWidget {
   /// 是否以紧凑模式渲染
   ///
   /// 移动端放入横向滚动容器时使用，宽度由内容决定而非撑满父容器
@@ -26,10 +27,10 @@ class WorkspaceToolbar extends StatefulWidget {
   const WorkspaceToolbar({super.key, this.compact = false});
 
   @override
-  State<WorkspaceToolbar> createState() => _WorkspaceToolbarState();
+  ConsumerState<WorkspaceToolbar> createState() => _WorkspaceToolbarState();
 }
 
-class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
+class _WorkspaceToolbarState extends ConsumerState<WorkspaceToolbar> {
   /// 更多格式菜单的控制器
   final MenuController _formatMenuController = MenuController();
 
@@ -55,7 +56,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
     final colorScheme = Theme.of(context).colorScheme;
 
     // 监听标签页切换，根据当前标签页类型切换格式区的设置源
-    final currentTab = context.watch<WorkspaceProvider>().currentTab;
+    final currentTab = ref.watch(workspaceStateProvider).instance.currentTab;
     // 判断当前标签页是否是大纲编辑器（设定项或设定项的备份预览）
     final bool isOutlineTab = currentTab != null &&
         (currentTab.type == EditorTabType.settings ||
@@ -335,7 +336,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
 
   /// 构建功能区（大图标）
   Widget _buildFunctionSection(BuildContext context) {
-    final workspaceProvider = context.watch<WorkspaceProvider>();
+    final workspaceProvider = ref.watch(workspaceStateProvider).instance;
     final rightSidebarType = workspaceProvider.rightSidebarType;
     final isRightSidebarExpanded = workspaceProvider.isRightSidebarExpanded;
 
@@ -347,7 +348,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
           label: '查找替换',
           tooltip: '查找替换 ($findReplaceShortcutKeys)',
           onPressed: () {
-            context.read<WorkspaceProvider>().toggleFindReplace();
+            ref.read(workspaceStateProvider).instance.toggleFindReplace();
           },
         ),
         const SizedBox(width: 8),
@@ -358,7 +359,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
           // 当前侧边栏打开且类型为搜索时显示选中状态
           isSelected: isRightSidebarExpanded && rightSidebarType == RightSidebarType.search,
           onPressed: () {
-            context.read<WorkspaceProvider>().toggleRightSidebar(RightSidebarType.search);
+            ref.read(workspaceStateProvider).instance.toggleRightSidebar(RightSidebarType.search);
           },
         ),
         const SizedBox(width: 8),
@@ -378,7 +379,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
           // 当前侧边栏打开且类型为历史版本时显示选中状态
           isSelected: isRightSidebarExpanded && rightSidebarType == RightSidebarType.history,
           onPressed: () {
-            context.read<WorkspaceProvider>().toggleRightSidebar(RightSidebarType.history);
+            ref.read(workspaceStateProvider).instance.toggleRightSidebar(RightSidebarType.history);
           },
         ),
       ],
@@ -390,7 +391,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
   /// 排版设置面板已撤销，改为与移动端共用同一张格式设置卡片，
   /// 保证两端的排版、布局、显示与高亮设置入口一致
   Future<void> _showFormatSettingCard(BuildContext context) async {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final isOutline = provider.currentTab?.usesOutlineEditor ?? false;
     final customHighlightService = provider.customHighlightService;
     final screenHeight = MediaQuery.sizeOf(context).height;
@@ -420,7 +421,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
 
   /// 构建设置图标区（开关式大图标，点击切换右侧边栏）
   Widget _buildSettingsSection(BuildContext context) {
-    final workspaceProvider = context.watch<WorkspaceProvider>();
+    final workspaceProvider = ref.watch(workspaceStateProvider).instance;
     final rightSidebarType = workspaceProvider.rightSidebarType;
     final isRightSidebarExpanded = workspaceProvider.isRightSidebarExpanded;
 
@@ -442,7 +443,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
           // 当前侧边栏打开且类型为其他时显示选中状态
           isSelected: isRightSidebarExpanded && rightSidebarType == RightSidebarType.other,
           onPressed: () {
-            context.read<WorkspaceProvider>().toggleRightSidebar(RightSidebarType.other);
+            ref.read(workspaceStateProvider).instance.toggleRightSidebar(RightSidebarType.other);
           },
         ),
       ],
@@ -451,7 +452,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
 
   /// 构建工具区
   Widget _buildToolsSection(BuildContext context) {
-    final workspaceProvider = context.watch<WorkspaceProvider>();
+    final workspaceProvider = ref.watch(workspaceStateProvider).instance;
     final rightSidebarType = workspaceProvider.rightSidebarType;
     final isRightSidebarExpanded = workspaceProvider.isRightSidebarExpanded;
 
@@ -462,7 +463,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
       // 当前侧边栏打开且类型为工具时显示选中状态
       isSelected: isRightSidebarExpanded && rightSidebarType == RightSidebarType.tools,
       onPressed: () {
-        context.read<WorkspaceProvider>().toggleRightSidebar(RightSidebarType.tools);
+        ref.read(workspaceStateProvider).instance.toggleRightSidebar(RightSidebarType.tools);
       },
     );
   }
@@ -471,7 +472,7 @@ class _WorkspaceToolbarState extends State<WorkspaceToolbar> {
   ///
   /// 对当前编辑器中的文本进行格式化
   void _handleFormatParagraph(BuildContext context) {
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
     final currentTab = workspaceProvider.currentTab;
     if (currentTab == null || currentTab.textController == null) return;
 
