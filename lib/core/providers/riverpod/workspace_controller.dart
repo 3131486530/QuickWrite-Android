@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/riverpod/custom_highlight_controller.dart';
+import 'package:quick_write/core/providers/riverpod/outline_keyword_controller.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 
 /// 工作区状态快照（不可变）
@@ -75,6 +76,7 @@ class WorkspaceController extends Notifier<WorkspaceSnapshot> {
     // 工作区内部持有自定义高亮服务，实例创建后把它挂到独立的高亮控制器上，
     // 让高亮配置变更走 Riverpod 通知，而不是混在工作区的整体刷新里
     ref.read(customHighlightProvider.notifier).attach(created.customHighlightService);
+    ref.read(outlineKeywordProvider.notifier).attach(created.outlineKeywordService);
     _publish();
   }
 
@@ -94,6 +96,7 @@ class WorkspaceController extends Notifier<WorkspaceSnapshot> {
     // 容器已释放时不能再读写其它 provider，只做本地摘除
     if (!_containerDisposed) {
       ref.read(customHighlightProvider.notifier).detach();
+      ref.read(outlineKeywordProvider.notifier).detach();
     }
     _workspace = null;
     current.removeListener(_handleWorkspaceChanged);

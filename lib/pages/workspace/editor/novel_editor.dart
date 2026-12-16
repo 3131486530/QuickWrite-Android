@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/providers/riverpod/custom_highlight_controller.dart';
+import 'package:quick_write/core/providers/riverpod/outline_keyword_controller.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/models/outline_keyword.dart';
 import 'package:quick_write/core/providers/window_provider.dart';
@@ -196,8 +197,11 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
   /// 自定义高亮配置变更订阅（配置变化后重绘正文高亮）
   ProviderSubscription<int>? _customHighlightSubscription;
 
-  /// 大纲关键词服务引用（用于监听索引变化触发重绘）
+  /// 大纲关键词服务引用（用于查询关键词绑定节点）
   OutlineKeywordService? _outlineKeywordService;
+
+  /// 大纲关键词索引变更订阅（索引变化后刷新正文高亮）
+  ProviderSubscription<int>? _outlineKeywordSubscription;
 
   /// 关键词交互修饰键是否按住
   ///
@@ -487,9 +491,14 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
     final OutlineKeywordService newKeywordService = ref.read(workspaceStateProvider).instance
         .outlineKeywordService;
     if (!identical(newKeywordService, _outlineKeywordService)) {
-      _outlineKeywordService?.removeListener(_onSettingsChanged);
       _outlineKeywordService = newKeywordService;
-      _outlineKeywordService!.addListener(_onSettingsChanged);
+      _outlineKeywordSubscription?.close();
+      _outlineKeywordSubscription = ref.listenManual(
+        outlineKeywordProvider.select(
+          (OutlineKeywordState snapshot) => snapshot.revision,
+        ),
+        (int? previous, int next) => _onSettingsChanged(),
+      );
     }
 
     // spanBuilder 可能在 initState 之后才由父组件注入，此处重新绑定关键词回调，
@@ -514,7 +523,8 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
     _titleFocusNode.dispose();
     _customHighlightSubscription?.close();
     _customHighlightSubscription = null;
-    _outlineKeywordService?.removeListener(_onSettingsChanged);
+    _outlineKeywordSubscription?.close();
+    _outlineKeywordSubscription = null;
     _scrollController.dispose();
     _codeScrollController.dispose();
     _focusNode.dispose();

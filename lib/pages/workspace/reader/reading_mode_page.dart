@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/providers/riverpod/custom_highlight_controller.dart';
+import 'package:quick_write/core/providers/riverpod/outline_keyword_controller.dart';
 import 'package:quick_write/core/utils/keyword_multi_matcher.dart';
 import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/core/models/custom_highlight.dart';
@@ -208,14 +209,25 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
   /// 自定义高亮配置变更订阅（配置变化后重新解析高亮并重新分页）
   ProviderSubscription<int>? _customHighlightSubscription;
 
+  /// 大纲关键词索引变更订阅（索引变化后重新解析高亮并重新分页）
+  ProviderSubscription<int>? _outlineKeywordSubscription;
+
   @override
   void initState() {
     super.initState();
     _chapterIndex = widget.initialChapterIndex;
     _pageController = PageController();
     // 关键词索引变化（新增、改色、删除关键词或删除整个设定项）后，
-    // 需要立即按新索引重新解析高亮并重新分页，不能等下一次进入阅读模式
-    widget.outlineKeywordService?.addListener(_onKeywordIndexChanged);
+    // 需要立即按新索引重新解析高亮并重新分页，不能等下一次进入阅读模式；
+    // 索引变更经 Riverpod 通知，未注入服务的只读入口不订阅
+    if (widget.outlineKeywordService != null) {
+      _outlineKeywordSubscription = ref.listenManual(
+        outlineKeywordProvider.select(
+          (OutlineKeywordState snapshot) => snapshot.revision,
+        ),
+        (int? previous, int next) => _onKeywordIndexChanged(),
+      );
+    }
     // 自定义高亮词库变化（启用开关、增删改词条、改色）同样要重新解析高亮，
     // 否则停留在阅读页时改完配置回来看到的仍是旧高亮；配置变更经 Riverpod 通知。
     // 未注入服务的入口（如作品页只读预览）不订阅，避免空转拉取工作区状态
@@ -244,8 +256,16 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
       oldWidget.outlineKeywordService,
       widget.outlineKeywordService,
     )) {
-      oldWidget.outlineKeywordService?.removeListener(_onKeywordIndexChanged);
-      widget.outlineKeywordService?.addListener(_onKeywordIndexChanged);
+      _outlineKeywordSubscription?.close();
+      _outlineKeywordSubscription = null;
+      if (widget.outlineKeywordService != null) {
+        _outlineKeywordSubscription = ref.listenManual(
+          outlineKeywordProvider.select(
+            (OutlineKeywordState snapshot) => snapshot.revision,
+          ),
+          (int? previous, int next) => _onKeywordIndexChanged(),
+        );
+      }
     }
     if (!identical(
       oldWidget.customHighlightService,
@@ -273,7 +293,8 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
   @override
   void dispose() {
     _rootFocusNode.dispose();
-    widget.outlineKeywordService?.removeListener(_onKeywordIndexChanged);
+    _outlineKeywordSubscription?.close();
+    _outlineKeywordSubscription = null;
     _customHighlightSubscription?.close();
     _customHighlightSubscription = null;
     WidgetsBinding.instance.removeObserver(this);

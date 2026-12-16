@@ -16,7 +16,7 @@ import 'package:quick_write/core/utils/relative_path_utils.dart';
 /// - 关键词在整本书内唯一，重复绑定时按设定项顺序保留第一条。
 ///
 /// 生命周期由 [WorkspaceProvider] 管理：每本书的工作台持有一个独立实例。
-class OutlineKeywordService extends ChangeNotifier {
+class OutlineKeywordService {
   /// 书籍级关键词索引项（按设定项顺序排列）
   final List<OutlineKeywordEntry> _entries = [];
 
@@ -33,6 +33,17 @@ class OutlineKeywordService extends ChangeNotifier {
 
   /// 索引版本号
   int get revision => _revision;
+
+  /// 索引变更回调
+  ///
+  /// 服务由工作区持有，通知统一交给工作区控制器挂载后转发进 Riverpod，
+  /// 服务本身不再维护监听者集合。
+  VoidCallback? onChanged;
+
+  /// 释放服务：摘除外部回调，避免工作区销毁后仍被回调唤醒
+  void dispose() {
+    onChanged = null;
+  }
 
   /// 书籍内全部已绑定的关键词（只读）
   Iterable<String> get keywords => _byKeyword.keys;
@@ -277,7 +288,7 @@ class OutlineKeywordService extends ChangeNotifier {
       }
     }
     _revision++;
-    notifyListeners();
+    onChanged?.call();
   }
 
   /// 节点的稳定键，老记录回退到层级路径
