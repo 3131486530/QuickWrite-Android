@@ -49,13 +49,6 @@ class ToolsPage extends ConsumerWidget {
           onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.kakuyomu),
         ),
         const SizedBox(height: _itemSpacing),
-        _buildToolTile(
-          context,
-          icon: HomePageEnum.translationMemory.icon,
-          title: HomePageEnum.translationMemory.title,
-          subtitle: '读过的作品整本存成日文句对库，日文翻译先在这里检索已译好的句子',
-          onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.translationMemory),
-        ),
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
           context,

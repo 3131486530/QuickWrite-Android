@@ -7,7 +7,6 @@ import 'package:quick_write/core/providers/riverpod/offline_dictionary_controlle
 import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
 import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
-import 'package:quick_write/core/providers/riverpod/translation_memory_controller.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/core/startup/deferred_bootstrap.dart';
@@ -71,11 +70,7 @@ class _MyWriterAppState extends ConsumerState<MyWriterApp> {
     bindSensitiveWordInitializer(
       () => ref.read(sensitiveWordProvider.notifier).initialize(),
     );
-    // 日文翻译是顶层函数，把持有检索库的控制器注入进去
-    bindTranslationMemoryController(
-      ref.read(translationMemoryProvider.notifier),
-    );
-    // 检索库没有命中时退回离线词典，同样是顶层函数，一并注入控制器
+    // 日文翻译是顶层函数，把持有离线词典的控制器注入进去
     bindOfflineDictionaryController(
       ref.read(offlineDictionaryProvider.notifier),
     );
