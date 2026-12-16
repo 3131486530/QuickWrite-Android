@@ -231,7 +231,7 @@ class OfflineDictionaryEngine {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 40;
+  static const int seedVersion = 41;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -17566,6 +17566,11 @@ SF	科幻	n
 映し出	映出	v5
 蔵	藏	n
 染まっ	染上	v5
+抱き締める	抱紧	v1
+締める	系紧	v1
+任せる	委派	v1
+任す	托付	v5
+に過ぎない	不过是	adv
 ''';
 
   /// 首次加载词典与开关状态
@@ -17879,10 +17884,16 @@ SF	科幻	n
         out[out.length - 1] = _Tok.part('に');
         makerAsAgent = true;
       }
+      // v52：五段／一段动词后接 される 系列时同样要折叠（映し出されている）。
+      // 这类形态不可能是可能形（可能形是 -eru／-rareru），所以放开到 v* 安全；
+      // られ系列仍只走 {n,nl,vs,na}，避免与可能形同形误判。
+      final bool verbStem =
+          stem.pos.startsWith('v') &&
+          (t.source.startsWith('され') || t.source.startsWith('せら'));
       if (stem.kind != _tokWord ||
           stem.target.isEmpty ||
           stem.predicate ||
-          !stemPos.contains(stem.pos)) {
+          (!stemPos.contains(stem.pos) && !verbStem)) {
         out.add(t);
         continue;
       }
