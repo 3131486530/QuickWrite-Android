@@ -46,3 +46,26 @@ class DebugCodeParagraphCache {
   /// 手动清空缓存。
   void clearCache() => _provider.clearCache();
 }
+
+/// `flutter test` 专用探针：暴露高亮增量解析的纯计算部分。
+///
+/// 增量解析本身要跑 isolate，测试里无法稳定复现时序；能守的是它的核心
+/// 不变量——「前多少行可以原样沿用」。这里只转发，不含逻辑。
+@visibleForTesting
+class DebugHighlightIncrement {
+  /// 上一次结果里可以原样沿用的前导行数。
+  static int sharedPrefixLines(List<String> applied, List<String> current) =>
+      _highlightSharedPrefixLines(
+        applied,
+        CodeLines.of(current.map(CodeLine.new)),
+      );
+
+  /// 需要重算的尾部行文本。
+  static List<String> suffixLines(List<String> current, int start) {
+    final CodeLines codes = _highlightSuffixCodes(
+      CodeLines.of(current.map(CodeLine.new)),
+      start,
+    );
+    return <String>[for (int i = 0; i < codes.length; i++) codes[i].text];
+  }
+}

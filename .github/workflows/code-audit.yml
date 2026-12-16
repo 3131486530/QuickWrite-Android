@@ -8,6 +8,7 @@ on:
       - '.github/workflows/code-audit.yml'
       - 'lib/**'
       - 'test/**'
+      - 'third_party/re_editor/**'
 
 jobs:
   audit:
@@ -61,3 +62,13 @@ jobs:
           tail -80 "$RUNNER_TEMP/t.log"
           echo "===== TEST END ====="
           exit 0
+
+      # fork 单测是硬门禁：失败即整个 job 失败，不再 exit 0 兜底。
+      # 本机无 Flutter，段落缓存/坐标换算/选区换算这些契约只能靠这里守。
+      - name: Pub get (re_editor fork)
+        working-directory: third_party/re_editor
+        run: flutter pub get
+
+      - name: Unit tests (re_editor fork)
+        working-directory: third_party/re_editor
+        run: flutter test --reporter expanded

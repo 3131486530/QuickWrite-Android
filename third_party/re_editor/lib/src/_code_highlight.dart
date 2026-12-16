@@ -9,6 +9,18 @@ class _CodeHighlighter extends ValueNotifier<List<_HighlightResult>> {
   CodeLineEditingController _controller;
   CodeHighlightTheme? _theme;
 
+  /// The line texts the current [value] was built from.
+  ///
+  /// Snapshotting the strings (not the [CodeLines] object) matters: the
+  /// controller may hand back the very same [CodeLines] instance after editing
+  /// it in place, and comparing against a live reference would then report a
+  /// match for a document that has already changed. Only ever set together with
+  /// [value], so a dropped result can not leave a stale prefix behind.
+  List<String>? _appliedLines;
+
+  /// Bumped on every request so that a result arriving late can be dropped.
+  int _generation = 0;
+
   _CodeHighlighter({
     required BuildContext context,
     required CodeLineEditingController controller,
@@ -30,6 +42,7 @@ class _CodeHighlighter extends ValueNotifier<List<_HighlightResult>> {
     _controller.removeListener(_onCodesChanged);
     _controller = value;
     _controller.addListener(_onCodesChanged);
+    _invalidate();
     _processHighlight();
   }
 
@@ -39,6 +52,7 @@ class _CodeHighlighter extends ValueNotifier<List<_HighlightResult>> {
     }
     _theme = value;
     _engine.theme = value;
+    _invalidate();
     _processHighlight();
   }
 
@@ -168,9 +182,71 @@ class _CodeHighlighter extends ValueNotifier<List<_HighlightResult>> {
     _processHighlight();
   }
 
-  void _processHighlight() {
-    _engine.run(_controller.codeLines, (result) => value = result);
+  void _invalidate() {
+    _appliedLines = null;
+    _generation++;
   }
+
+  void _processHighlight() {
+    final CodeLines codes = _controller.codeLines;
+    final List<String>? applied = _appliedLines;
+    final List<_HighlightResult> appliedValue = value;
+    int start = 0;
+    if (applied != null && appliedValue.length == applied.length) {
+      start = _highlightSharedPrefixLines(applied, codes);
+      if (start == codes.length && codes.length == applied.length) {
+        // Nothing changed, so there is nothing to recompute.
+        _appliedLines = _snapshot(codes);
+        return;
+      }
+    }
+    // Reusing the head above [start] is sound: the syntax state a line starts
+    // with only depends on the lines above it, and those are identical to the
+    // ones the reused nodes were built from. Everything from [start] down still
+    // has to be recomputed, because a comment or a string opened above the edit
+    // can restyle every following line.
+    //
+    // When the theme offers more than one language the engine auto detects over
+    // the whole document; a suffix could detect a different language than the
+    // full document and make the colours jump, so that case keeps a full pass.
+    if (start > 0 && _engine.autoDetect) {
+      start = 0;
+    }
+    final CodeLines target = start == 0 ? codes : _highlightSuffixCodes(codes, start);
+    final bool canHighlight = _engine.canHighlight(codes);
+    final int generation = ++_generation;
+    _engine.run(target, canHighlight: canHighlight, callback: (result) {
+      if (generation != _generation) {
+        return;
+      }
+      if (start > 0 && start <= appliedValue.length) {
+        if (start + result.length == codes.length) {
+          value = <_HighlightResult>[
+            ...appliedValue.take(start),
+            ...result
+          ];
+          _appliedLines = _snapshot(codes);
+          return;
+        }
+        // The engine returned a different line count than it was asked for, so
+        // the reused head can no longer be trusted. Redo the whole document.
+        _appliedLines = null;
+        _processHighlight();
+        return;
+      }
+      value = result;
+      _appliedLines = _snapshot(codes);
+    });
+  }
+
+  List<String> _snapshot(CodeLines codes) {
+    final List<String> lines = <String>[];
+    for (int i = 0; i < codes.length; i++) {
+      lines.add(codes[i].text);
+    }
+    return lines;
+  }
+
 
 }
 
@@ -192,7 +268,7 @@ class _CodeHighlightEngine {
     }
     _theme = value;
     final Map<String, CodeHighlightThemeMode>? modes = _theme?.languages;
-    if (modes == null) {
+    if (modes == null || modes.isEmpty) {
       _highlight = null;
     } else {
       final Highlight highlight = Highlight();
@@ -208,14 +284,48 @@ class _CodeHighlightEngine {
     _tasker.close();
   }
 
-  void run(CodeLines codes, IsolateCallback<List<_HighlightResult>> callback) {
+  /// Whether the language is detected per document instead of being fixed.
+  bool get autoDetect => (_theme?.languages.length ?? 0) > 1;
+
+  /// Whether [codes] is small enough to be highlighted at all.
+  ///
+  /// Kept on the caller side so that the decision is always made over the whole
+  /// document, even when only a suffix is sent over to the isolate.
+  bool canHighlight(CodeLines codes) {
+    final Map<String, CodeHighlightThemeMode>? modes = _theme?.languages;
+    if (modes == null || modes.isEmpty) {
+      return false;
+    }
+    final int maxSize = modes.values.map((e) => e.maxSize).reduce(min);
+    final int maxLineLength = modes.values.map((e) => e.maxLineLength).reduce(min);
+    int total = 0;
+    for (int i = 0; i < codes.length; i++) {
+      final int length = codes[i].length;
+      if (length > maxLineLength || total > maxSize) {
+        return false;
+      }
+      total += length;
+    }
+    return true;
+  }
+
+  void run(
+    CodeLines codes, {
+    required bool canHighlight,
+    required IsolateCallback<List<_HighlightResult>> callback,
+  }) {
     final Highlight? highlight = _highlight;
     if (highlight == null) {
       callback(const []);
       return;
     }
     final Map<String, CodeHighlightThemeMode>? modes = _theme?.languages;
-    if (modes == null) {
+    // An empty language map means there is nothing to highlight, which is not
+    // a reason to fail. Without this the payload carried empty lists of sizes,
+    // `_run` reduced them, and `Bad state: No element` was thrown inside the
+    // isolate: highlighting died silently and left an unhandled exception in
+    // the console.
+    if (modes == null || modes.isEmpty) {
       callback(const []);
       return;
     }
@@ -223,30 +333,15 @@ class _CodeHighlightEngine {
       highlight: highlight,
       codes: codes,
       languages: modes.keys.toList(),
-      maxSizes: modes.values.map((e) => e.maxSize).toList(),
-      maxLineLengths: modes.values.map((e) => e.maxLineLength).toList(),
+      canHighlight: canHighlight,
     ), callback);
   }
 
   @pragma('vm:entry-point')
   static List<_HighlightResult> _run(_HighlightPayload payload) {
-    final CodeLines codeLines = payload.codes;
-    final int maxSize = payload.maxSizes.reduce(min);
-    final int maxLineLength = payload.maxLineLengths.reduce(min);
-    // Evalaute performance
-    bool canHighlight = true;
-    int total = 0;
-    for (int i = 0; i < codeLines.length; i++) {
-      final int length = codeLines[i].length;
-      if (length > maxLineLength || total > maxSize) {
-        canHighlight = false;
-        break;
-      }
-      total += length;
-    }
     final String code = payload.codes.asString(TextLineBreak.lf, false);
     final HighlightResult result;
-    if (!canHighlight) {
+    if (!payload.canHighlight) {
       result = payload.highlight.justTextHighlightResult(code);
     } else if (payload.languages.length == 1) {
       result = payload.highlight.highlight(code: code, language: payload.languages.first);
@@ -265,15 +360,13 @@ class _HighlightPayload {
   final Highlight highlight;
   final CodeLines codes;
   final List<String> languages;
-  final List<int> maxSizes;
-  final List<int> maxLineLengths;
+  final bool canHighlight;
 
   const _HighlightPayload({
     required this.highlight,
     required this.codes,
     required this.languages,
-    required this.maxSizes,
-    required this.maxLineLengths,
+    required this.canHighlight,
   });
 
 }
@@ -337,3 +430,25 @@ class _HighlightLineRenderer implements HighlightRenderer {
 
 }
 
+/// How many leading lines [current] still share with the texts the current
+/// highlight results were built from.
+///
+/// Everything above the returned index can be kept as is; everything from it
+/// down has to be recomputed.
+int _highlightSharedPrefixLines(List<String> previous, CodeLines current) {
+  final int max = min(previous.length, current.length);
+  int index = 0;
+  while (index < max && previous[index] == current[index].text) {
+    index++;
+  }
+  return index;
+}
+
+/// The lines from [start] to the end, as the payload that gets recomputed.
+CodeLines _highlightSuffixCodes(CodeLines codes, int start) {
+  final List<CodeLine> lines = <CodeLine>[];
+  for (int i = start; i < codes.length; i++) {
+    lines.add(codes[i]);
+  }
+  return CodeLines.of(lines);
+}

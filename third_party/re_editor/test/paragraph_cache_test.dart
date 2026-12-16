@@ -432,4 +432,51 @@ void main() {
       expect(inside.dy, closeTo(before.dy, 0.5));
     });
   });
+
+  group('高亮增量解析', () {
+    test('末尾追加时只重算最后一行', () {
+      const List<String> before = <String>['第一章', '第二章', '第三章'];
+      const List<String> after = <String>['第一章', '第二章', '第三章。'];
+      expect(DebugHighlightIncrement.sharedPrefixLines(before, after), 2);
+      expect(
+        DebugHighlightIncrement.suffixLines(after, 2),
+        <String>['第三章。'],
+        reason: '前缀可以原样沿用，尾部必须重算',
+      );
+    });
+
+    test('中间插入行时插入点之后全部重算', () {
+      const List<String> before = <String>['a', 'b', 'c'];
+      const List<String> after = <String>['a', 'x', 'b', 'c'];
+      expect(DebugHighlightIncrement.sharedPrefixLines(before, after), 1);
+      expect(
+        DebugHighlightIncrement.suffixLines(after, 1),
+        <String>['x', 'b', 'c'],
+        reason: '插入行上方可能开着块注释或字符串，后缀不能只看行数对齐',
+      );
+    });
+
+    test('删除末行时前缀只保留仍然存在的行', () {
+      const List<String> before = <String>['a', 'b', 'c'];
+      const List<String> after = <String>['a', 'b'];
+      expect(DebugHighlightIncrement.sharedPrefixLines(before, after), 2);
+      expect(DebugHighlightIncrement.suffixLines(after, 2), isEmpty);
+    });
+
+    test('首行改动退化为全量重算', () {
+      const List<String> before = <String>['a', 'b', 'c'];
+      const List<String> after = <String>['x', 'b', 'c'];
+      expect(DebugHighlightIncrement.sharedPrefixLines(before, after), 0);
+      expect(
+        DebugHighlightIncrement.suffixLines(after, 0),
+        <String>['x', 'b', 'c'],
+      );
+    });
+
+    test('内容一致时整篇都能沿用', () {
+      const List<String> lines = <String>['a', 'b', 'c'];
+      expect(DebugHighlightIncrement.sharedPrefixLines(lines, lines), 3);
+      expect(DebugHighlightIncrement.suffixLines(lines, 3), isEmpty);
+    });
+  });
 }
