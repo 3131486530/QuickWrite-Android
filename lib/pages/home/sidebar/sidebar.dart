@@ -1,9 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/constants/constants.dart';
-import 'package:quick_write/core/providers/cloud_sync_provider.dart';
+import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
 import 'package:quick_write/core/providers/riverpod/home_sidebar_controller.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
@@ -61,7 +60,7 @@ class SidebarWidget extends ConsumerWidget {
                 HomePageEnum.cloudSync,
                 isExpanded: isExpanded,
                 // 存在待用户确认的高风险同步时显示角标，提醒用户前往处理
-                showBadge: context.watch<CloudSyncProvider>().pendingRisk != null,
+                showBadge: ref.watch(cloudSyncProvider).pendingRisk != null,
               ),
               _buildNavItem(context, ref, HomePageEnum.settings, isExpanded: isExpanded),
             ],

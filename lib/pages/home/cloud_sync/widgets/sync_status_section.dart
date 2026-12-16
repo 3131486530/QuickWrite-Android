@@ -1,9 +1,10 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
+import 'package:state/state.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
-import 'package:quick_write/core/providers/cloud_sync_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
 import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_traffic_counter.dart';
@@ -16,18 +17,18 @@ import 'sync_report_dialog.dart';
 /// 云同步 - 数据同步分组
 ///
 /// 展示当前连接状态与上次同步时间，提供手动同步入口
-class SyncStatusSection extends StatefulWidget {
+class SyncStatusSection extends ConsumerStatefulWidget {
   const SyncStatusSection({super.key});
 
   @override
-  State<SyncStatusSection> createState() => _SyncStatusSectionState();
+  ConsumerState<SyncStatusSection> createState() => _SyncStatusSectionState();
 }
 
 /// 数据同步分组的状态
 ///
 /// 只承载展示用的计时数据：同步与限流状态仍由服务层维护，
 /// 这里不复制任何同步状态，避免两份口径不一致
-class _SyncStatusSectionState extends State<SyncStatusSection> {
+class _SyncStatusSectionState extends ConsumerState<SyncStatusSection> {
   /// 秒级刷新定时器
   ///
   /// 已用时与限流倒计时都是随时间在变的数字，只在状态变化时重建的话，
@@ -68,8 +69,8 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<CloudSyncProvider>();
-    final syncing = provider.isSyncing;
+    final state = ref.watch(cloudSyncProvider);
+    final syncing = state.isSyncing;
     // 起点在进入同步时记一次，结束后清空，下一轮从头计时
     if (syncing) {
       _syncStartedAt ??= DateTime.now();
@@ -78,28 +79,28 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
       _lastDone = null;
     }
     // 预演期间只置忙、不给进度，没有这一笔起始时刻，「已用时」只能停在 0 秒
-    if (provider.isBusy) {
+    if (state.isBusy) {
       _busyStartedAt ??= DateTime.now();
     } else {
       _busyStartedAt = null;
     }
     _syncTicker(
-      syncing: syncing || provider.isBusy,
-      coolingDown: provider.syncCooldownRemaining != null,
+      syncing: syncing || state.isBusy,
+      coolingDown: state.syncCooldownRemaining != null,
     );
-    final progressTile = _buildProgressTile(context, provider);
-    final cooldownTile = _buildCooldownTile(context, provider);
-    final pendingRiskTile = _buildPendingRiskTile(context, provider);
-    final conflictTile = _buildConflictTile(context, provider);
-    final historyTile = _buildHistoryTile(context, provider);
-    final requestTile = _buildRequestCountTile(context, provider);
-    final trafficTile = _buildTrafficTile(context, provider);
+    final progressTile = _buildProgressTile(context, state);
+    final cooldownTile = _buildCooldownTile(context, state);
+    final pendingRiskTile = _buildPendingRiskTile(context, state);
+    final conflictTile = _buildConflictTile(context, state);
+    final historyTile = _buildHistoryTile(context, state);
+    final requestTile = _buildRequestCountTile(context, state);
+    final trafficTile = _buildTrafficTile(context, state);
 
     return SettingSectionCard(
       title: '数据同步',
       children: [
-        _buildStatusTile(context, provider),
-        _buildLastSyncTile(context, provider),
+        _buildStatusTile(context, state),
+        _buildLastSyncTile(context, state),
         // ignore: use_null_aware_elements
         if (historyTile != null) historyTile,
         // ignore: use_null_aware_elements
@@ -114,15 +115,15 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
         if (pendingRiskTile != null) pendingRiskTile,
         // ignore: use_null_aware_elements
         if (conflictTile != null) conflictTile,
-        _buildSyncActionRow(context, provider),
+        _buildSyncActionRow(context, state),
       ],
     );
   }
 
   /// 连接状态：展示当前云服务的连接情况
-  Widget _buildStatusTile(BuildContext context, CloudSyncProvider provider) {
+  Widget _buildStatusTile(BuildContext context, CloudSyncState state) {
     final colorScheme = Theme.of(context).colorScheme;
-    if (!provider.isConnected) {
+    if (!state.isConnected) {
       return SettingTile(
         icon: Icons.cloud_off_outlined,
         title: '未连接',
@@ -133,14 +134,14 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
 
     // 连接正常但上次同步出错时如实展示异常：只显示「已连接」会让用户
     // 误以为云端内容已经是最新的，而实际上仍有改动没推上去
-    if (provider.syncFailed) {
+    if (state.syncFailed) {
       // 有报告时把这次失败留下的证据直接摆出来，
       // 比一句笼统的「请检查网络或云盘设置」更有利于用户判断要不要处理
-      final detail = _describeFailureDetail(provider.lastSyncReport);
+      final detail = _describeFailureDetail(state.lastSyncReport);
       // 连接期间失败会在一分钟后自补一次，这里说清楚，
       // 用户才不用一边盯着「未完成」一边犹豫要不要手动点；限流期间不会补，
       // 冷却阶梯已经写明恢复时间，就别再承诺重试
-      final retryHint = provider.syncCooldownRemaining == null
+      final retryHint = state.syncCooldownRemaining == null
           ? '将在一分钟后自动重试一次'
           : '点击重试';
       return SettingTile(
@@ -150,7 +151,7 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
             ? '请检查网络或云盘设置，$retryHint'
             : '$detail，$retryHint',
         accentColor: colorScheme.error,
-        onTap: _retryTap(context, provider),
+        onTap: _retryTap(context, state),
       );
     }
 
@@ -165,13 +166,13 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   /// 上次同步：展示完成时间与本次传输的数量摘要，点击可查看失败明细
   Widget _buildLastSyncTile(
     BuildContext context,
-    CloudSyncProvider provider,
+    CloudSyncState state,
   ) {
-    final lastSyncTime = provider.lastSyncTime;
-    final report = provider.lastSyncReport;
+    final lastSyncTime = state.lastSyncTime;
+    final report = state.lastSyncReport;
     // 本地仍有未推送的改动时在同一条里说明，
     // 避免用户看到「上次同步」就默认云端已经是最新内容
-    final pendingHint = provider.hasUnsyncedChanges ? '（本地有未同步的改动）' : '';
+    final pendingHint = state.hasUnsyncedChanges ? '（本地有未同步的改动）' : '';
 
     // 三种情况分开写：已成功同步过、从未成功且无报告、从未成功但留有报告
     // （后者说明有过一次尝试没走完，需要把摘要带出来）
@@ -210,9 +211,9 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   /// 多一个点进去结果一样的入口只是噪音
   Widget? _buildHistoryTile(
     BuildContext context,
-    CloudSyncProvider provider,
+    CloudSyncState state,
   ) {
-    final history = provider.syncHistory;
+    final history = state.syncHistory;
     if (history.length < 2) return null;
     return SettingTile(
       icon: Icons.history_outlined,
@@ -230,16 +231,16 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   /// 额度按自然月重置，每月 1 号自动回到满额
   Widget? _buildTrafficTile(
     BuildContext context,
-    CloudSyncProvider provider,
+    CloudSyncState state,
   ) {
     // 只有坚果云有这套额度，自建 WebDAV 凭空显示剩余额度反而误导
-    if (!provider.isConnected) return null;
-    if (!provider.hasMonthlyTrafficQuota) return null;
+    if (!state.isConnected) return null;
+    if (!state.hasMonthlyTrafficQuota) return null;
 
     const uploadQuota = SyncTrafficCounter.monthlyUploadQuota;
     const downloadQuota = SyncTrafficCounter.monthlyDownloadQuota;
-    final uploadRemaining = provider.monthUploadRemaining;
-    final downloadRemaining = provider.monthDownloadRemaining;
+    final uploadRemaining = state.monthUploadRemaining;
+    final downloadRemaining = state.monthDownloadRemaining;
     // 只剩一成时提醒：额度用尽后上传会被服务端直接拒绝，
     // 那时同步会持续失败，事到临头才知道不如提前一句
     final low = uploadRemaining < uploadQuota ~/ 10 ||
@@ -264,10 +265,10 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   /// 所以文案只写「约」不写「剩余」，避免给出一个不准确的额度
   Widget? _buildRequestCountTile(
     BuildContext context,
-    CloudSyncProvider provider,
+    CloudSyncState state,
   ) {
-    if (!provider.isConnected) return null;
-    final count = provider.monthRequestCount;
+    if (!state.isConnected) return null;
+    final count = state.monthRequestCount;
     if (count <= 0) return null;
     // 只有数字不给参照，用户看不出这个量算多算少；超过阈值就换一套说法，
     // 并在图标上换配色，让「该收一收了」这件事一眼可见
@@ -460,18 +461,18 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   /// 剩余时间由上一层的秒级刷新驱动，倒计时会自己往下走
   Widget? _buildCooldownTile(
     BuildContext context,
-    CloudSyncProvider provider,
+    CloudSyncState state,
   ) {
-    final remaining = provider.syncCooldownRemaining;
+    final remaining = state.syncCooldownRemaining;
     if (remaining == null) return null;
 
     // 光说「自动恢复」有两个看不出来的问题：
     // 一是冷却时长会随连续限流次数逐级拉长，用户会以为这次格外久；
     // 二是冷却结束后会自动补一次同步，不说清就会以为改动还要等下一轮
     final notes = <String>[
-      if (provider.syncThrottleCount >= 2)
-        '本次已是连续第 ${provider.syncThrottleCount} 次限流，冷却时间会逐级拉长',
-      if (provider.hasDeferredAutoSync)
+      if (state.syncThrottleCount >= 2)
+        '本次已是连续第 ${state.syncThrottleCount} 次限流，冷却时间会逐级拉长',
+      if (state.hasDeferredAutoSync)
         '期间被暂缓的同步会在冷却结束后自动补一次',
     ];
     final base = '${_formatDuration(remaining)} 后自动恢复，期间同步与预演暂停';
@@ -497,15 +498,15 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   /// 分不清程序是在扫描还是已经卡住，因此这里把阶段与已用时一并说明
   Widget? _buildProgressTile(
     BuildContext context,
-    CloudSyncProvider provider,
+    CloudSyncState state,
   ) {
-    final progress = provider.syncProgress;
+    final progress = state.syncProgress;
     // 拿到计划之前进度对象还是空的，但同步仍在进行，不能直接不显示
-    if (!provider.isSyncing && progress == null) {
+    if (!state.isSyncing && progress == null) {
       // 预演要等一轮远端列举，期间没有任何进度可用：只把按钮变灰，
       // 用户会以为点了没反应，这里给出一行在跑的证据
       final DateTime? busyStartedAt = _busyStartedAt;
-      if (!provider.isBusy || busyStartedAt == null) return null;
+      if (!state.isBusy || busyStartedAt == null) return null;
       final int elapsed = DateTime.now().difference(busyStartedAt).inSeconds;
       return SettingTile(
         icon: Icons.cloud_sync_outlined,
@@ -567,9 +568,9 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   /// 右侧以红点标记异常状态，与侧边栏的云同步角标呼应；点击该行可直接重新发起同步
   Widget? _buildPendingRiskTile(
     BuildContext context,
-    CloudSyncProvider provider,
+    CloudSyncState state,
   ) {
-    final risk = provider.pendingRisk;
+    final risk = state.pendingRisk;
     if (risk == null) return null;
 
     final colorScheme = Theme.of(context).colorScheme;
@@ -583,7 +584,7 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
         smallSize: 10,
         backgroundColor: colorScheme.error,
       ),
-      onTap: _retryTap(context, provider),
+      onTap: _retryTap(context, state),
     );
   }
 
@@ -591,9 +592,9 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   ///
   /// 与底部按钮同一口径：冷却期内服务端必定继续拒绝，点下去只会多留一条
   /// 失败记录，这里改为提示剩余多久，而不是又发起一轮同步
-  VoidCallback? _retryTap(BuildContext context, CloudSyncProvider provider) {
-    if (provider.isBusy) return null;
-    final remaining = provider.syncCooldownRemaining;
+  VoidCallback? _retryTap(BuildContext context, CloudSyncState state) {
+    if (state.isBusy) return null;
+    final remaining = state.syncCooldownRemaining;
     if (remaining != null) {
       return () => SnackBarService.show(
             context,
@@ -608,8 +609,8 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   /// 这类文件不会自己消失，用户需要判断留下哪一版；
   /// 只在「上次同步」的摘要里提一句「保留双份 N」，用户看完也不会有动作，
   /// 所以单独给一行入口，直接进到可以逐个确认的列表
-  Widget? _buildConflictTile(BuildContext context, CloudSyncProvider provider) {
-    final report = provider.lastSyncReport;
+  Widget? _buildConflictTile(BuildContext context, CloudSyncState state) {
+    final report = state.lastSyncReport;
     if (report == null || report.conflictCount <= 0) return null;
 
     final copies = report.conflictCopies;
@@ -646,8 +647,8 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
     BuildContext context,
     SyncConflictCopy conflict,
   ) {
-    return context
-        .read<CloudSyncProvider>()
+    return ref
+        .read(cloudSyncProvider.notifier)
         .markConflictCopiesHandled([conflict.copyPath]);
   }
 
@@ -661,7 +662,7 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
     List<String> integrityKeys,
     List<String> abortedKeys,
   ) {
-    return context.read<CloudSyncProvider>().dismissReportEntries(
+    return ref.read(cloudSyncProvider.notifier).dismissReportEntries(
       failureKeys: failureKeys,
       integrityKeys: integrityKeys,
       abortedKeys: abortedKeys,
@@ -669,7 +670,7 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   }
 
   /// 底部操作按钮行：手动触发一次同步
-  Widget _buildSyncActionRow(BuildContext context, CloudSyncProvider provider) {
+  Widget _buildSyncActionRow(BuildContext context, CloudSyncState state) {
   /// 同步进行中显示的加载指示器
   const loadingIndicator = SizedBox(
     width: 16, height: 16,
@@ -677,26 +678,26 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   );
 
   // 冷却期内服务端必定继续拒绝，按钮直接禁用，避免用户白点一轮再看到失败提示
-  final cooldownRemaining = provider.syncCooldownRemaining;
+  final cooldownRemaining = state.syncCooldownRemaining;
   final coolingDown = cooldownRemaining != null;
   // 同步进行中两个入口都要禁用：预演会再发一轮远端列举，与正在跑的任务并发
   // 抢同一份请求配额；立即同步只会复用在跑的那一轮，点了也看不到新反馈
-  final syncing = provider.isSyncing;
+  final syncing = state.isSyncing;
   final canSync =
-      provider.isConnected && !provider.isBusy && !coolingDown && !syncing;
+      state.isConnected && !state.isBusy && !coolingDown && !syncing;
   // 预演同样要拉取远端清单并消耗配额，冷却期内一并禁用，
   // 否则用户仍能通过预演继续撞限流
   final canPreview =
-      provider.isConnected && !provider.isBusy && !syncing && !coolingDown;
+      state.isConnected && !state.isBusy && !syncing && !coolingDown;
 
   // 按钮禁用时说明原因：只把按钮变灰，用户分辨不出是没连上、正在读清单
   // 还是正在同步，容易反复点按以为界面卡住；限流冷却同样要让按钮旁
   // 直接写明还要等多久，否则用户只看到灰着的「立即同步」
-  final String? disabledHint = !provider.isConnected
+  final String? disabledHint = !state.isConnected
       ? '未连接云端，先在「服务连接」中完成配置'
       : syncing
           ? '同步进行中，完成后可再次手动同步'
-          : provider.isBusy
+          : state.isBusy
               ? '正在读取云端清单，完成后再操作'
               : cooldownRemaining != null
                   ? '云端限流中，${_formatDuration(cooldownRemaining)} 后自动恢复'
@@ -720,7 +721,7 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            if (provider.isBusy) ...[
+            if (state.isBusy) ...[
               loadingIndicator,
               const SizedBox(width: 12),
             ],
@@ -737,7 +738,7 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
               label: Text(
                 syncing
                     ? '同步中'
-                    : provider.isBusy
+                    : state.isBusy
                         ? '准备中'
                         : coolingDown
                             ? '冷却中'
@@ -782,8 +783,8 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   /// 列举，期间状态可能已经变了（限流冷却、别的入口刚发起同步），
   /// 真正执行前再核一次，避免用户点了却看到「正在同步」「已被限流」
   Future<void> _previewSync(BuildContext context) async {
-    final provider = context.read<CloudSyncProvider>();
-    final result = await provider.previewPlan();
+    final state = ref.read(cloudSyncProvider);
+    final result = await ref.read(cloudSyncProvider.notifier).previewPlan();
     if (!context.mounted) return;
 
     // 明细里的同步入口与底部按钮同一口径：预演这轮列举期间可能刚好
@@ -792,25 +793,25 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
     final goSync = await showSyncPreviewDialog(
       context,
       result,
-      canSync: provider.isConnected &&
-          !provider.isBusy &&
-          !provider.isSyncing &&
-          provider.syncCooldownRemaining == null,
+      canSync: state.isConnected &&
+          !state.isBusy &&
+          !state.isSyncing &&
+          state.syncCooldownRemaining == null,
     );
     if (!goSync || !context.mounted) return;
-    if (!provider.isConnected ||
-        provider.isBusy ||
-        provider.isSyncing ||
-        provider.syncCooldownRemaining != null) {
+    if (!state.isConnected ||
+        state.isBusy ||
+        state.isSyncing ||
+        state.syncCooldownRemaining != null) {
       // 条件在弹窗开着的时候变了：按钮已经点下，静默返回会让用户以为
       // 程序没收到这次点击，这里按实际原因说明为什么没有开始同步
-      final cooldown = provider.syncCooldownRemaining;
+      final cooldown = state.syncCooldownRemaining;
       final String blockedReason;
-      if (!provider.isConnected) {
+      if (!state.isConnected) {
         blockedReason = '云端连接已断开，请先在「服务连接」中检查配置';
-      } else if (provider.isSyncing) {
+      } else if (state.isSyncing) {
         blockedReason = '同步已在进行中，请等待当前这轮完成';
-      } else if (provider.isBusy) {
+      } else if (state.isBusy) {
         blockedReason = '正在读取云端清单，完成后再操作';
       } else if (cooldown != null) {
         blockedReason = '云端限流中，${_formatDuration(cooldown)} 后自动恢复';
@@ -826,7 +827,7 @@ class _SyncStatusSectionState extends State<SyncStatusSection> {
   /// 立即同步：手动执行一次完整的同步流程
   Future<void> _syncNow(BuildContext context) async {
     final bookshelf = context.read<BookshelfProvider>();
-    final result = await context.read<CloudSyncProvider>().syncNow();
+    final result = await ref.read(cloudSyncProvider.notifier).syncNow();
     if (!context.mounted) return;
 
     // 同步会直接改写数据库，需重新加载书架内存数据才能反映到界面

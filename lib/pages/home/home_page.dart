@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
-import 'package:quick_write/core/providers/cloud_sync_provider.dart';
 import 'package:quick_write/core/providers/recycle_bin_provider.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/services/home_navigation_service.dart';
@@ -55,12 +54,8 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    // 云同步 Provider 提升到主页面层级，使侧边栏的待确认角标与云同步页面共享同一状态
-    return ChangeNotifierProvider(
-      create: (context) => CloudSyncProvider(),
-      // 采用底部导航栏
-      child: const _CompactHomeShell(),
-    );
+    // 云同步状态由根部 ProviderScope 提供，侧边栏角标与云同步页面共享同一份状态
+    return const _CompactHomeShell();
   }
 }
 
