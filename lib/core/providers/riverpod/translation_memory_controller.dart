@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/services/app_paths.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -73,12 +75,31 @@ class TmHit {
 /// 翻译时先在这个库里检索最相似的日文句：命中就直接给出已经译好的中文，
 /// 未命中才退回离线词典逐词替换。库只存文本，不需要算力、不需要训练，
 /// 加一本作品立刻生效，每本约 1~3MB。
-class TranslationMemoryService extends ChangeNotifier {
-  TranslationMemoryService._();
+class TranslationMemoryController extends Notifier<TranslationMemoryState> {
+  /// 状态修订号
+  int _revision = 0;
 
-  /// 全局单例
-  static final TranslationMemoryService instance =
-      TranslationMemoryService._();
+  @override
+  TranslationMemoryState build() => const TranslationMemoryState();
+
+  /// 把内存状态发布为不可变快照
+  void _publish() {
+    state = TranslationMemoryState(
+      enabled: _enabled,
+      isLoaded: _loaded,
+      isLoading: _loading,
+      isEmpty: _entries.isEmpty,
+      books: List<TmBook>.unmodifiable(_books),
+      entryCount: _entries.length,
+      totalBytes: _bytes,
+      requestCount: _requestCount,
+      hitCount: _hitCount,
+      revision: ++_revision,
+    );
+  }
+
+  /// 是否启用检索库（供取不到 ref 的顶层翻译函数判断）
+  bool get isEnabled => _enabled;
 
   /// 是否启用检索库的存储键
   static const String _enabledKey = 'tm.enabled';
@@ -156,41 +177,12 @@ class TranslationMemoryService extends ChangeNotifier {
   int _requestCount = 0;
   int _hitCount = 0;
 
-  /// 是否启用检索库
-  bool get enabled => _enabled;
-
-  /// 是否已完成首次加载
-  bool get isLoaded => _loaded;
-
-  /// 是否正在加载
-  bool get isLoading => _loading;
-
-  /// 库里是否还没有任何句对
-  bool get isEmpty => _entries.isEmpty;
-
-  /// 作品列表，可删除的排在前面
-  List<TmBook> get books => List<TmBook>.unmodifiable(_books);
-
-  /// 句对总数
-  int get entryCount => _entries.length;
-
-  /// 库占用的字节数
-  int get totalBytes => _bytes;
-
-  /// 累计检索次数
-  int get requestCount => _requestCount;
-
-  /// 累计命中次数
-  int get hitCount => _hitCount;
-
-  /// 累计命中率
-  double get hitRate => _requestCount == 0 ? 0 : _hitCount / _requestCount;
 
   /// 是否启用检索库
   Future<void> setEnabled(bool value) async {
     if (_enabled == value) return;
     _enabled = value;
-    notifyListeners();
+    _publish();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_enabledKey, value);
   }
@@ -199,7 +191,7 @@ class TranslationMemoryService extends ChangeNotifier {
   Future<void> resetStats() async {
     _requestCount = 0;
     _hitCount = 0;
-    notifyListeners();
+    _publish();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.remove(_requestsKey);
     await prefs.remove(_hitsKey);
@@ -219,7 +211,7 @@ class TranslationMemoryService extends ChangeNotifier {
 
   Future<void> _load() async {
     _loading = true;
-    notifyListeners();
+    _publish();
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       _enabled = prefs.getBool(_enabledKey) ?? true;
@@ -234,7 +226,7 @@ class TranslationMemoryService extends ChangeNotifier {
     } finally {
       _loading = false;
       _loadingFuture = null;
-      notifyListeners();
+      _publish();
     }
   }
 
@@ -892,3 +884,67 @@ class TmImportOutcome {
     return parts.join('；');
   }
 }
+
+/// 本地检索翻译库的不可变状态快照
+@immutable
+class TranslationMemoryState {
+  const TranslationMemoryState({
+    this.enabled = true,
+    this.isLoaded = false,
+    this.isLoading = false,
+    this.isEmpty = true,
+    this.books = const <TmBook>[],
+    this.entryCount = 0,
+    this.totalBytes = 0,
+    this.requestCount = 0,
+    this.hitCount = 0,
+    this.revision = 0,
+  });
+
+  /// 是否启用检索库
+  final bool enabled;
+
+  /// 是否已完成首次加载
+  final bool isLoaded;
+
+  /// 是否正在加载
+  final bool isLoading;
+
+  /// 库里是否还没有任何句对
+  final bool isEmpty;
+
+  /// 作品列表
+  final List<TmBook> books;
+
+  /// 句对总数
+  final int entryCount;
+
+  /// 库占用的字节数
+  final int totalBytes;
+
+  /// 累计检索次数
+  final int requestCount;
+
+  /// 累计命中次数
+  final int hitCount;
+
+  /// 状态修订号
+  final int revision;
+
+  /// 累计命中率
+  double get hitRate => requestCount == 0 ? 0 : hitCount / requestCount;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TranslationMemoryState && other.revision == revision);
+
+  @override
+  int get hashCode => revision.hashCode;
+}
+
+/// 本地检索翻译库
+final NotifierProvider<TranslationMemoryController, TranslationMemoryState>
+    translationMemoryProvider =
+    NotifierProvider<TranslationMemoryController, TranslationMemoryState>(
+        TranslationMemoryController.new);

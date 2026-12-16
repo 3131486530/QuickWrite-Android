@@ -5,11 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
 import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
+import 'package:quick_write/core/providers/riverpod/translation_memory_controller.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/startup/deferred_bootstrap.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
+import 'package:quick_write/pages/home/kakuyomu/kakuyomu_text.dart';
 
 /// 将应用内容包裹在按界面字号缩放的 MediaQuery 中
 ///
@@ -66,6 +68,10 @@ class _MyWriterAppState extends ConsumerState<MyWriterApp> {
     // 敏感词词库由 Riverpod 控制器持有，把初始化入口注入延迟启动流程
     bindSensitiveWordInitializer(
       () => ref.read(sensitiveWordProvider.notifier).initialize(),
+    );
+    // 日文翻译是顶层函数，把持有检索库的控制器注入进去
+    bindTranslationMemoryController(
+      ref.read(translationMemoryProvider.notifier),
     );
   }
 

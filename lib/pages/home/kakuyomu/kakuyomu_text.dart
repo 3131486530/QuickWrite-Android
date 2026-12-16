@@ -1,5 +1,16 @@
+import 'package:quick_write/core/providers/riverpod/translation_memory_controller.dart';
 import 'package:quick_write/core/services/dictionary/offline_dictionary.dart';
-import 'package:quick_write/core/services/dictionary/translation_memory.dart';
+
+/// 本地检索翻译库控制器（供下方的顶层翻译函数取用）
+///
+/// 翻译函数是顶层函数，拿不到 `ref`；由 App 根组件启动时注入，
+/// 避免给三十多个调用点逐一补参数。
+TranslationMemoryController? _memoryController;
+
+/// 注入本地检索翻译库控制器（App 根组件启动时调用）
+void bindTranslationMemoryController(TranslationMemoryController controller) {
+  _memoryController = controller;
+}
 
 /// 把 カクヨム 组件里的日文译成中文
 ///
@@ -13,8 +24,8 @@ import 'package:quick_write/core/services/dictionary/translation_memory.dart';
 String kakuTranslate(String text) {
   if (text.isEmpty) return text;
 
-  final TranslationMemoryService memory = TranslationMemoryService.instance;
-  if (memory.enabled) {
+  final TranslationMemoryController? memory = _memoryController;
+  if (memory != null && memory.isEnabled) {
     final String? hit = memory.translateParagraph(text);
     if (hit != null) return hit;
   }
@@ -24,6 +35,6 @@ String kakuTranslate(String text) {
 
 /// 页面进入时先把检索库与词表加载好，避免首屏渲染时还没读出来
 Future<void> warmUpKakuyomuDictionary() async {
-  await TranslationMemoryService.instance.ensureLoaded();
+  await _memoryController?.ensureLoaded();
   await OfflineDictionaryService.instance.ensureLoaded();
 }

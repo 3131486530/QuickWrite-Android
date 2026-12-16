@@ -2,7 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
-import 'package:quick_write/core/services/dictionary/translation_memory.dart';
+import 'package:quick_write/core/providers/riverpod/translation_memory_controller.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 
 /// 本地检索翻译库页（工具页入口）
@@ -17,7 +17,16 @@ class TranslationMemoryPage extends ConsumerStatefulWidget {
 }
 
 class _TranslationMemoryPageState extends ConsumerState<TranslationMemoryPage> {
-  final TranslationMemoryService _memory = TranslationMemoryService.instance;
+  /// 翻译库控制器（方法调用走这里，避免每次构建重复取 notifier）
+  TranslationMemoryController? _controller;
+
+  /// 翻译库控制器
+  TranslationMemoryController get _memory =>
+      _controller ??= ref.read(translationMemoryProvider.notifier);
+
+  /// 翻译库状态快照（构建期订阅）
+  TranslationMemoryState get _memoryState =>
+      ref.watch(translationMemoryProvider);
   final TextEditingController _probeController = TextEditingController();
 
   String? _probeResult;
@@ -40,26 +49,22 @@ class _TranslationMemoryPageState extends ConsumerState<TranslationMemoryPage> {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    return ListenableBuilder(
-      listenable: _memory,
-      builder: (BuildContext context, Widget? child) {
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-          children: <Widget>[
-            _buildHeader(context, colorScheme),
-            const SizedBox(height: 16),
-            _buildSwitchCard(context, colorScheme),
-            const SizedBox(height: 12),
-            _buildStatsCard(context, colorScheme),
-            const SizedBox(height: 12),
-            _buildActions(context, colorScheme),
-            const SizedBox(height: 20),
-            _buildBookSection(context, colorScheme),
-            const SizedBox(height: 20),
-            _buildProbeCard(context, colorScheme),
-          ],
-        );
-      },
+    ref.watch(translationMemoryProvider);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: <Widget>[
+        _buildHeader(context, colorScheme),
+        const SizedBox(height: 16),
+        _buildSwitchCard(context, colorScheme),
+        const SizedBox(height: 12),
+        _buildStatsCard(context, colorScheme),
+        const SizedBox(height: 12),
+        _buildActions(context, colorScheme),
+        const SizedBox(height: 20),
+        _buildBookSection(context, colorScheme),
+        const SizedBox(height: 20),
+        _buildProbeCard(context, colorScheme),
+      ],
     );
   }
 
@@ -113,7 +118,7 @@ class _TranslationMemoryPageState extends ConsumerState<TranslationMemoryPage> {
       ),
       clipBehavior: Clip.antiAlias,
       child: SwitchListTile(
-        value: _memory.enabled,
+        value: _memoryState.enabled,
         onChanged: (bool value) => _memory.setEnabled(value),
         title: Text(
           '日文翻译走本地检索库',
@@ -132,10 +137,10 @@ class _TranslationMemoryPageState extends ConsumerState<TranslationMemoryPage> {
   }
 
   Widget _buildStatsCard(BuildContext context, ColorScheme colorScheme) {
-    final double usedMb = _memory.totalBytes / (1024 * 1024);
-    final String hitRate = _memory.requestCount == 0
+    final double usedMb = _memoryState.totalBytes / (1024 * 1024);
+    final String hitRate = _memoryState.requestCount == 0
         ? '—'
-        : '${(_memory.hitRate * 100).toStringAsFixed(1)}%';
+        : '${(_memoryState.hitRate * 100).toStringAsFixed(1)}%';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -155,7 +160,7 @@ class _TranslationMemoryPageState extends ConsumerState<TranslationMemoryPage> {
               ),
               const SizedBox(width: 8),
               Text(
-                '${_memory.books.length} 本作品 · ${_memory.entryCount} 句对 · '
+                '${_memoryState.books.length} 本作品 · ${_memoryState.entryCount} 句对 · '
                 '${usedMb.toStringAsFixed(2)} MB',
                 style: context.titleSmall?.copyWith(
                   fontWeight: FontWeight.w600,
@@ -165,15 +170,15 @@ class _TranslationMemoryPageState extends ConsumerState<TranslationMemoryPage> {
           ),
           const SizedBox(height: 8),
           Text(
-            _memory.isLoading
+            _memoryState.isLoading
                 ? '正在读取库文件…'
-                : '累计检索 ${_memory.requestCount} 次 · 命中 ${_memory.hitCount} 次 · '
+                : '累计检索 ${_memoryState.requestCount} 次 · 命中 ${_memoryState.hitCount} 次 · '
                     '命中率 $hitRate',
             style: context.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
           ),
-          if (_memory.isEmpty && !_memory.isLoading) ...<Widget>[
+          if (_memoryState.isEmpty && !_memoryState.isLoading) ...<Widget>[
             const SizedBox(height: 6),
             Text(
               '库里还没有句对，日文翻译目前全部由离线词典逐词替换',
@@ -198,7 +203,7 @@ class _TranslationMemoryPageState extends ConsumerState<TranslationMemoryPage> {
         const SizedBox(width: 12),
         Expanded(
           child: OutlinedButton.icon(
-            onPressed: _memory.requestCount == 0
+            onPressed: _memoryState.requestCount == 0
                 ? null
                 : () => _memory.resetStats(),
             icon: const Icon(Icons.restart_alt_rounded, size: 18),
@@ -210,7 +215,7 @@ class _TranslationMemoryPageState extends ConsumerState<TranslationMemoryPage> {
   }
 
   Widget _buildBookSection(BuildContext context, ColorScheme colorScheme) {
-    final List<TmBook> books = _memory.books;
+    final List<TmBook> books = _memoryState.books;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
