@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
@@ -14,9 +16,9 @@ class StartupSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final settingsService = SettingsService.instance;
 
-    return AnimatedBuilder(
-      animation: settingsService,
-      builder: (context, _) {
+    return Consumer(
+      builder: (context, ref, _) {
+        ref.watch(settingsProvider.select((state) => state.revision));
         return SettingSectionCard(
           title: '启动与恢复',
           children: [

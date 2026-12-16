@@ -8,6 +8,7 @@ import 'package:quick_write/core/utils/paragraph_formatter.dart';
 import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 段落整理的执行结果
@@ -208,9 +209,9 @@ class _ParagraphFormatCardState extends State<ParagraphFormatCard> {
             width: cardWidth,
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: availableHeight * 0.72),
-              child: ListenableBuilder(
-                listenable: settings,
-                builder: (context, _) {
+              child: Consumer(
+                builder: (context, ref, _) {
+                  ref.watch(settingsProvider.select((state) => state.revision));
                   return SingleChildScrollView(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),

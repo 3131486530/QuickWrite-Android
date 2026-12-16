@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
 import 'package:quick_write/core/providers/riverpod/font_service_controller.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/bottom_overlay.dart';
@@ -158,9 +159,9 @@ class AppearanceSection extends ConsumerWidget {
 
   /// 构建暗色模式封面变暗选项
   Widget _buildDimCoverTile(BuildContext context, SettingsService settingsService) {
-    return AnimatedBuilder(
-      animation: settingsService,
-      builder: (context, _) {
+    return Consumer(
+      builder: (context, ref, _) {
+        ref.watch(settingsProvider.select((state) => state.revision));
         return SettingTile(
           icon: Icons.dark_mode_outlined,
           title: '暗色模式下封面变暗',
@@ -418,7 +419,7 @@ class _FontPickerContent extends StatelessWidget {
       onTap: () => _apply(context, installed.fontFamily),
       action: _TileIconButton(
         icon: Icons.delete_outline_rounded,
-        onTap: () => _deleteFont(installed.fontFamily),
+        onTap: () => _deleteFont(context, installed.fontFamily),
       ),
     );
   }
@@ -466,6 +467,12 @@ class _FontPickerContent extends StatelessWidget {
       SnackBarService.show(context, '字体下载失败，请检查网络后重试');
     }
   }
+
+  /// 取字体状态控制器
+  ///
+  /// 弹窗内容为无状态组件，部分方法不持有 WidgetRef，统一经 ProviderScope 取控制器
+  FontController _fontController(BuildContext context) =>
+      ProviderScope.containerOf(context, listen: false).read(fontProvider.notifier);
 
   /// 删除已安装的字体，并修正引用了该字体的设置
   Future<void> _deleteFont(BuildContext context, String fontFamily) async {

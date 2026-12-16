@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
+import 'package:quick_write/core/providers/riverpod/font_service_controller.dart';
 import 'package:quick_write/core/utils/bottom_overlay.dart';
 import 'package:quick_write/core/constants/quick_input_action.dart';
 import 'package:quick_write/core/constants/word_count_floating_mode.dart';
@@ -38,7 +39,7 @@ enum OtherPanelScope {
 /// 
 /// 包含其他相关的设置项：自动保存、自动备份、查看快捷键等
 /// [scope] 决定展示的区块范围，供移动端按入口拆分区块
-class OtherPanel extends StatefulWidget {
+class OtherPanel extends ConsumerStatefulWidget {
   /// 区块展示范围
   final OtherPanelScope scope;
 

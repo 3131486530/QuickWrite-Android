@@ -18,7 +18,7 @@ import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 ///
 /// 画布内核：节点自由摆放、连线、拖拽、缩放平移、文本与详情编辑。
 /// 节点高度按文本实测自适应，连线锚点与卡片同高。
-class GraphEditorPage extends StatefulWidget {
+class GraphEditorPage extends ConsumerStatefulWidget {
   const GraphEditorPage({
     super.key,
     required this.bookTitle,

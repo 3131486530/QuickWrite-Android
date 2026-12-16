@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
@@ -28,9 +29,9 @@ class UpdateSection extends ConsumerWidget {
     SettingsService settingsService,
     WidgetRef ref,
   ) {
-    return AnimatedBuilder(
-      animation: settingsService,
-      builder: (context, _) {
+    return Consumer(
+      builder: (context, ref, _) {
+        ref.watch(settingsProvider.select((state) => state.revision));
         return SettingTile(
           icon: Icons.update_rounded,
           title: '自动检查更新',
