@@ -19214,9 +19214,71 @@ SF	科幻	n
     0x3071,
   };
 
+  /// 可能形词干的エ段尾字（動け＋ない／読め＋ない／歩け＋ない）。
+  /// 一段动词词干（食べ・見て）同样落在エ段，靠辞书形是否在词表区分。
+  /// 一段动词连用形假名词干黑名单（可能形误判防护，见 _isPotentialStem）
+  static const Set<String> _potentialVeto = <String>{
+    'つけ',
+    'なれ',
+    'とけ',
+    'まけ',
+    'いれ',
+    'あけ',
+    'かけ',
+    'たて',
+    'つれ',
+    'すて',
+    'みせ',
+    'かえ',
+    'ふけ',
+    'ぬけ',
+    'よけ',
+    'きれ',
+    'きこえ',
+    'おき',
+    'かね',
+    'しらべ',
+    'たしかめ',
+    'つとめ',
+    'はじめ',
+    'すすめ',
+    'とどめ',
+    'うけ',
+    'きめ',
+    'しめ',
+    'そなえ',
+    'かぞえ',
+    'おぼえ',
+    'くらべ',
+    'みとめ',
+  };
+
+  static const Set<int> _eDanTails = <int>{
+    0x3048, // え
+    0x3051, // け
+    0x3052, // げ
+    0x305b, // せ
+    0x305c, // ぜ
+    0x3066, // て
+    0x3067, // で
+    0x306d, // ね
+    0x3078, // へ
+    0x3079, // べ
+    0x307a, // ぺ
+    0x3081, // め
+    0x308c, // れ
+  };
+
   /// 活用后缀 -> 谓语前置语义
   static String _semPreOf(String eaten, [String pos = '', String src = '']) {
     if (eaten.isEmpty) return '';
+    // v50：可能形否定（読めない／歩けない／動けない／見つけられない）的否定是
+    // 「不能」，不是单纯的「不」。中文「不读」「不走」丢掉可能义，
+    // 「不能读」「不能走」才是原文语义。
+    if (pos == 'vpk') {
+      if (eaten.contains('なか')) return '没能';
+      if (eaten.contains('ない') || eaten.contains('ませ')) return '不能';
+    }
     // v27 回归：推量（みたいだ／らしい／っぽい／ようだ）被活用尾吃掉后，
     // 「たい」会命中下面的「想」，把「彼は来るみたいだ」读成「他想来」。
     // 推量必须在补助动词表之前拦截。
@@ -20274,6 +20336,65 @@ SF	科幻	n
       merged.removeRange(p0 + 1, m + 1);
       m = p0;
     }
+    // v50：词表里的「がない」是无译名词条（お金がない 原样只剩「钱。」）。
+    // 与前一名词合并成谓词「没有X」：既补出否定存在义，又不会把 が 前的
+    // 名词从定语位置撕出来（時計がない世界 → 「钟表在不世界」）。
+    for (int m = 1; m < merged.length; m++) {
+      final _Tok t = merged[m];
+      if (t.kind != _tokWord || t.source != 'がない') continue;
+      if (t.target.replaceAll('~', '').trim().isNotEmpty) continue;
+      final _Tok pv = merged[m - 1];
+      if (pv.kind != _tokWord ||
+          pv.predicate ||
+          pv.target.isEmpty ||
+          pv.target == '~' ||
+          !(pv.pos.startsWith('n') && !pv.pos.startsWith('na'))) {
+        continue;
+      }
+      // 「〜たことがない」是经历过否定的句型，把 こと 译成「事情」再并进
+      // 「没有事情」会把「没听说过」整句吃掉，保持形式名词不合并。
+      if (pv.source == 'こと' || pv.source == 'ところ') continue;
+      merged.replaceRange(m - 1, m + 1, <_Tok>[
+        _Tok.word('${pv.source}がない', '没有${pv.target}', '', true, 'v5'),
+      ]);
+      m--;
+    }
+    // v50：可能形否定。词表把 動け 标成名词「动」、読め／歩け 当普通活用形，
+    // 否定尾 ない 独立挂着，结果译成「不读」「不走」，動けない 还会落到
+    // 存在否定变成「没有动」。词干落在エ段且辞书形不在词表即判可能形。
+    for (int m = 0; m < merged.length; m++) {
+      final _Tok t = merged[m];
+      if (t.kind != _tokWord) continue;
+      if (!t.predicate &&
+          t.target.isNotEmpty &&
+          t.target != '~' &&
+          m + 1 < merged.length) {
+        final _Tok n1 = merged[m + 1];
+        if (n1.kind == _tokWord && (n1.source == 'ない' || n1.source == 'なかった')) {
+          bool tailOnly = true;
+          for (int q = m + 2; q < merged.length; q++) {
+            final _Tok u = merged[q];
+            if (u.kind == _tokChar) {
+              if (_breakChars.contains(u.text)) break;
+              continue;
+            }
+            if (u.kind == _tokPart) continue;
+            tailOnly = false;
+            break;
+          }
+          if (tailOnly && _isPotentialStem(t.source)) {
+            merged[m] = _Tok.word(t.source, t.target, 'ない', true, 'vpk');
+            merged.removeAt(m + 1);
+            continue;
+          }
+        }
+      }
+      if (t.predicate &&
+          (t.eaten.contains('ない') || t.eaten.contains('なか')) &&
+          _isPotentialNeg(t.source, t.eaten)) {
+        merged[m] = _Tok.word(t.source, t.target, t.eaten, true, 'vpk');
+      }
+    }
     // v49：句末独立的「ない」在无谓语的子句里是形容词谓语「没有」
     // （何もない／お金がない）。按名词「不」处理只剩「什么都不」。
     for (int m = 0; m < merged.length; m++) {
@@ -20326,7 +20447,12 @@ SF	科幻	n
             (p1.source == 'が' ||
                 p1.source == 'は' ||
                 p1.source == 'も' ||
-                p1.source == 'に');
+                p1.source == 'に' ||
+                // v50：这里にはない／どこにもない 的复合助词，漏了会剩孤立的「不」。
+                p1.source == 'には' ||
+                p1.source == 'にも' ||
+                p1.source == 'へは' ||
+                p1.source == 'では');
         if (p1Noun) {
           nounCtx = true;
         } else if (p1Part && m > 1) {
@@ -20964,6 +21090,30 @@ SF	科幻	n
   }
 
   /// 整串精确命中（不做最长前缀回退）
+  /// エ段可能形词干（動け／読め／歩け）。一段动词词干（食べ）与普通动词
+  /// 连用形（見て・書い）的辞书形在词表里，排除后只剩真正的可能形。
+  bool _isPotentialStem(String src) {
+    if (src.isEmpty) return false;
+    // 一段动词连用形的假名词干：词表按汉字收词（付ける・慣れる・溶ける），
+    // 假名辞书形查不到，会被误判成可能形（つけなかった＝没加 读成「不能加」）。
+    // 词表补读音索引之前先按此表排除，宁可退回普通否定也不能读反语义。
+    if (_potentialVeto.contains(src)) return false;
+    if (!_eDanTails.contains(src.runes.last)) return false;
+    if (_lookupExact('$srcる') != null) return false;
+    return true;
+  }
+
+  /// 否定活用尾是否属可能形（見つけら＋れない／読め＋ない）。
+  bool _isPotentialNeg(String src, String eaten) {
+    if (eaten.contains('られ')) return true;
+    if (eaten.startsWith('れ') &&
+        src.endsWith('ら') &&
+        _lookupExact('$srcれる') == null) {
+      return true;
+    }
+    return _isPotentialStem(src);
+  }
+
   _CompiledEntry? _lookupExact(String word) {
     if (word.isEmpty) return null;
     final List<int> runes = word.runes.toList(growable: false);
