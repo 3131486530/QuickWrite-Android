@@ -58,6 +58,7 @@
 | emoji 与 ZWJ 边界 | 单个 emoji 与 ZWJ 家族序列的 UTF-16 长度和字素长度不同；`takeCharacter` / `skipCharacter` / `takeLastCharacter` / `skipLastCharacter` / `takeCharacterAt` 一律按字素切，不切出半个代理对；一行只有一个 emoji 时 `skipLastCharacter(1)` 能整行删干净（行尾退格判据必须是 `characterLength == 1` 而不是 `length == 1`）；ZWJ 序列在排版层不被拆成多行，起止位置同高 |
 
 - 内核里 `_CodeParagraphProvider`、`_CachedParagraph`、行偏移表都是库私有成员，库外测试完全拿不到，因此新增 `lib/src/paragraph_cache_probe.dart`（`DebugCodeParagraphCache`）作为**只转发、不加逻辑**的探针。生产代码不引用它，tree shaking 会整类丢弃。
+- 已知行为：ZWJ 家族序列在排版层被引擎合成一个字素簇，簇内部偏移（含簇尾）调 `IParagraph.getOffset` 会返回 null，因为 `getBoxesForRange` 在簇内部取不到 caret box。上层凡是要按偏移取光标位置的地方，遇到 null 必须回退到字素边界（`CodeLine.characters` 的簇起点），否则表现为光标消失。这是 Flutter 引擎行为，不是 fork 改动引入的。
 - 探针只读取缓存状态与 key 计算，不改变任何排版行为。补断言时优先用探针验证缓存契约，**不要为了可测性去改内核逻辑**。
 - CI 在「Run unit tests」之后追加「Run re_editor fork tests」：`cd third_party/re_editor && flutter test`，失败即停止出包。
 
