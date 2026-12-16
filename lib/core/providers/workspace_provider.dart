@@ -35,7 +35,6 @@ import 'package:quick_write/core/services/workspace/custom_highlight_service.dar
 import 'package:quick_write/core/services/workspace/outline_companion_store.dart';
 import 'package:quick_write/core/services/workspace/outline_keyword_service.dart';
 import 'package:quick_write/core/services/workspace/outline_note_service.dart';
-import 'package:quick_write/core/services/workspace/sensitive_word_service.dart';
 import 'package:quick_write/core/services/workspace/volume_migration_service.dart';
 import 'package:quick_write/core/utils/code_line_selection_utils.dart';
 import 'package:quick_write/core/utils/find_replace_target.dart';
@@ -143,8 +142,6 @@ class WorkspaceProvider extends WorkspaceStateBase
   /// 获取大纲关键词服务
   OutlineKeywordService get outlineKeywordService => _outlineKeywordService;
 
-  /// 获取敏感词服务（全局单例，词库为所有书籍共用）
-  SensitiveWordService get sensitiveWordService => SensitiveWordService.instance;
 
   @override
   void purgeSettingItemKeywords(Iterable<String> settingItemUuids) {

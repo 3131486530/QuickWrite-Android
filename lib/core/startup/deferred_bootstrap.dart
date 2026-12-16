@@ -9,7 +9,6 @@ import 'package:quick_write/core/services/cache_services/outline_last_edit_cache
 import 'package:quick_write/core/services/cache_services/workspace_session_cache_service.dart';
 import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/services/workspace/sensitive_word_service.dart';
 
 /// 首帧之后才需要的服务初始化
 ///
@@ -70,6 +69,17 @@ Future<void> get deferredBootstrapReady {
 }
 
 /// 启动延迟服务初始化（幂等，重复调用复用同一份完成信号）
+/// 敏感词词库初始化入口
+///
+/// 词库状态由 Riverpod 控制器持有，启动流程拿不到 Provider，
+/// 由根组件在首帧挂载时把初始化方法注入进来。
+Future<void> Function()? _sensitiveWordInitialize;
+
+/// 注入敏感词词库初始化方法（根组件 initState 调用）
+void bindSensitiveWordInitializer(Future<void> Function() initializer) {
+  _sensitiveWordInitialize = initializer;
+}
+
 void startDeferredBootstrap() {
   if (_deferredBootstrapStarted) return;
   _deferredBootstrapStarted = true;
@@ -99,7 +109,7 @@ Future<void> _bootstrapDeferredServices() async {
 
     // 第二批：重量服务，需要解析词库词典与枚举系统字体
     await _initializeSerially(<Future<void> Function()>[
-      SensitiveWordService.instance.initialize,
+      () => _sensitiveWordInitialize?.call() ?? Future<void>.value(),
       NameGenCacheService.instance.initialize,
       () => FontService().initialize(),
     ]);

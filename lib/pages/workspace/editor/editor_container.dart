@@ -24,6 +24,7 @@ import 'package:quick_write/shared/dialogs/word_count_dialog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:re_editor/re_editor.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
 import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 工作区容器
@@ -122,7 +123,7 @@ class _EditorContainerState extends ConsumerState<EditorContainer> {
       final spanBuilder = ReEditorSpanBuilder(
         customHighlightService: workspaceProvider.customHighlightService,
         outlineKeywordService: workspaceProvider.outlineKeywordService,
-        sensitiveWordService: workspaceProvider.sensitiveWordService,
+        sensitiveWord: ref.read(sensitiveWordProvider),
         // 设定标签页走大纲编辑器，句子首字强调使用大纲专属开关
         isOutline: currentTab.type == EditorTabType.settings ||
             (currentTab.type == EditorTabType.backupPreview && currentTab.originalIsSetting),

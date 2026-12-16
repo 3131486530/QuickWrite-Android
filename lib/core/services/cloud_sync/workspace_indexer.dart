@@ -9,8 +9,12 @@ import 'package:quick_write/core/services/cloud_sync/chapter_archive.dart';
 import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
-import 'package:quick_write/core/services/workspace/sensitive_word_service.dart';
 import 'package:quick_write/core/utils/relative_path_utils.dart';
+
+/// 敏感词词库的云同步逻辑键
+///
+/// 词库为应用级全局数据，与具体书籍无关，因此不挂在某本书的同步路径下。
+const String kSensitiveWordSyncKey = 'app/sensitive_words.json';
 
 /// 书籍相关文件的逻辑键前缀
 const String _booksKeyPrefix = 'books/';

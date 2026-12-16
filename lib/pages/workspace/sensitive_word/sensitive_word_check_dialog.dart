@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
@@ -58,7 +60,8 @@ class _SensitiveWordCheckDialog extends StatefulWidget {
       _SensitiveWordCheckDialogState();
 }
 
-class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
+class _SensitiveWordCheckDialogState
+    extends ConsumerState<_SensitiveWordCheckDialog> {
   /// 扫描结果
   List<SensitiveWordScanResult> _results = const [];
 
@@ -74,7 +77,7 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
 
   /// 扫描全部章节中的敏感词
   Future<void> _scan() async {
-    final words = widget.provider.sensitiveWordService.words;
+    final words = ref.read(sensitiveWordProvider).words;
     if (words.isEmpty) {
       setState(() {
         _results = const [];
@@ -94,7 +97,7 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
 
   /// 切换正文敏感词标红开关
   Future<void> _toggleHighlight(bool enabled) async {
-    await widget.provider.sensitiveWordService.setHighlightEnabled(enabled);
+    await ref.read(sensitiveWordProvider.notifier).setHighlightEnabled(enabled);
     if (mounted) setState(() {});
   }
 
@@ -102,7 +105,7 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
   static const Color _defaultHighlightColor = Color(0xFFCF1818);
 
   Color _currentHighlightColor(ColorScheme colorScheme) {
-    final hex = widget.provider.sensitiveWordService.colorHex;
+    final hex = ref.read(sensitiveWordProvider).colorHex;
     return hex.isEmpty ? _defaultHighlightColor : ColorUtils.parseHex(hex);
   }
 
@@ -112,8 +115,9 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
   /// 避免选择器显示的色块与正文里的标红不一致（用户不改色直接确认时
   /// 会把颜色悄悄换成主题错误色）；选色后写入杂项缓存并参与云同步。
   Future<void> _pickHighlightColor() async {
-    final service = widget.provider.sensitiveWordService;
-    final current = service.colorHex.isEmpty ? null : service.colorHex;
+    final service = ref.read(sensitiveWordProvider.notifier);
+    final String currentHex = ref.read(sensitiveWordProvider).colorHex;
+    final current = currentHex.isEmpty ? null : currentHex;
     await ColorPickerDialog.show(
       context: context,
       title: '选择敏感词标红颜色',
@@ -127,10 +131,7 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
 
   /// 打开词库编辑弹窗，保存后重新扫描
   Future<void> _editWordLibrary() async {
-    final changed = await showSensitiveWordEditorDialog(
-      context: context,
-      service: widget.provider.sensitiveWordService,
-    );
+    final changed = await showSensitiveWordEditorDialog(context: context);
     if (!mounted || !changed) return;
     setState(() {});
     await _scan();
@@ -143,7 +144,7 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
     SensitiveWordScanResult result,
     GlobalSearchMatchLine matchLine,
   ) {
-    final words = widget.provider.sensitiveWordService.words;
+    final words = ref.read(sensitiveWordProvider).words;
     Navigator.of(context).pop();
     unawaited(
       widget.provider.navigateToSensitiveWordResult(result, matchLine, words),
@@ -172,7 +173,7 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
   /// 顶部操作栏：启用开关 + 编辑词库 + 重新扫描
   Widget _buildToolbar(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final enabled = widget.provider.sensitiveWordService.highlightEnabled;
+    final enabled = ref.read(sensitiveWordProvider).highlightEnabled;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
@@ -253,7 +254,7 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
   /// 构建扫描结果统计
   Widget _buildSummary(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final wordCount = widget.provider.sensitiveWordService.words.length;
+    final wordCount = ref.read(sensitiveWordProvider).words.length;
     final int totalMatches = _results.fold<int>(
       0,
       (sum, r) => sum + r.totalMatches,
@@ -311,7 +312,7 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
       );
     }
 
-    if (widget.provider.sensitiveWordService.words.isEmpty) {
+    if (ref.read(sensitiveWordProvider).words.isEmpty) {
       return _buildEmptyState(
         context,
         icon: Icons.text_fields_rounded,
@@ -371,7 +372,7 @@ class _SensitiveWordCheckDialogState extends State<_SensitiveWordCheckDialog> {
     SensitiveWordScanResult result,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
-    final words = widget.provider.sensitiveWordService.words;
+    final words = ref.read(sensitiveWordProvider).words;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

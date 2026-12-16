@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/services/workspace/sensitive_word_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
@@ -12,7 +13,6 @@ import 'package:quick_write/shared/widgets/qw_text_field.dart';
 /// 返回 true 表示词库已保存，用户取消时返回 false。
 Future<bool> showSensitiveWordEditorDialog({
   required BuildContext context,
-  required SensitiveWordService service,
 }) async {
   final result = await showDialogBase<bool>(
     context: context,
@@ -21,25 +21,22 @@ Future<bool> showSensitiveWordEditorDialog({
     titleIcon: Icons.edit_note_rounded,
     width: 520,
     height: 620,
-    content: _SensitiveWordEditorContent(service: service),
+    content: const _SensitiveWordEditorContent(),
   );
   return result ?? false;
 }
 
 /// 敏感词词库编辑弹窗内容
 class _SensitiveWordEditorContent extends StatefulWidget {
-  /// 敏感词服务（用于读取与保存词库）
-  final SensitiveWordService service;
-
-  const _SensitiveWordEditorContent({required this.service});
+  const _SensitiveWordEditorContent();
 
   @override
-  State<_SensitiveWordEditorContent> createState() =>
+  ConsumerState<_SensitiveWordEditorContent> createState() =>
       _SensitiveWordEditorContentState();
 }
 
 class _SensitiveWordEditorContentState
-    extends State<_SensitiveWordEditorContent> {
+    extends ConsumerState<_SensitiveWordEditorContent> {
   /// 内容区左右留白
   static const double _horizontalPadding = 24;
 
@@ -53,7 +50,9 @@ class _SensitiveWordEditorContentState
   void initState() {
     super.initState();
     // 词条以顿号分隔载入，避免编辑时被展平成一行一条
-    _controller = TextEditingController(text: widget.service.words.join('、'));
+    _controller = TextEditingController(
+      text: ref.read(sensitiveWordProvider).words.join('、'),
+    );
   }
 
   @override
@@ -84,7 +83,7 @@ class _SensitiveWordEditorContentState
   /// 保存词库
   Future<void> _handleSave() async {
     final words = _parseWords(_controller.text);
-    final bool saved = await widget.service.replaceAll(words);
+    final bool saved = await ref.read(sensitiveWordProvider.notifier).replaceAll(words);
     if (!mounted) return;
     // 写盘失败时词库已被服务回滚，不能按「已保存」关闭弹窗
     if (!saved) {

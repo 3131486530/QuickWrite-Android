@@ -4,9 +4,11 @@ import 'package:flutter_localizations/flutter_localizations.dart' as flutter_l10
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
+import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/core/services/settings_service.dart';
+import 'package:quick_write/core/startup/deferred_bootstrap.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 
 /// 将应用内容包裹在按界面字号缩放的 MediaQuery 中
@@ -61,6 +63,10 @@ class _MyWriterAppState extends ConsumerState<MyWriterApp> {
     // 启动检查更新：与原 lazy:false 的 ChangeNotifierProvider 创建时机一致，
     // 首帧挂载即触发一次，内部自己等首帧结束再发请求
     ref.read(updateProvider.notifier).checkOnStartup();
+    // 敏感词词库由 Riverpod 控制器持有，把初始化入口注入延迟启动流程
+    bindSensitiveWordInitializer(
+      () => ref.read(sensitiveWordProvider.notifier).initialize(),
+    );
   }
 
   @override

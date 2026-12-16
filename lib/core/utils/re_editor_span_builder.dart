@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
 import 'package:quick_write/core/services/workspace/outline_keyword_service.dart';
-import 'package:quick_write/core/services/workspace/sensitive_word_service.dart';
+import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
 import 'package:quick_write/core/models/custom_highlight.dart';
 import 'package:quick_write/core/models/outline_keyword.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
@@ -27,7 +27,7 @@ class ReEditorSpanBuilder {
   ReEditorSpanBuilder({
     this.customHighlightService,
     this.outlineKeywordService,
-    this.sensitiveWordService,
+    this.sensitiveWord,
     this.isOutline = false,
   });
 
@@ -47,8 +47,10 @@ class ReEditorSpanBuilder {
   /// 大纲关键词服务（为 null 时不参与着色）
   final OutlineKeywordService? outlineKeywordService;
 
-  /// 敏感词服务（为 null 或标红开关关闭时不参与着色）
-  final SensitiveWordService? sensitiveWordService;
+  /// 敏感词词库与标红配置快照
+  ///
+  /// 词库变化由外层监听 provider 后回写到该字段，再触发 update 重算缓存。
+  SensitiveWordState? sensitiveWord;
 
   /// 关键词修饰键是否按住（外接键盘的 Ctrl，触摸输入时为 false）
   ///
@@ -434,17 +436,19 @@ class ReEditorSpanBuilder {
       }
     }
 
-    final SensitiveWordService? sensitiveService = sensitiveWordService;
-    final bool sensitiveEnabled = sensitiveService != null && sensitiveService.highlightEnabled;
+    final SensitiveWordState? sensitiveState = sensitiveWord;
+    final bool sensitiveEnabled = sensitiveState != null && sensitiveState.highlightEnabled;
     final List<String> sensitiveWords = <String>[];
     // 未自定义颜色时使用统一的标红默认值 #CF1818，不再跟随主题错误色
     Color sensitiveColor = const Color(0xFFCF1818);
-    if (sensitiveEnabled) {
-      for (final String word in sensitiveService.words) {
+    // 仅在标红开启时读取词库，关闭状态下不参与高亮计算
+    final SensitiveWordState? activeSensitiveState = sensitiveEnabled ? sensitiveState : null;
+    if (activeSensitiveState != null) {
+      for (final String word in activeSensitiveState.words) {
         if (word.isNotEmpty) sensitiveWords.add(word.toLowerCase());
       }
       // 颜色优先取用户自定义值，未设置时用默认标红
-      final String customHex = sensitiveService.colorHex;
+      final String customHex = activeSensitiveState.colorHex;
       if (customHex.isNotEmpty) sensitiveColor = ColorUtils.parseHex(customHex);
     }
 
@@ -738,14 +742,14 @@ class ReEditorSpanBuilder {
       ..write(service?.revision ?? -1);
 
     // 敏感词标红开关与词库版本共同决定是否参与高亮、是否需要重新解析词条
-    final SensitiveWordService? sensitiveService = sensitiveWordService;
+    final SensitiveWordState? sensitiveState = sensitiveWord;
     buffer
       ..write('|')
-      ..write(sensitiveService?.highlightEnabled ?? false)
+      ..write(sensitiveState?.highlightEnabled ?? false)
       ..write('|')
-      ..write(sensitiveService?.colorHex ?? '')
+      ..write(sensitiveState?.colorHex ?? '')
       ..write('|')
-      ..write(sensitiveService?.revision ?? -1);
+      ..write(sensitiveState?.revision ?? -1);
     return buffer.toString();
   }
 }

@@ -14,7 +14,7 @@ import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
 import 'package:quick_write/core/services/workspace/outline_keyword_service.dart';
-import 'package:quick_write/core/services/workspace/sensitive_word_service.dart';
+import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
 import 'package:quick_write/core/utils/chapter_title_undo_history.dart';
 import 'package:quick_write/core/utils/clean_scroll.dart';
 import 'package:quick_write/core/utils/clipboard_state_cache.dart';
@@ -193,9 +193,6 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
 
   /// 大纲关键词服务引用（用于监听索引变化触发重绘）
   OutlineKeywordService? _outlineKeywordService;
-
-  /// 敏感词服务引用（用于监听词库与标红开关变化触发重绘）
-  SensitiveWordService? _sensitiveWordService;
 
   /// 关键词交互修饰键是否按住
   ///
@@ -490,15 +487,6 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
       _outlineKeywordService!.addListener(_onSettingsChanged);
     }
 
-    // 监听敏感词词库与标红开关变化（切换后立即刷新正文标红）
-    final SensitiveWordService newSensitiveService = ref.read(workspaceStateProvider).instance
-        .sensitiveWordService;
-    if (!identical(newSensitiveService, _sensitiveWordService)) {
-      _sensitiveWordService?.removeListener(_onSettingsChanged);
-      _sensitiveWordService = newSensitiveService;
-      _sensitiveWordService!.addListener(_onSettingsChanged);
-    }
-
     // spanBuilder 可能在 initState 之后才由父组件注入，此处重新绑定关键词回调，
     // 确保开关与修饰键都能触发节点关键词着色
     _bindKeywordCallbacks();
@@ -522,7 +510,6 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
     SettingsService.instance.removeListener(_onSettingsChanged);
     _customHighlightService?.removeListener(_onSettingsChanged);
     _outlineKeywordService?.removeListener(_onSettingsChanged);
-    _sensitiveWordService?.removeListener(_onSettingsChanged);
     _scrollController.dispose();
     _codeScrollController.dispose();
     _focusNode.dispose();
@@ -726,6 +713,8 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
   /// 设置变化时刷新样式并重绘
   void _onSettingsChanged() {
     if (!mounted) return;
+    // 敏感词词库、标红开关与颜色可能已变化，先把最新快照搬进样式构建器
+    widget.spanBuilder?.sensitiveWord = ref.read(sensitiveWordProvider);
     // 自定义高亮（含字面量 / 正则模式切换）、大纲关键词等配置变化后，
     // 解析缓存必须按新配置重算，否则正文要等到下一次输入才会按新配置着色
     widget.spanBuilder?.update(context: context, text: widget.controller.text);
@@ -2029,6 +2018,12 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
 
   /// 构建编辑器主体内容
   Widget _buildEditorBody(BuildContext context) {
+    // 敏感词词库或标红开关变化后立即重绘正文标红
+    ref.listen<int>(
+      sensitiveWordProvider.select((state) => state.revision),
+      (previous, next) => _onSettingsChanged(),
+    );
+
     // 检测窗口从最小化恢复的情况，请求编辑器焦点
     final bool isMinimized = ref.watch(
       windowProvider.select((p) => p.isMinimized),
