@@ -27,7 +27,7 @@ Future<bool> showSensitiveWordEditorDialog({
 }
 
 /// 敏感词词库编辑弹窗内容
-class _SensitiveWordEditorContent extends StatefulWidget {
+class _SensitiveWordEditorContent extends ConsumerStatefulWidget {
   const _SensitiveWordEditorContent();
 
   @override

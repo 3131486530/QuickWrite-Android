@@ -49,14 +49,14 @@ Future<void> showMobileSensitiveWordCheckDialog({
 }
 
 /// 敏感词弹窗内容
-class _SensitiveWordCheckDialog extends StatefulWidget {
+class _SensitiveWordCheckDialog extends ConsumerStatefulWidget {
   /// 工作台 Provider（弹窗位于根导航之下，需由调用方显式传入）
   final WorkspaceProvider provider;
 
   const _SensitiveWordCheckDialog({required this.provider});
 
   @override
-  State<_SensitiveWordCheckDialog> createState() =>
+  ConsumerState<_SensitiveWordCheckDialog> createState() =>
       _SensitiveWordCheckDialogState();
 }
 
