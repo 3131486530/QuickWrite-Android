@@ -231,7 +231,7 @@ class OfflineDictionaryEngine {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 42;
+  static const int seedVersion = 43;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -19456,6 +19456,10 @@ SF	科幻	n
             eaten.contains('でる')) &&
         !eaten.contains('ない') &&
         !eaten.contains('なか')) {
+      // v54：句末会补「了」时（〜ていた／〜てしまった 一类），谓语前再加「正」
+      // 就得到「正走了」「正消失了」这种自相矛盾的病句，这类让位给「了」；
+      // 句末是「着」的（食べていた→吃着）保留「正」，不能说「吃着草」丢时态。
+      if (_semPostOf(eaten) == '了') return '';
       return '正';
     }
     // 否定被活用吃掉时（頑張りません / 分からない / 見なかった）必须显式补出否定，
