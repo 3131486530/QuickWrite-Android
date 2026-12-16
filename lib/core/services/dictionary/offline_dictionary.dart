@@ -231,7 +231,7 @@ class OfflineDictionaryEngine {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 41;
+  static const int seedVersion = 42;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -17571,6 +17571,9 @@ SF	科幻	n
 任せる	委派	v1
 任す	托付	v5
 に過ぎない	不过是	adv
+-任さ	托付	v5
+-任せ	委派	v1
+-任され	被委派	v5
 ''';
 
   /// 首次加载词典与开关状态
