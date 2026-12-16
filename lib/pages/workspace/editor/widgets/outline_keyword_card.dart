@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/models/outline_keyword.dart';
 import 'package:quick_write/core/services/cache_services/custom_color_cache_service.dart';
@@ -51,10 +52,7 @@ class OutlineKeywordCard extends StatefulWidget {
       // 高度随关键词数量自适应，超出该高度时内容整体滚动
       height: maxHeight,
       adaptiveHeight: true,
-      content: OutlineKeywordCard(
-        keywords: keywords,
-        onChanged: onChanged,
-      ),
+      content: OutlineKeywordCard(keywords: keywords, onChanged: onChanged),
     );
   }
 
@@ -64,13 +62,13 @@ class OutlineKeywordCard extends StatefulWidget {
       tooltipContent: const Text('功能说明'),
       // 采用紧凑按钮与最小内边距，使图标与标题文字基线视觉对齐
       child: IconButton(
-          onPressed: () => _showHelp(context),
-          icon: const Icon(Icons.help_outline_rounded, size: 16),
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
-          visualDensity: VisualDensity.compact,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+        onPressed: () => _showHelp(context),
+        icon: const Icon(Icons.help_outline_rounded, size: 16),
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+        visualDensity: VisualDensity.compact,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
     );
   }
 
@@ -98,11 +96,8 @@ class OutlineKeywordCard extends StatefulWidget {
 
 /// 功能说明内容
 ///
-/// 说明关键词预览的操作方式，并以动图演示在正文编辑器中悬停关键词的预览效果。
+/// 说明关键词预览的操作方式。
 class _KeywordPreviewHelpContent extends StatelessWidget {
-  /// 功能演示动图路径
-  static const String _previewImage = 'assets/image/Preview_Keywords.gif';
-
   const _KeywordPreviewHelpContent();
 
   @override
@@ -117,14 +112,21 @@ class _KeywordPreviewHelpContent extends StatelessWidget {
         children: [
           Text.rich(
             TextSpan(
-              style: TextStyle(fontSize: 13, height: 1.6, color: colorScheme.onSurface.withValues(alpha: 0.85)),
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.6,
+                color: colorScheme.onSurface.withValues(alpha: 0.85),
+              ),
               children: [
                 const TextSpan(text: '为节点绑定关键词后，可在正文编辑器中按住 '),
                 // 键名渲染为按键样式，与正文文字区分
                 WidgetSpan(
                   alignment: PlaceholderAlignment.middle,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1,
+                    ),
                     decoration: BoxDecoration(
                       color: colorScheme.surfaceContainerLowest,
                       borderRadius: BorderRadius.circular(4),
@@ -144,15 +146,6 @@ class _KeywordPreviewHelpContent extends StatelessWidget {
                 ),
                 const TextSpan(text: ' 键，将鼠标移到关键词上，预览所绑定的节点信息：'),
               ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          // 演示动图：圆角裁剪并加浅色底，图片按原始比例完整显示
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: ColoredBox(
-              color: colorScheme.surfaceContainerHigh,
-              child: Image.asset(_previewImage, fit: BoxFit.contain),
             ),
           ),
         ],
@@ -218,16 +211,26 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
             child: Row(
               children: [
-                Icon(Icons.info_outline_rounded, size: 14, color: colorScheme.error),
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 14,
+                  color: colorScheme.error,
+                ),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(_message!, style: TextStyle(fontSize: 12, color: colorScheme.error)),
+                  child: Text(
+                    _message!,
+                    style: TextStyle(fontSize: 12, color: colorScheme.error),
+                  ),
                 ),
               ],
             ),
           ),
         const SizedBox(height: 14),
-        Divider(height: 1, color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
+        Divider(
+          height: 1,
+          color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+        ),
         _buildKeywordList(colorScheme),
       ],
     );
@@ -253,10 +256,18 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
               decoration: InputDecoration(
                 isDense: true,
                 hintText: '输入关键词',
-                hintStyle: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6)),
+                hintStyle: TextStyle(
+                  fontSize: 13,
+                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                ),
                 filled: true,
-                fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                fillColor: colorScheme.surfaceContainerHighest.withValues(
+                  alpha: 0.6,
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
                   borderSide: BorderSide.none,
@@ -267,7 +278,10 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: colorScheme.primary, width: 1.4),
+                  borderSide: BorderSide(
+                    color: colorScheme.primary,
+                    width: 1.4,
+                  ),
                 ),
               ),
             ),
@@ -281,8 +295,13 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               minimumSize: Size.zero,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             child: const Text('添加'),
           ),
@@ -327,7 +346,10 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
             const SizedBox(height: 8),
             Text(
               '暂未绑定关键词',
-              style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7)),
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+              ),
             ),
           ],
         ),
@@ -359,7 +381,10 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
                     keyword.keyword,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: colorScheme.onSurface),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: colorScheme.onSurface,
+                    ),
                   ),
                 ),
                 CursorTooltipTarget(
@@ -370,7 +395,10 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
                     visualDensity: VisualDensity.compact,
                     color: colorScheme.onSurfaceVariant,
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                    constraints: const BoxConstraints(
+                      minWidth: 30,
+                      minHeight: 30,
+                    ),
                   ),
                 ),
               ],
@@ -391,7 +419,10 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
           child: Container(
             width: 16,
             height: 16,
-            decoration: BoxDecoration(color: keyword.color, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: keyword.color,
+              shape: BoxShape.circle,
+            ),
           ),
         ),
       ),
@@ -401,7 +432,11 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
   /// 弹出颜色选择卡片
   ///
   /// 卡片以颜色圆点为锚点向上展开，使用与字体、字底色一致的颜色选单。
-  void _showColorPicker(BuildContext dotContext, OutlineKeyword keyword, int index) {
+  void _showColorPicker(
+    BuildContext dotContext,
+    OutlineKeyword keyword,
+    int index,
+  ) {
     final RenderBox dotBox = dotContext.findRenderObject() as RenderBox;
     final Rect anchor = dotBox.localToGlobal(Offset.zero) & dotBox.size;
 
@@ -411,25 +446,33 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
       barrierLabel: '关闭颜色选择',
       barrierColor: Colors.transparent,
       transitionDuration: Duration.zero,
-      pageBuilder: (dialogContext, animation, secondaryAnimation) => CustomSingleChildLayout(
-        delegate: _ColorPickerLayout(anchor: anchor),
-        child: FadeTransition(
-          opacity: animation,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.9, end: 1).animate(
-              CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) =>
+          CustomSingleChildLayout(
+            delegate: _ColorPickerLayout(anchor: anchor),
+            child: FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.9, end: 1).animate(
+                  CurvedAnimation(
+                    parent: animation,
+                    curve: Curves.easeOutCubic,
+                  ),
+                ),
+                // 以卡片底部中心为缩放原点，使卡片从颜色圆点一侧展开
+                alignment: Alignment.bottomCenter,
+                child: _buildColorPickerCard(dialogContext, keyword, index),
+              ),
             ),
-            // 以卡片底部中心为缩放原点，使卡片从颜色圆点一侧展开
-            alignment: Alignment.bottomCenter,
-            child: _buildColorPickerCard(dialogContext, keyword, index),
           ),
-        ),
-      ),
     );
   }
 
   /// 构建颜色选择卡片
-  Widget _buildColorPickerCard(BuildContext dialogContext, OutlineKeyword keyword, int index) {
+  Widget _buildColorPickerCard(
+    BuildContext dialogContext,
+    OutlineKeyword keyword,
+    int index,
+  ) {
     final ColorScheme colorScheme = Theme.of(dialogContext).colorScheme;
 
     return Material(
@@ -505,7 +548,8 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
   /// 被其他节点抢占的关键词，它依然留在节点上，因此必须保留在列表中显示，
   /// 不能按返回值把它从列表里剔除，否则弹窗显示与节点数据不一致。
   void _removeKeyword(int index) {
-    final List<OutlineKeyword> candidate = List<OutlineKeyword>.of(_keywords)..removeAt(index);
+    final List<OutlineKeyword> candidate = List<OutlineKeyword>.of(_keywords)
+      ..removeAt(index);
     final Set<String> rejected = widget.onChanged(candidate);
     setState(() {
       _keywords = candidate;
@@ -520,10 +564,14 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
   void _updateColor(int index, Color color) {
     if (index < 0 || index >= _keywords.length) return;
     final List<OutlineKeyword> candidate = List<OutlineKeyword>.of(_keywords);
-    candidate[index] = candidate[index].copyWith(colorHex: ColorUtils.toHex(color));
+    candidate[index] = candidate[index].copyWith(
+      colorHex: ColorUtils.toHex(color),
+    );
     final Set<String> rejected = widget.onChanged(candidate);
     setState(() {
-      _keywords = candidate.where((keyword) => !rejected.contains(keyword.keyword)).toList();
+      _keywords = candidate
+          .where((keyword) => !rejected.contains(keyword.keyword))
+          .toList();
       _message = rejected.isEmpty ? null : '该关键词已被其他节点绑定';
     });
   }
@@ -546,21 +594,33 @@ class _ColorPickerLayout extends SingleChildLayoutDelegate {
   const _ColorPickerLayout({required this.anchor});
 
   @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) => constraints.loosen();
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen();
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    final double maxLeft = math.max(_margin, size.width - childSize.width - _margin);
-    final double left = (anchor.center.dx - childSize.width / 2).clamp(_margin, maxLeft).toDouble();
+    final double maxLeft = math.max(
+      _margin,
+      size.width - childSize.width - _margin,
+    );
+    final double left = (anchor.center.dx - childSize.width / 2)
+        .clamp(_margin, maxLeft)
+        .toDouble();
     final double above = anchor.top - childSize.height - _gap;
     final double below = anchor.bottom + _gap;
     // 上方空间不足时翻到圆点下方；上下两个落点都要限制在屏幕内，
     // 否则靠近屏幕底部的颜色圆点会把卡片顶出可视区域而无法点击
-    final double maxTop = math.max(_margin, size.height - childSize.height - _margin);
-    final double top = (above >= _margin ? above : below).clamp(_margin, maxTop).toDouble();
+    final double maxTop = math.max(
+      _margin,
+      size.height - childSize.height - _margin,
+    );
+    final double top = (above >= _margin ? above : below)
+        .clamp(_margin, maxTop)
+        .toDouble();
     return Offset(left, top);
   }
 
   @override
-  bool shouldRelayout(_ColorPickerLayout oldDelegate) => oldDelegate.anchor != anchor;
+  bool shouldRelayout(_ColorPickerLayout oldDelegate) =>
+      oldDelegate.anchor != anchor;
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show kDebugMode, setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,7 +15,6 @@ import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
 import 'package:quick_write/core/services/workspace/outline_keyword_service.dart';
 import 'package:quick_write/core/services/workspace/sensitive_word_service.dart';
-import 'package:quick_write/core/utils/chinese_word_segmenter.dart';
 import 'package:quick_write/core/utils/chapter_title_undo_history.dart';
 import 'package:quick_write/core/utils/clean_scroll.dart';
 import 'package:quick_write/core/utils/clipboard_state_cache.dart';
@@ -111,9 +111,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 由快捷输入栏当前的符号表推导，自动补全与快捷输入共用同一数据源，
   /// 用户自定义符号后随设置变化即时生效。
   static List<CodeSymbolPair> get _punctuationPairs => [
-        for (final symbol in SettingsService.instance.quickInputSymbols)
-          if (symbol.isPairStart) CodeSymbolPair(symbol.symbol, symbol.closing!),
-      ];
+    for (final symbol in SettingsService.instance.quickInputSymbols)
+      if (symbol.isPairStart) CodeSymbolPair(symbol.symbol, symbol.closing!),
+  ];
 
   /// 编辑器当前生效的自动替换规则
   ///
@@ -250,7 +250,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   ///
   /// 按下阶段只拦截编辑器的手势，抬起后才弹出卡片，
   /// 使长按选词、拖动滚动等手势不会误弹卡片。
-  ({OutlineKeywordEntry entry, Rect anchor, Color accent})? _pendingMobileKeywordPreview;
+  ({OutlineKeywordEntry entry, Rect anchor, Color accent})?
+  _pendingMobileKeywordPreview;
 
   /// 移动端本次点按是否只用于关闭关键词卡片
   ///
@@ -410,18 +411,25 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _scrollController = SyncScrollController(onApplyContentDimensions: _onApplyContentDimensions);
-    _codeScrollController = CodeScrollController(verticalScroller: _scrollController);
+    _scrollController = SyncScrollController(
+      onApplyContentDimensions: _onApplyContentDimensions,
+    );
+    _codeScrollController = CodeScrollController(
+      verticalScroller: _scrollController,
+    );
     _scrollGuard = EditorScrollGuard(_scrollController);
     _indentPolicy = ReEditorIndentPolicy(controller: widget.controller);
     _replacementPolicy = TextReplacementPolicy(controller: widget.controller);
-    _toolbarController = MobileSelectionToolbarController(builder: _buildMobileSelectionToolbar);
+    _toolbarController = MobileSelectionToolbarController(
+      builder: _buildMobileSelectionToolbar,
+    );
     widget.controller.addListener(_onControllerChanged);
     _focusNode.addListener(_onFocusChanged);
     // 登记输入节点：顶部快捷键、左右抽屉等操作让编辑器失焦后，仍需把光标还回原位
     EditorFocusKeep.track(_focusNode);
     // 标题输入框同样会被工具面板夺走焦点，一并登记后才能把名字插进标题并归还光标
-    final TextEditingController? titleController = widget.chapterTitleController;
+    final TextEditingController? titleController =
+        widget.chapterTitleController;
     if (titleController != null) {
       EditorFocusKeep.trackTitleInput(_titleFocusNode, titleController);
       // 章节标题单独记录撤销历史，撤销/恢复才对标题生效
@@ -431,9 +439,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     _lastCodeLines = widget.controller.value.codeLines;
     _previousTextLength = widget.controller.text.length;
     _refreshLineStarts(_lastCodeLines!);
-
-    // 加载中文词库，为双击选词提供分词能力
-    ChineseWordSegmenter.instance.install();
 
     // 监听关键词修饰键状态，按住时叠加大纲关键词高亮
     _keywordModifierPressed = _readKeywordModifierPressed();
@@ -467,7 +472,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
       SettingsService.instance.addListener(_onSettingsChanged);
     }
     // 监听自定义高亮配置变化（service 随书籍工作台绑定，切换书籍时需重新绑定）
-    final CustomHighlightService newService = context.read<WorkspaceProvider>().customHighlightService;
+    final CustomHighlightService newService = context
+        .read<WorkspaceProvider>()
+        .customHighlightService;
     if (!identical(newService, _customHighlightService)) {
       _customHighlightService?.removeListener(_onSettingsChanged);
       _customHighlightService = newService;
@@ -475,7 +482,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     }
 
     // 监听大纲关键词索引变化（关键词增删改后立即刷新正文高亮）
-    final OutlineKeywordService newKeywordService = context.read<WorkspaceProvider>().outlineKeywordService;
+    final OutlineKeywordService newKeywordService = context
+        .read<WorkspaceProvider>()
+        .outlineKeywordService;
     if (!identical(newKeywordService, _outlineKeywordService)) {
       _outlineKeywordService?.removeListener(_onSettingsChanged);
       _outlineKeywordService = newKeywordService;
@@ -483,7 +492,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     }
 
     // 监听敏感词词库与标红开关变化（切换后立即刷新正文标红）
-    final SensitiveWordService newSensitiveService = context.read<WorkspaceProvider>().sensitiveWordService;
+    final SensitiveWordService newSensitiveService = context
+        .read<WorkspaceProvider>()
+        .sensitiveWordService;
     if (!identical(newSensitiveService, _sensitiveWordService)) {
       _sensitiveWordService?.removeListener(_onSettingsChanged);
       _sensitiveWordService = newSensitiveService;
@@ -564,9 +575,13 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
 
     // 章节标题控制器被换成另一个实例（切章）时重绑监听并清空标题撤销栈，
     // 否则旧章节的标题历史会串到新章节上
-    if (!identical(widget.chapterTitleController, oldWidget.chapterTitleController)) {
+    if (!identical(
+      widget.chapterTitleController,
+      oldWidget.chapterTitleController,
+    )) {
       oldWidget.chapterTitleController?.removeListener(_onChapterTitleChanged);
-      final TextEditingController? titleController = widget.chapterTitleController;
+      final TextEditingController? titleController =
+          widget.chapterTitleController;
       _titleUndoHistory.clear();
       _lastHistoryTargetIsTitle = null;
       if (titleController != null) {
@@ -583,7 +598,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     // 切到后台时进程可能被系统直接回收，1 秒防抖窗口内的正文会丢失，此处强制落盘
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
       if (mounted) {
         unawaited(context.read<WorkspaceProvider>().flushAutoSave());
       }
@@ -600,7 +616,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 移动端软键盘升降会改变视口高度，度量变化当帧尚未完成布局，
     // 视口尺寸需等布局结束后才能取得，因此统一在帧末处理
     {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _revealSelectionWhenKeyboardShown());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _revealSelectionWhenKeyboardShown(),
+      );
     }
   }
 
@@ -615,7 +633,10 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     final double keyboardHeight = View.of(context).viewInsets.bottom;
     final double previousHeight = _keyboardHeight;
     _keyboardHeight = keyboardHeight;
-    if (keyboardHeight <= previousHeight || keyboardHeight <= 0 || !_focusNode.hasFocus) return;
+    if (keyboardHeight <= previousHeight ||
+        keyboardHeight <= 0 ||
+        !_focusNode.hasFocus)
+      return;
     // 滚动前解除滚动保护，避免保护逻辑把位置拉回旧的滚动值导致定位无效
     _scrollGuard.unprotect();
     widget.controller.makeCursorCenterIfInvisible();
@@ -663,7 +684,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   ///
   /// 移动端不主动唤起输入法，需由用户点击编辑区自行聚焦，因此移动端直接忽略
   void _focusEditor() {}
-
 
   /// 撤销/重做落到正文后把光标从标题交还正文
   ///
@@ -714,7 +734,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 专注模式开关变化后，高亮行集合需要按新设置重算
     _syncFocusHighlight();
     // 标题字号、标题显隐等设置会改变标题区域高度，需要重新测量
-    if (widget.chapterTitleController != null && SettingsService.instance.showChapterTitle) {
+    if (widget.chapterTitleController != null &&
+        SettingsService.instance.showChapterTitle) {
       _scheduleTitleAreaMeasure();
     }
     setState(() {});
@@ -780,7 +801,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 此时同步插入浮层会挂载新的鼠标追踪区域并触发再次命中测试，导致无限递归。
   void _onKeywordHover(String keyword, List<Rect> rects) {
     if (!_keywordHighlightActive || !mounted || rects.isEmpty) return;
-    final OutlineKeywordEntry? entry = _outlineKeywordService?.entryForKeyword(keyword);
+    final OutlineKeywordEntry? entry = _outlineKeywordService?.entryForKeyword(
+      keyword,
+    );
     if (entry == null) return;
     _keywordHoverExitTimer?.cancel();
     _hoveredKeyword = keyword;
@@ -793,11 +816,17 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     for (final item in entry.keywords) {
       if (item.keyword == keyword) return item.color;
     }
-    return entry.keywords.isNotEmpty ? entry.keywords.first.color : const Color(0xFF1565C0);
+    return entry.keywords.isNotEmpty
+        ? entry.keywords.first.color
+        : const Color(0xFF1565C0);
   }
 
   /// 安排在当前帧结束后展示悬浮卡片
-  void _scheduleKeywordCard(OutlineKeywordEntry entry, Rect anchorRect, Color accentColor) {
+  void _scheduleKeywordCard(
+    OutlineKeywordEntry entry,
+    Rect anchorRect,
+    Color accentColor,
+  ) {
     _pendingKeywordCard = entry;
     _pendingKeywordCardAnchor = anchorRect;
     _pendingKeywordCardAccent = accentColor;
@@ -811,7 +840,11 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
       _pendingKeywordCard = null;
       _pendingKeywordCardAnchor = null;
       _pendingKeywordCardAccent = null;
-      if (!mounted || pendingEntry == null || pendingAnchor == null || pendingAccent == null) return;
+      if (!mounted ||
+          pendingEntry == null ||
+          pendingAnchor == null ||
+          pendingAccent == null)
+        return;
       // 延后期间关键词高亮已关闭或指针已离开关键词时不再展示
       if (!_keywordHighlightActive || _hoveredKeyword == null) return;
       _showKeywordCard(pendingEntry, pendingAnchor, pendingAccent);
@@ -855,9 +888,14 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   ///
   /// 优先显示在关键词下方，下方空间不足时翻到上方；
   /// 卡片内容为该节点的全部子孙节点，超过最大高度时在卡片内滚动。
-  void _showKeywordCard(OutlineKeywordEntry entry, Rect anchorRect, Color accentColor) {
+  void _showKeywordCard(
+    OutlineKeywordEntry entry,
+    Rect anchorRect,
+    Color accentColor,
+  ) {
     // 同一条目已展示时直接复用，避免鼠标追踪重复命中导致浮层反复重建与位置抖动
-    if (_keywordCardEntry != null && identical(_displayedKeywordEntry, entry)) return;
+    if (_keywordCardEntry != null && identical(_displayedKeywordEntry, entry))
+      return;
     _removeKeywordCardEntry();
     final OverlayState? overlay = Overlay.maybeOf(context);
     if (overlay == null) return;
@@ -866,7 +904,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     const double margin = OutlineKeywordHoverCard.screenMargin;
     // 软键盘占用的底部区域不参与定位，避免移动端卡片落在键盘之下
     final double visibleBottom = screen.height - _keyboardBottomInset;
-    final double maxHeight = (visibleBottom * 0.5).clamp(160.0, 380.0).toDouble();
+    final double maxHeight = (visibleBottom * 0.5)
+        .clamp(160.0, 380.0)
+        .toDouble();
     // 窄屏时卡片宽度收缩到屏幕可用宽度
     final double cardWidth = (screen.width - margin * 2)
         .clamp(200.0, OutlineKeywordHoverCard.width)
@@ -883,8 +923,12 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
 
     // 垂直方向：先按估算高度决定显示在下方还是上方，
     // 显示在上方时改用底部对齐，保证卡片底部始终贴在关键词上方
-    final double estimated = OutlineKeywordHoverCard.estimateHeight(entry, maxHeight);
-    _keywordCardAbove = anchorRect.bottom + 6 + estimated > visibleBottom - margin;
+    final double estimated = OutlineKeywordHoverCard.estimateHeight(
+      entry,
+      maxHeight,
+    );
+    _keywordCardAbove =
+        anchorRect.bottom + 6 + estimated > visibleBottom - margin;
 
     final OverlayEntry cardEntry = OverlayEntry(
       // OverlayEntry 的内容不是 Stack，Positioned 必须放在 Stack 内部才能生效
@@ -893,7 +937,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
           Positioned(
             left: _keywordCardLeft,
             top: _keywordCardAbove ? null : anchorRect.bottom + 6,
-            bottom: _keywordCardAbove ? math.max(margin, screen.height - anchorRect.top + 6) : null,
+            bottom: _keywordCardAbove
+                ? math.max(margin, screen.height - anchorRect.top + 6)
+                : null,
             width: cardWidth,
             // 卡片归属编辑器的点击区域组：点击卡片时编辑器不失焦，
             // 移动端输入法与卡片都不会因点按卡片而收起
@@ -906,8 +952,12 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
                 onMouseEnter: _onKeywordCardEnter,
                 onMouseExit: _onKeywordCardExit,
                 // 实测高度超出下方空间时改为显示在上方（只翻转一次，避免位置来回跳动）
-                onMeasuredHeight: (height) =>
-                    _ensureKeywordCardVisible(anchorRect, height, visibleBottom, margin),
+                onMeasuredHeight: (height) => _ensureKeywordCardVisible(
+                  anchorRect,
+                  height,
+                  visibleBottom,
+                  margin,
+                ),
               ),
             ),
           ),
@@ -944,7 +994,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     final OverlayEntry? entry = _keywordCardEntry;
     _keywordCardEntry = null;
     if (entry == null) return;
-    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
       WidgetsBinding.instance.addPostFrameCallback((_) => entry.remove());
     } else {
       entry.remove();
@@ -983,7 +1034,6 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 这里在按下时登记一次复核：手势落定后标题仍在持焦就主动释放，
   /// 保证「点在哪里光标就在哪里」，也不会把输入继续送进标题。
   void _scheduleTitleFocusRelease() {
-    
     if (_titleFocusReleaseScheduled) return;
     if (!_titleFocusNode.hasFocus) return;
     _titleFocusReleaseScheduled = true;
@@ -1011,8 +1061,11 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     if (!_keywordModifierPressed) return;
     final String? keyword = _hoveredKeyword;
     if (keyword == null) return;
-    if (!_hoveredKeywordRects.any((rect) => rect.contains(event.position))) return;
-    final OutlineKeywordEntry? entry = _outlineKeywordService?.entryForKeyword(keyword);
+    if (!_hoveredKeywordRects.any((rect) => rect.contains(event.position)))
+      return;
+    final OutlineKeywordEntry? entry = _outlineKeywordService?.entryForKeyword(
+      keyword,
+    );
     if (entry == null) return;
     _jumpToOutlineKeyword(entry);
   }
@@ -1023,15 +1076,21 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 不唤起输入法，只在手指抬起后弹出预览卡片；
   /// 卡片展示期间点按空白处同样由本方法接管，只关闭卡片，
   /// 不会顺带移动光标或唤起输入法。
-  bool _interceptMobileKeywordTap(Offset position, CodeLineSelection? caret, bool isTapUp) {
-    
-
+  bool _interceptMobileKeywordTap(
+    Offset position,
+    CodeLineSelection? caret,
+    bool isTapUp,
+  ) {
     // 按下阶段只记录命中的关键词，避免长按或拖动时提前弹卡
     if (!isTapUp) {
-      _pendingMobileKeywordPreview = _resolveMobileKeywordPreview(position, caret);
+      _pendingMobileKeywordPreview = _resolveMobileKeywordPreview(
+        position,
+        caret,
+      );
       _dismissMobileKeywordCardOnTapUp =
           _pendingMobileKeywordPreview == null && _keywordCardEntry != null;
-      return _pendingMobileKeywordPreview != null || _dismissMobileKeywordCardOnTapUp;
+      return _pendingMobileKeywordPreview != null ||
+          _dismissMobileKeywordCardOnTapUp;
     }
 
     final ({OutlineKeywordEntry entry, Rect anchor, Color accent})? pending =
@@ -1054,10 +1113,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   ///
   /// 点按位置换算为全文偏移后查找命中的关键词；光标落在词尾时向前取一个字符，
   /// 避免单字关键词漏判。未命中关键词时返回 null。
-  ({OutlineKeywordEntry entry, Rect anchor, Color accent})? _resolveMobileKeywordPreview(
-    Offset position,
-    CodeLineSelection? caret,
-  ) {
+  ({OutlineKeywordEntry entry, Rect anchor, Color accent})?
+  _resolveMobileKeywordPreview(Offset position, CodeLineSelection? caret) {
     final ReEditorSpanBuilder? spanBuilder = widget.spanBuilder;
     if (spanBuilder == null || caret == null) return null;
     final TextSelection flat = CodeLineSelectionUtils.flatSelectionOf(
@@ -1073,7 +1130,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     }
     if (keyword == null) return null;
 
-    final OutlineKeywordEntry? entry = _outlineKeywordService?.entryForKeyword(keyword);
+    final OutlineKeywordEntry? entry = _outlineKeywordService?.entryForKeyword(
+      keyword,
+    );
     if (entry == null) return null;
     // 以点按位置上方一小段作为锚点，卡片优先显示在手指上方
     return (
@@ -1122,7 +1181,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 仅移动光标时 re_editor 不重建行数据，据此区分「内容变化」与「选区变化」
     final bool contentChanged = !identical(value.codeLines, _lastCodeLines);
     // 记录变化前的逻辑行数，用于判断本次输入是否新增了逻辑行
-    final int previousLineCount = _lastCodeLines?.length ?? value.codeLines.length;
+    final int previousLineCount =
+        _lastCodeLines?.length ?? value.codeLines.length;
     if (contentChanged) {
       // 行首偏移表必须先于选区换算更新，保证换算用的是最新文本的行结构
       _lastCodeLines = value.codeLines;
@@ -1162,7 +1222,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     final bool isTextGrown = currentLength > _previousTextLength;
     _previousTextLength = currentLength;
     if (isTextGrown) {
-      _keepBottomPaddingVisible(isLineAdded: value.codeLines.length > previousLineCount);
+      _keepBottomPaddingVisible(
+        isLineAdded: value.codeLines.length > previousLineCount,
+      );
     }
 
     final NovelEditType type = _pendingEditType ?? NovelEditType.keyboard;
@@ -1230,13 +1292,16 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 用 baseOffset 配合行首偏移表定位会恒定落回第一行
     final int rawIndex = value.selection.baseIndex;
     if (rawIndex < 0) return const <int>{};
-    final int index = rawIndex >= codeLines.length ? codeLines.length - 1 : rawIndex;
+    final int index = rawIndex >= codeLines.length
+        ? codeLines.length - 1
+        : rawIndex;
     // 段落以内为空行分隔的连续非空行整块高亮；
     // 行首缩进视为新段起点，覆盖「段间不空行、靠首行缩进分段」的写法
     // 光标停在段间空行时锚定到相邻正文段，否则整篇会被一起淡化
     int anchor = index;
     if (codeLines[anchor].text.trim().isEmpty) {
-      while (anchor + 1 < codeLines.length && codeLines[anchor + 1].text.trim().isEmpty) {
+      while (anchor + 1 < codeLines.length &&
+          codeLines[anchor + 1].text.trim().isEmpty) {
         anchor++;
       }
       if (anchor + 1 < codeLines.length) {
@@ -1289,7 +1354,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     if (_lineStarts.isEmpty || lineIndex < 0) return 0;
     if (lineIndex >= _lineStarts.length) return _textLength;
     final int start = _lineStarts[lineIndex];
-    final int end = lineIndex + 1 < _lineStarts.length ? _lineStarts[lineIndex + 1] - 1 : _textLength;
+    final int end = lineIndex + 1 < _lineStarts.length
+        ? _lineStarts[lineIndex + 1] - 1
+        : _textLength;
     return start + lineOffset.clamp(0, end - start);
   }
 
@@ -1297,7 +1364,10 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   TextSelection _flatSelectionOf(CodeLineSelection selection) {
     return TextSelection(
       baseOffset: _flatOffsetOf(selection.baseIndex, selection.baseOffset),
-      extentOffset: _flatOffsetOf(selection.extentIndex, selection.extentOffset),
+      extentOffset: _flatOffsetOf(
+        selection.extentIndex,
+        selection.extentOffset,
+      ),
       affinity: selection.extentAffinity,
     );
   }
@@ -1308,7 +1378,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 末行才会向下移动；仅局部文字增多、排版未发生变化时不应移动视口。
   /// 自动换行取决于排版结果，需在布局阶段确认，故此处记录输入前末行已排版的高度。
   void _keepBottomPaddingVisible({required bool isLineAdded}) {
-    if (widget.controller.selection.extentIndex < widget.controller.codeLines.length - 1) {
+    if (widget.controller.selection.extentIndex <
+        widget.controller.codeLines.length - 1) {
       return;
     }
 
@@ -1322,8 +1393,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     // 已确认新增逻辑行的待对齐不受本次输入影响
     if (_pendingLineAdded) return;
 
-    _previousLastLineHeight =
-        _codeScrollController.contentHeightOfLine(widget.controller.codeLines.length - 1);
+    _previousLastLineHeight = _codeScrollController.contentHeightOfLine(
+      widget.controller.codeLines.length - 1,
+    );
     _pendingBottomAlignment = _previousLastLineHeight != null;
   }
 
@@ -1349,10 +1421,15 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 修正发生在 Paint 之前，因此结果随当帧一并呈现，不会出现先渲染再滚动的二次跳动。
   /// 一是补偿额外顶边距变化导致的滚动偏移，二是让末行连同底边距对齐视口底部，
   /// 三是内容载入后把视口定位到光标所在行，四是宽度变化重排后还原光标行的视口位置。
-  void _onApplyContentDimensions(ScrollPosition position, double minExt, double maxExt) {
+  void _onApplyContentDimensions(
+    ScrollPosition position,
+    double minExt,
+    double maxExt,
+  ) {
     bool corrected = false;
     if (_pendingExtraPaddingDelta != null) {
-      final double targetOffset = (position.pixels + _pendingExtraPaddingDelta!).clamp(minExt, maxExt);
+      final double targetOffset = (position.pixels + _pendingExtraPaddingDelta!)
+          .clamp(minExt, maxExt);
       if ((position.pixels - targetOffset).abs() > 0.5) {
         position.correctPixels(targetOffset);
         corrected = true;
@@ -1368,14 +1445,21 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
       // 新增逻辑行可直接对齐；否则需末行因自动换行变高，说明本次输入让末行下移
       final double? currentHeight = lineAdded
           ? null
-          : _codeScrollController.contentHeightOfLine(widget.controller.codeLines.length - 1);
-      final bool shouldAlign = lineAdded ||
-          (previousHeight != null && currentHeight != null && currentHeight > previousHeight + 0.5);
-      if (shouldAlign && _alignLastLineWithBottomPadding(position, minExt, maxExt)) {
+          : _codeScrollController.contentHeightOfLine(
+              widget.controller.codeLines.length - 1,
+            );
+      final bool shouldAlign =
+          lineAdded ||
+          (previousHeight != null &&
+              currentHeight != null &&
+              currentHeight > previousHeight + 0.5);
+      if (shouldAlign &&
+          _alignLastLineWithBottomPadding(position, minExt, maxExt)) {
         corrected = true;
       }
     }
-    if (_pendingCursorReveal && _revealCursorInLayout(position, minExt, maxExt)) {
+    if (_pendingCursorReveal &&
+        _revealCursorInLayout(position, minExt, maxExt)) {
       corrected = true;
     }
     if (_alignCursorToResizeAnchor(position, minExt, maxExt)) {
@@ -1398,12 +1482,14 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     if (!_scrollController.hasClients) return;
     final ScrollPosition position = _scrollController.position;
     if (!position.hasViewportDimension) return;
-    final double? cursorTop =
-        _codeScrollController.contentTopOfPosition(widget.controller.selection.extent);
+    final double? cursorTop = _codeScrollController.contentTopOfPosition(
+      widget.controller.selection.extent,
+    );
     final double lineHeight = _codeScrollController.preferredLineHeight;
     if (cursorTop == null || lineHeight <= 0) return;
     final double viewportY = cursorTop - position.pixels;
-    if (viewportY + lineHeight <= 0 || viewportY >= position.viewportDimension) return;
+    if (viewportY + lineHeight <= 0 || viewportY >= position.viewportDimension)
+      return;
     _pendingResizeAnchor = viewportY.clamp(
       0.0,
       math.max(0.0, position.viewportDimension - lineHeight),
@@ -1413,11 +1499,16 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 重排后按宽度变化前记录的位置还原光标行在视口中的位置
   ///
   /// 返回是否修正了滚动像素；排版尚未完成时保留标记，交由下一次布局修正。
-  bool _alignCursorToResizeAnchor(ScrollPosition position, double minExt, double maxExt) {
+  bool _alignCursorToResizeAnchor(
+    ScrollPosition position,
+    double minExt,
+    double maxExt,
+  ) {
     final double? anchor = _pendingResizeAnchor;
     if (anchor == null) return false;
-    final double? cursorTop =
-        _codeScrollController.contentTopOfPosition(widget.controller.selection.extent);
+    final double? cursorTop = _codeScrollController.contentTopOfPosition(
+      widget.controller.selection.extent,
+    );
     if (cursorTop == null) return false;
     _pendingResizeAnchor = null;
 
@@ -1437,19 +1528,29 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 使本帧绘制的内容与定位结果一致，内容首次呈现即为定位后的画面。
   /// 排版信息尚不可用时保留待定位标记，由布局结束后的兜底滚动完成定位。
   /// 返回是否修正了滚动像素。
-  bool _revealCursorInLayout(ScrollPosition position, double minExt, double maxExt) {
-    final double? contentTop = _codeScrollController.contentTopOfPosition(widget.controller.selection.extent);
+  bool _revealCursorInLayout(
+    ScrollPosition position,
+    double minExt,
+    double maxExt,
+  ) {
+    final double? contentTop = _codeScrollController.contentTopOfPosition(
+      widget.controller.selection.extent,
+    );
     final double lineHeight = _codeScrollController.preferredLineHeight;
-    if (contentTop == null || lineHeight <= 0 || !position.hasViewportDimension) return false;
+    if (contentTop == null || lineHeight <= 0 || !position.hasViewportDimension)
+      return false;
     _pendingCursorReveal = false;
 
     final double viewportTop = position.pixels;
     final double viewportBottom = viewportTop + position.viewportDimension;
     final double contentBottom = contentTop + lineHeight;
     // 光标行已完全在视口内时保持当前滚动位置
-    if (contentTop >= viewportTop && contentBottom <= viewportBottom) return false;
+    if (contentTop >= viewportTop && contentBottom <= viewportBottom)
+      return false;
 
-    final double target = ((contentTop + contentBottom) / 2 - position.viewportDimension / 2).clamp(minExt, maxExt);
+    final double target =
+        ((contentTop + contentBottom) / 2 - position.viewportDimension / 2)
+            .clamp(minExt, maxExt);
     if ((target - position.pixels).abs() <= 0.5) return false;
     position.correctPixels(target);
     // 按修正后的偏移重算可见段落，否则本帧仍会按旧偏移构建的行段落绘制
@@ -1464,13 +1565,24 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 正文未撑满视口（滚动内容由纸张最小页高撑起）时该值同样不足视口高度，视口不会被推到纸张末尾；
   /// 正文撑满视口后，滚动内容的下边缘即末行下方的这段留白，
   /// 该值等于滚动内容的最大偏移，末行、纸张下边缘与其外留白一并对齐视口底部。
-  bool _alignLastLineWithBottomPadding(ScrollPosition position, double minExt, double maxExt) {
-    final double? lineBottom = _codeScrollController.contentBottomOfLine(widget.controller.codeLines.length - 1);
+  bool _alignLastLineWithBottomPadding(
+    ScrollPosition position,
+    double minExt,
+    double maxExt,
+  ) {
+    final double? lineBottom = _codeScrollController.contentBottomOfLine(
+      widget.controller.codeLines.length - 1,
+    );
     if (lineBottom == null) return false;
     // 安全距离按当前可见视口高度换算，软键盘弹出压缩视口后随之收窄，
     // 使末行停在视口下方留白占当前视口该比例的位置
-    final double bottomMargin = position.viewportDimension * _bottomMarginRatio + _resolvedBottomGap;
-    final double targetOffset = (lineBottom + bottomMargin - position.viewportDimension).clamp(minExt, maxExt);
+    final double bottomMargin =
+        position.viewportDimension * _bottomMarginRatio + _resolvedBottomGap;
+    final double targetOffset =
+        (lineBottom + bottomMargin - position.viewportDimension).clamp(
+          minExt,
+          maxExt,
+        );
     if (targetOffset > position.pixels + 0.5) {
       position.correctPixels(targetOffset);
       // 按修正后的偏移重算可见段落，使本帧构建的行段落与对齐结果一致
@@ -1491,10 +1603,14 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   }
 
   /// 是否可撤销（只读模式下不可撤销）
-  bool get canUndo => !widget.readOnly && (widget.controller.canUndo || _titleUndoHistory.canUndo);
+  bool get canUndo =>
+      !widget.readOnly &&
+      (widget.controller.canUndo || _titleUndoHistory.canUndo);
 
   /// 是否可重做（只读模式下不可重做）
-  bool get canRedo => !widget.readOnly && (widget.controller.canRedo || _titleUndoHistory.canRedo);
+  bool get canRedo =>
+      !widget.readOnly &&
+      (widget.controller.canRedo || _titleUndoHistory.canRedo);
 
   /// 撤销时是否应先回退章节标题
   ///
@@ -1591,7 +1707,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   static int _caretOffsetForTitleChange(String from, String to) {
     final int maxPrefix = from.length < to.length ? from.length : to.length;
     int prefix = 0;
-    while (prefix < maxPrefix && from.codeUnitAt(prefix) == to.codeUnitAt(prefix)) {
+    while (prefix < maxPrefix &&
+        from.codeUnitAt(prefix) == to.codeUnitAt(prefix)) {
       prefix++;
     }
     final int maxSuffix = maxPrefix - prefix;
@@ -1654,7 +1771,10 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   void insertText(String text, {int? caretOffsetInText}) {
     if (widget.readOnly || text.isEmpty) return;
     final String currentText = widget.controller.text;
-    final TextSelection flatSelection = CodeLineSelectionUtils.flatSelectionOf(currentText, widget.controller.selection);
+    final TextSelection flatSelection = CodeLineSelectionUtils.flatSelectionOf(
+      currentText,
+      widget.controller.selection,
+    );
     final int insertOffset = flatSelection.start;
     bool replaced = false;
     _runEdit(NovelEditType.keyboard, () {
@@ -1669,7 +1789,10 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
       final String updatedText = widget.controller.text;
       widget.controller.selection = CodeLineSelectionUtils.collapsedSelection(
         updatedText,
-        (insertOffset + (caretOffsetInText ?? text.length)).clamp(0, updatedText.length),
+        (insertOffset + (caretOffsetInText ?? text.length)).clamp(
+          0,
+          updatedText.length,
+        ),
       );
     }
     widget.controller.makeCursorCenterIfInvisible();
@@ -1722,7 +1845,10 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
         ? rawText
         : rawText.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
 
-    _runEdit(NovelEditType.paste, () => widget.controller.replaceSelection(text));
+    _runEdit(
+      NovelEditType.paste,
+      () => widget.controller.replaceSelection(text),
+    );
     ClipboardStateCache.markHasContent();
     widget.controller.makeCursorCenterIfInvisible();
   }
@@ -1784,7 +1910,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   ///
   /// 动作只随工作台 Provider 变化，Provider 未变化时复用已构建的一份，
   /// 避免编辑区每次重建都新建一批动作对象。
-  Map<Type, Action<Intent>> _resolveShortcutOverrides(WorkspaceProvider provider) {
+  Map<Type, Action<Intent>> _resolveShortcutOverrides(
+    WorkspaceProvider provider,
+  ) {
     if (!identical(provider, _shortcutOverridesProvider)) {
       _shortcutOverridesProvider = provider;
       _shortcutOverrides = _buildShortcutOverrides(provider);
@@ -1798,7 +1926,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 撤销/重做/剪切/粘贴标注事件来源，Tab 与回车走段落缩进策略，
   /// 退格删除行首缩进、Delete 键执行前向删除，
   /// 查找替换与保存改用工作台的既有实现，注释、字符转换两类快捷键直接屏蔽。
-  Map<Type, Action<Intent>> _buildShortcutOverrides(WorkspaceProvider provider) {
+  Map<Type, Action<Intent>> _buildShortcutOverrides(
+    WorkspaceProvider provider,
+  ) {
     return {
       CodeShortcutUndoIntent: CallbackAction<CodeShortcutUndoIntent>(
         onInvoke: (intent) {
@@ -1902,7 +2032,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 构建编辑器主体内容
   Widget _buildEditorBody(BuildContext context) {
     // 检测窗口从最小化恢复的情况，请求编辑器焦点
-    final bool isMinimized = context.select<WindowProvider, bool>((p) => p.isMinimized);
+    final bool isMinimized = context.select<WindowProvider, bool>(
+      (p) => p.isMinimized,
+    );
     if (_wasMinimized && !isMinimized && widget.isActive) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_focusNode.hasFocus) {
@@ -1913,7 +2045,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     }
     _wasMinimized = isMinimized;
 
-    final WorkspaceProvider workspaceProvider = context.read<WorkspaceProvider>();
+    final WorkspaceProvider workspaceProvider = context
+        .read<WorkspaceProvider>();
     final int highlightHash = context.select<WorkspaceProvider, int>((p) {
       final matches = p.findMatches;
       int hash = p.currentMatchIndex ^ matches.length;
@@ -1937,16 +2070,20 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     }
 
     // 标题区域高度决定编辑器顶部留白，首次展示时在布局完成后测量
-    if (_titleAreaHeight <= 0 && widget.chapterTitleController != null && SettingsService.instance.showChapterTitle) {
+    if (_titleAreaHeight <= 0 &&
+        widget.chapterTitleController != null &&
+        SettingsService.instance.showChapterTitle) {
       _scheduleTitleAreaMeasure();
     }
 
     return CallbackShortcuts(
       bindings: {
         // 标题焦点下按 Tab 切换到正文编辑器
-        if (!widget.readOnly) const SingleActivator(LogicalKeyboardKey.tab): _handleGlobalTab,
+        if (!widget.readOnly)
+          const SingleActivator(LogicalKeyboardKey.tab): _handleGlobalTab,
         // 以下为全局快捷键，无论焦点在标题还是正文都生效
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _handleSave,
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true):
+            _handleSave,
         const SingleActivator(LogicalKeyboardKey.keyS, meta: true): _handleSave,
         const SingleActivator(LogicalKeyboardKey.keyF, control: true): () {
           workspaceProvider.openFindReplace();
@@ -1959,11 +2096,16 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
           workspaceProvider.openFindReplace(showReplace: true);
         },
         // Cmd+Option+F：打开查找替换（外接键盘）
-        const SingleActivator(LogicalKeyboardKey.keyF, meta: true, alt: true): () {
+        const SingleActivator(
+          LogicalKeyboardKey.keyF,
+          meta: true,
+          alt: true,
+        ): () {
           workspaceProvider.openFindReplace(showReplace: true);
         },
         const SingleActivator(LogicalKeyboardKey.escape): () {
-          if (workspaceProvider.isFindReplaceVisible) workspaceProvider.closeFindReplace();
+          if (workspaceProvider.isFindReplaceVisible)
+            workspaceProvider.closeFindReplace();
         },
       },
       child: _buildEditorArea(context),
@@ -2022,7 +2164,10 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 纸张背景占满纸张宽度；纸张模式下纸张容器再补偿左右各 16 像素，
   /// 布局设置-页边距（左右上下）则全部作为编辑器的内部留白，
   /// 使其落在编辑器盒内，点击边距空白处可把光标定位到附近的正文行。
-  Widget _buildEditorAreaContent(BuildContext context, BoxConstraints constraints) {
+  Widget _buildEditorAreaContent(
+    BuildContext context,
+    BoxConstraints constraints,
+  ) {
     // 窗口全屏切换、最小化等尺寸过渡期间可能瞬时得到无效宽度，
     // 此时跳过内容布局，待尺寸恢复后正常渲染
     if (!constraints.hasBoundedWidth || constraints.maxWidth <= 0) {
@@ -2035,13 +2180,18 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     final SettingsService settings = SettingsService.instance;
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final bool pageViewEnabled = settings.isPageViewEnabled;
-    final bool showTitle = widget.chapterTitleController != null && settings.showChapterTitle;
+    final bool showTitle =
+        widget.chapterTitleController != null && settings.showChapterTitle;
     // 纸张宽度：纸张模式恒为 A4 宽，非纸张模式贴合上级容器（即视口宽度）
-    final double paperWidth = pageViewEnabled ? GlobalConstants.a4Width : constraints.maxWidth;
+    final double paperWidth = pageViewEnabled
+        ? GlobalConstants.a4Width
+        : constraints.maxWidth;
     // 纸张相对整个窗口居中所需的横向偏移：编辑区夹在左右边栏之间，
     // 两侧边栏宽度不等时纸张需反向平移，抵消编辑区中心与窗口中心的偏差
     final double paperCenterOffset = pageViewEnabled
-        ? context.select<WorkspaceProvider, double>((provider) => provider.paperCenterOffset)
+        ? context.select<WorkspaceProvider, double>(
+            (provider) => provider.paperCenterOffset,
+          )
         : 0.0;
     // 纸张两侧可自由分配的空白宽度
     final double paperFreeWidth = constraints.maxWidth - paperWidth;
@@ -2051,33 +2201,48 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
         ? 0.0
         : (paperCenterOffset * 2 / paperFreeWidth).clamp(-1.0, 1.0).toDouble();
     // 纸张容器的左右补偿：仅纸张模式生效
-    final double paperCompensation = pageViewEnabled ? _paperHorizontalCompensation : 0.0;
+    final double paperCompensation = pageViewEnabled
+        ? _paperHorizontalCompensation
+        : 0.0;
     // 左右页边距：百分比 × 纸张宽度
-    final double horizontalPadding = paperWidth * (settings.horizontalMargin / 100);
+    final double horizontalPadding =
+        paperWidth * (settings.horizontalMargin / 100);
     // 上下页边距的换算基准：键盘升降期间保持不变，避免正文随键盘上下移动
-    final double marginBasisHeight = _resolveMarginBasisHeight(constraints.maxHeight);
+    final double marginBasisHeight = _resolveMarginBasisHeight(
+      constraints.maxHeight,
+    );
     // 顶边距：百分比 × 视口高度，作为章节标题与正文首行之间的间距
     final double topMargin = marginBasisHeight * (settings.topMargin / 100);
     // 底边距：百分比 × 视口高度，作为纸张的底部留白，即末行与纸张底边之间的距离
-    final double bottomPadding = marginBasisHeight * (settings.bottomMargin / 100);
+    final double bottomPadding =
+        marginBasisHeight * (settings.bottomMargin / 100);
     // 记录到实例状态，供布局阶段对齐末行时按当前可见视口换算安全距离
     _bottomMarginRatio = settings.bottomMargin / 100;
     // 纸张上下与容器之间留出的空白，用于显露纸张轮廓
-    final double paperGap = pageViewEnabled ? GlobalConstants.paperTopMargin : 0.0;
+    final double paperGap = pageViewEnabled
+        ? GlobalConstants.paperTopMargin
+        : 0.0;
     // 记录到实例状态，供布局阶段对齐末行时计算目标滚动偏移
     _resolvedBottomGap = paperGap;
     final double scrollTopPadding = widget.extraTopPadding + paperGap;
     // 标题区域占用的高度（纸张内标题及其顶部间距）
-    final double titleAreaHeight = showTitle ? _resolveTitleAreaHeight(settings) : 0.0;
+    final double titleAreaHeight = showTitle
+        ? _resolveTitleAreaHeight(settings)
+        : 0.0;
     // 视口扣除滚动容器上下留白后可供纸张使用的高度
-    final double viewportFillHeight = constraints.maxHeight - scrollTopPadding - paperGap;
+    final double viewportFillHeight =
+        constraints.maxHeight - scrollTopPadding - paperGap;
     // 编辑器最小高度：撑满视口中除去标题后的剩余区域，
     // 使空文档或短章节下方的空白区仍属于编辑区（可命中并显示文本光标），不会露出母容器背景
-    final double editorMinHeight = math.max(0.0, viewportFillHeight - titleAreaHeight);
+    final double editorMinHeight = math.max(
+      0.0,
+      viewportFillHeight - titleAreaHeight,
+    );
     // 编辑器在滚动内容中的纵向偏移：滚动顶边距 + 章节标题高度
     final double editorContentOffset = scrollTopPadding + titleAreaHeight;
     // 编辑区底色：默认跟随主题，自定义时使用配置的颜色，纸张与编辑区共用同一底色
-    final Color editorBackgroundColor = ColorUtils.getEditorBackgroundColorForTheme(context);
+    final Color editorBackgroundColor =
+        ColorUtils.getEditorBackgroundColorForTheme(context);
     // 纸张外的背景色：纸张模式下由淡化设置决定，其余模式与编辑区底色保持一致
     final Color outsideBackgroundColor = pageViewEnabled
         ? ColorUtils.getPaperOutsideBackgroundColor(context)
@@ -2094,12 +2259,16 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
           alignment: Alignment(paperAlignmentX, 0),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: pageViewEnabled ? GlobalConstants.a4Width : double.infinity,
+              maxWidth: pageViewEnabled
+                  ? GlobalConstants.a4Width
+                  : double.infinity,
               minHeight: pageViewEnabled ? GlobalConstants.a4Height : 0.0,
             ),
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: pageViewEnabled ? editorBackgroundColor : Colors.transparent,
+                color: pageViewEnabled
+                    ? editorBackgroundColor
+                    : Colors.transparent,
                 boxShadow: pageViewEnabled
                     ? [
                         BoxShadow(
@@ -2122,8 +2291,11 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
                     if (showTitle)
                       Padding(
                         padding: EdgeInsets.only(
-                          left: horizontalPadding +
-                              (settings.isChapterTitleLeftAligned ? _contentLeftInset : 0),
+                          left:
+                              horizontalPadding +
+                              (settings.isChapterTitleLeftAligned
+                                  ? _contentLeftInset
+                                  : 0),
                           right: horizontalPadding,
                         ),
                         child: _buildChapterTitle(context),
@@ -2154,7 +2326,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 章节标题组件
   Widget _buildChapterTitle(BuildContext context) {
     final SettingsService settings = SettingsService.instance;
-    final TextEditingController titleController = widget.chapterTitleController!;
+    final TextEditingController titleController =
+        widget.chapterTitleController!;
     return Padding(
       // 供测量标题区域高度使用
       key: _titleAreaKey,
@@ -2167,12 +2340,18 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
         child: ListenableBuilder(
           listenable: _titleFocusNode,
           builder: (BuildContext context, Widget? child) {
-            final Color baseTitleColor = ColorUtils.getChapterTitleColorForTheme(context);
+            final Color baseTitleColor =
+                ColorUtils.getChapterTitleColorForTheme(context);
             // 专注模式只保留正文当前段落/行，标题不属于正文的任何一行，
             // 因此标题一并纳入淡化范围；标题自身获得焦点时保持原色，避免输入时看不清
-            final bool dimTitle = settings.focusModeEnabled && !_titleFocusNode.hasFocus;
-            final Color titleColor =
-                dimTitle ? baseTitleColor.withValues(alpha: baseTitleColor.a * ReEditorSpanBuilder.focusDimOpacity) : baseTitleColor;
+            final bool dimTitle =
+                settings.focusModeEnabled && !_titleFocusNode.hasFocus;
+            final Color titleColor = dimTitle
+                ? baseTitleColor.withValues(
+                    alpha:
+                        baseTitleColor.a * ReEditorSpanBuilder.focusDimOpacity,
+                  )
+                : baseTitleColor;
             return QwTextField(
               controller: titleController,
               focusNode: _titleFocusNode,
@@ -2197,9 +2376,13 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
               maxLines: null,
               minLines: 1,
               // 允许自动折行但不接受手动换行，避免标题被拆成多段
-              inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\n\r]'))],
+              inputFormatters: [
+                FilteringTextInputFormatter.deny(RegExp(r'[\n\r]')),
+              ],
               // 标题对齐方式由布局设置决定，默认居中
-              textAlign: settings.isChapterTitleLeftAligned ? TextAlign.left : TextAlign.center,
+              textAlign: settings.isChapterTitleLeftAligned
+                  ? TextAlign.left
+                  : TextAlign.center,
               onChanged: (title) {
                 widget.onChapterTitleChanged?.call(title);
                 // 标题折行数变化会改变标题区高度，重新测量以修正正文顶部留白
@@ -2233,7 +2416,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _titleAreaMeasureScheduled = false;
       if (!mounted) return;
-      final RenderObject? render = _titleAreaKey.currentContext?.findRenderObject();
+      final RenderObject? render = _titleAreaKey.currentContext
+          ?.findRenderObject();
       if (render is! RenderBox || !render.hasSize) return;
       final double height = render.size.height;
       if ((height - _titleAreaHeight).abs() < 1.0) return;
@@ -2246,10 +2430,12 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 取当前字体下两个全角空格的实际宽度，保持视觉缩进与字符缩进外观一致；
   /// 仅在开启首行缩进且缩进不由全角空格实现时返回非零值。
   double _resolveFirstLineIndentWidth(SettingsService settings) {
-    if (!settings.isFirstLineIndentEnabled || settings.isFullWidthSpaceIndentEnabled) {
+    if (!settings.isFirstLineIndentEnabled ||
+        settings.isFullWidthSpaceIndentEnabled) {
       return 0;
     }
-    final String cacheKey = '${settings.fontFamily}|${settings.fontSize}|${settings.letterSpacing}';
+    final String cacheKey =
+        '${settings.fontFamily}|${settings.fontSize}|${settings.letterSpacing}';
     final double? cached = _firstLineIndentCache[cacheKey];
     if (cached != null) return cached;
     final TextPainter painter = TextPainter(
@@ -2284,8 +2470,13 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   ) {
     final SettingsService settings = SettingsService.instance;
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final Color focusedSelectionColor = computeFocusedSelectionColor(colorScheme);
-    final Color unfocusedSelectionColor = computePersistentSelectionColor(context, colorScheme.primary);
+    final Color focusedSelectionColor = computeFocusedSelectionColor(
+      colorScheme,
+    );
+    final Color unfocusedSelectionColor = computePersistentSelectionColor(
+      context,
+      colorScheme.primary,
+    );
     // 查找匹配变化时重建编辑器，供 span/painter 同步
     context.select<WorkspaceProvider, int>((p) {
       final matches = p.findMatches;
@@ -2295,7 +2486,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
       }
       return hash;
     });
-    final WorkspaceProvider workspaceProvider = context.read<WorkspaceProvider>();
+    final WorkspaceProvider workspaceProvider = context
+        .read<WorkspaceProvider>();
     // 行间线样式：仅在开启时传入，关闭时交由编辑器跳过绘制
     final CodeLineSeparatorStyle? lineSeparator = settings.showLineSeparator
         ? CodeLineSeparatorStyle(
@@ -2343,7 +2535,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
                 findMatches: workspaceProvider.findMatches,
                 currentMatchIndex: workspaceProvider.currentMatchIndex,
                 findMatchColor: FindMatchHighlighter.getMatchColor(context),
-                currentFindMatchColor: FindMatchHighlighter.getCurrentMatchColor(context),
+                currentFindMatchColor:
+                    FindMatchHighlighter.getCurrentMatchColor(context),
                 lineSeparator: lineSeparator,
                 // 视觉首行缩进：首行缩进改由排版实现，正文不再写入全角空格
                 firstLineIndent: _resolveFirstLineIndentWidth(settings),
@@ -2359,20 +2552,18 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
               // 静态光标：开启后光标常亮不闪烁（其他设置中可切换）
               staticCursor: settings.staticCursorEnabled,
               // 呼吸式顺滑光标：光标透明度平滑起伏，仅移动端启用
-              breathingCursor: true &&
-                  settings.breathingCursorEnabled,
+              breathingCursor: true && settings.breathingCursorEnabled,
               // 成对符号自动补全仅移动端启用，符号表取自标点符号表；
               // 表中未列出的 ASCII 引号与括号不会被写入正文
-              autocompleteSymbols: true &&
+              autocompleteSymbols:
+                  true &&
                   SettingsService.instance.punctuationAutoCompleteEnabled,
               autocompletePairs: _punctuationPairs,
               // 输入命中替换规则时直接把原文本改写为替换文本
               textReplacements: _textReplacements,
               // 软键盘换行交由段落缩进策略处理，回车共用补空行与首行缩进规则；
               // 只读编辑器不接管，沿用编辑器默认换行
-              onNewLine: !widget.readOnly
-                  ? _indentPolicy.handleNewLine
-                  : null,
+              onNewLine: !widget.readOnly ? _indentPolicy.handleNewLine : null,
               // 移动端点按关键词时由本编辑器接管：弹出预览卡片，
               // 同时不把光标落到关键词、不唤起输入法
               onMobileTapIntercept: _interceptMobileKeywordTap,
@@ -2381,7 +2572,9 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
               margin: EdgeInsets.zero,
               // hint: '开始输入内容……',
               toolbarController: _toolbarController,
-              shortcutOverrideActions: _resolveShortcutOverrides(context.read<WorkspaceProvider>()),
+              shortcutOverrideActions: _resolveShortcutOverrides(
+                context.read<WorkspaceProvider>(),
+              ),
               // 滚动条由外层统一绘制，这里屏蔽编辑器自带的滚动条
               scrollbarBuilder: (context, child, details) => child,
             );
