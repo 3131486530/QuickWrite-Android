@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:quick_write/core/providers/riverpod/offline_dictionary_controller.dart';
 import 'package:quick_write/core/services/dictionary/offline_dictionary.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:re_editor/re_editor.dart';
@@ -87,17 +88,17 @@ enum _PosFilter {
 /// - 条目视图：虚拟化列表逐条查看、搜索、筛选、编辑、删除，适合上万条词表的日常维护
 /// - 源码视图：复用章节编辑器同款的 re_editor 内核，直接批量改文本
 ///
-/// 两个视图共享同一份数据：切换时按行重建，保存时写回 [OfflineDictionaryService]。
-class OfflineDictionaryEditorPage extends StatefulWidget {
+/// 两个视图共享同一份数据：切换时按行重建，保存时写回 [OfflineDictionaryController]。
+class OfflineDictionaryEditorPage extends ConsumerStatefulWidget {
   const OfflineDictionaryEditorPage({super.key});
 
   @override
-  State<OfflineDictionaryEditorPage> createState() =>
+  ConsumerState<OfflineDictionaryEditorPage> createState() =>
       _OfflineDictionaryEditorPageState();
 }
 
 class _OfflineDictionaryEditorPageState
-    extends State<OfflineDictionaryEditorPage> {
+    extends ConsumerState<OfflineDictionaryEditorPage> {
   /// 全部词条，顺序即词表顺序
   final List<_DictRow> _rows = <_DictRow>[];
 
@@ -162,7 +163,7 @@ class _OfflineDictionaryEditorPageState
   @override
   void initState() {
     super.initState();
-    final String text = OfflineDictionaryService.instance.rawText;
+    final String text = ref.read(offlineDictionaryProvider).rawText;
     _loadFromText(text);
     _codeController = CodeLineEditingController.fromText(text);
     _rebuildVisible();
@@ -330,7 +331,7 @@ class _OfflineDictionaryEditorPageState
 
   /// 源码视图下按解析结果统计
   Map<String, int> _statsFromText(String text) {
-    final DictionaryParseResult result = OfflineDictionaryService.parse(text);
+    final DictionaryParseResult result = OfflineDictionaryEngine.parse(text);
     int predicate = 0;
     int drop = 0;
     for (final DictionaryEntry entry in result.entries) {
@@ -469,7 +470,8 @@ class _OfflineDictionaryEditorPageState
     }
     setState(() => _saving = true);
     final String text = _sourceMode ? _codeController.text : _composeText();
-    final DictionaryParseResult result = await OfflineDictionaryService.instance
+    final DictionaryParseResult result = await ref
+        .read(offlineDictionaryProvider.notifier)
         .saveText(text);
     if (!mounted) {
       return;

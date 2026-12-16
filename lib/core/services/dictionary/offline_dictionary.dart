@@ -163,11 +163,15 @@ class _SplitResult {
   final List<_Clause> clauses;
   final String trailing;
 }
-class OfflineDictionaryService extends ChangeNotifier {
-  OfflineDictionaryService._();
+/// 离线词典引擎
+///
+/// 只负责词表加载、解析与翻译，不再自己持有监听器；
+/// 对外状态由 [OfflineDictionaryController]（Riverpod）统一发布。
+class OfflineDictionaryEngine {
+  OfflineDictionaryEngine();
 
-  /// 全局单例
-  static final OfflineDictionaryService instance = OfflineDictionaryService._();
+  /// 状态变更回调：Riverpod 控制器挂上它来发布不可变快照
+  void Function()? onChanged;
 
   /// 词典原文的存储键
   static const String _textKey = 'dictionary.text';
@@ -17594,14 +17598,14 @@ SF	科幻	n
     } finally {
       _loading = false;
     }
-    notifyListeners();
+    onChanged?.call();
   }
 
   /// 启用或停用译文
   Future<void> setEnabled(bool value) async {
     if (_enabled == value) return;
     _enabled = value;
-    notifyListeners();
+    onChanged?.call();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_enabledKey, value);
   }
@@ -17615,7 +17619,7 @@ SF	科幻	n
     _parsed = parsed;
     _index = _buildIndex(parsed.entries);
     _loaded = true;
-    notifyListeners();
+    onChanged?.call();
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setString(_textKey, text);
     // 用户手改（含保存编辑、清空）之后就不再自动跟随内置词表升级

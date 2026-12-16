@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
+import 'package:quick_write/core/providers/riverpod/offline_dictionary_controller.dart';
 import 'package:quick_write/core/services/dictionary/offline_dictionary.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/home/tools/offline_dictionary_editor_page.dart';
@@ -18,8 +19,13 @@ class OfflineDictionaryPage extends ConsumerStatefulWidget {
 }
 
 class _OfflineDictionaryPageState extends ConsumerState<OfflineDictionaryPage> {
-  final OfflineDictionaryService _dictionary =
-      OfflineDictionaryService.instance;
+  /// 词典的写入口与状态订阅都走 Riverpod 控制器
+  OfflineDictionaryController get _dictionary =>
+      ref.read(offlineDictionaryProvider.notifier);
+
+  /// 当前词典状态快照
+  OfflineDictionaryState get _dictState => ref.read(offlineDictionaryProvider);
+
   final TextEditingController _sampleController = TextEditingController(
     text: '彼女は魔法の剣を持って、すぐに勇者の元へ向かった。',
   );
@@ -39,24 +45,21 @@ class _OfflineDictionaryPageState extends ConsumerState<OfflineDictionaryPage> {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    return ListenableBuilder(
-      listenable: _dictionary,
-      builder: (BuildContext context, Widget? child) {
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-          children: <Widget>[
-            _buildHeader(context, colorScheme),
-            const SizedBox(height: 12),
-            _buildSwitchCard(context, colorScheme),
-            const SizedBox(height: 12),
-            _buildStatsCard(context, colorScheme),
-            const SizedBox(height: 12),
-            _buildActions(context, colorScheme),
-            const SizedBox(height: 20),
-            _buildSamplePreview(context, colorScheme),
-          ],
-        );
-      },
+    // 订阅词典状态：加载完成、开关切换、词表保存都会重建本页
+    ref.watch(offlineDictionaryProvider);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: <Widget>[
+        _buildHeader(context, colorScheme),
+        const SizedBox(height: 12),
+        _buildSwitchCard(context, colorScheme),
+        const SizedBox(height: 12),
+        _buildStatsCard(context, colorScheme),
+        const SizedBox(height: 12),
+        _buildActions(context, colorScheme),
+        const SizedBox(height: 20),
+        _buildSamplePreview(context, colorScheme),
+      ],
     );
   }
 
@@ -107,7 +110,7 @@ class _OfflineDictionaryPageState extends ConsumerState<OfflineDictionaryPage> {
       ),
       clipBehavior: Clip.antiAlias,
       child: SwitchListTile(
-        value: _dictionary.enabled,
+        value: _dictState.enabled,
         onChanged: (bool value) => _dictionary.setEnabled(value),
         title: Text(
           '阅读时翻译为中文',
@@ -127,7 +130,7 @@ class _OfflineDictionaryPageState extends ConsumerState<OfflineDictionaryPage> {
 
   /// 词表规模与格式问题提示
   Widget _buildStatsCard(BuildContext context, ColorScheme colorScheme) {
-    final bool hasInvalid = _dictionary.invalidLineCount > 0;
+    final bool hasInvalid = _dictState.invalidLineCount > 0;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -147,7 +150,7 @@ class _OfflineDictionaryPageState extends ConsumerState<OfflineDictionaryPage> {
               ),
               const SizedBox(width: 8),
               Text(
-                '词表 ${_dictionary.entryCount} 条',
+                '词表 ${_dictState.entryCount} 条',
                 style: context.titleSmall?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -157,9 +160,9 @@ class _OfflineDictionaryPageState extends ConsumerState<OfflineDictionaryPage> {
           const SizedBox(height: 6),
           Text(
             hasInvalid
-                ? '其中 ${_dictionary.invalidLineCount} 行格式无效（缺少分隔符），已跳过；'
-                      '${_dictionary.duplicateCount} 条重复原文以后出现者为准'
-                : '格式正常${_dictionary.duplicateCount > 0 ? '，${_dictionary.duplicateCount} 条重复原文以后出现者为准' : ''}',
+                ? '其中 ${_dictState.invalidLineCount} 行格式无效（缺少分隔符），已跳过；'
+                      '${_dictState.duplicateCount} 条重复原文以后出现者为准'
+                : '格式正常${_dictState.duplicateCount > 0 ? '，${_dictState.duplicateCount} 条重复原文以后出现者为准' : ''}',
             style: context.bodySmall?.copyWith(
               color: hasInvalid
                   ? colorScheme.error
@@ -197,7 +200,7 @@ class _OfflineDictionaryPageState extends ConsumerState<OfflineDictionaryPage> {
             const SizedBox(width: 8),
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: _dictionary.isEmpty ? null : _clearAll,
+                onPressed: _dictState.isEmpty ? null : _clearAll,
                 icon: const Icon(Icons.delete_outline_rounded, size: 18),
                 label: const Text('清空'),
               ),

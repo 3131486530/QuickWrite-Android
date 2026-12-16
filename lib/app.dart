@@ -3,6 +3,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' as flutter_l10n;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/constants/constants.dart';
+import 'package:quick_write/core/providers/riverpod/offline_dictionary_controller.dart';
 import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
 import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
 import 'package:quick_write/core/providers/riverpod/translation_memory_controller.dart';
@@ -72,6 +73,10 @@ class _MyWriterAppState extends ConsumerState<MyWriterApp> {
     // 日文翻译是顶层函数，把持有检索库的控制器注入进去
     bindTranslationMemoryController(
       ref.read(translationMemoryProvider.notifier),
+    );
+    // 检索库没有命中时退回离线词典，同样是顶层函数，一并注入控制器
+    bindOfflineDictionaryController(
+      ref.read(offlineDictionaryProvider.notifier),
     );
   }
 

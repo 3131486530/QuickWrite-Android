@@ -214,7 +214,7 @@ const List<RegressionCase> regressionCases = <RegressionCase>[
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  final OfflineDictionaryService dictionary = OfflineDictionaryService.instance;
+  final OfflineDictionaryEngine dictionary = OfflineDictionaryEngine();
 
   setUpAll(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -238,7 +238,7 @@ void main() {
   });
 
   test('seedVersion 不得回退（当前 24 起）', () {
-    expect(OfflineDictionaryService.seedVersion, greaterThanOrEqualTo(37));
+    expect(OfflineDictionaryEngine.seedVersion, greaterThanOrEqualTo(37));
   });
 
   test('终稿护栏 _finalPolish 仍在生效（可能形＋否定）', () {
@@ -247,7 +247,7 @@ void main() {
 
   test('内置词表条数不得回退（v46 起 16736 条）', () {
     final DictionaryParseResult builtin =
-        OfflineDictionaryService.parse(OfflineDictionaryService.seedText);
+        OfflineDictionaryEngine.parse(OfflineDictionaryEngine.seedText);
     expect(builtin.entryCount, greaterThanOrEqualTo(16736));
   });
 
