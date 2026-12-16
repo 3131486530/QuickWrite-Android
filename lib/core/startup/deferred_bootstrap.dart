@@ -26,8 +26,11 @@ import 'package:quick_write/core/services/workspace/sensitive_word_service.dart'
 
 /// 重量服务批次延迟启动时长
 ///
-/// 留出这段时间让书架首屏先稳定完成绘制并响应用户操作。
-const Duration _heavyServicesDelay = Duration(milliseconds: 800);
+/// 词库词典要读 JSON 再解析，系统字体要逐个读文件头，这些同步解析段
+/// 一旦落在书架刚画出来的那两三秒里，正好和用户的第一批点击抢主 isolate。
+/// 这里把整批推到首次操作窗口之后：用户正常点开书或进设置时，
+/// 由 [startHeavyServices] 提前拉起，不必等这段延迟。
+const Duration _heavyServicesDelay = Duration(milliseconds: 3500);
 
 /// 等待首帧的上限
 ///
@@ -41,11 +44,30 @@ final Completer<void> _deferredBootstrapCompleter = Completer<void>();
 /// 是否已经启动过，保证初始化只跑一次
 bool _deferredBootstrapStarted = false;
 
+/// 提前拉起重量服务的请求信号
+final Completer<void> _heavyServicesRequest = Completer<void>();
+
+/// 请求立即初始化重量服务
+///
+/// 用户点开作品或设置页时这些数据马上就要用，不必再等
+/// [_heavyServicesDelay] 那段延迟；一直停留在书架时才会等到延迟到点。
+void startHeavyServices() {
+  if (!_heavyServicesRequest.isCompleted) {
+    _heavyServicesRequest.complete();
+  }
+}
+
 /// 等待延迟启动的服务全部就绪
 ///
 /// 进入工作台前必须 await 本方法：编辑器依赖的章节光标位置、大纲定位节点、
 /// 自定义颜色、敏感词词库、系统字体都由这些服务提供，提前进入会先按空数据渲染一次。
-Future<void> get deferredBootstrapReady => _deferredBootstrapCompleter.future;
+///
+/// 等待即代表调用方马上要用工作台数据（打开作品、自动打开上次作品、
+/// 冒烟测试），因此顺带请求立即拉起重量服务，避免干等延迟。
+Future<void> get deferredBootstrapReady {
+  startHeavyServices();
+  return _deferredBootstrapCompleter.future;
+}
 
 /// 启动延迟服务初始化（幂等，重复调用复用同一份完成信号）
 void startDeferredBootstrap() {
@@ -69,7 +91,11 @@ Future<void> _bootstrapDeferredServices() async {
       WorkspaceSessionCacheService.instance.initialize,
     ]);
 
-    await Future<void>.delayed(_heavyServicesDelay);
+    // 等满延迟，或被工作台提前请求唤醒，两者先到先跑
+    await Future.any<void>(<Future<void>>[
+      Future<void>.delayed(_heavyServicesDelay),
+      _heavyServicesRequest.future,
+    ]);
 
     // 第二批：重量服务，需要解析词库词典与枚举系统字体
     await _initializeSerially(<Future<void> Function()>[

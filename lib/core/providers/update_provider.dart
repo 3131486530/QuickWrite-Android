@@ -1,7 +1,13 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:quick_write/core/services/app_info_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/services/update_service.dart';
+
+/// 启动检查的延迟时长
+///
+/// 首帧后先让书架稳定下来再查更新，避开冷启动的首次操作窗口。
+const Duration _startupCheckDelay = Duration(seconds: 5);
 
 /// 应用更新状态管理 Provider
 ///
@@ -26,6 +32,16 @@ class UpdateProvider extends ChangeNotifier {
   /// 也不显示红点，避免打扰用户
   Future<void> checkOnStartup() async {
     if (!SettingsService.instance.autoCheckUpdate) return;
+
+    // 更新检查要发网络请求，没必要挤在冷启动的前几秒：
+    // 先等首帧与首次操作窗口过去，再静默查一次，用户完全无感
+    try {
+      await SchedulerBinding.instance.endOfFrame;
+      await Future<void>.delayed(_startupCheckDelay);
+    } catch (e) {
+      debugPrint('更新检查启动等待失败: $e');
+    }
+    if (!SettingsService.instance.autoCheckUpdate) return;
     await _refresh();
   }
 
@@ -46,7 +62,9 @@ class UpdateProvider extends ChangeNotifier {
   /// 需要查看更新详情时用户可自行在关于页手动检查
   Future<void> _refresh() async {
     try {
-      final result = await UpdateService.checkForUpdate(AppInfoService.instance.version);
+      final result = await UpdateService.checkForUpdate(
+        AppInfoService.instance.version,
+      );
       _update(
         hasUpdate: result.hasUpdate,
         latestVersion: result.hasUpdate ? result.latestVersion : null,

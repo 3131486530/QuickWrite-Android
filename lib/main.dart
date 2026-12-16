@@ -25,6 +25,20 @@ import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 /// 否则启动同步信号尚未建立，等待会直接穿透。
 Future<void>? _postFrameServicesReady;
 
+/// 首帧后服务的启动延迟
+///
+/// 冷启动时用户的第一批点击集中落在书架出现后的两三秒内，
+/// 云同步初始化与包信息读取要读配置、读状态、走平台通道，
+/// 紧贴首帧执行就会与这批点击抢主 isolate。留出这一段空档，
+/// 让首屏先稳稳拿到输入响应，再开始起非首屏必需的服务。
+const Duration _postFrameServicesDelay = Duration(milliseconds: 1500);
+
+/// 过期备份清理的启动延迟
+///
+/// 清理要遍历备份目录，属于成片的 IO，放到首次操作窗口之外再跑，
+/// 用户不主动进设置页时几乎无感。
+const Duration _backupCleanupDelay = Duration(seconds: 10);
+
 void main(List<String> args) async {
   // 必须确保 Flutter 绑定初始化完成，在 main() 函数中，如果需要在 runApp() 之前调用任何异步方法或原生插件，就必须先调用ensureInitialized()这个方法
   WidgetsFlutterBinding.ensureInitialized();
@@ -101,6 +115,7 @@ Future<void> _waitFirstFrame() async {
 /// 而那段时间点击没有任何界面可以响应。
 Future<void> _initializePostFrameServices() async {
   await _waitFirstFrame();
+  await Future<void>.delayed(_postFrameServicesDelay);
 
   await Future.wait<void>(<Future<void>>[
     _initializeCloudSync(),
@@ -157,7 +172,7 @@ Future<void> _initializeAppInfo() async {
 /// 放到首帧之后再等两秒，避开书架首屏渲染与用户首次操作。
 Future<void> _scheduleBackupCleanup() async {
   await _waitFirstFrame();
-  await Future<void>.delayed(const Duration(seconds: 2));
+  await Future<void>.delayed(_backupCleanupDelay);
 
   try {
     await BackupService.instance.cleanupExpiredBackups();
