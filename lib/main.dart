@@ -1,6 +1,8 @@
 import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:quick_write/app.dart';
 import 'package:quick_write/core/data/drift_store.dart';
 import 'package:quick_write/core/models/book.dart';
@@ -17,6 +19,12 @@ import 'package:quick_write/pages/home/cloud_sync/widgets/sync_conflict_dialog.d
 import 'package:quick_write/pages/home/cloud_sync/widgets/sync_risk_dialog.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
 
+/// 首帧之后初始化的服务完成信号
+///
+/// 云同步要在启动同步开始前完成初始化，自动打开上次作品也要等它，
+/// 否则启动同步信号尚未建立，等待会直接穿透。
+Future<void>? _postFrameServicesReady;
+
 void main(List<String> args) async {
   // 必须确保 Flutter 绑定初始化完成，在 main() 函数中，如果需要在 runApp() 之前调用任何异步方法或原生插件，就必须先调用ensureInitialized()这个方法
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,9 +39,6 @@ void main(List<String> args) async {
   // 这会创建配置目录并加载用户设置
   await SettingsService.instance.initialize();
 
-  // 读取应用包信息，缓存版本号供关于页与更新检查使用
-  await AppInfoService.instance.initialize();
-
   // 初始化窗体缓存服务（用于独立管理窗体的临时性数据）
   // 包括：窗口大小、位置、最大化状态、侧边栏状态等
   await WindowCacheService.instance.initialize();
@@ -42,9 +47,78 @@ void main(List<String> args) async {
   // 书架首屏要读分组选中与展开状态，必须留在首帧之前
   await MiscCacheService.instance.initialize();
 
-  // 初始化云同步服务，读取本机保存的连接配置与同步设置
-  // 仅在主窗口初始化，自动同步统一由主窗口负责，避免多个窗口重复执行
-  await CloudSyncService.instance.initialize();
+  // 预打开数据库：把建表与 PRAGMA 放到首帧之前，避免首个页面读库时才阻塞
+  _preopenDatabase();
+
+  // 首帧之后才用到的服务（章节光标、大纲定位、自定义颜色、敏感词库、取名词典、
+  // 工作台会话恢复、系统字体枚举）改为首帧之后分批初始化，不再卡在 runApp() 之前
+  startDeferredBootstrap();
+
+  runApp(const MyWriterApp());
+
+  // 云同步与包信息都要走平台通道往返，统一放到首帧之后初始化。
+  // 留在 runApp() 之前只会把首帧一路推迟：冷启动时先停一两秒空白启动页，
+  // 这段时间点击没有任何界面可以响应。
+  _postFrameServicesReady = _initializePostFrameServices();
+
+  // 过期备份清理要遍历全部备份目录，同样等首帧之后再跑
+  _scheduleBackupCleanup();
+
+  // 启动时按设置自动打开上一次编辑的作品（不阻塞首帧渲染）
+  _autoOpenLastEditedWorkOnStartup();
+
+  // CI 冒烟测试：由环境变量触发，seed 测试书并进入工作台以便截图
+  _openWorkspaceForSmokeTest();
+}
+
+/// 预打开数据库并建表
+///
+/// 失败仅记录日志，绝不阻塞启动。
+Future<void> _preopenDatabase() async {
+  try {
+    await DatabaseService.instance.openDrift();
+  } catch (e) {
+    debugPrint('数据库预打开失败（不影响启动）: $e');
+  }
+}
+
+/// 等首帧绘制完成
+///
+/// 窗口不可见等异常场景下 endOfFrame 可能迟迟不返回，这里只做一次性等待，
+/// 调用方各自还有 try/catch 兜底，不会阻断后续流程。
+Future<void> _waitFirstFrame() async {
+  try {
+    await SchedulerBinding.instance.endOfFrame;
+  } catch (e) {
+    debugPrint('等待首帧失败: $e');
+  }
+}
+
+/// 首帧之后初始化依赖平台通道往返的服务
+///
+/// 云同步要读连接配置与同步状态，包信息要读平台包元数据，两者都要走平台通道。
+/// 放在 runApp() 之前会把首帧一路推迟，冷启动时表现为先停一两秒空白启动页，
+/// 而那段时间点击没有任何界面可以响应。
+Future<void> _initializePostFrameServices() async {
+  await _waitFirstFrame();
+
+  await Future.wait<void>(<Future<void>>[
+    _initializeCloudSync(),
+    _initializeAppInfo(),
+  ]);
+}
+
+/// 初始化云同步服务并注入全局提示回调
+///
+/// 自动同步统一由主窗口负责；注入的回调挂在根导航器浮层上，
+/// 因此同样要等首帧之后导航器已挂载才能用。
+Future<void> _initializeCloudSync() async {
+  try {
+    await CloudSyncService.instance.initialize();
+  } catch (e) {
+    debugPrint('云同步初始化失败（不影响启动）: $e');
+    return;
+  }
 
   // 注入全局同步风险确认，使自动同步、启动同步等任意时机被风险预检拦截时
   // 都能立刻弹窗告知用户，而不再只依赖云同步页面的角标提示
@@ -66,34 +140,29 @@ void main(List<String> args) async {
           .markConflictCopiesHandled([conflict.copyPath]),
     ),
   );
-
-  // 后台异步清理过期备份
-  BackupService.instance.cleanupExpiredBackups();
-
-  // 预打开数据库：把建表与 PRAGMA 放到首帧之前，避免首个页面读库时才阻塞
-  _preopenDatabase();
-
-  // 首帧之后才用到的服务（章节光标、大纲定位、自定义颜色、敏感词库、取名词典、
-  // 工作台会话恢复、系统字体枚举）改为并行初始化，不再卡在 runApp() 之前
-  startDeferredBootstrap();
-
-  runApp(const MyWriterApp());
-
-  // 启动时按设置自动打开上一次编辑的作品（不阻塞首帧渲染）
-  _autoOpenLastEditedWorkOnStartup();
-
-  // CI 冒烟测试：由环境变量触发，seed 测试书并进入工作台以便截图
-  _openWorkspaceForSmokeTest();
 }
 
-/// 预打开数据库并建表
-///
-/// 失败仅记录日志，绝不阻塞启动。
-Future<void> _preopenDatabase() async {
+/// 读取应用包信息，缓存版本号供关于页与更新检查使用
+Future<void> _initializeAppInfo() async {
   try {
-    await DatabaseService.instance.openDrift();
+    await AppInfoService.instance.initialize();
   } catch (e) {
-    debugPrint('数据库预打开失败（不影响启动）: $e');
+    debugPrint('应用包信息读取失败（不影响启动）: $e');
+  }
+}
+
+/// 首帧之后延迟清理过期备份
+///
+/// 清理要逐层遍历备份目录并比对时间戳，备份文件多时是成片的 IO，
+/// 放到首帧之后再等两秒，避开书架首屏渲染与用户首次操作。
+Future<void> _scheduleBackupCleanup() async {
+  await _waitFirstFrame();
+  await Future<void>.delayed(const Duration(seconds: 2));
+
+  try {
+    await BackupService.instance.cleanupExpiredBackups();
+  } catch (e) {
+    debugPrint('过期备份清理失败（不影响启动）: $e');
   }
 }
 
@@ -139,7 +208,10 @@ Future<void> _autoOpenLastEditedWorkOnStartup() async {
   // 等待延迟启动的服务就绪，避免直接跳进工作台时编辑器先按空数据渲染一次
   await deferredBootstrapReady;
 
-  // 等待启动同步结束，避免在作品文件尚未补齐时打开
+  // 等云同步在首帧之后完成初始化，再等启动同步结束，
+  // 避免在作品文件尚未补齐时打开
+  final postFrameReady = _postFrameServicesReady;
+  if (postFrameReady != null) await postFrameReady;
   await CloudSyncService.instance.awaitStartupSync();
 
   // 查询最近编辑的作品（updatedAt 最大者）

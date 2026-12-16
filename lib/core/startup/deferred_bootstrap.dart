@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:quick_write/core/services/cache_services/chapter_cursor_cache_service.dart';
 import 'package:quick_write/core/services/cache_services/custom_color_cache_service.dart';
 import 'package:quick_write/core/services/cache_services/name_gen_cache_service.dart';
@@ -16,48 +17,105 @@ import 'package:quick_write/core/services/workspace/sensitive_word_service.dart'
 /// 工作台会话恢复、系统字体枚举，这些只在进入工作台或设置页后才用到。
 /// 若都放在 runApp() 之前串行 await，冷启动时首帧会被一路推迟，
 /// 表现出来就是打开应用先停在一屏空白启动页上。
+///
+/// 这些服务本身还分轻重：系统字体枚举要遍历系统字体目录并逐个解析文件头，
+/// 随机取名词典与敏感词词库要读 JSON 再解析，都是 CPU/IO 密集任务。
+/// 一旦紧贴首帧执行，书架虽然已经画出来，主 isolate 却被连续占住，
+/// 用户看到的就是「书架能看见、点哪儿都没反应」。因此这里按轻重分两批：
+/// 轻量服务在首帧之后立即初始化，重量服务再延后一批启动。
 
-Future<void>? _deferredBootstrap;
+/// 重量服务批次延迟启动时长
+///
+/// 留出这段时间让书架首屏先稳定完成绘制并响应用户操作。
+const Duration _heavyServicesDelay = Duration(milliseconds: 800);
+
+/// 等待首帧的上限
+///
+/// 正常情况下首帧很快完成；窗口不可见等异常场景下不能无限等下去，
+/// 超过上限就直接开始初始化。
+const Duration _firstFrameTimeout = Duration(milliseconds: 400);
+
+/// 延迟启动的总体完成信号
+final Completer<void> _deferredBootstrapCompleter = Completer<void>();
+
+/// 是否已经启动过，保证初始化只跑一次
+bool _deferredBootstrapStarted = false;
 
 /// 等待延迟启动的服务全部就绪
 ///
 /// 进入工作台前必须 await 本方法：编辑器依赖的章节光标位置、大纲定位节点、
 /// 自定义颜色、敏感词词库、系统字体都由这些服务提供，提前进入会先按空数据渲染一次。
-Future<void> get deferredBootstrapReady =>
-    _deferredBootstrap ??= Future<void>.value();
+Future<void> get deferredBootstrapReady => _deferredBootstrapCompleter.future;
 
-/// 启动延迟服务初始化（幂等，重复调用复用同一份 Future）
+/// 启动延迟服务初始化（幂等，重复调用复用同一份完成信号）
 void startDeferredBootstrap() {
-  _deferredBootstrap ??= _bootstrapDeferredServices();
+  if (_deferredBootstrapStarted) return;
+  _deferredBootstrapStarted = true;
+  unawaited(_bootstrapDeferredServices());
 }
 
-/// 并行初始化首帧不必需的服务
+/// 分两批初始化首帧不必需的服务
 ///
-/// 各服务彼此独立，用 Future.wait 并行以缩短总耗时；
 /// 单个服务失败只记日志，不阻断其余服务，也不阻断后续启动流程。
 Future<void> _bootstrapDeferredServices() async {
-  final List<Future<void> Function()> tasks = <Future<void> Function()>[
-    ChapterCursorCacheService.instance.initialize,
-    OutlineLastEditCacheService.instance.initialize,
-    CustomColorCacheService.instance.initialize,
-    SensitiveWordService.instance.initialize,
-    NameGenCacheService.instance.initialize,
-    WorkspaceSessionCacheService.instance.initialize,
-    () => FontService().initialize(),
-  ];
+  try {
+    await _waitFirstFrame();
 
-  await Future.wait<void>(tasks.map((Future<void> Function() task) async {
+    // 第一批：轻量服务，读写体积小，进入工作台时必用
+    await _initializeSerially(<Future<void> Function()>[
+      ChapterCursorCacheService.instance.initialize,
+      OutlineLastEditCacheService.instance.initialize,
+      CustomColorCacheService.instance.initialize,
+      WorkspaceSessionCacheService.instance.initialize,
+    ]);
+
+    await Future<void>.delayed(_heavyServicesDelay);
+
+    // 第二批：重量服务，需要解析词库词典与枚举系统字体
+    await _initializeSerially(<Future<void> Function()>[
+      SensitiveWordService.instance.initialize,
+      NameGenCacheService.instance.initialize,
+      () => FontService().initialize(),
+    ]);
+
+    // 字体列表加载完成后再校验，避免与本机字体枚举相互竞争
+    try {
+      await SettingsService.instance.validateFontAvailability();
+    } catch (e) {
+      debugPrint('字体可用性校验失败: $e');
+    }
+  } catch (e) {
+    debugPrint('延迟启动服务初始化失败: $e');
+  } finally {
+    if (!_deferredBootstrapCompleter.isCompleted) {
+      _deferredBootstrapCompleter.complete();
+    }
+  }
+}
+
+/// 等首帧绘制完成，避免初始化和书架首屏抢主线程
+Future<void> _waitFirstFrame() async {
+  try {
+    await Future.any<void>(<Future<void>>[
+      SchedulerBinding.instance.endOfFrame,
+      Future<void>.delayed(_firstFrameTimeout),
+    ]);
+  } catch (e) {
+    debugPrint('等待首帧失败: $e');
+  }
+}
+
+/// 逐个初始化，并在每项之后让出一次事件循环
+///
+/// 不用 Future.wait 一次压上全部任务，是为了避免多个服务的同步解析段连续占用
+/// 主 isolate：每让出一次，积压的点击与绘制就有机会先执行。
+Future<void> _initializeSerially(List<Future<void> Function()> tasks) async {
+  for (final Future<void> Function() task in tasks) {
     try {
       await task();
     } catch (e) {
       debugPrint('延迟启动服务初始化失败: $e');
     }
-  }));
-
-  // 字体列表加载完成后再校验，避免与本机字体枚举相互竞争
-  try {
-    await SettingsService.instance.validateFontAvailability();
-  } catch (e) {
-    debugPrint('字体可用性校验失败: $e');
+    await Future<void>.delayed(Duration.zero);
   }
 }
