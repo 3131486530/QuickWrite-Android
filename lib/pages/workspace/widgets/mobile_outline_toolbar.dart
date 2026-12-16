@@ -16,7 +16,7 @@ import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
 import 'package:quick_write/pages/workspace/name_gen/name_generator_dialog_mobile.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_tools_card.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/paragraph_format_card.dart';
-import 'package:quick_write/pages/workspace/widgets/mobile_table_toolbar_binding.dart';
+import 'package:quick_write/core/providers/riverpod/mobile_table_toolbar_controller.dart';
 import 'package:quick_write/pages/workspace/widgets/punctuation_key_button.dart';
 import 'package:quick_write/pages/workspace/widgets/quick_phrase_manager_dialog.dart';
 import 'package:quick_write/pages/workspace/widgets/quick_phrase_popup.dart';
@@ -269,15 +269,11 @@ class _MobileOutlineToolbarState extends ConsumerState<MobileOutlineToolbar>
         ?.id;
     final OutlineEditorState? state = _currentEditorState();
 
-    return ValueListenableBuilder<MobileTableToolbarController?>(
-      valueListenable: MobileTableToolbarBinding.active,
-      builder: (context, table, _) {
-        return ListenableBuilder(
-          listenable: Listenable.merge(<Listenable?>[
-            table,
-            state?.batchRevision,
-          ]),
-          builder: (context, _) {
+    final MobileTableToolbarController? table =
+        ref.watch(mobileTableToolbarProvider).active;
+    return ListenableBuilder(
+      listenable: state?.batchRevision,
+      builder: (context, _) {
             // 表格所在标签页已切走、节点正在输入或节点处于批量选择模式时，
             // 表格快捷栏让位给节点工具栏，并顺带清除表格的选中态
             final bool nodeEditing = state?.hasEditorFocus ?? false;
@@ -301,8 +297,6 @@ class _MobileOutlineToolbarState extends ConsumerState<MobileOutlineToolbar>
             }
             if (showTable) return _buildTableToolbar(context, table);
             return _buildNodeToolbar(context);
-          },
-        );
       },
     );
   }

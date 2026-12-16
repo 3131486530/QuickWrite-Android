@@ -9,7 +9,7 @@ import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/rich_text_controller.dart';
 import 'package:quick_write/core/utils/text_style_range.dart';
 import 'package:quick_write/pages/workspace/editor/utils/outline_shortcut_keys.dart';
-import 'package:quick_write/pages/workspace/widgets/mobile_table_toolbar_binding.dart';
+import 'package:quick_write/core/providers/riverpod/mobile_table_toolbar_controller.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -262,6 +262,9 @@ class _OutlineTableBlockState extends ConsumerState<OutlineTableBlock>
   /// 移动端表格工具栏控制器
   MobileTableToolbarController? _mobileToolbarController;
 
+  /// 移动端表格快捷栏的全局绑定控制器
+  late final MobileTableToolbarActiveController _mobileToolbarBinding;
+
   /// 是否已排定表格工具栏状态同步
   bool _mobileToolbarSyncScheduled = false;
 
@@ -276,6 +279,7 @@ class _OutlineTableBlockState extends ConsumerState<OutlineTableBlock>
   @override
   void initState() {
     super.initState();
+    _mobileToolbarBinding = ref.read(mobileTableToolbarProvider.notifier);
     _ensureCellResources();
     _columnWidths = _resolveColumnWidths();
   }
@@ -310,8 +314,8 @@ class _OutlineTableBlockState extends ConsumerState<OutlineTableBlock>
     _tableFocusNode.dispose();
     _horizontalScrollController.dispose();
     // 表格销毁时解绑移动端快捷栏，避免工具栏停留在已消失的表格上
-    MobileTableToolbarBinding.detach(_mobileToolbarController);
-    _mobileToolbarController?.dispose();
+    _mobileToolbarBinding.detach(_mobileToolbarController);
+    _mobileToolbarController?.onChanged = null;
     // 表格在拖拽中被移除时清除拖拽状态，避免编辑区的抓取光标覆盖层残留
     super.dispose();
   }
@@ -338,14 +342,14 @@ class _OutlineTableBlockState extends ConsumerState<OutlineTableBlock>
     final bool active = !widget.readOnly &&
         (_mobileBatchMode || _mobileStage != _MobileCellStage.none);
     if (!active) {
-      MobileTableToolbarBinding.detach(_mobileToolbarController);
+      _mobileToolbarBinding.detach(_mobileToolbarController);
       return;
     }
 
     final MobileTableToolbarController controller =
         _mobileToolbarController ??= MobileTableToolbarController(source: this);
     controller.tabId = ref.read(workspaceStateProvider).instance.currentTab?.id;
-    MobileTableToolbarBinding.attach(controller);
+    _mobileToolbarBinding.attach(controller);
     controller.refresh();
   }
 
@@ -1066,7 +1070,7 @@ class _OutlineTableBlockState extends ConsumerState<OutlineTableBlock>
     _activeCell = null;
     _selection = null;
     _unfocusTableCells();
-    MobileTableToolbarBinding.detach(_mobileToolbarController);
+    _mobileToolbarBinding.detach(_mobileToolbarController);
     if (hadState) setState(() {});
   }
 
