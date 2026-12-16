@@ -21,8 +21,12 @@ class _TranslationMemoryPageState extends ConsumerState<TranslationMemoryPage> {
   TranslationMemoryController? _controller;
 
   /// 翻译库控制器
-  TranslationMemoryController get _memory =>
-      _controller ??= ref.read(translationMemoryProvider.notifier);
+  TranslationMemoryController get _memory {
+    final TranslationMemoryController controller =
+        _controller ?? ref.read(translationMemoryProvider.notifier);
+    _controller ??= controller;
+    return controller;
+  }
 
   /// 翻译库状态快照（构建期订阅）
   TranslationMemoryState get _memoryState =>
