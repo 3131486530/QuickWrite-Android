@@ -60,15 +60,21 @@ class ThemedCoverImage extends StatelessWidget {
                   layoutWidth.isFinite && layoutWidth > 0
                       ? (layoutWidth * dpr).round()
                       : null;
+              // 用 ResizeImage 指定解码宽度：引擎按目标尺寸解码，
+              // 而不是先按原图分辨率占满内存再缩放下来
+              final ImageProvider provider = cacheWidth != null
+                  ? ResizeImage(
+                      FileImage(File(coverPath)),
+                      width: cacheWidth,
+                      allowUpscaling: true,
+                    )
+                  : FileImage(File(coverPath));
               return Image(
                 key: cacheKey != null
                     ? ValueKey('${coverPath}_$cacheKey')
                     : ValueKey(coverPath),
-                image: FileImage(File(coverPath)),
+                image: provider,
                 fit: fit,
-                // 只限宽，高度按原比例缩放，避免封面被拉伸变形
-                cacheWidth: cacheWidth,
-                // 新图片解码完成前保留上一帧，避免封面区域出现空白闪动
                 gaplessPlayback: true,
                 errorBuilder: errorBuilder,
               );
