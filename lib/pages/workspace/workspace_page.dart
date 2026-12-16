@@ -443,17 +443,22 @@ class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> with Widge
               clipBehavior: Clip.antiAlias,
               // 卡片内容加绘制隔离：开合只改变浮层位置，无需重绘面板列表
               child: RepaintBoundary(
-                child: ListenableBuilder(
-                  listenable: workspaceProvider,
+                child: Consumer(
                   // 面板内的关闭按钮只改工作区状态，这里据此收起浮层
-                  builder: (BuildContext context, Widget? child) {
-                    if (!workspaceProvider.isRightSidebarExpanded) {
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (!dialogContext.mounted) return;
-                        if (!_isMobileRightPanelCardOpen) return;
-                        Navigator.of(dialogContext).pop();
-                      });
-                    }
+                  builder: (BuildContext context, WidgetRef dialogRef, Widget? child) {
+                    dialogRef.listen<bool>(
+                      workspaceStateProvider.select(
+                        (snapshot) => snapshot.instance.isRightSidebarExpanded,
+                      ),
+                      (bool? previous, bool next) {
+                        if (next) return;
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!dialogContext.mounted) return;
+                          if (!_isMobileRightPanelCardOpen) return;
+                          Navigator.of(dialogContext).pop();
+                        });
+                      },
+                    );
                     return child ?? const SizedBox.shrink();
                   },
                   child: const RightSidebar(forceExpanded: true),
@@ -541,12 +546,9 @@ class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> with Widge
                             child: immersiveEditing
                                 ? const SizedBox.shrink()
                                 // 监听专用的历史状态通知器，仅刷新撤销/恢复按钮的禁用态
-                                // 槽位图标需要反映标签的打开/切换/未保存状态，故一并监听工作台状态
+                                // 槽位图标依赖的工作台状态由所在 build 的 ref.watch 驱动刷新
                                 : ListenableBuilder(
-                                    listenable: Listenable.merge([
-                                      workspaceProvider.editHistoryNotifier,
-                                      workspaceProvider,
-                                    ]),
+                                    listenable: workspaceProvider.editHistoryNotifier,
                                     builder: (context, _) {
                                       final chapterTab = workspaceProvider.chapterSlotTab;
                                       final settingTab = workspaceProvider.settingSlotTab;
