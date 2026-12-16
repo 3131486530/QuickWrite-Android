@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
@@ -24,11 +23,13 @@ import 'package:quick_write/pages/workspace/editor/outline_editor.dart';
 import 'package:quick_write/shared/dialogs/word_count_dialog.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:re_editor/re_editor.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 工作区容器
 ///
 /// 管理文本编辑器和标签页的容器组件
-class EditorContainer extends StatefulWidget {
+class EditorContainer extends ConsumerStatefulWidget {
   /// 是否收起标签页栏
   ///
   /// 移动端横屏输入法弹出时收起，把纵向空间让给编辑内容；竖屏保持显示
@@ -37,10 +38,10 @@ class EditorContainer extends StatefulWidget {
   const EditorContainer({super.key, this.hideTabBar = false});
 
   @override
-  State<EditorContainer> createState() => _EditorContainerState();
+  ConsumerState<EditorContainer> createState() => _EditorContainerState();
 }
 
-class _EditorContainerState extends State<EditorContainer> {
+class _EditorContainerState extends ConsumerState<EditorContainer> {
   /// 选区删除不计入码字统计的字数阈值
   ///
   /// 一次性删除（如选中一段文本后删除/剪切）字数超过此阈值时，视为清理操作而非创作过程的修改，
@@ -475,7 +476,7 @@ class _EditorContainerState extends State<EditorContainer> {
   @override
   Widget build(BuildContext context) {
     // 从上下文获取工作区提供者，这个提供者负责管理所有标签页的状态和操作
-    final workspaceProvider = context.watch<WorkspaceProvider>();
+    final workspaceProvider = ref.watch(workspaceStateProvider).instance;
 
     // 确保当前标签页加载
     _ensureCurrentTabLoaded(workspaceProvider);

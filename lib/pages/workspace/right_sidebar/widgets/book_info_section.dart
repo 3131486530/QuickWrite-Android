@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
@@ -7,18 +6,20 @@ import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 作品信息区域
 ///
 /// 工具面板的概要卡片，展示当前打开作品的封面、书名、章节数、
 /// 分卷数、总字数（不含设定），以及当前标签页章节所在分卷的章节数与字数。
-class BookInfoSection extends StatelessWidget {
+class BookInfoSection extends ConsumerWidget {
   const BookInfoSection({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
-    final provider = context.watch<WorkspaceProvider>();
+    final provider = ref.watch(workspaceStateProvider).instance;
     final book = provider.currentBook;
 
     return Column(

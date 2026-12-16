@@ -1,26 +1,27 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/search_query_parser.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_tooltip.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 全文搜索面板
 ///
 /// 在右侧边栏中提供全文搜索功能，支持跨章节搜索关键词，
 /// 并可选择同时搜索大纲文件，显示匹配结果列表，
 /// 点击可跳转到对应文件的匹配位置
-class SearchPanel extends StatefulWidget {
+class SearchPanel extends ConsumerStatefulWidget {
   const SearchPanel({super.key});
 
   @override
-  State<SearchPanel> createState() => _SearchPanelState();
+  ConsumerState<SearchPanel> createState() => _SearchPanelState();
 }
 
-class _SearchPanelState extends State<SearchPanel> {
+class _SearchPanelState extends ConsumerState<SearchPanel> {
   /// 搜索输入控制器
   final TextEditingController _searchController = TextEditingController();
 
@@ -42,7 +43,7 @@ class _SearchPanelState extends State<SearchPanel> {
   void initState() {
     super.initState();
     // 初始化时填充已有的搜索关键词
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     _searchController.text = provider.globalSearchQuery;
   }
 
@@ -59,7 +60,7 @@ class _SearchPanelState extends State<SearchPanel> {
     _debounceTimer?.cancel();
     _debounceTimer = Timer(const Duration(milliseconds: 300), () {
       if (mounted) {
-        context.read<WorkspaceProvider>().updateGlobalSearchQuery(value);
+        ref.read(workspaceStateProvider).instance.updateGlobalSearchQuery(value);
       }
     });
   }
@@ -68,7 +69,7 @@ class _SearchPanelState extends State<SearchPanel> {
   void _clearSearch() {
     _searchController.clear();
     _searchFocusNode.unfocus();
-    context.read<WorkspaceProvider>().updateGlobalSearchQuery('');
+    ref.read(workspaceStateProvider).instance.updateGlobalSearchQuery('');
   }
 
   @override
@@ -95,7 +96,7 @@ class _SearchPanelState extends State<SearchPanel> {
   /// 构建搜索输入区域
   Widget _buildSearchInput(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final provider = context.watch<WorkspaceProvider>();
+    final provider = ref.watch(workspaceStateProvider).instance;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -275,7 +276,7 @@ class _SearchPanelState extends State<SearchPanel> {
 
   /// 构建搜索结果区域
   Widget _buildSearchResults(BuildContext context) {
-    final provider = context.watch<WorkspaceProvider>();
+    final provider = ref.watch(workspaceStateProvider).instance;
 
     // 尚未产生任何命中时才独占展示加载态；
     // 已经分批拿到结果时继续展示列表，仅在列表尾部提示仍在搜索，

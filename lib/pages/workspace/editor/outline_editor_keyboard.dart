@@ -5,15 +5,16 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/outline_models.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/utils/text_style_range.dart';
 
 import 'outline_editor.dart';
 import 'utils/outline_shortcut_keys.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
-mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
+mixin OutlineEditorKeyboardMixin on ConsumerState<OutlineEditor> {
   // ================= 宿主能力（由 OutlineEditorState 实现） =================
 
   String? get currentActiveNodeId;
@@ -208,7 +209,7 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
   /// Escape：查找替换栏可见时优先关闭它
   KeyEventResult? _handleOutlineEscapeFindBar(KeyEvent event) {
     if (event.logicalKey != LogicalKeyboardKey.escape) return null;
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     if (provider.isFindReplaceVisible) {
       provider.closeFindReplace();
       return KeyEventResult.handled;
@@ -595,7 +596,7 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
 
     // Escape：查找替换栏可见时优先关闭它
     if (event.logicalKey == LogicalKeyboardKey.escape) {
-      final provider = context.read<WorkspaceProvider>();
+      final provider = ref.read(workspaceStateProvider).instance;
       if (provider.isFindReplaceVisible) {
         provider.closeFindReplace();
         return KeyEventResult.handled;
@@ -657,18 +658,18 @@ mixin OutlineEditorKeyboardMixin on State<OutlineEditor> {
 
     // Ctrl+F / Cmd+F：打开查找
     if (isCommand && !isAlt && event.logicalKey == LogicalKeyboardKey.keyF) {
-      context.read<WorkspaceProvider>().openFindReplace();
+      ref.read(workspaceStateProvider).instance.openFindReplace();
       return KeyEventResult.handled;
     }
     // Cmd+Option+F：打开查找替换（外接键盘）
     if (isCommand && isAlt && event.logicalKey == LogicalKeyboardKey.keyF) {
-      context.read<WorkspaceProvider>().openFindReplace(showReplace: true);
+      ref.read(workspaceStateProvider).instance.openFindReplace(showReplace: true);
       return KeyEventResult.handled;
     }
     // Ctrl+H：打开查找替换（外接键盘）
     if (HardwareKeyboard.instance.isControlPressed &&
         event.logicalKey == LogicalKeyboardKey.keyH) {
-      context.read<WorkspaceProvider>().openFindReplace(showReplace: true);
+      ref.read(workspaceStateProvider).instance.openFindReplace(showReplace: true);
       return KeyEventResult.handled;
     }
     return null;

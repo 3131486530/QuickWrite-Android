@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/material_icons.dart';
 import 'package:quick_write/core/constants/punctuation_symbols.dart';
 import 'package:quick_write/core/constants/quick_input_action.dart';
@@ -22,6 +21,8 @@ import 'package:quick_write/pages/workspace/widgets/punctuation_key_button.dart'
 import 'package:quick_write/pages/workspace/widgets/quick_phrase_manager_dialog.dart';
 import 'package:quick_write/pages/workspace/widgets/quick_phrase_popup.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 键盘工具栏与二级面板的高度
 const double _barHeight = 42;
@@ -74,14 +75,14 @@ enum OutlineToolbarPanel {
 /// 字体颜色、字底颜色、插入），数量较多时横向滚动；右侧为节点层级调整按钮；
 /// 点击面板入口时在其上方展开对应的二级面板，唤起键盘时默认展开快捷输入面板。
 /// 选中表格单元格时切换为表格模式，复用同一套栏体、面板容器与格式按钮。
-class MobileOutlineToolbar extends StatefulWidget {
+class MobileOutlineToolbar extends ConsumerStatefulWidget {
   const MobileOutlineToolbar({super.key});
 
   @override
-  State<MobileOutlineToolbar> createState() => _MobileOutlineToolbarState();
+  ConsumerState<MobileOutlineToolbar> createState() => _MobileOutlineToolbarState();
 }
 
-class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
+class _MobileOutlineToolbarState extends ConsumerState<MobileOutlineToolbar>
     with WidgetsBindingObserver {
   /// 软键盘高度，大于 0 表示键盘正在显示
   double _keyboardHeight = 0;
@@ -191,7 +192,7 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
 
   /// 当前标签页的大纲编辑器状态，无大纲编辑器时返回 null
   OutlineEditorState? _currentEditorState() {
-    final tab = context.read<WorkspaceProvider>().currentTab;
+    final tab = ref.read(workspaceStateProvider).instance.currentTab;
     if (tab == null || !tab.usesOutlineEditor) return null;
     final state = tab.editorKey.currentState;
     if (state is! OutlineEditorState) return null;
@@ -262,9 +263,8 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
   @override
   Widget build(BuildContext context) {
     // 切换标签页时重新判断显隐
-    context.watch<WorkspaceProvider>();
-    final String? currentTabId = context
-        .read<WorkspaceProvider>()
+    ref.watch(workspaceStateProvider);
+    final String? currentTabId = ref.read(workspaceStateProvider).instance
         .currentTab
         ?.id;
     final OutlineEditorState? state = _currentEditorState();
@@ -846,7 +846,7 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
           enabled: true,
           onPressed: () {
             FocusManager.instance.primaryFocus?.unfocus();
-            context.read<WorkspaceProvider>().openRightSidebar(
+            ref.read(workspaceStateProvider).instance.openRightSidebar(
               RightSidebarType.other,
             );
           },
@@ -864,7 +864,7 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
           tooltip: action.label,
           enabled: true,
           onPressed: () =>
-              context.read<WorkspaceProvider>().toggleFindReplace(),
+              ref.read(workspaceStateProvider).instance.toggleFindReplace(),
         );
       case QuickInputAction.fullTextSearch:
         return _buildActionButton(
@@ -873,7 +873,7 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
           enabled: true,
           onPressed: () {
             FocusManager.instance.primaryFocus?.unfocus();
-            context.read<WorkspaceProvider>().openRightSidebar(
+            ref.read(workspaceStateProvider).instance.openRightSidebar(
               RightSidebarType.search,
             );
           },
@@ -894,7 +894,7 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
             FocusManager.instance.primaryFocus?.unfocus();
             openReadingModeFromEditor(
               context,
-              context.read<WorkspaceProvider>(),
+              ref.read(workspaceStateProvider).instance,
             );
           },
         );
@@ -904,7 +904,7 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
           tooltip: action.label,
           enabled: true,
           onPressed: () {
-            final provider = context.read<WorkspaceProvider>();
+            final provider = ref.read(workspaceStateProvider).instance;
             FocusManager.instance.primaryFocus?.unfocus();
             Navigator.of(context).push(
               NoTransitionPageRoute<bool>(
@@ -963,7 +963,7 @@ class _MobileOutlineToolbarState extends State<MobileOutlineToolbar>
     BuildContext context,
     OutlineEditorState state,
   ) async {
-    final WorkspaceProvider provider = context.read<WorkspaceProvider>();
+    final WorkspaceProvider provider = ref.read(workspaceStateProvider).instance;
     final String? name = await showMobileNameGeneratorDialog(context: context);
     if (!mounted || name == null || name.isEmpty) return;
     // 面板关闭后先把光标交还原输入框（节点文本或标题），再插入文字

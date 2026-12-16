@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/models/setting_group.dart';
 import 'package:quick_write/core/models/setting_item.dart';
@@ -21,18 +20,20 @@ import '../widgets/contents_list_widgets.dart';
 import '../widgets/contents_top_bar.dart';
 import '../widgets/contents_row_metrics.dart';
 import '../widgets/contents_sortable.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 设定面板
 ///
 /// 包含大纲、角色设定等设定内容
-class SettingPanel extends StatefulWidget {
+class SettingPanel extends ConsumerStatefulWidget {
   const SettingPanel({super.key});
 
   @override
-  State<SettingPanel> createState() => _SettingPanelState();
+  ConsumerState<SettingPanel> createState() => _SettingPanelState();
 }
 
-class _SettingPanelState extends State<SettingPanel>
+class _SettingPanelState extends ConsumerState<SettingPanel>
     with AutomaticKeepAliveClientMixin, ContentsSortMixin {
   /// 滚动控制器
   final ScrollController _scrollController = ScrollController();
@@ -139,7 +140,7 @@ class _SettingPanelState extends State<SettingPanel>
     _selectionController = BatchSelectionController(
       getSelectedIds: () => _selectedItemIds,
       getFlatDisplayIds: () {
-        final provider = context.read<WorkspaceProvider>();
+        final provider = ref.read(workspaceStateProvider).instance;
         return _buildFlatDisplayItems(provider.settingItems, provider.settingGroups)
             .map((i) => i.uuid)
             .toList();
@@ -154,7 +155,7 @@ class _SettingPanelState extends State<SettingPanel>
 
   /// 从缓存加载分组展开状态
   void _loadExpandedState() {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final bookUuid = provider.currentBook?.uuid;
     if (bookUuid != null) {
       _isUnassignedCollapsed = MiscCacheService.instance.isSettingUnassignedCollapsed(bookUuid);
@@ -237,7 +238,7 @@ class _SettingPanelState extends State<SettingPanel>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final provider = Provider.of<WorkspaceProvider>(context);
+    final provider = ref.watch(workspaceStateProvider);
 
     // 检测书籍切换，重新加载展开状态
     final bookUuid = provider.currentBook?.uuid;
@@ -312,7 +313,7 @@ class _SettingPanelState extends State<SettingPanel>
       onExitBatchMode: _exitBatchMode,
       addTooltip: '新建设定/分组',
       onAdd: () {
-        final provider = context.read<WorkspaceProvider>();
+        final provider = ref.read(workspaceStateProvider).instance;
         // 从缓存读取上次选择的分组
         final bookUuid = provider.currentBook?.uuid;
         final lastGroup = bookUuid != null ? MiscCacheService.instance.getLastSelectedSettingGroup(bookUuid) : '';
@@ -327,7 +328,7 @@ class _SettingPanelState extends State<SettingPanel>
         SnackBarService.show(context, _isReversed ? '已切换为倒序' : '已切换为正序');
       },
       onToggleSidebar: () {
-        context.read<WorkspaceProvider>().toggleLeftSidebar();
+        ref.read(workspaceStateProvider).instance.toggleLeftSidebar();
       },
       onMenuAction: (value) {
         if (value == 'batch') {
@@ -353,7 +354,7 @@ class _SettingPanelState extends State<SettingPanel>
 
   /// 构建设定列表主体
   Widget _buildSettingListBody(BuildContext context) {
-    final workspaceProvider = context.watch<WorkspaceProvider>();
+    final workspaceProvider = ref.watch(workspaceStateProvider);
     final rows = buildContentsRows();
     if (rows.isEmpty) {
       return _buildEmptyState(context);
@@ -574,7 +575,7 @@ class _SettingPanelState extends State<SettingPanel>
   /// 同时刷新分组偏移、批量命中表与设定项序号缓存，供吸顶、批量选择与行构建复用。
   @override
   List<ContentsRow> buildContentsRows() {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final items = provider.settingItems;
     final groups = provider.settingGroups;
 
@@ -684,8 +685,7 @@ class _SettingPanelState extends State<SettingPanel>
     // 否则用户只看到分组弹回原位、不知道是保存失败
     () async {
       try {
-        await context
-            .read<WorkspaceProvider>()
+        await ref.read(workspaceStateProvider).instance
             .reorderSettingGroups(oldDataIndex, newDataIndex);
       } catch (_) {
         if (!mounted) return;
@@ -702,7 +702,7 @@ class _SettingPanelState extends State<SettingPanel>
     required int oldIndexInGroup,
     required bool sameGroup,
   }) {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final itemUuid = row.itemUuid!;
     // 目标分组的设定项总数（包含折叠分组中未显示的行）
     final targetCount = provider.settingItems.where((i) => i.groupUuid == targetGroupUuid).length;
@@ -1078,7 +1078,7 @@ class _SettingPanelState extends State<SettingPanel>
 
   /// 显示新建设定/分组对话框
   void _showNewSettingDialog({String initialGroupUuid = ''}) {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     showNewSettingDialog(
       context: context,
       workspaceProvider: provider,
@@ -1108,7 +1108,7 @@ class _SettingPanelState extends State<SettingPanel>
     Offset? position,
     Size? anchorSize,
   }) {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final group = provider.settingGroups.where((g) => g.uuid == groupUuid).firstOrNull;
     if (group == null) return;
 
@@ -1142,7 +1142,7 @@ class _SettingPanelState extends State<SettingPanel>
   /// 构建分组菜单项
   List<ContextMenuItem> _buildGroupMenuItems(String groupUuid, String groupName, {bool includeAddItem = false}) {
     final theme = Theme.of(context);
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final items = <ContextMenuItem>[];
 
     if (includeAddItem) {
@@ -1188,7 +1188,7 @@ class _SettingPanelState extends State<SettingPanel>
 
   /// 确认删除分组
   void _confirmDeleteGroup(String groupUuid, String groupName) {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final groupItems = provider.settingItems.where((i) => i.groupUuid == groupUuid).toList();
 
     showConfirmDialog(
@@ -1227,7 +1227,7 @@ class _SettingPanelState extends State<SettingPanel>
 
   /// 处理分组导出
   void _handleGroupExport(String groupUuid, String groupName) {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final groupItems = provider.settingItems
         .where((i) => i.groupUuid == groupUuid)
         .toList();
@@ -1248,7 +1248,7 @@ class _SettingPanelState extends State<SettingPanel>
 
   /// 处理单个设定项导出
   void _handleSettingItemExport(SettingItemModel item) {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
 
     showExportDialog(
       context: context,
@@ -1293,7 +1293,7 @@ class _SettingPanelState extends State<SettingPanel>
 
   /// 构建设定项菜单项
   List<ContextMenuItem> _buildItemMenuItems(SettingItemModel item) {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final hasGroups = provider.settingGroups.isNotEmpty;
     final theme = Theme.of(context);
 
@@ -1414,7 +1414,7 @@ class _SettingPanelState extends State<SettingPanel>
   /// [groupUuid] 为空字符串表示切换未分组
   void _toggleGroup(String groupUuid) {
     final isUnassigned = groupUuid.isEmpty;
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
 
     // 判断当前是否为展开状态
     final isCurrentlyExpanded = isUnassigned
@@ -1456,7 +1456,7 @@ class _SettingPanelState extends State<SettingPanel>
     _lastTapTime = now;
     _lastTappedItemId = item.uuid;
 
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
 
     if (isDoubleTap) {
       // 双击：将已打开的预览标签页转为固定状态
@@ -1475,7 +1475,7 @@ class _SettingPanelState extends State<SettingPanel>
 
   /// 切换标签页时滚动到对应设定项
   void _scrollToCurrentSetting() {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final tab = provider.currentTab;
     if (tab == null) return;
 
@@ -1541,7 +1541,7 @@ class _SettingPanelState extends State<SettingPanel>
         return;
       }
 
-      final provider = context.read<WorkspaceProvider>();
+      final provider = ref.read(workspaceStateProvider).instance;
       final currentGroups = provider.settingGroups;
       final currentItems = provider.settingItems;
       final hasGroups = currentGroups.isNotEmpty;
@@ -1660,7 +1660,7 @@ class _SettingPanelState extends State<SettingPanel>
   /// 全选/取消全选
   void _toggleSelectAll() {
     setState(() {
-      final allItems = context.read<WorkspaceProvider>().settingItems;
+      final allItems = ref.read(workspaceStateProvider).instance.settingItems;
       final itemUuids = allItems.map((item) => item.uuid).toSet();
       // 先清掉已不存在的设定项 UUID：残留会让「数量相等」被误判成已全选，
       // 用户点全选反而变成全部取消选择
@@ -1689,7 +1689,7 @@ class _SettingPanelState extends State<SettingPanel>
 
   /// 判断是否全选
   bool _isAllSelected() {
-    final allItems = context.read<WorkspaceProvider>().settingItems;
+    final allItems = ref.read(workspaceStateProvider).instance.settingItems;
     // 按集合包含判断，长度相等不代表选中项就是当前书的全部设定项
     return allItems.isNotEmpty && allItems.every((item) => _selectedItemIds.contains(item.uuid));
   }
@@ -1761,7 +1761,7 @@ class _SettingPanelState extends State<SettingPanel>
   Widget _buildBatchActionBar(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     // 只统计仍存在的设定项，避免同步或外部删除后计数虚高
-    final allItems = context.watch<WorkspaceProvider>().settingItems;
+    final allItems = ref.watch(workspaceStateProvider).instance.settingItems;
     final itemUuids = allItems.map((item) => item.uuid).toSet();
     final selectedCount = _selectedItemIds.where(itemUuids.contains).length;
     final hasSelection = selectedCount > 0;
@@ -1831,7 +1831,7 @@ class _SettingPanelState extends State<SettingPanel>
 
   /// 处理批量导出
   void _handleBatchExport() {
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
     final selectedItems = workspaceProvider.settingItems
         .where((i) => _selectedItemIds.contains(i.uuid))
         .toList();
@@ -1848,7 +1848,7 @@ class _SettingPanelState extends State<SettingPanel>
 
   /// 处理批量移动到分组
   void _handleBatchMoveToGroup() {
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
     final groups = workspaceProvider.settingGroups;
 
     // 没有分组时无法移动
@@ -1890,7 +1890,7 @@ class _SettingPanelState extends State<SettingPanel>
 
   /// 执行批量移动
   Future<void> _performBatchMove(String targetGroupUuid) async {
-    final workspaceProvider = context.read<WorkspaceProvider>();
+    final workspaceProvider = ref.read(workspaceStateProvider).instance;
 
     final count = await workspaceProvider.batchMoveSettingItemsToGroup(
       itemUuids: _selectedItemIds.toList(),
@@ -1925,7 +1925,7 @@ class _SettingPanelState extends State<SettingPanel>
           message: '正在删除 $count 个设定项，请稍候...',
         );
         try {
-          final deletedCount = await context.read<WorkspaceProvider>().batchDeleteSettingItems(
+          final deletedCount = await ref.read(workspaceStateProvider).instance.batchDeleteSettingItems(
             itemUuids: _selectedItemIds.toList(),
           );
           if (!mounted) return;

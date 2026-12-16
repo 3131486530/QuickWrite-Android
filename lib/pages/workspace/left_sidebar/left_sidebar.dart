@@ -1,16 +1,17 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'panels/chapter_panel.dart';
 import 'panels/setting_panel.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 工作台左侧边栏组件
 /// 
 /// 包含章节目录和设定两个可切换的面板
 /// 支持左右滑动切换面板
 /// 支持平滑的展开/收起动画
-class LeftSidebar extends StatefulWidget {
+class LeftSidebar extends ConsumerStatefulWidget {
   /// 是否强制展开
   ///
   /// 移动端以抽屉形式展示时使用，忽略 Provider 的收起状态，始终按完整宽度渲染
@@ -19,10 +20,10 @@ class LeftSidebar extends StatefulWidget {
   const LeftSidebar({super.key, this.forceExpanded = false});
 
   @override
-  State<LeftSidebar> createState() => _LeftSidebarState();
+  ConsumerState<LeftSidebar> createState() => _LeftSidebarState();
 }
 
-class _LeftSidebarState extends State<LeftSidebar> with TickerProviderStateMixin {
+class _LeftSidebarState extends ConsumerState<LeftSidebar> with TickerProviderStateMixin {
   /// PageView 控制器，用于控制页面切换和监听滑动
   late PageController _pageController;
   
@@ -49,7 +50,7 @@ class _LeftSidebarState extends State<LeftSidebar> with TickerProviderStateMixin
     super.initState();
     // 初始面板取 Provider 记录的选中索引，使 PageView 直接以该面板起步
     // （移动端以抽屉展示时本组件每次开合都会重新挂载，需按记录的面板直接呈现）
-    _currentPageIndex = context.read<WorkspaceProvider>().leftSidebarSelectedIndex;
+    _currentPageIndex = ref.read(workspaceStateProvider).instance.leftSidebarSelectedIndex;
     // 初始化 PageController，初始页面为上述面板
     _pageController = PageController(initialPage: _currentPageIndex);
     
@@ -74,7 +75,7 @@ class _LeftSidebarState extends State<LeftSidebar> with TickerProviderStateMixin
     super.didChangeDependencies();
     
     // 监听 Provider 中的选中索引变化，同步更新 PageView
-    final provider = context.watch<WorkspaceProvider>();
+    final provider = ref.watch(workspaceStateProvider).instance;
     if (provider.leftSidebarSelectedIndex != _currentPageIndex && !_isProgrammaticPageChange) {
       _syncPageFromProvider(provider.leftSidebarSelectedIndex);
     }
@@ -126,7 +127,7 @@ class _LeftSidebarState extends State<LeftSidebar> with TickerProviderStateMixin
 
   @override
   Widget build(BuildContext context) {
-    final workspaceProvider = context.watch<WorkspaceProvider>();
+    final workspaceProvider = ref.watch(workspaceStateProvider).instance;
 
     // 强制展开时（移动端以抽屉展示）直接铺满父级约束，
     // 抽屉宽度与侧边栏配置宽度不一致，无需参与宽度与展开动画；

@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/word_count_floating_mode.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:re_editor/re_editor.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 字数浮窗
 ///
@@ -12,17 +13,17 @@ import 'package:re_editor/re_editor.dart';
 /// 开启码字速度后额外显示一行码字速度。显示位置由设置决定，
 /// 位于底部时随编辑区一同被键盘上推。
 /// 点击浮窗弹出「字数统计」弹窗，与底部状态栏点击字数使用同一统计页。
-class WordCountFloatingWindow extends StatefulWidget {
+class WordCountFloatingWindow extends ConsumerStatefulWidget {
   const WordCountFloatingWindow({super.key, this.onTap});
 
   /// 点击浮窗时的回调，由外层打开字数统计弹窗；为空时不响应点击
   final VoidCallback? onTap;
 
   @override
-  State<WordCountFloatingWindow> createState() => _WordCountFloatingWindowState();
+  ConsumerState<WordCountFloatingWindow> createState() => _WordCountFloatingWindowState();
 }
 
-class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
+class _WordCountFloatingWindowState extends ConsumerState<WordCountFloatingWindow> {
   /// 可用的四角显示位置
   static const Set<String> _cornerPositions = {
     'topLeft',
@@ -102,7 +103,7 @@ class _WordCountFloatingWindowState extends State<WordCountFloatingWindow> {
     final String rawPosition = SettingsService.instance.wordCountFloatingPosition;
     final String position = _cornerPositions.contains(rawPosition) ? rawPosition : 'topRight';
 
-    final provider = context.watch<WorkspaceProvider>();
+    final provider = ref.watch(workspaceStateProvider).instance;
     final tab = provider.currentTab;
     // 没有打开的标签页时不显示
     if (tab == null) return const SizedBox.shrink();

@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/punctuation_symbols.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -9,6 +8,8 @@ import 'package:quick_write/pages/workspace/editor/outline_editor.dart';
 import 'package:quick_write/pages/workspace/right_sidebar/widgets/quick_input_symbols_dialog.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 显示插入符号面板
 ///
@@ -34,7 +35,7 @@ Future<void> showQuickSymbolPanel(BuildContext context) async {
 /// 返回 false 表示当前没有可插入的编辑器。成对符号在自动补全开启时
 /// 插入一对并把光标置于中间，与移动端快捷输入栏的行为一致。
 bool _insertSymbol(BuildContext context, PunctuationSymbol symbol) {
-  final WorkspaceProvider provider = context.read<WorkspaceProvider>();
+  final WorkspaceProvider provider = ProviderScope.containerOf(context, listen: false).read(workspaceStateProvider).instance;
   final tab = provider.currentTab;
   final state = tab?.editorKey.currentState;
 

@@ -1,24 +1,25 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/backup_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import '../widgets/right_sidebar_widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 历史版本面板
 ///
 /// 在右侧边栏中显示当前章节的备份历史记录，
 /// 支持预览、删除和恢复操作
-class HistoryPanel extends StatefulWidget {
+class HistoryPanel extends ConsumerStatefulWidget {
   const HistoryPanel({super.key});
 
   @override
-  State<HistoryPanel> createState() => _HistoryPanelState();
+  ConsumerState<HistoryPanel> createState() => _HistoryPanelState();
 }
 
-class _HistoryPanelState extends State<HistoryPanel> {
+class _HistoryPanelState extends ConsumerState<HistoryPanel> {
   /// 当前章节的备份记录列表
   List<BackupRecord> _backups = [];
 
@@ -56,7 +57,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // 检测标签页切换，自动刷新备份列表
-    final tab = context.watch<WorkspaceProvider>().currentTab;
+    final tab = ref.watch(workspaceStateProvider).instance.currentTab;
     if (tab?.id != _currentTabId) {
       _currentTabId = tab?.id;
       _loadBackups();
@@ -68,7 +69,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final provider = context.watch<WorkspaceProvider>();
+    final provider = ref.watch(workspaceStateProvider).instance;
     final tab = provider.currentTab;
 
     return Container(
@@ -218,7 +219,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
   /// 构建单条备份记录项
   Widget _buildBackupItem(BuildContext context, BackupRecord record, ColorScheme colorScheme) {
     // 判断当前备份记录是否被选中（正在预览中）
-    final provider = context.watch<WorkspaceProvider>();
+    final provider = ref.watch(workspaceStateProvider).instance;
     final currentTab = provider.currentTab;
     final isSelected = currentTab?.type == EditorTabType.backupPreview &&
         currentTab?.backupFilePath == record.filePath;
@@ -327,7 +328,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
   }
   /// 加载当前章节的备份记录
   Future<void> _loadBackups() async {
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final tab = provider.currentTab;
     final book = provider.currentBook;
 
@@ -427,7 +428,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
     _lastTapTime = now;
     _lastTappedBackupPath = record.filePath;
 
-    final provider = context.read<WorkspaceProvider>();
+    final provider = ref.read(workspaceStateProvider).instance;
     final tab = provider.currentTab;
     final book = provider.currentBook;
     if (tab == null || book == null) return;
@@ -498,7 +499,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
         }
 
         // 该备份若正被预览，关闭其预览标签：文件已删，预览已无内容可读
-        context.read<WorkspaceProvider>().closeBackupPreviewTabByPath(record.filePath);
+        ref.read(workspaceStateProvider).instance.closeBackupPreviewTabByPath(record.filePath);
         _loadBackups();
       },
     );
@@ -524,7 +525,7 @@ class _HistoryPanelState extends State<HistoryPanel> {
           return;
         }
         try {
-          final provider = context.read<WorkspaceProvider>();
+          final provider = ref.read(workspaceStateProvider).instance;
           final tab = provider.currentTab;
 
           if (tab != null && tab.type == EditorTabType.backupPreview) {

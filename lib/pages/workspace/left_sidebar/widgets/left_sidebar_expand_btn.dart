@@ -1,18 +1,19 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 左侧边栏展开按钮组件
 /// 
 /// 当左侧边栏收起时显示在左侧边缘，点击后展开左侧边栏
-class LeftSidebarExpandButton extends StatefulWidget {
+class LeftSidebarExpandButton extends ConsumerStatefulWidget {
   const LeftSidebarExpandButton({super.key});
 
   @override
-  State<LeftSidebarExpandButton> createState() => LeftSidebarExpandButtonState();
+  ConsumerState<LeftSidebarExpandButton> createState() => LeftSidebarExpandButtonState();
 }
 
-class LeftSidebarExpandButtonState extends State<LeftSidebarExpandButton> {
+class LeftSidebarExpandButtonState extends ConsumerState<LeftSidebarExpandButton> {
   /// 鼠标是否悬停在按钮上
   bool _isHovered = false;
 
@@ -28,7 +29,7 @@ class LeftSidebarExpandButtonState extends State<LeftSidebarExpandButton> {
       child: GestureDetector(
         onTap: () {
           // 展开左侧边栏
-          context.read<WorkspaceProvider>().setLeftSidebarExpanded(true);
+          ref.read(workspaceStateProvider).instance.setLeftSidebarExpanded(true);
         },
         child: AnimatedContainer(
           width: 18,

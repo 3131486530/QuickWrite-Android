@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/outline_table.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -13,6 +12,8 @@ import 'package:quick_write/pages/workspace/editor/utils/outline_shortcut_keys.d
 import 'package:quick_write/pages/workspace/widgets/mobile_table_toolbar_binding.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 单元格坐标（行、列）
 typedef _CellPosition = ({int row, int col});
@@ -54,7 +55,7 @@ enum _MobileCellStage {
 /// 两者共用外观与拖动逻辑，只是改为长按触发；
 /// 选中首行单元格还显示列宽指示器；快捷栏提供样式操作；
 /// 编辑态长按选中单元格内文字时，选区上方弹出剪切、复制、粘贴、全选工具栏。
-class OutlineTableBlock extends StatefulWidget {
+class OutlineTableBlock extends ConsumerStatefulWidget {
   /// 表格数据
   ///
   /// 组件直接修改该对象，修改后通过 [onChanged] 通知外部保存。
@@ -99,10 +100,10 @@ class OutlineTableBlock extends StatefulWidget {
   });
 
   @override
-  State<OutlineTableBlock> createState() => _OutlineTableBlockState();
+  ConsumerState<OutlineTableBlock> createState() => _OutlineTableBlockState();
 }
 
-class _OutlineTableBlockState extends State<OutlineTableBlock>
+class _OutlineTableBlockState extends ConsumerState<OutlineTableBlock>
     implements MobileTableToolbarSource {
   /// 列宽下限
   static const double _minColumnWidth = 96.0;
@@ -343,7 +344,7 @@ class _OutlineTableBlockState extends State<OutlineTableBlock>
 
     final MobileTableToolbarController controller =
         _mobileToolbarController ??= MobileTableToolbarController(source: this);
-    controller.tabId = context.read<WorkspaceProvider>().currentTab?.id;
+    controller.tabId = ref.read(workspaceStateProvider).instance.currentTab?.id;
     MobileTableToolbarBinding.attach(controller);
     controller.refresh();
   }

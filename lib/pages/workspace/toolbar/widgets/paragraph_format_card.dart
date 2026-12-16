@@ -1,13 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/code_line_selection_utils.dart';
 import 'package:quick_write/core/utils/paragraph_formatter.dart';
 import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 段落整理的执行结果
 enum ParagraphFormatResult {
@@ -114,7 +115,7 @@ String paragraphFormatResultMessage(ParagraphFormatResult result) {
 /// 整理后把焦点还给编辑器，光标留在整理前停留的位置，
 /// 连续排版时不必重新点一次正文。
 Future<void> runInstantParagraphFormat(BuildContext context) async {
-  final provider = context.read<WorkspaceProvider>();
+  final provider = ProviderScope.containerOf(context, listen: false).read(workspaceStateProvider).instance;
   FocusManager.instance.primaryFocus?.unfocus();
 
   final ParagraphFormatResult result = applyParagraphFormat(provider);

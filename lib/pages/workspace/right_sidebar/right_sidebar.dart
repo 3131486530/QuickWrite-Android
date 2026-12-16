@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -11,11 +10,13 @@ import 'panels/other_panel.dart';
 import 'panels/search_panel.dart';
 import 'panels/history_panel.dart';
 import 'panels/tools_panel.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
 
 /// 工作台右侧边栏
 ///
 /// 作为设置和一些功能的扩展区，使用紧凑卡片样式，通过色差形成分界
-class RightSidebar extends StatefulWidget {
+class RightSidebar extends ConsumerStatefulWidget {
   /// 是否强制展开
   ///
   /// 移动端以抽屉形式展示时使用，忽略 Provider 的收起状态，始终按完整宽度渲染
@@ -24,10 +25,10 @@ class RightSidebar extends StatefulWidget {
   const RightSidebar({super.key, this.forceExpanded = false});
 
   @override
-  State<RightSidebar> createState() => _RightSidebarState();
+  ConsumerState<RightSidebar> createState() => _RightSidebarState();
 }
 
-class _RightSidebarState extends State<RightSidebar>
+class _RightSidebarState extends ConsumerState<RightSidebar>
     with SingleTickerProviderStateMixin {
   // 展开动画控制器
   late AnimationController _expandController;
@@ -77,7 +78,7 @@ class _RightSidebarState extends State<RightSidebar>
   void didChangeDependencies() {
     super.didChangeDependencies();
     // 强制展开时（移动端以抽屉展示）忽略 Provider 的收起状态
-    final isExpanded = widget.forceExpanded || context.watch<WorkspaceProvider>().isRightSidebarExpanded;
+    final isExpanded = widget.forceExpanded || ref.watch(workspaceStateProvider).instance.isRightSidebarExpanded;
 
     // 首次同步：直接将动画控制器跳到目标值，不播放动画
     if (_isFirstSync) {
@@ -108,7 +109,7 @@ class _RightSidebarState extends State<RightSidebar>
 
   @override
   Widget build(BuildContext context) {
-    final workspaceProvider = context.watch<WorkspaceProvider>();
+    final workspaceProvider = ref.watch(workspaceStateProvider).instance;
     final isExpanded = widget.forceExpanded || workspaceProvider.isRightSidebarExpanded;
 
     return LayoutBuilder(
@@ -158,7 +159,7 @@ class _RightSidebarState extends State<RightSidebar>
   /// 构建展开状态的右侧边栏
   Widget _buildExpandedSidebar(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final workspaceProvider = context.watch<WorkspaceProvider>();
+    final workspaceProvider = ref.watch(workspaceStateProvider).instance;
 
     return Container(
       // 移动端抽屉内由外层 Material 外壳统一提供底色与圆角，
