@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
-import 'package:quick_write/core/providers/update_provider.dart';
+import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/services/app_info_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/url_opener.dart';
@@ -13,7 +14,7 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 ///
 /// 面向开源软件的展示页：顶部应用标识与社区入口，向下依次为版本与更新、
 /// 应用简介、开源许可（含全部直接依赖清单）与版权信息。
-class AboutPage extends StatelessWidget {
+class AboutPage extends ConsumerWidget {
   const AboutPage({super.key});
 
   /// 开源协议名称
@@ -93,14 +94,14 @@ class AboutPage extends StatelessWidget {
   // =========================================================
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 32, 24, 48),
       children: [
         _buildHero(context),
         const SizedBox(height: 40),
 
-        _buildSection(context, '版本与更新', _buildVersion(context)),
+        _buildSection(context, '版本与更新', _buildVersion(context, ref)),
         const SizedBox(height: 36),
 
         _buildSection(context, '关于本应用', _buildIntroduction(context)),
@@ -443,11 +444,11 @@ class AboutPage extends StatelessWidget {
   // =========================================================
 
   /// 当前版本展示与更新检查、历史版本入口
-  Widget _buildVersion(BuildContext context) {
+  Widget _buildVersion(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     // 启动检查的结果：存在新版本时在更新区域给出红点与提示
-    final updateProvider = context.watch<UpdateProvider>();
-    final bool hasUpdate = updateProvider.hasUpdate;
+    final updateState = ref.watch(updateProvider);
+    final bool hasUpdate = updateState.hasUpdate;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -502,7 +503,7 @@ class AboutPage extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '有更新：发现新版本 v${AppInfoService.formatDisplayVersion(updateProvider.latestVersion ?? '')}，点击「检查更新」查看详情',
+                  '有更新：发现新版本 v${AppInfoService.formatDisplayVersion(updateState.latestVersion ?? '')}，点击「检查更新」查看详情',
                   style: context.bodySmall?.copyWith(
                     color: colorScheme.error,
                     fontWeight: FontWeight.w600,

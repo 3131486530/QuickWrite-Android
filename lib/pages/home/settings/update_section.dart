@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/update_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
@@ -9,21 +9,25 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 ///
 /// 控制应用的更新检查方式：开启为自动检查，关闭为手动检查。
 /// 手动模式下启动时不再自动检查更新，也不显示红点提醒。
-class UpdateSection extends StatelessWidget {
+class UpdateSection extends ConsumerWidget {
   const UpdateSection({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final settingsService = SettingsService.instance;
 
     return SettingSectionCard(
       title: '更新',
-      children: [_buildAutoCheckTile(context, settingsService)],
+      children: [_buildAutoCheckTile(context, settingsService, ref)],
     );
   }
 
   /// 构建"自动检查更新"设置项
-  Widget _buildAutoCheckTile(BuildContext context, SettingsService settingsService) {
+  Widget _buildAutoCheckTile(
+    BuildContext context,
+    SettingsService settingsService,
+    WidgetRef ref,
+  ) {
     return AnimatedBuilder(
       animation: settingsService,
       builder: (context, _) {
@@ -36,7 +40,7 @@ class UpdateSection extends StatelessWidget {
             onChanged: (value) {
               settingsService.updateAutoCheckUpdate(value);
               // 按新设置立即刷新更新状态：开启时检查一次，关闭时清除红点
-              context.read<UpdateProvider>().applyAutoCheckSetting(value);
+              ref.read(updateProvider.notifier).applyAutoCheckSetting(value);
             },
           ),
         );

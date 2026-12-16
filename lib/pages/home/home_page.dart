@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/core/providers/cloud_sync_provider.dart';
 import 'package:quick_write/core/providers/recycle_bin_provider.dart';
-import 'package:quick_write/core/providers/update_provider.dart';
+import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/services/home_navigation_service.dart';
 import 'package:quick_write/pages/home/about/about_page.dart';
 import 'package:quick_write/pages/home/bookshelf/bookshelf.dart';
@@ -232,7 +233,7 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
 ///
 /// 与 Material 自带的 NavigationBar 不同，它不使用选中指示胶囊，
 /// 仅通过图标与文字的高亮表现当前页面。
-class _CompactBottomBar extends StatelessWidget {
+class _CompactBottomBar extends ConsumerWidget {
   const _CompactBottomBar({
     required this.pages,
     required this.selectedIndex,
@@ -249,10 +250,10 @@ class _CompactBottomBar extends StatelessWidget {
   final ValueChanged<int> onSelected;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     // 启动检查发现有新版本时，在设置项图标上叠加红点提示
-    final bool hasUpdate = context.watch<UpdateProvider>().hasUpdate;
+    final bool hasUpdate = ref.watch(updateProvider).hasUpdate;
 
     return Material(
       // 复用全局导航栏主题的背景色，保持与整体风格一致

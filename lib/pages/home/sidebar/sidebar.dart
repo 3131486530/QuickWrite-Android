@@ -1,21 +1,22 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/cloud_sync_provider.dart';
 import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/core/providers/home_sidebar_provider.dart';
-import 'package:quick_write/core/providers/update_provider.dart';
+import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
 /// 侧边栏组件
 ///
 /// 主界面的固定侧边栏，可展开/折叠，承载全部主页面入口
-class SidebarWidget extends StatelessWidget {
+class SidebarWidget extends ConsumerWidget {
   const SidebarWidget({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     // 使用 context.watch 监听 SidebarProvider 和 HomeStateProvider 的变化
     // 当状态改变时，会自动重新构建此组件
     final sidebarProvider = context.watch<HomeSidebarProvider>();
@@ -45,7 +46,7 @@ class SidebarWidget extends StatelessWidget {
                 HomePageEnum.about,
                 isExpanded: isExpanded,
                 // 启动检查发现有新版本时显示角标，提醒用户前往关于页查看
-                showBadge: context.watch<UpdateProvider>().hasUpdate,
+                showBadge: ref.watch(updateProvider).hasUpdate,
               ),
             ],
           ),

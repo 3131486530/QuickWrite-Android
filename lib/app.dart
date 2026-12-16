@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' as flutter_l10n;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/theme_provider.dart';
-import 'package:quick_write/core/providers/update_provider.dart';
+import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/providers/window_provider.dart';
 import 'package:quick_write/core/providers/writing_stats_provider.dart';
 import 'package:quick_write/core/router/router.dart';
@@ -50,8 +51,21 @@ Widget _wrapWithCursorHandleColor(BuildContext context, Widget? child) {
 }
 
 /// 主应用（书架页面）
-class MyWriterApp extends StatelessWidget {
+class MyWriterApp extends ConsumerStatefulWidget {
   const MyWriterApp({super.key});
+
+  @override
+  ConsumerState<MyWriterApp> createState() => _MyWriterAppState();
+}
+
+class _MyWriterAppState extends ConsumerState<MyWriterApp> {
+  @override
+  void initState() {
+    super.initState();
+    // 启动检查更新：与原 lazy:false 的 ChangeNotifierProvider 创建时机一致，
+    // 首帧挂载即触发一次，内部自己等首帧结束再发请求
+    ref.read(updateProvider.notifier).checkOnStartup();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,12 +83,6 @@ class MyWriterApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => BookshelfProvider()),
         // 注册码字统计 Provider，管理统计数据与筛选状态
         ChangeNotifierProvider(create: (_) => WritingStatsProvider()),
-        // 注册更新状态 Provider，应用启动后按设置检查一次更新，
-        // 供侧边栏、底部导航与关于页展示「有更新」提示
-        ChangeNotifierProvider(
-          lazy: false,
-          create: (_) => UpdateProvider()..checkOnStartup(),
-        ),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) {
