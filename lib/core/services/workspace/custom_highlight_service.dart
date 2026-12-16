@@ -12,13 +12,14 @@ const String kCustomHighlightFileName = 'custom_highlights.json';
 ///
 /// 负责单本书自定义高亮配置的加载、保存与运行时增删改查。
 /// 配置以 JSON 文件形式持久化到书籍根目录（与 chapters、settings 同级），
-/// 通过 [ChangeNotifier] 通知编辑器在配置变化时重建高亮渲染。
+/// 通过工作区控制器挂载的 onChanged 回调通知状态变化，
+/// 由 Riverpod 转发给编辑器在配置变化时重建高亮渲染。
 ///
 /// 配置结构为「分组」：每组一种颜色、一本独立词库。
 /// [items] 暴露的是全部词条展开后的结果，渲染层沿用旧的扁平遍历即可。
 ///
 /// 生命周期由 [WorkspaceProvider] 管理：每本书的工作台持有一个独立实例。
-class CustomHighlightService extends ChangeNotifier {
+class CustomHighlightService {
   /// 当前配置（初始为空配置，加载完成后更新）
   CustomHighlightConfig _config = CustomHighlightConfig.empty;
 
@@ -34,7 +35,7 @@ class CustomHighlightService extends ChangeNotifier {
 
   /// 配置修订号
   ///
-  /// 任何一次 [notifyListeners]（启用开关、增删改分组、替换词库）都会自增，
+  /// 任何一次变更通知（启用开关、增删改分组、替换词库）都会自增，
   /// 渲染层据此判断高亮配置是否需要重新解析，无需每次遍历全部词条。
   int _revision = 0;
 
@@ -67,15 +68,25 @@ class CustomHighlightService extends ChangeNotifier {
   /// 全部词条数量（用于面板展示）
   int get wordCount => _itemsCache?.length ?? _config.items.length;
 
+  /// 配置变更回调
+  ///
+  /// 服务实例由工作区持有，通知统一交给工作区控制器挂载后转发进 Riverpod，
+  /// 服务本身不再维护监听者集合，避免两套通知机制并存。
+  VoidCallback? onChanged;
+
   /// 配置变更通知
   ///
   /// 统一在此处递增修订号并清空展开缓存，避免新增写入口时漏掉失效逻辑。
-  @override
-  void notifyListeners() {
+  void _notifyChanged() {
     _revision++;
     _itemsCache = null;
     _groupsCache = null;
-    super.notifyListeners();
+    onChanged?.call();
+  }
+
+  /// 释放服务：摘除外部回调，避免工作区销毁后仍被回调唤醒
+  void dispose() {
+    onChanged = null;
   }
 
   /// 从指定书籍根目录加载配置
@@ -158,7 +169,7 @@ class CustomHighlightService extends ChangeNotifier {
       _config = previous;
     }
     _lastSaveSucceeded = saved;
-    notifyListeners();
+    _notifyChanged();
     return saved;
   }
 

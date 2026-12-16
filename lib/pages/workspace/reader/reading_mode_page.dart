@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:quick_write/core/providers/riverpod/custom_highlight_controller.dart';
 import 'package:quick_write/core/utils/keyword_multi_matcher.dart';
 import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/core/models/custom_highlight.dart';
@@ -73,7 +75,7 @@ Future<void> showReadingMode(
 /// 交互：点击屏幕左右三分之一区域或按键翻页（无动画直接换页），
 /// 点击中间区域显隐顶部栏；读完一章最后一页后继续翻页即进入下一章，
 /// 已是最后一章时不再翻页。
-class ReadingModePage extends StatefulWidget {
+class ReadingModePage extends ConsumerStatefulWidget {
   const ReadingModePage({
     super.key,
     required this.bookTitle,
@@ -102,10 +104,10 @@ class ReadingModePage extends StatefulWidget {
   final OutlineKeywordService? outlineKeywordService;
 
   @override
-  State<ReadingModePage> createState() => _ReadingModePageState();
+  ConsumerState<ReadingModePage> createState() => _ReadingModePageState();
 }
 
-class _ReadingModePageState extends State<ReadingModePage>
+class _ReadingModePageState extends ConsumerState<ReadingModePage>
     with WidgetsBindingObserver {
   /// 正文左右留白
   static const double _horizontalPadding = 20;
@@ -203,6 +205,9 @@ class _ReadingModePageState extends State<ReadingModePage>
   /// 段落浮动栏是否可见
   bool _selectionBarVisible = false;
 
+  /// 自定义高亮配置变更订阅（配置变化后重新解析高亮并重新分页）
+  ProviderSubscription<int>? _customHighlightSubscription;
+
   @override
   void initState() {
     super.initState();
@@ -212,8 +217,16 @@ class _ReadingModePageState extends State<ReadingModePage>
     // 需要立即按新索引重新解析高亮并重新分页，不能等下一次进入阅读模式
     widget.outlineKeywordService?.addListener(_onKeywordIndexChanged);
     // 自定义高亮词库变化（启用开关、增删改词条、改色）同样要重新解析高亮，
-    // 否则停留在阅读页时改完配置回来看到的仍是旧高亮
-    widget.customHighlightService?.addListener(_onKeywordIndexChanged);
+    // 否则停留在阅读页时改完配置回来看到的仍是旧高亮；配置变更经 Riverpod 通知。
+    // 未注入服务的入口（如作品页只读预览）不订阅，避免空转拉取工作区状态
+    if (widget.customHighlightService != null) {
+      _customHighlightSubscription = ref.listenManual(
+        customHighlightProvider.select(
+          (CustomHighlightState snapshot) => snapshot.revision,
+        ),
+        (int? previous, int next) => _onKeywordIndexChanged(),
+      );
+    }
     // 退到后台时停止朗读，回到前台由用户自行继续
     WidgetsBinding.instance.addObserver(this);
     // 语速与单章循环是本地持久化偏好，读到后刷新一次按钮状态
@@ -238,8 +251,16 @@ class _ReadingModePageState extends State<ReadingModePage>
       oldWidget.customHighlightService,
       widget.customHighlightService,
     )) {
-      oldWidget.customHighlightService?.removeListener(_onKeywordIndexChanged);
-      widget.customHighlightService?.addListener(_onKeywordIndexChanged);
+      _customHighlightSubscription?.close();
+      _customHighlightSubscription = null;
+      if (widget.customHighlightService != null) {
+        _customHighlightSubscription = ref.listenManual(
+          customHighlightProvider.select(
+            (CustomHighlightState snapshot) => snapshot.revision,
+          ),
+          (int? previous, int next) => _onKeywordIndexChanged(),
+        );
+      }
     }
   }
 
@@ -253,7 +274,8 @@ class _ReadingModePageState extends State<ReadingModePage>
   void dispose() {
     _rootFocusNode.dispose();
     widget.outlineKeywordService?.removeListener(_onKeywordIndexChanged);
-    widget.customHighlightService?.removeListener(_onKeywordIndexChanged);
+    _customHighlightSubscription?.close();
+    _customHighlightSubscription = null;
     WidgetsBinding.instance.removeObserver(this);
     _tts.dispose();
     _pageController.dispose();

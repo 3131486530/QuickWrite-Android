@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
+import 'package:quick_write/core/providers/riverpod/custom_highlight_controller.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/models/outline_keyword.dart';
 import 'package:quick_write/core/providers/window_provider.dart';
@@ -189,8 +190,11 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
   /// 长按弹出系统风格的选择工具栏。
   late final SelectionToolbarController _toolbarController;
 
-  /// 自定义高亮服务引用（用于监听配置变化触发重绘）
+  /// 自定义高亮服务引用（用于读取词条渲染高亮）
   CustomHighlightService? _customHighlightService;
+
+  /// 自定义高亮配置变更订阅（配置变化后重绘正文高亮）
+  ProviderSubscription<int>? _customHighlightSubscription;
 
   /// 大纲关键词服务引用（用于监听索引变化触发重绘）
   OutlineKeywordService? _outlineKeywordService;
@@ -464,13 +468,19 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // 监听自定义高亮配置变化（service 随书籍工作台绑定，切换书籍时需重新绑定）
+    // 监听自定义高亮配置变化（配置变更经 Riverpod 通知，service 随书籍工作台
+    // 绑定，切换书籍后重新订阅新的高亮快照）
     final CustomHighlightService newService = ref.read(workspaceStateProvider).instance
         .customHighlightService;
     if (!identical(newService, _customHighlightService)) {
-      _customHighlightService?.removeListener(_onSettingsChanged);
       _customHighlightService = newService;
-      _customHighlightService!.addListener(_onSettingsChanged);
+      _customHighlightSubscription?.close();
+      _customHighlightSubscription = ref.listenManual(
+        customHighlightProvider.select(
+          (CustomHighlightState snapshot) => snapshot.revision,
+        ),
+        (int? previous, int next) => _onSettingsChanged(),
+      );
     }
 
     // 监听大纲关键词索引变化（关键词增删改后立即刷新正文高亮）
@@ -502,7 +512,8 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
     EditorFocusKeep.untrack(_focusNode);
     EditorFocusKeep.untrackTitleInput(_titleFocusNode);
     _titleFocusNode.dispose();
-    _customHighlightService?.removeListener(_onSettingsChanged);
+    _customHighlightSubscription?.close();
+    _customHighlightSubscription = null;
     _outlineKeywordService?.removeListener(_onSettingsChanged);
     _scrollController.dispose();
     _codeScrollController.dispose();

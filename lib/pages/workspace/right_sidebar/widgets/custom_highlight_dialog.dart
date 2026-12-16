@@ -1,4 +1,6 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:quick_write/core/providers/riverpod/custom_highlight_controller.dart';
 import 'package:quick_write/core/models/custom_highlight.dart';
 import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
 import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
@@ -130,32 +132,42 @@ Widget _helpExample(BuildContext context, String pattern, String description) {
 ///
 /// 顶部为总开关，中部为分组列表，每组对应「一种颜色 + 一本词库」；
 /// 点击分组进入编辑，配置实时写入书籍根目录的 JSON 文件。
-class _CustomHighlightDialogContent extends StatefulWidget {
+class _CustomHighlightDialogContent extends ConsumerStatefulWidget {
   /// 当前书籍的自定义高亮服务
   final CustomHighlightService service;
 
   const _CustomHighlightDialogContent({required this.service});
 
   @override
-  State<_CustomHighlightDialogContent> createState() =>
+  ConsumerState<_CustomHighlightDialogContent> createState() =>
       _CustomHighlightDialogContentState();
 }
 
 class _CustomHighlightDialogContentState
-    extends State<_CustomHighlightDialogContent> {
+    extends ConsumerState<_CustomHighlightDialogContent> {
   /// 上次使用的分组颜色（新建分组默认沿用）
   String _lastColorHex = CustomHighlightGroup.defaultColorHex;
+
+  /// 高亮配置变更订阅（配置变化时刷新分组列表）
+  ProviderSubscription<int>? _customHighlightSubscription;
 
   @override
   void initState() {
     super.initState();
     _lastColorHex = MiscCacheService.instance.getCustomHighlightLastColorHex();
-    widget.service.addListener(_onServiceChanged);
+    // 配置变更经 Riverpod 通知，弹窗打开期间同样实时跟随
+    _customHighlightSubscription = ref.listenManual(
+      customHighlightProvider.select(
+        (CustomHighlightState snapshot) => snapshot.revision,
+      ),
+      (int? previous, int next) => _onServiceChanged(),
+    );
   }
 
   @override
   void dispose() {
-    widget.service.removeListener(_onServiceChanged);
+    _customHighlightSubscription?.close();
+    _customHighlightSubscription = null;
     super.dispose();
   }
 
