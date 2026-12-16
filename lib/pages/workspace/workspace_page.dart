@@ -131,7 +131,9 @@ class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> with Widge
   void initState() {
     super.initState();
     // 进入工作区即创建本次工作区实例（等价迁移前页面级 ChangeNotifierProvider）
-    _workspaceController = ref.read(workspaceStateProvider.notifier)..attach();
+    final WorkspaceController? controller = ref.read(workspaceStateProvider.notifier);
+    _workspaceController = controller;
+    controller?.attach();
     // 监听窗口度量变化，仅用于跟踪软键盘的显示状态
     WidgetsBinding.instance.addObserver(this);
     // 底部信息栏的显示开关变化需要即时应用于布局

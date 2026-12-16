@@ -9,7 +9,7 @@ import 'package:quick_write/core/utils/typography_extension.dart';
 ///
 /// 展示库里都有哪些作品、一共多少句对、检索命中率是多少，
 /// 并支持导入新的库文件。日文自动翻译默认走这里，库中没有的句子才退回离线词典。
-class TranslationMemoryPage extends StatefulWidget {
+class TranslationMemoryPage extends ConsumerStatefulWidget {
   const TranslationMemoryPage({super.key});
 
   @override

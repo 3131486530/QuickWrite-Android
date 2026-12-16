@@ -386,7 +386,7 @@ Future<void> handleMobileToolAction(
   BuildContext context,
   MobileToolAction action,
 ) async {
-  final provider = ref.read(workspaceStateProvider).instance;
+  final provider = ProviderScope.containerOf(context, listen: false).read(workspaceStateProvider).instance;
 
   switch (action) {
     case MobileToolAction.findReplace:

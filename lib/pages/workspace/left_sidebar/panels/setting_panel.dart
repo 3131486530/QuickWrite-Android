@@ -238,10 +238,10 @@ class _SettingPanelState extends ConsumerState<SettingPanel>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final provider = ref.watch(workspaceStateProvider);
+    final provider = ref.watch(workspaceStateProvider).workspace;
 
     // 检测书籍切换，重新加载展开状态
-    final bookUuid = provider.currentBook?.uuid;
+    final bookUuid = provider?.currentBook?.uuid;
     if (bookUuid != _currentBookUuid) {
       _currentBookUuid = bookUuid;
       if (bookUuid != null) {
@@ -260,7 +260,7 @@ class _SettingPanelState extends ConsumerState<SettingPanel>
     }
 
     // 检测标签页切换，自动定位到对应设定项
-    final tab = provider.currentTab;
+    final tab = provider?.currentTab;
     if (tab?.id != _currentTabId) {
       _currentTabId = tab?.id;
       // 延迟一帧确保滚动控制器就绪
@@ -368,7 +368,7 @@ class _SettingPanelState extends ConsumerState<SettingPanel>
         SliverSortableList(
           rowKeys: rows.map((row) => row.key).toList(),
           itemExtentBuilder: (index, _) => rows[index].extent,
-          itemBuilder: (context, index) => _buildContentsRow(context, rows, index, workspaceProvider),
+          itemBuilder: (context, index) => _buildContentsRow(context, rows, index, workspaceProvider.instance),
           onReorderStart: handleContentsReorderStart,
           onReorder: handleContentsReorder,
           onReorderCompleted: handleContentsReorderCompleted,
@@ -379,7 +379,7 @@ class _SettingPanelState extends ConsumerState<SettingPanel>
     );
 
     return _wrapWithSelectionListener(
-      _wrapWithStickyHeader(context, listView, workspaceProvider),
+      _wrapWithStickyHeader(context, listView, workspaceProvider.instance),
     );
   }
 

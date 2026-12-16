@@ -33,7 +33,7 @@ class _HelpStep {
 ///
 /// 面向使用者的自助说明页：顶部搜索框可按关键词过滤条目，向下依次为
 /// 快速上手、功能指南、常见问题与问题反馈入口。
-class HelpPage extends StatefulWidget {
+class HelpPage extends ConsumerStatefulWidget {
   const HelpPage({super.key, this.embedded = true});
 
   /// 是否作为首页的内嵌页面展示

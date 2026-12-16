@@ -97,7 +97,7 @@ class AboutPage extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 32, 24, 48),
       children: [
-        _buildHero(context),
+        _buildHero(context, ref),
         const SizedBox(height: 40),
 
         _buildSection(context, '版本与更新', _buildVersion(context, ref)),
@@ -119,7 +119,7 @@ class AboutPage extends ConsumerWidget {
   // =========================================================
 
   /// 应用标识区：隐藏装饰插图，内容整体居中
-  Widget _buildHero(BuildContext context) {
+  Widget _buildHero(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Container(
@@ -157,14 +157,14 @@ class AboutPage extends ConsumerWidget {
             child: _buildHeroInfo(context, ref),
           ),
           // 移动端：面板左上角提供返回入口，返回进入关于页面前的上一级页面
-          Positioned(top: 12, left: 12, child: _buildBackButton(context)),
+          Positioned(top: 12, left: 12, child: _buildBackButton(context, ref)),
         ],
       ),
     );
   }
 
   /// 移动端返回按钮：返回进入关于页面前的上一级页面
-  Widget _buildBackButton(BuildContext context) {
+  Widget _buildBackButton(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return IconButton(

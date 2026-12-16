@@ -18,7 +18,7 @@ import 'package:quick_write/pages/home/tools/tools_page.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
 /// 主页面
-class HomePage extends StatefulWidget {
+class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
   @override

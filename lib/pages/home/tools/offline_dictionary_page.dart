@@ -10,7 +10,7 @@ import 'package:quick_write/pages/home/tools/offline_dictionary_editor_page.dart
 /// 词典本体只是一份本地词表，不联网、不占内存大对象：
 /// 打开开关后，カクヨム 的日文正文在进入阅读模式前按词表替换为中文，
 /// 词表本身可在编辑页里整批改写，格式为每行「日文 分隔符 中文」。
-class OfflineDictionaryPage extends StatefulWidget {
+class OfflineDictionaryPage extends ConsumerStatefulWidget {
   const OfflineDictionaryPage({super.key});
 
   @override

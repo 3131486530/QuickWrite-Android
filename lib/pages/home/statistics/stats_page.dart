@@ -14,7 +14,7 @@ import 'widgets/widgets.dart';
 ///
 /// 展示码字日历、今日数据、创作字数/时长折线图、数据总览。
 /// 顶部提供书籍筛选（全部或指定书籍），所有区块联动该筛选。
-class StatsPage extends StatefulWidget {
+class StatsPage extends ConsumerStatefulWidget {
   const StatsPage({super.key});
 
   @override

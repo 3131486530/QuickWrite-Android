@@ -19,7 +19,7 @@ import 'widgets/widgets.dart';
 /// 回收站页面
 ///
 /// 提供书籍回收站和章节回收站两个视图，通过顶部 Tab 切换
-class RecycleBinPage extends StatefulWidget {
+class RecycleBinPage extends ConsumerStatefulWidget {
   const RecycleBinPage({super.key});
 
   @override

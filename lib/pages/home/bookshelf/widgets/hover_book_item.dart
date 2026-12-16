@@ -367,7 +367,7 @@ List<ContextMenuItem> buildSingleBookMenuItems(
         currentGroupId: book.groupId,
         enabled: true,
         onSelect: (groupUuid, groupLabel) {
-          ref.read(bookshelfProvider.notifier).moveBooksToGroup(
+          ProviderScope.containerOf(context, listen: false).read(bookshelfProvider.notifier).moveBooksToGroup(
             [book.uuid],
             groupUuid,
           );
@@ -406,7 +406,7 @@ List<ContextMenuItem> buildMoveToGroupMenuItems(
   required void Function(String groupUuid, String groupLabel) onSelect,
 }) {
   // 获取分组列表
-  final groups = ref.read(bookshelfProvider.notifier).groups;
+  final groups = ProviderScope.containerOf(context, listen: false).read(bookshelfProvider.notifier).groups;
   final items = <ContextMenuItem>[];
 
   // "书架"选项 - 如果书籍当前就在书架，则禁用此选项
@@ -445,7 +445,7 @@ void showDeleteBookConfirmDialog(BuildContext context, BookModel book) {
     confirmText: '删除',
     cancelText: '取消',
     onConfirm: () {
-      ref.read(bookshelfProvider.notifier).deleteBook(book);
+      ProviderScope.containerOf(context, listen: false).read(bookshelfProvider.notifier).deleteBook(book);
       // 显示删除成功提示
       SnackBarService.show(context, '作品已移入回收站');
     },

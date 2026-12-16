@@ -14,7 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///
 /// 顶部关键词搜索，下方展示搜索结果；关键词为空时展示站点周榜。
 /// 列表滚动到接近底部时自动加载下一页，支持下拉刷新。
-class KakuyomuPage extends StatefulWidget {
+class KakuyomuPage extends ConsumerStatefulWidget {
   const KakuyomuPage({super.key, this.initialKeyword = ''});
 
   /// 从详情页点标签回跳时带过来的关键词，优先于上次搜索的记忆
