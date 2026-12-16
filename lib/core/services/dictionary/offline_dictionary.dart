@@ -18900,7 +18900,11 @@ SF	科幻	n
         dat.clear();
         datRole.clear();
       }
-      if (subj.isNotEmpty) {
+      final bool existNeg =
+          predTarget.contains('没') || predTarget.contains('不');
+      if (subj.isNotEmpty && existNeg) {
+        body = '没有';
+      } else if (subj.isNotEmpty) {
         body = '有';
         obj.insert(0, subj.join());
         subj.clear();
@@ -20078,6 +20082,59 @@ SF	科幻	n
               k++;
             }
             final String gapRun = String.fromCharCodes(runes.sublist(i, k));
+            // v49：串尾是否定尾（こない／わからない 的 ない）时先剥出来单独成词。
+            // 整串落成 unk 会被渲染层跳过，句子的否定直接消失
+            // （何も持ってこない → 「什么都拿」）。
+            final bool teFormBefore =
+                out.isNotEmpty &&
+                out.last.kind == _tokWord &&
+                out.last.predicate &&
+                (out.last.eaten.contains('て') || out.last.eaten.contains('で'));
+            bool splitNeg = false;
+            if (teFormBefore)
+              for (final String negTail in const <String>[
+                'なかった',
+                'なかっ',
+                'なくて',
+                'ません',
+                'ない',
+              ]) {
+                if (gapRun.length > negTail.length &&
+                    gapRun.endsWith(negTail)) {
+                  out.add(
+                    _Tok.word(
+                      gapRun.substring(0, gapRun.length - negTail.length),
+                      '',
+                      '',
+                      false,
+                      'unk',
+                    ),
+                  );
+                  final String negZh = (negTail == 'なかっ' || negTail == 'なくて')
+                      ? '没'
+                      : '不';
+                  // 紧跟在谓词后面时并进该谓词的活用尾，交给 _semPreOf 生成
+                  // 「不＋动词」的前置否定；单独落词会变成句末孤立的「不」。
+                  if (out.isNotEmpty &&
+                      out.last.kind == _tokWord &&
+                      out.last.predicate) {
+                    final _Tok pv = out.last;
+                    out[out.length - 1] = _Tok.word(
+                      pv.source,
+                      pv.target,
+                      pv.eaten + negTail,
+                      true,
+                      pv.pos,
+                    );
+                  } else {
+                    out.add(_Tok.word(negTail, negZh, '', true, 'a'));
+                  }
+                  i += gapRun.length;
+                  splitNeg = true;
+                  break;
+                }
+              }
+            if (splitNeg) continue;
             out.add(_Tok.word(gapRun, '', '', false, 'unk'));
             i = k;
             continue;
@@ -20128,7 +20185,7 @@ SF	科幻	n
       // 判定基准是「刚命中的这个词」本身：縁ふち / 柚子ゆず / 古角ふるつ
       // 的注音紧跟在本词后面。用上一个 token 判定会错位一格，前面是标点或
       // 助词时整条注音都跳不过去，读音原样落成残留假名。
-      j = _skipRuby(runes, j, src);
+      j = _skipRuby(runes, j, src, eaten);
       if (!entry.predicate && _partKinds.containsKey(src)) {
         out.add(_Tok.part(src));
       } else {
@@ -20170,6 +20227,119 @@ SF	科幻	n
         }
       }
       merged.add(a);
+    }
+    // v49：动词连用形后面紧跟词表里的名词「ない」，实际是活用尾的否定
+    // （持ってこない／言わない）。作为独立名词会落成句末孤立的「不」
+    // （「什么都拿不」），并进前面谓词的活用尾才能生成前置否定。
+    for (int m = 1; m < merged.length; m++) {
+      final _Tok t = merged[m];
+      if (t.kind != _tokWord || t.source != 'ない' || t.pos != 'n') continue;
+      // 中间可能夹着无译名残渣（持ってこない 的 こ），跳过它们再找谓词。
+      int p0 = m - 1;
+      while (p0 >= 0 &&
+          merged[p0].kind == _tokWord &&
+          merged[p0].target.replaceAll('~', '').trim().isEmpty &&
+          !merged[p0].predicate) {
+        p0--;
+      }
+      if (p0 < 0 || merged[p0].kind != _tokWord || !merged[p0].predicate) {
+        continue;
+      }
+      // 只收窄到て形补助（持ってこない／出てこない）。形容词与普通动词后的
+      // ない 由活用语尾层处理，在这里合并会把「いたくない」「かまない」
+      // 读成「在不」「吗不」。
+      if (!merged[p0].eaten.contains('て') && !merged[p0].eaten.contains('で')) {
+        continue;
+      }
+      bool tailOnly = true;
+      for (int q = m + 1; q < merged.length; q++) {
+        final _Tok u = merged[q];
+        if (u.kind == _tokChar) {
+          if (_breakChars.contains(u.text)) break;
+          continue;
+        }
+        if (u.kind == _tokPart) continue;
+        tailOnly = false;
+        break;
+      }
+      if (!tailOnly) continue;
+      final _Tok pv = merged[p0];
+      merged[p0] = _Tok.word(
+        pv.source,
+        pv.target,
+        '${pv.eaten}ない',
+        true,
+        pv.pos,
+      );
+      merged.removeRange(p0 + 1, m + 1);
+      m = p0;
+    }
+    // v49：句末独立的「ない」在无谓语的子句里是形容词谓语「没有」
+    // （何もない／お金がない）。按名词「不」处理只剩「什么都不」。
+    for (int m = 0; m < merged.length; m++) {
+      final _Tok t = merged[m];
+      if (t.kind != _tokWord || t.pos != 'n' || t.source != 'ない') continue;
+      if (t.target != '不') continue;
+      bool endOk = true;
+      for (int q = m + 1; q < merged.length; q++) {
+        final _Tok u = merged[q];
+        if (u.kind == _tokChar) {
+          if (_breakChars.contains(u.text)) break;
+          continue;
+        }
+        if (u.kind == _tokPart) continue;
+        endOk = false;
+        break;
+      }
+      if (!endOk) continue;
+      bool hasPred = false;
+      for (int q = m - 1; q >= 0; q--) {
+        final _Tok u = merged[q];
+        if (u.kind == _tokChar && _breakChars.contains(u.text)) break;
+        if (u.kind == _tokWord && u.predicate) {
+          hasPred = true;
+          break;
+        }
+      }
+      if (hasPred) continue;
+      // 只认名词短语＋ない 的存在否定（何もない／足跡がひとつもない／ここにはない），
+      // 形容词或动词活用被吃掉后的残余（悪くはない／かからない／すぎない）
+      // 换成「没有」会把语义读反。
+      bool nounCtx = false;
+      if (m > 0) {
+        final _Tok p1 = merged[m - 1];
+        final bool p1Noun =
+            p1.kind == _tokWord &&
+            p1.target.isNotEmpty &&
+            ((p1.pos.startsWith('n') && !p1.pos.startsWith('na')) ||
+                p1.pos == 'pn') &&
+            !const <String>[
+              'すぎ',
+              'こう',
+              'そう',
+              'ああ',
+              'どう',
+              'あまり',
+            ].contains(p1.source);
+        final bool p1Part =
+            p1.kind == _tokPart &&
+            (p1.source == 'が' ||
+                p1.source == 'は' ||
+                p1.source == 'も' ||
+                p1.source == 'に');
+        if (p1Noun) {
+          nounCtx = true;
+        } else if (p1Part && m > 1) {
+          final _Tok p2 = merged[m - 2];
+          nounCtx =
+              p2.kind == _tokWord &&
+              p2.target.isNotEmpty &&
+              ((p2.pos.startsWith('n') && !p2.pos.startsWith('na')) ||
+                  p2.pos == 'pn');
+        }
+      }
+      if (!nounCtx) continue;
+      merged[m] = _Tok.word('ない', '没有', '', true, 'v5');
     }
     return merged;
   }
@@ -20246,7 +20416,7 @@ SF	科幻	n
   /// 跳过紧跟汉字词的注音假名串，返回跳过后的位置。
   /// 只在「假名串以助词为界之前的部分都查不到词条」时才认定为注音，
   /// 正常语法的活用尾（て/た/ます/ない 等）都以助词开头，不会被误吞。
-  int _skipRuby(List<int> runes, int start, String prevSrc) {
+  int _skipRuby(List<int> runes, int start, String prevSrc, [String ev = '']) {
     final int len = runes.length;
     if (start >= len) return start;
     if (runes[start] < 0x3041 || runes[start] > 0x309f) return start;
@@ -20263,6 +20433,21 @@ SF	科幻	n
     if (selfHit != null &&
         selfHit.target.replaceAll('~', '').trim().isNotEmpty) {
       return start;
+    }
+    // v49：串尾是否定/推量尾时不是读音（持ってこない 的 こない）。按注音
+    // 整串跳掉会让动词否定与补助动词一起消失（「什么都拿」）。
+    for (final String negTail in const <String>[
+      'なかった',
+      'なかっ',
+      'なくて',
+      'ません',
+      'ない',
+    ]) {
+      // 只有接在て形/で形活用尾后面的否定串才可能是正文（持ってこない 的 こない）；
+      // 形容词与普通动词后的读音（いたくない／かまない）仍按注音跳过。
+      if ((ev.contains('て') || ev.contains('で')) && run.endsWith(negTail)) {
+        return start;
+      }
     }
     int stop = run.length;
     for (int t = 0; t < run.length; t++) {
