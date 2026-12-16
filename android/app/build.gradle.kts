@@ -114,6 +114,8 @@ android {
         }
     }
 
+    sourceSets.getByName("main").assets.filter.exclude("**/NOTICES.Z")
+
 }
 
 // Kotlin 编译目标与 Java 保持一致（AGP 9 内置 Kotlin，编译选项由 kotlin.compilerOptions 提供）
