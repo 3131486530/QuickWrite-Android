@@ -11,7 +11,7 @@ import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
-import 'package:quick_write/core/providers/recycle_bin_provider.dart';
+import 'package:quick_write/core/providers/riverpod/recycle_bin_controller.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
@@ -63,7 +63,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
   /// 刷新回收站数据
   Future<void> _refreshData() async {
     if (!mounted) return;
-    await context.read<RecycleBinProvider>().refresh();
+    await ref.read(recycleBinProvider.notifier).refresh();
   }
 
   /// 获取当前 Tab 的选中数量
@@ -77,7 +77,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
 
   /// 全选当前视图的所有项
   void _selectAll() {
-    final provider = context.read<RecycleBinProvider>();
+    final provider = ref.read(recycleBinProvider.notifier);
     setState(() {
       if (_currentTab == 0) {
         _selectedBookUuids.clear();
@@ -109,7 +109,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
   void _pruneSelection() {
     // 批量操作 await 返回后页面可能已销毁，这里兜底避免 setState 抛异常
     if (!mounted) return;
-    final provider = context.read<RecycleBinProvider>();
+    final provider = ref.read(recycleBinProvider.notifier);
     setState(() {
       if (_currentTab == 0) {
         final existingUuids = provider.recycledBooks.map((b) => b.uuid).toSet();
@@ -148,9 +148,9 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
 
   /// 批量恢复书籍
   Future<void> _restoreSelectedBooks() async {
-    final recycleBinProvider = context.read<RecycleBinProvider>();
+    final recycleBinController = ref.read(recycleBinProvider.notifier);
     final bookshelfProvider = context.read<BookshelfProvider>();
-    final selectedBooks = recycleBinProvider.recycledBooks
+    final selectedBooks = recycleBinController.recycledBooks
         .where((b) => _selectedBookUuids.contains(b.uuid))
         .toList();
 
@@ -176,7 +176,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
               successCount++;
             }
           }
-          await recycleBinProvider.refresh();
+          await recycleBinController.refresh();
         } finally {
           dismissLoading();
         }
@@ -201,9 +201,9 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
 
   /// 批量恢复章节/设定项
   Future<void> _restoreSelectedItems() async {
-    final recycleBinProvider = context.read<RecycleBinProvider>();
+    final recycleBinController = ref.read(recycleBinProvider.notifier);
     final bookshelfProvider = context.read<BookshelfProvider>();
-    final selectedItems = recycleBinProvider.recycledItems
+    final selectedItems = recycleBinController.recycledItems
         .where((i) => _selectedItemUuids.contains(i.uuid))
         .toList();
 
@@ -268,9 +268,9 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
           for (final item in chapterItems) {
             if (!existingChaptersByBook.containsKey(item.bookUuid)) {
               existingChaptersByBook[item.bookUuid] =
-                  await recycleBinProvider.getBookChapters(item.bookUuid);
+                  await recycleBinController.getBookChapters(item.bookUuid);
               existingVolumesByBook[item.bookUuid] =
-                  await recycleBinProvider.getBookVolumes(item.bookUuid);
+                  await recycleBinController.getBookVolumes(item.bookUuid);
             }
           }
 
@@ -279,9 +279,9 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
           for (final item in settingItems) {
             if (!existingItemsByBook.containsKey(item.bookUuid)) {
               existingItemsByBook[item.bookUuid] =
-                  await recycleBinProvider.getBookSettingItems(item.bookUuid);
+                  await recycleBinController.getBookSettingItems(item.bookUuid);
               existingGroupsByBook[item.bookUuid] =
-                  await recycleBinProvider.getBookSettingGroups(item.bookUuid);
+                  await recycleBinController.getBookSettingGroups(item.bookUuid);
             }
           }
 
@@ -290,7 +290,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
 
           // 批量恢复章节
           if (chapterItems.isNotEmpty) {
-            final result = await recycleBinProvider.restoreChaptersFromRecycleBatch(
+            final result = await recycleBinController.restoreChaptersFromRecycleBatch(
               items: chapterItems,
               books: existingBooks,
               existingChaptersByBook: existingChaptersByBook,
@@ -302,7 +302,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
 
           // 批量恢复设定项
           if (settingItems.isNotEmpty) {
-            final result = await recycleBinProvider.restoreSettingItemsFromRecycleBatch(
+            final result = await recycleBinController.restoreSettingItemsFromRecycleBatch(
               items: settingItems,
               books: existingBooks,
               existingItemsByBook: existingItemsByBook,
@@ -312,7 +312,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
             failCount += result.fail;
           }
 
-          await recycleBinProvider.refreshItems();
+          await recycleBinController.refreshItems();
           // 只裁掉已恢复成功的项：失败的项仍在列表里，保留选中便于重试
           _pruneSelection();
           if (mounted) {
@@ -342,8 +342,8 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
 
   /// 批量彻底删除书籍
   Future<void> _deleteSelectedBooksPermanently() async {
-    final recycleBinProvider = context.read<RecycleBinProvider>();
-    final selectedBooks = recycleBinProvider.recycledBooks
+    final recycleBinController = ref.read(recycleBinProvider.notifier);
+    final selectedBooks = recycleBinController.recycledBooks
         .where((b) => _selectedBookUuids.contains(b.uuid))
         .toList();
 
@@ -358,7 +358,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
         final dismissLoading = showLoadingDialog(context: context, message: '正在删除，请稍候...');
         int deletedCount = 0;
         try {
-          deletedCount = await recycleBinProvider.deletePermanentlyBatch(selectedBooks);
+          deletedCount = await recycleBinController.deletePermanentlyBatch(selectedBooks);
         } finally {
           dismissLoading();
         }
@@ -369,7 +369,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
           // 全部失败时按磁盘实况说明原因，避免用户对「被占用」的文件反复重试
           String? blocker;
           if (selectedBooks.isNotEmpty) {
-            blocker = await recycleBinProvider.describeBookDeleteBlocker(
+            blocker = await recycleBinController.describeBookDeleteBlocker(
               recycledBook: selectedBooks.first,
             );
             if (!mounted) return;
@@ -390,8 +390,8 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
 
   /// 批量彻底删除章节/设定项
   Future<void> _deleteSelectedItemsPermanently() async {
-    final recycleBinProvider = context.read<RecycleBinProvider>();
-    final selectedItems = recycleBinProvider.recycledItems
+    final recycleBinController = ref.read(recycleBinProvider.notifier);
+    final selectedItems = recycleBinController.recycledItems
         .where((i) => _selectedItemUuids.contains(i.uuid))
         .toList();
 
@@ -409,7 +409,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
         );
         int deletedCount = 0;
         try {
-          deletedCount = await recycleBinProvider.deleteItemsPermanentlyBatch(
+          deletedCount = await recycleBinController.deleteItemsPermanentlyBatch(
             selectedItems,
           );
         } finally {
@@ -422,7 +422,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
           // 全部失败时按磁盘实况说明原因，避免用户对「被占用」的文件反复重试
           String? blocker;
           if (selectedItems.isNotEmpty) {
-            blocker = await recycleBinProvider.describeItemDeleteBlocker(
+            blocker = await recycleBinController.describeItemDeleteBlocker(
               item: selectedItems.first,
             );
             if (!mounted) return;
@@ -443,25 +443,25 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
 
   /// 清空回收站
   Future<void> _emptyRecycleBin() async {
-    final recycleBinProvider = context.read<RecycleBinProvider>();
+    final recycleBinController = ref.read(recycleBinProvider.notifier);
 
     if (_currentTab == 0) {
-      if (recycleBinProvider.isBooksEmpty) {
+      if (recycleBinController.isBooksEmpty) {
         SnackBarService.show(context, '书籍回收站是空的');
         return;
       }
-      await _emptyBooksRecycleBin(recycleBinProvider);
+      await _emptyBooksRecycleBin(recycleBinController);
     } else {
-      if (recycleBinProvider.isItemsEmpty) {
+      if (recycleBinController.isItemsEmpty) {
         SnackBarService.show(context, '章节回收站是空的');
         return;
       }
-      await _emptyItemsRecycleBin(recycleBinProvider);
+      await _emptyItemsRecycleBin(recycleBinController);
     }
   }
 
   /// 清空书籍回收站
-  Future<void> _emptyBooksRecycleBin(RecycleBinProvider provider) async {
+  Future<void> _emptyBooksRecycleBin(RecycleBinController provider) async {
     final count = provider.recycledBooksCount;
     showConfirmDialog(
       context: context,
@@ -505,7 +505,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
   }
 
   /// 清空章节回收站
-  Future<void> _emptyItemsRecycleBin(RecycleBinProvider provider) async {
+  Future<void> _emptyItemsRecycleBin(RecycleBinController provider) async {
     final count = provider.recycledItemsCount;
     showConfirmDialog(
       context: context,
@@ -556,9 +556,9 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
 
   /// 恢复单个书籍
   Future<void> _restoreSingleBook(String uuid) async {
-    final recycleBinProvider = context.read<RecycleBinProvider>();
+    final recycleBinController = ref.read(recycleBinProvider.notifier);
     final bookshelfProvider = context.read<BookshelfProvider>();
-    final book = recycleBinProvider.getRecycledBookByUuid(uuid);
+    final book = recycleBinController.getRecycledBookByUuid(uuid);
     if (book == null) return;
 
     showConfirmDialog(
@@ -575,7 +575,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
           // 回收站文件夹缺失或写入失败时保持回收项不变，明确告知便于用户重试
           if (!mounted) return;
           // 回收站书籍文件夹丢失属于不可恢复，不能笼统提示「稍后重试」
-          final blocker = await recycleBinProvider.describeBookRestoreBlocker(
+          final blocker = await recycleBinController.describeBookRestoreBlocker(
             recycledBook: book,
           );
           if (!mounted) return;
@@ -585,7 +585,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
           );
           return;
         }
-        await recycleBinProvider.refresh();
+        await recycleBinController.refresh();
         // 等待期间用户可能已离开回收站页面，销毁后再 setState 会抛异常
         if (!mounted) return;
         // 从选中集合中移除已恢复的项目，同步全选复选框和选中计数
@@ -599,8 +599,8 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
 
   /// 彻底删除单个书籍
   Future<void> _deleteSingleBookPermanently(String uuid) async {
-    final recycleBinProvider = context.read<RecycleBinProvider>();
-    final book = recycleBinProvider.getRecycledBookByUuid(uuid);
+    final recycleBinController = ref.read(recycleBinProvider.notifier);
+    final book = recycleBinController.getRecycledBookByUuid(uuid);
     if (book == null) return;
 
     showConfirmDialog(
@@ -611,13 +611,13 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
       confirmText: '删除',
       cancelText: '取消',
       onConfirm: () async {
-        final success = await recycleBinProvider.deletePermanently(book);
+        final success = await recycleBinController.deletePermanently(book);
         // 等待期间页面可能已销毁，销毁后再 setState 会抛异常
         if (!mounted) return;
         if (!success) {
           // 失败要么卡在文件删除、要么卡在记录写入，按磁盘实况区分：
           // 笼统的「稍后重试」会让文件被占用的用户反复白试
-          final blocker = await recycleBinProvider.describeBookDeleteBlocker(
+          final blocker = await recycleBinController.describeBookDeleteBlocker(
             recycledBook: book,
           );
           if (!mounted) return;
@@ -638,9 +638,9 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
 
   /// 恢复单个章节/设定项
   Future<void> _restoreSingleItem(String uuid) async {
-    final recycleBinProvider = context.read<RecycleBinProvider>();
+    final recycleBinController = ref.read(recycleBinProvider.notifier);
     final bookshelfProvider = context.read<BookshelfProvider>();
-    final item = recycleBinProvider.getRecycledItemByUuid(uuid);
+    final item = recycleBinController.getRecycledItemByUuid(uuid);
     if (item == null) return;
 
     // 检查原书籍是否存在
@@ -662,9 +662,9 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
       onConfirm: () async {
         bool success = false;
         if (item.isChapter) {
-          final chapters = await recycleBinProvider.getBookChapters(item.bookUuid);
-          final volumes = await recycleBinProvider.getBookVolumes(item.bookUuid);
-          final restored = await recycleBinProvider.restoreChapterFromRecycle(
+          final chapters = await recycleBinController.getBookChapters(item.bookUuid);
+          final volumes = await recycleBinController.getBookVolumes(item.bookUuid);
+          final restored = await recycleBinController.restoreChapterFromRecycle(
             item: item,
             book: book,
             existingChapters: chapters,
@@ -672,9 +672,9 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
           );
           success = restored != null;
         } else {
-          final items = await recycleBinProvider.getBookSettingItems(item.bookUuid);
-          final groups = await recycleBinProvider.getBookSettingGroups(item.bookUuid);
-          final restored = await recycleBinProvider.restoreSettingItemFromRecycle(
+          final items = await recycleBinController.getBookSettingItems(item.bookUuid);
+          final groups = await recycleBinController.getBookSettingGroups(item.bookUuid);
+          final restored = await recycleBinController.restoreSettingItemFromRecycle(
             item: item,
             book: book,
             existingItems: items,
@@ -686,7 +686,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
           // 正文缺失或写入失败时回收项保持不变。
           // 正文已丢失属于不可恢复，必须直说，否则提示「稍后重试」会误导用户反复操作
           if (!mounted) return;
-          final blocker = await recycleBinProvider.describeRestoreBlocker(
+          final blocker = await recycleBinController.describeRestoreBlocker(
             item: item,
             book: book,
           );
@@ -710,8 +710,8 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
 
   /// 彻底删除单个章节/设定项
   Future<void> _deleteSingleItemPermanently(String uuid) async {
-    final recycleBinProvider = context.read<RecycleBinProvider>();
-    final item = recycleBinProvider.getRecycledItemByUuid(uuid);
+    final recycleBinController = ref.read(recycleBinProvider.notifier);
+    final item = recycleBinController.getRecycledItemByUuid(uuid);
     if (item == null) return;
 
     final typeText = item.isChapter ? '章节' : '设定';
@@ -723,7 +723,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
       confirmText: '删除',
       cancelText: '取消',
       onConfirm: () async {
-        final bool deleted = await recycleBinProvider.deleteItemPermanently(
+        final bool deleted = await recycleBinController.deleteItemPermanently(
           item,
         );
         // 等待期间页面可能已销毁，销毁后再 setState 会抛异常
@@ -731,7 +731,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
         if (!deleted) {
           // 正文已从回收站清掉但记录没删掉，与文件删不掉是两种不同处境，
           // 提示必须区分，否则用户无法判断该重试还是该结束进程
-          final blocker = await recycleBinProvider.describeItemDeleteBlocker(
+          final blocker = await recycleBinController.describeItemDeleteBlocker(
             item: item,
           );
           if (!mounted) return;
@@ -764,10 +764,12 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
     }
     _lastSelectedIndex = selectedIndex;
 
-    return Consumer<RecycleBinProvider>(
-      builder: (context, provider, child) {
+    return Consumer(
+      builder: (context, ref, child) {
+        // 状态来自 Riverpod，初始化完成后自动重建
+        final state = ref.watch(recycleBinProvider);
         // 如果还在初始化，显示加载中
-        if (!provider.isInitialized) {
+        if (!state.isInitialized) {
           return const Center(
             child: CircularProgressIndicator(),
           );
@@ -780,13 +782,13 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
             // 顶部：Tab 切换栏
             _buildTabBar(context),
             // 工具栏（仅在对应视图有数据时显示）
-            if ((_currentTab == 0 && !provider.isBooksEmpty) ||
-                (_currentTab == 1 && !provider.isItemsEmpty))
+            if ((_currentTab == 0 && !state.isBooksEmpty) ||
+                (_currentTab == 1 && !state.isItemsEmpty))
               RecycleBinToolbar(
                 selectedCount: _currentSelectedCount,
                 totalCount: _currentTab == 0
-                    ? provider.recycledBooksCount
-                    : provider.recycledItemsCount,
+                    ? state.recycledBooksCount
+                    : state.recycledItemsCount,
                 hasSelection: _hasSelection,
                 onSelectAll: _selectAll,
                 onDeselectAll: _deselectAll,
@@ -800,14 +802,14 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
             Expanded(
               child: _currentTab == 0
                   ? BookRecycleView(
-                      recycledBooks: provider.recycledBooks,
+                      recycledBooks: state.recycledBooks,
                       selectedUuids: _selectedBookUuids,
                       onToggleSelection: _toggleSelection,
                       onRestore: _restoreSingleBook,
                       onDelete: _deleteSingleBookPermanently,
                     )
                   : ItemRecycleView(
-                      recycledItems: provider.recycledItems,
+                      recycledItems: state.recycledItems,
                       existingBookUuids: context
                           .watch<BookshelfProvider>()
                           .books
@@ -861,7 +863,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
 
   /// 构建顶部 Tab 切换栏
   Widget _buildTabBar(BuildContext context) {
-    final provider = context.read<RecycleBinProvider>();
+    final provider = ref.read(recycleBinProvider.notifier);
     final labels = [
       '书籍回收站 (${provider.recycledBooksCount})',
       '章节回收站 (${provider.recycledItemsCount})',

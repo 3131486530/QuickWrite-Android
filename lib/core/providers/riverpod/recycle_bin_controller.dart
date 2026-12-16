@@ -1,5 +1,7 @@
 import 'dart:io';
-import 'package:material_ui/material_ui.dart';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/models/recycle_bin.dart';
 import 'package:quick_write/core/models/recycle_item.dart';
 import 'package:quick_write/core/models/book.dart';
@@ -28,43 +30,141 @@ import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 ///
 /// 书籍的移入与恢复均由 BookshelfProvider 负责（moveToRecycleBin / restoreFromRecycleBin），
 /// 二者需同时写 bookModels、调整 orderIndex 并触发云同步，故不在此处重复实现。
-class RecycleBinProvider extends ChangeNotifier {
-  List<RecycleBinModel> _allRecycledBooks = []; // 回收站中的书籍列表
-  List<RecycleItemModel> _allRecycledItems = []; // 回收站中的章节/设定项列表
-  bool _isInitialized = false;
-  bool get isInitialized => _isInitialized;
+
+/// 回收站不可变状态快照
+///
+/// 由 [RecycleBinController] 维护，所有字段不可变；列表按需在 getter 中排序，
+/// 避免排序结果污染持久层返回的原始顺序。
+@immutable
+class RecycleBinState {
+  const RecycleBinState({
+    this.books = const <RecycleBinModel>[],
+    this.items = const <RecycleItemModel>[],
+    this.isInitialized = false,
+    this.revision = 0,
+  });
+
+  /// 回收站中的书籍列表（原始顺序，未排序）
+  final List<RecycleBinModel> books;
+
+  /// 回收站中的章节/设定项列表（原始顺序，未排序）
+  final List<RecycleItemModel> items;
+
+  /// 是否已完成数据库初始化
+  final bool isInitialized;
+
+  /// 变更版本号：仅用于强制通知，不参与业务判断
+  final int revision;
 
   /// 获取回收站中的所有书籍（按删除时间降序排列）
   List<RecycleBinModel> get recycledBooks {
-    return _allRecycledBooks.toList()
-      ..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
+    return books.toList()..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
   }
 
   /// 获取回收站中的书籍数量
-  int get recycledBooksCount => _allRecycledBooks.length;
+  int get recycledBooksCount => books.length;
 
   /// 书籍回收站是否为空
-  bool get isBooksEmpty => _allRecycledBooks.isEmpty;
+  bool get isBooksEmpty => books.isEmpty;
 
   /// 获取回收站中的所有章节/设定项（按删除时间降序排列）
   List<RecycleItemModel> get recycledItems {
-    return _allRecycledItems.toList()
-      ..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
+    return items.toList()..sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
   }
 
   /// 获取回收站中的章节/设定项数量
-  int get recycledItemsCount => _allRecycledItems.length;
+  int get recycledItemsCount => items.length;
 
   /// 章节回收站是否为空
-  bool get isItemsEmpty => _allRecycledItems.isEmpty;
+  bool get isItemsEmpty => items.isEmpty;
 
   /// 回收站是否整体为空（书籍和章节都为空）
   bool get isEmpty => isBooksEmpty && isItemsEmpty;
 
-  // 构造函数中异步初始化数据库
-  RecycleBinProvider() {
-    _initDatabase();
+  RecycleBinState copyWith({
+    List<RecycleBinModel>? books,
+    List<RecycleItemModel>? items,
+    bool? isInitialized,
+    int? revision,
+  }) {
+    return RecycleBinState(
+      books: books ?? this.books,
+      items: items ?? this.items,
+      isInitialized: isInitialized ?? this.isInitialized,
+      revision: revision ?? this.revision,
+    );
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is RecycleBinState &&
+        listEquals(other.books, books) &&
+        listEquals(other.items, items) &&
+        other.isInitialized == isInitialized &&
+        other.revision == revision;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(books),
+    Object.hashAll(items),
+    isInitialized,
+    revision,
+  );
+}
+
+/// 回收站状态提供者
+final recycleBinProvider =
+    NotifierProvider<RecycleBinController, RecycleBinState>(
+      RecycleBinController.new,
+    );
+
+/// 回收站控制器
+///
+/// 迁移自原 RecycleBinProvider（ChangeNotifier）。状态迁移到 [RecycleBinState]，
+/// 书籍的移入与恢复仍由 Bookshelf 侧负责（moveToRecycleBin / restoreFromRecycleBin），
+/// 二者需同时写 bookModels、调整 orderIndex 并触发云同步，故不在此处重复实现。
+class RecycleBinController extends Notifier<RecycleBinState> {
+  @override
+  RecycleBinState build() {
+    // 保持原构造函数中"创建即异步初始化"的时机
+    Future<void>.microtask(_initDatabase);
+    return const RecycleBinState();
+  }
+
+  /// 状态变更计数自增，保证即使字段值未变化也能触发监听方重建
+  void _bump() => state = state.copyWith(revision: state.revision + 1);
+
+  void _setBooks(List<RecycleBinModel> books) =>
+      state = state.copyWith(books: books);
+
+  void _setItems(List<RecycleItemModel> items) =>
+      state = state.copyWith(items: items);
+
+  /// 获取回收站中的所有书籍（按删除时间降序排列）
+  List<RecycleBinModel> get recycledBooks => state.recycledBooks;
+
+  /// 获取回收站中的书籍数量
+  int get recycledBooksCount => state.recycledBooksCount;
+
+  /// 书籍回收站是否为空
+  bool get isBooksEmpty => state.isBooksEmpty;
+
+  /// 获取回收站中的所有章节/设定项（按删除时间降序排列）
+  List<RecycleItemModel> get recycledItems => state.recycledItems;
+
+  /// 获取回收站中的章节/设定项数量
+  int get recycledItemsCount => state.recycledItemsCount;
+
+  /// 章节回收站是否为空
+  bool get isItemsEmpty => state.isItemsEmpty;
+
+  /// 回收站是否整体为空（书籍和章节都为空）
+  bool get isEmpty => state.isEmpty;
+
+  /// 是否已完成初始化
+  bool get isInitialized => state.isInitialized;
 
   /// 加载数据
   Future<void> _initDatabase() async {
@@ -76,44 +176,44 @@ class RecycleBinProvider extends ChangeNotifier {
     await _loadRecycledBooks();
     await _loadRecycledItems();
 
-    _isInitialized = true;
-    notifyListeners();
+    state = state.copyWith(isInitialized: true);
+    _bump();
   }
 
   /// 从 drift 查出所有回收站书籍
   Future<void> _loadRecycledBooks() async {
-    _allRecycledBooks = await DriftStore.instance.allRecycleBins();
+    _setBooks(await DriftStore.instance.allRecycleBins());
   }
 
   /// 从 drift 查出所有回收项（章节/设定项）
   Future<void> _loadRecycledItems() async {
-    _allRecycledItems = await DriftStore.instance.allRecycleItems();
+    _setItems(await DriftStore.instance.allRecycleItems());
   }
 
   /// 刷新回收站数据（同时刷新书籍和章节回收站）
   Future<void> refresh() async {
     // 如果数据库还没初始化完成，等待初始化
-    if (!_isInitialized) {
+    if (!state.isInitialized) {
       await _initDatabase();
       return;
     }
     await _loadRecycledBooks();
     await _loadRecycledItems();
-    notifyListeners();
+    _bump();
   }
 
   /// 仅刷新章节回收站数据
   Future<void> refreshItems() async {
-    if (!_isInitialized) {
+    if (!state.isInitialized) {
       await _initDatabase();
       return;
     }
     await _loadRecycledItems();
-    notifyListeners();
+    _bump();
   }
 
   /// 彻底删除回收站中的书籍
-  /// 
+  ///
   /// [recycledBook] 要彻底删除的回收站记录
   /// 返回是否删除成功，失败时内存列表保持不变，便于重试
   Future<bool> deletePermanently(RecycleBinModel recycledBook) async {
@@ -121,8 +221,10 @@ class RecycleBinProvider extends ChangeNotifier {
     if (!deleted) return false;
 
     // 仅删除成功后才更新内存数据
-    _allRecycledBooks.removeWhere((b) => b.uuid == recycledBook.uuid);
-    notifyListeners();
+    _setBooks(
+      [...state.books]..removeWhere((b) => b.uuid == recycledBook.uuid),
+    );
+    _bump();
     return true;
   }
 
@@ -180,10 +282,12 @@ class RecycleBinProvider extends ChangeNotifier {
   }
 
   /// 批量彻底删除
-  /// 
+  ///
   /// [recycledBooks] 要删除的回收站记录列表
   /// 返回真正删除成功的数量，失败项保留在回收站中以便重试
-  Future<int> deletePermanentlyBatch(List<RecycleBinModel> recycledBooks) async {
+  Future<int> deletePermanentlyBatch(
+    List<RecycleBinModel> recycledBooks,
+  ) async {
     if (recycledBooks.isEmpty) return 0;
 
     final deletedUuids = <String>[];
@@ -197,8 +301,10 @@ class RecycleBinProvider extends ChangeNotifier {
     if (deletedUuids.isEmpty) return 0;
 
     // 更新内存数据
-    _allRecycledBooks.removeWhere((b) => deletedUuids.contains(b.uuid));
-    notifyListeners();
+    _setBooks(
+      [...state.books]..removeWhere((b) => deletedUuids.contains(b.uuid)),
+    );
+    _bump();
     return deletedUuids.length;
   }
 
@@ -206,9 +312,9 @@ class RecycleBinProvider extends ChangeNotifier {
   ///
   /// 返回真正删除成功的书籍数量，删除失败的书籍保留在回收站中以便重试
   Future<int> emptyRecycleBin() async {
-    if (_allRecycledBooks.isEmpty) return 0;
+    if (state.books.isEmpty) return 0;
 
-    final booksToDelete = List<RecycleBinModel>.from(_allRecycledBooks);
+    final booksToDelete = List<RecycleBinModel>.from(state.books);
     final deletedUuids = <String>[];
     for (final book in booksToDelete) {
       // 单本失败不中断后续清理，仅保留该本记录
@@ -220,15 +326,17 @@ class RecycleBinProvider extends ChangeNotifier {
     if (deletedUuids.isEmpty) return 0;
 
     // 仅移除真正删除成功的记录
-    _allRecycledBooks.removeWhere((b) => deletedUuids.contains(b.uuid));
-    notifyListeners();
+    _setBooks(
+      [...state.books]..removeWhere((b) => deletedUuids.contains(b.uuid)),
+    );
+    _bump();
     return deletedUuids.length;
   }
 
   /// 根据 UUID 获取回收站记录
   RecycleBinModel? getRecycledBookByUuid(String uuid) {
     try {
-      return _allRecycledBooks.firstWhere((book) => book.uuid == uuid);
+      return state.books.firstWhere((book) => book.uuid == uuid);
     } catch (_) {
       return null;
     }
@@ -246,7 +354,7 @@ class RecycleBinProvider extends ChangeNotifier {
   /// 根据 UUID 获取回收项
   RecycleItemModel? getRecycledItemByUuid(String uuid) {
     try {
-      return _allRecycledItems.firstWhere((item) => item.uuid == uuid);
+      return state.items.firstWhere((item) => item.uuid == uuid);
     } catch (_) {
       return null;
     }
@@ -302,8 +410,8 @@ class RecycleBinProvider extends ChangeNotifier {
 
     if (restoredChapter != null) {
       // 更新内存数据
-      _allRecycledItems.removeWhere((i) => i.uuid == item.uuid);
-      notifyListeners();
+      _setItems([...state.items]..removeWhere((i) => i.uuid == item.uuid));
+      _bump();
       // 章节已重新落盘，交由云同步服务安排一次同步
       CloudSyncService.instance.notifyLocalChange();
     }
@@ -337,8 +445,8 @@ class RecycleBinProvider extends ChangeNotifier {
 
     if (restoredItem != null) {
       // 更新内存数据
-      _allRecycledItems.removeWhere((i) => i.uuid == item.uuid);
-      notifyListeners();
+      _setItems([...state.items]..removeWhere((i) => i.uuid == item.uuid));
+      _bump();
       // 设定项已重新落盘，交由云同步服务安排一次同步
       CloudSyncService.instance.notifyLocalChange();
     }
@@ -465,8 +573,10 @@ class RecycleBinProvider extends ChangeNotifier {
       // 只移除真正恢复成功的回收项：部分失败时失败项仍需留在列表里，
       // 否则界面显示已恢复、重启后又从数据库读回来
       final restoredUuids = result.restoredUuids.toSet();
-      _allRecycledItems.removeWhere((i) => restoredUuids.contains(i.uuid));
-      notifyListeners();
+      _setItems(
+        [...state.items]..removeWhere((i) => restoredUuids.contains(i.uuid)),
+      );
+      _bump();
       // 恢复的章节已重新落盘，交由云同步服务安排一次同步
       CloudSyncService.instance.notifyLocalChange();
     }
@@ -505,8 +615,10 @@ class RecycleBinProvider extends ChangeNotifier {
       // 只移除真正恢复成功的回收项：部分失败时失败项仍需留在列表里，
       // 否则界面显示已恢复、重启后又从数据库读回来
       final restoredUuids = result.restoredUuids.toSet();
-      _allRecycledItems.removeWhere((i) => restoredUuids.contains(i.uuid));
-      notifyListeners();
+      _setItems(
+        [...state.items]..removeWhere((i) => restoredUuids.contains(i.uuid)),
+      );
+      _bump();
       // 恢复的设定项已重新落盘，交由云同步服务安排一次同步
       CloudSyncService.instance.notifyLocalChange();
     }
@@ -519,14 +631,14 @@ class RecycleBinProvider extends ChangeNotifier {
   /// [item] 要彻底删除的回收项
   /// 返回是否删除成功，失败时调用方需提示用户
   Future<bool> deleteItemPermanently(RecycleItemModel item) async {
-    final bool deleted =
-        await RecycleItemService.instance.deleteItemPermanently(item);
+    final bool deleted = await RecycleItemService.instance
+        .deleteItemPermanently(item);
     // 删除失败时保留内存中的回收项，避免界面消失、重启后又出现
     if (!deleted) return false;
     // 记录真正删除后再登记远端清理，避免本地删除失败仍清掉云端文件
     await _enqueueRemoteDeletes([item]);
-    _allRecycledItems.removeWhere((i) => i.uuid == item.uuid);
-    notifyListeners();
+    _setItems([...state.items]..removeWhere((i) => i.uuid == item.uuid));
+    _bump();
     return true;
   }
 
@@ -535,15 +647,17 @@ class RecycleBinProvider extends ChangeNotifier {
   /// [items] 要彻底删除的回收项列表
   /// 返回实际删除成功的数量，小于入参长度时说明部分项删除失败
   Future<int> deleteItemsPermanentlyBatch(List<RecycleItemModel> items) async {
-    final List<String> deletedUuids =
-        await RecycleItemService.instance.deleteItemsPermanentlyBatch(items);
+    final List<String> deletedUuids = await RecycleItemService.instance
+        .deleteItemsPermanentlyBatch(items);
     if (deletedUuids.isEmpty) return 0;
 
     final deletedSet = deletedUuids.toSet();
     final deletedItems = items.where((i) => deletedSet.contains(i.uuid));
     await _enqueueRemoteDeletes(deletedItems);
-    _allRecycledItems.removeWhere((i) => deletedSet.contains(i.uuid));
-    notifyListeners();
+    _setItems(
+      [...state.items]..removeWhere((i) => deletedSet.contains(i.uuid)),
+    );
+    _bump();
     return deletedUuids.length;
   }
 
@@ -551,9 +665,9 @@ class RecycleBinProvider extends ChangeNotifier {
   ///
   /// 返回是否清空成功，失败时调用方需提示用户
   Future<bool> emptyItemsRecycleBin() async {
-    if (_allRecycledItems.isEmpty) return true;
+    if (state.items.isEmpty) return true;
     // 先复制一份待清理的回收项，数据库记录清空后仍可据此登记远端删除
-    final itemsToClear = List<RecycleItemModel>.of(_allRecycledItems);
+    final itemsToClear = List<RecycleItemModel>.of(state.items);
     final bool cleared = await RecycleItemService.instance.emptyItems();
 
     // 清空可能部分成功：这时既不能整体清掉列表（失败项还在数据库里），
@@ -569,7 +683,7 @@ class RecycleBinProvider extends ChangeNotifier {
 
     final List<RecycleItemModel> removedItems;
     if (refreshed) {
-      final remainingUuids = _allRecycledItems.map((i) => i.uuid).toSet();
+      final remainingUuids = state.items.map((i) => i.uuid).toSet();
       removedItems = itemsToClear
           .where((i) => !remainingUuids.contains(i.uuid))
           .toList();

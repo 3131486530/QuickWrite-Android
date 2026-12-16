@@ -1,9 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
-import 'package:quick_write/core/providers/recycle_bin_provider.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/services/home_navigation_service.dart';
 import 'package:quick_write/pages/home/about/about_page.dart';
@@ -75,12 +73,8 @@ List<Widget> _buildHomePages() {
     // Index 1: 码字统计（Provider 已在 app 级别注册，便于书架页面更新时自动刷新）
     const StatsPage(),
 
-    // Index 2: 回收站
-    // 注册回收站 Provider，管理回收站数据
-    ChangeNotifierProvider(
-      create: (context) => RecycleBinProvider(),
-      child: const RecycleBinPage(),
-    ),
+    // Index 2: 回收站（数据由 Riverpod 提供，无需页面级 Provider 注册）
+    const RecycleBinPage(),
 
     // Index 3: 云同步（Provider 已在主页面层级注册，侧边栏的待确认角标需要共用）
     const CloudSyncPage(),
