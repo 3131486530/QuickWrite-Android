@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 5.3.9900328+503
+version: 5.3.9900329+504
 environment:
   sdk: ^3.14.0
 
@@ -41,6 +41,7 @@ dependencies:
   cupertino_ui: ^1.1.8  # Cupertino 组件与本地化实现
   go_router: ^18.2.0
   provider: ^6.1.6  # 用于状态管理
+  flutter_riverpod: ^3.5.0  # 状态管理迁移目标：Notifier 体系，与 provider 并存过渡
   flutter_reorderable_grid_view: ^5.10.0  # 用于实现可拖动排序的网格视图
   path_provider: ^2.1.6  # 用于获取文件系统路径，如临时目录、应用文档目录
   drift: ^2.36.0  # 本地数据库（SQLite 关系型库）；表结构见 lib/core/data/app_database.dart

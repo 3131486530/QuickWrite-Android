@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:quick_write/app.dart';
@@ -68,7 +69,9 @@ void main(List<String> args) async {
   // 工作台会话恢复、系统字体枚举）改为首帧之后分批初始化，不再卡在 runApp() 之前
   startDeferredBootstrap();
 
-  runApp(const MyWriterApp());
+  // 应用根部包一层 ProviderScope：Riverpod 容器随应用生命周期创建。
+  // 迁移期间与上层 MultiProvider 共存，Provider 逐个迁入后再移除 provider 包。
+  runApp(const ProviderScope(child: MyWriterApp()));
 
   // 云同步与包信息都要走平台通道往返，统一放到首帧之后初始化。
   // 留在 runApp() 之前只会把首帧一路推迟：冷启动时先停一两秒空白启动页，
