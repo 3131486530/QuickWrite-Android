@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
@@ -8,7 +10,7 @@ import 'package:quick_write/core/models/setting_group.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/providers/recycle_bin_provider.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
@@ -22,10 +24,10 @@ class RecycleBinPage extends StatefulWidget {
   const RecycleBinPage({super.key});
 
   @override
-  State<RecycleBinPage> createState() => _RecycleBinPageState();
+  ConsumerState<RecycleBinPage> createState() => _RecycleBinPageState();
 }
 
-class _RecycleBinPageState extends State<RecycleBinPage> {
+class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
   /// 当前选中的回收站视图（0=书籍回收站，1=章节回收站）
   int _currentTab = 0;
 
@@ -753,7 +755,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
   @override
   Widget build(BuildContext context) {
     // 监听页面切换，当切换到回收站时刷新数据
-    final selectedIndex = context.watch<HomeStateProvider>().selectedIndex;
+    final selectedIndex = ref.watch(homeStateProvider).selectedIndex;
     // 回收站页面的索引是 2
     if (selectedIndex == 2 && _lastSelectedIndex != 2) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -852,7 +854,7 @@ class _RecycleBinPageState extends State<RecycleBinPage> {
           ),
         ),
         onBack: () =>
-            context.read<HomeStateProvider>().setPage(HomePageEnum.tools),
+            ref.read(homeStateProvider.notifier).setPage(HomePageEnum.tools),
       ),
     );
   }

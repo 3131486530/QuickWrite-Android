@@ -1,7 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/services/dictionary/translation_memory.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 
@@ -13,10 +13,10 @@ class TranslationMemoryPage extends StatefulWidget {
   const TranslationMemoryPage({super.key});
 
   @override
-  State<TranslationMemoryPage> createState() => _TranslationMemoryPageState();
+  ConsumerState<TranslationMemoryPage> createState() => _TranslationMemoryPageState();
 }
 
-class _TranslationMemoryPageState extends State<TranslationMemoryPage> {
+class _TranslationMemoryPageState extends ConsumerState<TranslationMemoryPage> {
   final TranslationMemoryService _memory = TranslationMemoryService.instance;
   final TextEditingController _probeController = TextEditingController();
 
@@ -76,7 +76,7 @@ class _TranslationMemoryPageState extends State<TranslationMemoryPage> {
             IconButton(
               tooltip: '返回',
               onPressed: () =>
-                  context.read<HomeStateProvider>().backToRootPage(),
+                  ref.read(homeStateProvider.notifier).backToRootPage(),
               icon: const Icon(Icons.arrow_back_rounded),
             ),
             const SizedBox(width: 4),

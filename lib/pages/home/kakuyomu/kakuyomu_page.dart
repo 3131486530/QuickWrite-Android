@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/models/kakuyomu_models.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_progress.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
@@ -21,10 +21,10 @@ class KakuyomuPage extends StatefulWidget {
   final String initialKeyword;
 
   @override
-  State<KakuyomuPage> createState() => _KakuyomuPageState();
+  ConsumerState<KakuyomuPage> createState() => _KakuyomuPageState();
 }
 
-class _KakuyomuPageState extends State<KakuyomuPage> {
+class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final List<KakuyomuWorkSummary> _works = <KakuyomuWorkSummary>[];
@@ -271,7 +271,7 @@ class _KakuyomuPageState extends State<KakuyomuPage> {
               IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
                 tooltip: '返回',
-                onPressed: () => context.read<HomeStateProvider>().backToRootPage(),
+                onPressed: () => ref.read(homeStateProvider.notifier).backToRootPage(),
               ),
               const SizedBox(width: 4),
               Text(

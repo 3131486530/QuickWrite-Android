@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/services/app_info_service.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
@@ -15,7 +14,6 @@ class MoreSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final homeState = context.read<HomeStateProvider>();
     final updateState = ref.watch(updateProvider);
 
     return SettingSectionCard(
@@ -25,7 +23,8 @@ class MoreSection extends ConsumerWidget {
           context,
           HomePageEnum.about,
           subtitle: _aboutSubtitle(updateState),
-          onTap: () => homeState.setPage(HomePageEnum.about),
+          onTap: () =>
+              ref.read(homeStateProvider.notifier).setPage(HomePageEnum.about),
           // 启动检查发现有新版本时显示红点，提醒用户前往关于页查看
           showUpdateDot: updateState.hasUpdate,
         ),

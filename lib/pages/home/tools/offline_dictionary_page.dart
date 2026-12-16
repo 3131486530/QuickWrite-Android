@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/services/dictionary/offline_dictionary.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/home/tools/offline_dictionary_editor_page.dart';
@@ -14,10 +14,10 @@ class OfflineDictionaryPage extends StatefulWidget {
   const OfflineDictionaryPage({super.key});
 
   @override
-  State<OfflineDictionaryPage> createState() => _OfflineDictionaryPageState();
+  ConsumerState<OfflineDictionaryPage> createState() => _OfflineDictionaryPageState();
 }
 
-class _OfflineDictionaryPageState extends State<OfflineDictionaryPage> {
+class _OfflineDictionaryPageState extends ConsumerState<OfflineDictionaryPage> {
   final OfflineDictionaryService _dictionary =
       OfflineDictionaryService.instance;
   final TextEditingController _sampleController = TextEditingController(
@@ -70,7 +70,7 @@ class _OfflineDictionaryPageState extends State<OfflineDictionaryPage> {
               icon: const Icon(Icons.arrow_back_rounded),
               tooltip: '返回',
               onPressed: () =>
-                  context.read<HomeStateProvider>().backToRootPage(),
+                  ref.read(homeStateProvider.notifier).backToRootPage(),
             ),
             const SizedBox(width: 4),
             Text(

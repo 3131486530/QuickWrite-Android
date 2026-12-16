@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
 import 'package:quick_write/pages/home/home_page.dart';
 import 'package:quick_write/pages/workspace/workspace_page.dart';
 
@@ -16,7 +15,6 @@ final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 /// 负责管理应用的路由配置，包括：
 /// - 路由表
 /// - 处理路由跳转
-/// - 注册 Provider，用于管理应用状态
 final GoRouter appRouter = GoRouter(
   navigatorKey: appNavigatorKey,
   initialLocation: '/', // 软件启动后的第一个页面路径
@@ -24,13 +22,7 @@ final GoRouter appRouter = GoRouter(
     // 路由1：书架页 (根路径)
     GoRoute(
       path: '/',
-      builder: (context, state) {
-        // 注册应用状态 Provider，管理当前选中的页面
-        return ChangeNotifierProvider(
-          create: (_) => HomeStateProvider(),
-          child: const HomePage(),
-        );
-      },
+      builder: (context, state) => const HomePage(),
     ),
 
     // 路由2：工作台页 (带有动态参数 :bookId)

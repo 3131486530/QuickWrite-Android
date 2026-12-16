@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/providers/cloud_sync_provider.dart';
 import 'package:quick_write/core/providers/recycle_bin_provider.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
@@ -25,10 +25,10 @@ class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  ConsumerState<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends ConsumerState<HomePage> {
   @override
   void initState() {
     super.initState();
@@ -50,7 +50,7 @@ class _HomePageState extends State<HomePage> {
   void _handleNavigationRequest() {
     final HomePageEnum? page = HomeNavigationService.consume();
     if (page == null || !mounted) return;
-    context.read<HomeStateProvider>().setPage(page);
+    ref.read(homeStateProvider.notifier).setPage(page);
   }
 
   @override
@@ -118,20 +118,20 @@ List<Widget> _buildHomePages() {
 // 移动端外壳：底部导航栏 + 左侧抽屉 + 内容区
 // ---------------------------------------------------------
 
-class _CompactHomeShell extends StatefulWidget {
+class _CompactHomeShell extends ConsumerStatefulWidget {
   const _CompactHomeShell();
 
   @override
-  State<_CompactHomeShell> createState() => _CompactHomeShellState();
+  ConsumerState<_CompactHomeShell> createState() => _CompactHomeShellState();
 }
 
-class _CompactHomeShellState extends State<_CompactHomeShell> {
+class _CompactHomeShellState extends ConsumerState<_CompactHomeShell> {
   /// 子页面的索引集合
   ///
   /// 不在底部导航中占位的页面（云同步、回收站、关于）作为子页面，
   /// 进入与返回它们时播放滑动动效
   static final Set<int> _subPageIndices = HomePageEnum.values
-      .where((page) => !HomeStateProvider.rootPages.contains(page))
+      .where((page) => !HomeState.rootPages.contains(page))
       .map((page) => page.pageIndex)
       .toSet();
 
@@ -145,12 +145,12 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
   ///
   /// 停留在子页面时返回其来源的根页面；处于底部导航页面时，
   /// 首次返回给出提示，在 [_backExitInterval] 内再次返回则退出应用。
-  void _handlePop(bool didPop, HomeStateProvider homeState) {
+  void _handlePop(bool didPop, HomeState homeState) {
     if (didPop) return;
 
     // 子页面：返回来源的根页面
     if (homeState.isSubPage) {
-      homeState.backToRootPage();
+      ref.read(homeStateProvider.notifier).backToRootPage();
       return;
     }
 
@@ -169,7 +169,7 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final homeState = context.watch<HomeStateProvider>();
+    final homeState = ref.watch(homeStateProvider);
 
     final theme = Theme.of(context);
     final bool isDark = theme.brightness == Brightness.dark;
@@ -204,10 +204,11 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
             ),
           ),
           bottomNavigationBar: _CompactBottomBar(
-            pages: HomeStateProvider.rootPages,
+            pages: HomeState.rootPages,
             selectedIndex: _primaryIndexOf(homeState),
-            onSelected: (index) =>
-                homeState.setPage(HomeStateProvider.rootPages[index]),
+            onSelected: (index) => ref
+                .read(homeStateProvider.notifier)
+                .setPage(HomeState.rootPages[index]),
           ),
         ),
       ),
@@ -218,8 +219,8 @@ class _CompactHomeShellState extends State<_CompactHomeShell> {
   ///
   /// 子页面停留期间底部导航高亮其来源的根页面以便点击返回；
   /// 其余页面返回其在底部导航中的位置。
-  int _primaryIndexOf(HomeStateProvider homeState) {
-    final rootPages = HomeStateProvider.rootPages;
+  int _primaryIndexOf(HomeState homeState) {
+    final rootPages = HomeState.rootPages;
     if (homeState.isSubPage) return rootPages.indexOf(homeState.lastRootPage);
     return rootPages.indexOf(homeState.currentPage);
   }

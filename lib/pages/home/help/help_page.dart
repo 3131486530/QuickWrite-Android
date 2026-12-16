@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/url_opener.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
@@ -43,10 +43,10 @@ class HelpPage extends StatefulWidget {
   final bool embedded;
 
   @override
-  State<HelpPage> createState() => _HelpPageState();
+  ConsumerState<HelpPage> createState() => _HelpPageState();
 }
 
-class _HelpPageState extends State<HelpPage> {
+class _HelpPageState extends ConsumerState<HelpPage> {
   /// 问题反馈地址（Issue）
   static const String _issuesUrl =
       'https://github.com/3131486530/QuickWrite-Android/issues';
@@ -386,7 +386,7 @@ class _HelpPageState extends State<HelpPage> {
             Navigator.of(context).pop();
             return;
           }
-          context.read<HomeStateProvider>().backToRootPage();
+          ref.read(homeStateProvider.notifier).backToRootPage();
         },
       ),
     );

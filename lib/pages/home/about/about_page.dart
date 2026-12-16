@@ -1,8 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/constants.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/services/app_info_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
@@ -155,7 +154,7 @@ class AboutPage extends ConsumerWidget {
           
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
-            child: _buildHeroInfo(context),
+            child: _buildHeroInfo(context, ref),
           ),
           // 移动端：面板左上角提供返回入口，返回进入关于页面前的上一级页面
           Positioned(top: 12, left: 12, child: _buildBackButton(context)),
@@ -180,12 +179,12 @@ class AboutPage extends ConsumerWidget {
         maximumSize: const Size(36, 36),
         padding: EdgeInsets.zero,
       ),
-      onPressed: () => context.read<HomeStateProvider>().backToRootPage(),
+      onPressed: () => ref.read(homeStateProvider.notifier).backToRootPage(),
     );
   }
 
   /// 标识区内容：图标、名称、版本信息、一句话简介与社区入口按钮
-  Widget _buildHeroInfo(BuildContext context) {
+  Widget _buildHeroInfo(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Column(

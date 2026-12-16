@@ -5,7 +5,7 @@ import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/cloud_sync_provider.dart';
 import 'package:quick_write/core/providers/riverpod/home_sidebar_controller.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
@@ -17,10 +17,8 @@ class SidebarWidget extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // 使用 context.watch 监听 SidebarProvider 和 HomeStateProvider 的变化
-    // 当状态改变时，会自动重新构建此组件
+    // 展开态与页面导航态都由 Riverpod 管理，状态改变时自动重建本组件
     final sidebarState = ref.watch(homeSidebarProvider);
-    final homeStateProvider = context.watch<HomeStateProvider>();
     final bool isExpanded = sidebarState.isExpanded;
 
     return _buildContainer(
@@ -37,12 +35,12 @@ class SidebarWidget extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.symmetric(vertical: 8),
             children: [
-              _buildNavItem(context, homeStateProvider, HomePageEnum.bookshelf, isExpanded: isExpanded),
-              _buildNavItem(context, homeStateProvider, HomePageEnum.stats, isExpanded: isExpanded),
-              _buildNavItem(context, homeStateProvider, HomePageEnum.recycle, isExpanded: isExpanded),
+              _buildNavItem(context, ref, HomePageEnum.bookshelf, isExpanded: isExpanded),
+              _buildNavItem(context, ref, HomePageEnum.stats, isExpanded: isExpanded),
+              _buildNavItem(context, ref, HomePageEnum.recycle, isExpanded: isExpanded),
               _buildNavItem(
                 context,
-                homeStateProvider,
+                ref,
                 HomePageEnum.about,
                 isExpanded: isExpanded,
                 // 启动检查发现有新版本时显示角标，提醒用户前往关于页查看
@@ -59,13 +57,13 @@ class SidebarWidget extends ConsumerWidget {
             children: [
               _buildNavItem(
                 context,
-                homeStateProvider,
+                ref,
                 HomePageEnum.cloudSync,
                 isExpanded: isExpanded,
                 // 存在待用户确认的高风险同步时显示角标，提醒用户前往处理
                 showBadge: context.watch<CloudSyncProvider>().pendingRisk != null,
               ),
-              _buildNavItem(context, homeStateProvider, HomePageEnum.settings, isExpanded: isExpanded),
+              _buildNavItem(context, ref, HomePageEnum.settings, isExpanded: isExpanded),
             ],
           ),
         ),
@@ -188,12 +186,12 @@ class SidebarWidget extends ConsumerWidget {
   // ---------------------------------------------------------
   Widget _buildNavItem(
     BuildContext context,
-    HomeStateProvider homeStateProvider,
+    WidgetRef ref,
     HomePageEnum page, {
     required bool isExpanded,
     bool showBadge = false,
   }) {
-    final isSelected = homeStateProvider.currentPage == page;
+    final isSelected = ref.watch(homeStateProvider).currentPage == page;
     final colorScheme = Theme.of(context).colorScheme;
 
     // 使用 TooltipTarget 包裹，在导航栏收起状态时显示带箭头的提示框
@@ -219,7 +217,7 @@ class SidebarWidget extends ConsumerWidget {
             hoverColor: colorScheme.primary.withValues(alpha: 0.1),
             onTap: () {
               // 使用 Provider 的方法设置页面，而不是调用父组件的回调函数
-              homeStateProvider.setPage(page);
+              ref.read(homeStateProvider.notifier).setPage(page);
             },
             child: Container(
               color: isSelected

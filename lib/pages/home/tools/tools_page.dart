@@ -1,22 +1,21 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 
 /// 工具页面（移动端）
 ///
 /// 作为底部导航的「工具」入口，集中收纳云同步、回收站等辅助功能，
 /// 以及帮助、关于等说明类入口。
-class ToolsPage extends StatelessWidget {
+class ToolsPage extends ConsumerWidget {
   const ToolsPage({super.key});
 
   /// 工具项之间的间距
   static const double _itemSpacing = 12;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
-    final homeState = context.read<HomeStateProvider>();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
@@ -31,7 +30,7 @@ class ToolsPage extends StatelessWidget {
           icon: HomePageEnum.cloudSync.icon,
           title: HomePageEnum.cloudSync.title,
           subtitle: '通过 WebDAV 备份与恢复创作数据',
-          onTap: () => homeState.setPage(HomePageEnum.cloudSync),
+          onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.cloudSync),
         ),
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
@@ -39,7 +38,7 @@ class ToolsPage extends StatelessWidget {
           icon: HomePageEnum.recycle.icon,
           title: HomePageEnum.recycle.title,
           subtitle: '查看并恢复已删除的作品与章节',
-          onTap: () => homeState.setPage(HomePageEnum.recycle),
+          onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.recycle),
         ),
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
@@ -47,7 +46,7 @@ class ToolsPage extends StatelessWidget {
           icon: HomePageEnum.kakuyomu.icon,
           title: HomePageEnum.kakuyomu.title,
           subtitle: '搜索并阅读 kakuyomu.jp 上的作品',
-          onTap: () => homeState.setPage(HomePageEnum.kakuyomu),
+          onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.kakuyomu),
         ),
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
@@ -55,7 +54,7 @@ class ToolsPage extends StatelessWidget {
           icon: HomePageEnum.translationMemory.icon,
           title: HomePageEnum.translationMemory.title,
           subtitle: '读过的作品整本存成日文句对库，日文翻译先在这里检索已译好的句子',
-          onTap: () => homeState.setPage(HomePageEnum.translationMemory),
+          onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.translationMemory),
         ),
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
@@ -63,7 +62,7 @@ class ToolsPage extends StatelessWidget {
           icon: HomePageEnum.dictionary.icon,
           title: HomePageEnum.dictionary.title,
           subtitle: '兜底通道：库里没有的句子按本地词表逐词替换',
-          onTap: () => homeState.setPage(HomePageEnum.dictionary),
+          onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.dictionary),
         ),
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
@@ -71,7 +70,7 @@ class ToolsPage extends StatelessWidget {
           icon: HomePageEnum.help.icon,
           title: HomePageEnum.help.title,
           subtitle: '使用指南与常见问题解答',
-          onTap: () => homeState.setPage(HomePageEnum.help),
+          onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.help),
         ),
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
@@ -79,7 +78,7 @@ class ToolsPage extends StatelessWidget {
           icon: HomePageEnum.about.icon,
           title: HomePageEnum.about.title,
           subtitle: '版本信息、开源许可与问题反馈',
-          onTap: () => homeState.setPage(HomePageEnum.about),
+          onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.about),
         ),
       ],
     );

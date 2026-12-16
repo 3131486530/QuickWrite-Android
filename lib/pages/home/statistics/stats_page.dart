@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
-import 'package:quick_write/core/providers/home_state_provider.dart';
+import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/providers/writing_stats_provider.dart';
 import 'package:quick_write/core/services/chapter_word_count_service.dart';
 import 'package:quick_write/core/services/writing_stats_service.dart';
@@ -18,31 +19,17 @@ class StatsPage extends StatefulWidget {
   const StatsPage({super.key});
 
   @override
-  State<StatsPage> createState() => _StatsPageState();
+  ConsumerState<StatsPage> createState() => _StatsPageState();
 }
 
-class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
-  /// 首页导航状态，用于感知页面是否被切换到前台
-  HomeStateProvider? _homeState;
-
+class _StatsPageState extends ConsumerState<StatsPage>
+    with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // 页面初始化后加载数据
     WidgetsBinding.instance.addPostFrameCallback((_) => _refreshIfActive());
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // 首页以 IndexedStack 保留各页状态，切回本页不会重新触发 initState，
-    // 因此监听导航索引变化，切到码字统计时主动拉取一次最新数据
-    final homeState = context.read<HomeStateProvider>();
-    if (!identical(homeState, _homeState)) {
-      _homeState?.removeListener(_onHomeStateChanged);
-      _homeState = homeState..addListener(_onHomeStateChanged);
-    }
   }
 
   @override
@@ -53,14 +40,13 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
     }
   }
 
-  void _onHomeStateChanged() {
-    _refreshIfActive();
-  }
-
   /// 仅在码字统计页为当前选中页时刷新，避免其它页面切换引发无谓查询
   void _refreshIfActive() {
     if (!mounted) return;
-    if (_homeState?.selectedIndex != HomePageEnum.stats.pageIndex) return;
+    if (ref.read(homeStateProvider).selectedIndex !=
+        HomePageEnum.stats.pageIndex) {
+      return;
+    }
     context.read<WritingStatsProvider>().refresh();
     // 今日章节字数由独立服务缓存，同步强制重载避免展示旧数据
     ChapterWordCountService.instance.ensureLoaded(forceNotify: true);
@@ -69,12 +55,22 @@ class _StatsPageState extends State<StatsPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _homeState?.removeListener(_onHomeStateChanged);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    // 首页以页面栈保留各页状态，切回本页不会重新触发 initState，
+    // 因此监听导航索引变化，切到码字统计时主动拉取一次最新数据
+    ref.listen(
+      homeStateProvider.select((state) => state.selectedIndex),
+      (previous, next) {
+        if (next == HomePageEnum.stats.pageIndex && previous != next) {
+          _refreshIfActive();
+        }
+      },
+    );
+
     final statsProvider = context.watch<WritingStatsProvider>();
     final bookshelf = context.watch<BookshelfProvider>();
 
