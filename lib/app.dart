@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
-import 'package:quick_write/core/providers/theme_provider.dart';
+import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -71,12 +71,12 @@ class _MyWriterAppState extends ConsumerState<MyWriterApp> {
     return MultiProvider(
       providers: [
         // 注册主题状态 Provider，管理应用的主题模式
-        ChangeNotifierProvider(create: (_) => ThemeProvider()),
         // 注册书架 Provider，管理书籍列表
         ChangeNotifierProvider(create: (_) => BookshelfProvider()),
       ],
-      child: Consumer<ThemeProvider>(
-        builder: (context, themeProvider, child) {
+      child: Consumer(
+        builder: (context, ref, child) {
+          final themeProvider = themeHandle(ref);
           return MaterialApp.router(
             // 本地化代理
             localizationsDelegates: const [

@@ -1,7 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/theme_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
 import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/bottom_overlay.dart';
@@ -16,12 +16,12 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 /// 外观设置分组
 ///
 /// 包含主题模式切换和暗色模式下封面变暗选项
-class AppearanceSection extends StatelessWidget {
+class AppearanceSection extends ConsumerWidget {
   const AppearanceSection({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final themeProvider = context.watch<ThemeProvider>();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeProvider = themeHandle(ref);
     final settingsService = SettingsService.instance;
 
     return SettingSectionCard(
@@ -33,7 +33,7 @@ class AppearanceSection extends StatelessWidget {
         _buildAppFontSizeTile(themeProvider),
         const _UiFontColorTile(),
         _buildDimCoverTile(context, settingsService),
-        _buildResetAppearanceTile(context),
+        _buildResetAppearanceTile(context, ref),
       ],
     );
   }
@@ -41,21 +41,21 @@ class AppearanceSection extends StatelessWidget {
   /// 恢复默认外观：一次性把外观相关设置还原为出厂值
   ///
   /// 只重置外观分组内的设置项，不触碰编辑器字体、备份与其他分组配置。
-  Widget _buildResetAppearanceTile(BuildContext context) {
+  Widget _buildResetAppearanceTile(BuildContext context, WidgetRef ref) {
     return SettingTile(
       icon: Icons.settings_backup_restore,
       title: '恢复默认外观',
       subtitle: '重置主题模式、配色方案、界面字体与字号、文字颜色及封面变暗',
       accentColor: Theme.of(context).colorScheme.error,
       trailing: const Icon(Icons.chevron_right, size: 20),
-      onTap: () => _confirmResetAppearance(context),
+      onTap: () => _confirmResetAppearance(context, ref),
     );
   }
 
   /// 显示恢复默认外观的确认对话框
-  void _confirmResetAppearance(BuildContext context) {
-    // 弹窗关闭后原上下文可能已失效，提前取出 Provider 供确认回调使用
-    final themeProvider = context.read<ThemeProvider>();
+  void _confirmResetAppearance(BuildContext context, WidgetRef ref) {
+    // 弹窗关闭后原上下文可能已失效，提前取出主题入口供确认回调使用
+    final themeProvider = themeHandle(ref);
     showConfirmDialog(
       context: context,
       title: '恢复默认外观',
@@ -84,7 +84,7 @@ class AppearanceSection extends StatelessWidget {
   static const double defaultAppFontScale = 1.2;
 
   /// 构建主题切换选项
-  Widget _buildThemeTile(BuildContext context, ThemeProvider themeProvider) {
+  Widget _buildThemeTile(BuildContext context, ThemeHandle themeProvider) {
     String themeName;
     IconData themeIcon;
 
@@ -179,7 +179,7 @@ class AppearanceSection extends StatelessWidget {
   ///
   /// 仅改变应用界面的文字字体，与编辑器正文字体相互独立。
   /// 移动端无法枚举系统字体，改为点击后弹窗从已导入的字体文件中选择
-  Widget _buildAppFontTile(BuildContext context, ThemeProvider themeProvider) {
+  Widget _buildAppFontTile(BuildContext context, ThemeHandle themeProvider) {
     if (PlatformCapabilities.supportsSystemFontEnumeration) {
       return SettingTile(
         icon: Icons.text_fields,
@@ -201,7 +201,7 @@ class AppearanceSection extends StatelessWidget {
   /// 构建字体选择项
   ///
   /// 字体列表顶部插入“默认”选项（空字符串），代表跟随系统默认字体
-  Widget _buildSystemFontDropdown(ThemeProvider themeProvider) {
+  Widget _buildSystemFontDropdown(ThemeHandle themeProvider) {
     return CustomDropdown(
       width: 150,
       value: themeProvider.appFontFamily ?? '',
@@ -214,7 +214,7 @@ class AppearanceSection extends StatelessWidget {
   }
 
   /// 当前界面字体的显示名称，用于移动端设置项的副标题
-  String _currentAppFontLabel(ThemeProvider themeProvider) {
+  String _currentAppFontLabel(ThemeHandle themeProvider) {
     final family = themeProvider.appFontFamily;
     if (family == null) return '默认';
     for (final font in FontService().userFonts) {
@@ -239,7 +239,7 @@ class AppearanceSection extends StatelessWidget {
   /// 构建应用界面字号选择项
   ///
   /// 以数字（百分比）形式提供字号选项，数字越大界面文字越大
-  Widget _buildAppFontSizeTile(ThemeProvider themeProvider) {
+  Widget _buildAppFontSizeTile(ThemeHandle themeProvider) {
     final items = _fontScalePercents
         .map((percent) => DropdownItem(displayText: '$percent%', value: '$percent'))
         .toList();
@@ -280,7 +280,7 @@ class AppearanceSection extends StatelessWidget {
   }
 
   /// 显示界面字体选择对话框（移动端）
-  void _showFontDialog(BuildContext context, ThemeProvider themeProvider) {
+  void _showFontDialog(BuildContext context, ThemeHandle themeProvider) {
     showDialogBase(
       context: context,
       title: '选择界面字体',
@@ -299,7 +299,7 @@ class AppearanceSection extends StatelessWidget {
   }
 
   /// 显示主题选择对话框
-  void _showThemeDialog(BuildContext context, ThemeProvider themeProvider) {
+  void _showThemeDialog(BuildContext context, ThemeHandle themeProvider) {
     showDialogBase(
       context: context,
       title: '主题模式与配色',
@@ -685,7 +685,7 @@ class _FontFileTile extends StatelessWidget {
 ///
 /// 上方以三列卡片形式展示明暗模式选项，点击卡片即应用并关闭；
 /// 下方为自定义主题区域，可管理并激活自定义配色方案。
-class _ThemePickerContent extends StatelessWidget {
+class _ThemePickerContent extends ConsumerWidget {
   /// 当前主题模式
   final ThemeMode currentMode;
 
@@ -698,9 +698,9 @@ class _ThemePickerContent extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
-    final themeProvider = context.watch<ThemeProvider>();
+    final themeProvider = themeHandle(ref);
     final String modeLabel = currentMode == ThemeMode.dark
         ? '深色模式'
         : currentMode == ThemeMode.light
