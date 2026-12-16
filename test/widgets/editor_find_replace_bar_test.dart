@@ -3,15 +3,21 @@
 // 查找替换栏是编辑器里唯一常驻的浮层，匹配计数、替换区展开收起、
 // 只读标签页隐藏替换入口这几条表现直接影响写作手感，这里把它们固定下来。
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/find_replace_bar.dart';
 
 /// 把被测组件放进最小可运行环境，给定宽度避免行内元素溢出
+///
+/// 查找框沿用全局 QwTextField，其光标表现依赖 Riverpod 的设置快照，
+/// 因此宿主必须提供 ProviderScope
 Widget _host(Widget child) {
-  return MaterialApp(
-    home: Scaffold(
-      body: SizedBox(width: 720, height: 260, child: child),
+  return ProviderScope(
+    child: MaterialApp(
+      home: Scaffold(
+        body: SizedBox(width: 720, height: 260, child: child),
+      ),
     ),
   );
 }

@@ -248,20 +248,24 @@ class _QwTextFieldState extends State<QwTextField>
     _schedulePainterAttach();
   }
 
+  /// 取当前 ProviderScope 的容器，供无 Riverpod 宿主的测试场景安全降级
+  ProviderContainer? _resolveContainer() {
+    try {
+      return ProviderScope.containerOf(context, listen: false);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _syncPainterColors();
     // 光标模式与光标颜色属于设置项，变化后需重建以同步内置光标
-    _settingsSubscription ??= ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).listen<int>(settingsProvider.select((state) => state.revision), (
-      previous,
-      next,
-    ) {
-      _onSettingsChanged();
-    });
+    _settingsSubscription ??= _resolveContainer()?.listen<int>(
+      settingsProvider.select((state) => state.revision),
+      (previous, next) => _onSettingsChanged(),
+    );
   }
 
   @override
