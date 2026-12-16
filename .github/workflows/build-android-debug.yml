@@ -326,6 +326,36 @@ jobs:
           git commit -m "ci build log for ${GITHUB_SHA:0:7}" || true
           git push -f origin HEAD:ci-log
 
+      - name: Strip NOTICES.Z and resign APK
+        # Flutter 生成的 assets/flutter_assets/NOTICES.Z（约 120KB）无法通过 Gradle 资源过滤排除，
+        # 这里在打包完成后直接从 zip 中删除条目并用同一密钥重签，失败则保留原包不影响发布。
+        run: |
+          set -uo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          KP="android/key.properties"
+          if [ ! -f "$APK" ] || [ ! -f "$KP" ]; then echo "::warning::缺少 APK 或 key.properties，跳过"; exit 0; fi
+          if ! unzip -l "$APK" | grep -q "NOTICES.Z"; then echo "APK 内已无 NOTICES.Z"; exit 0; fi
+          val() { sed -n "s/^$1=//p" "$KP" | tail -1 | tr -d '\r'; }
+          STORE="$(val storeFile)"; PASS="$(val storePassword)"
+          ALIAS="$(val keyAlias)"; KPASS="$(val keyPassword)"; STYPE="$(val storeType)"
+          KS="android/app/$STORE"; [ -f "$KS" ] || KS="android/$STORE"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          W="$(mktemp -d)"
+          cp "$APK" "$W/in.apk"
+          if ! zip -q -d "$W/in.apk" "assets/flutter_assets/NOTICES.Z"; then
+            echo "::warning::剔除 NOTICES.Z 失败，保留原包"; exit 0
+          fi
+          "$BT/zipalign" -f -p 4 "$W/in.apk" "$W/aligned.apk"
+          STYPE_ARG=""; [ -n "$STYPE" ] && STYPE_ARG="--ks-type $STYPE"
+          if "$BT/apksigner" sign --ks "$KS" $STYPE_ARG --ks-pass "pass:$PASS" \
+               --ks-key-alias "$ALIAS" --key-pass "pass:$KPASS" "$W/aligned.apk" \
+             && "$BT/apksigner" verify "$W/aligned.apk"; then
+            cp "$W/aligned.apk" "$APK"
+            echo "NOTICES.Z 已剔除并重签，APK 大小 $(stat -c%s "$APK") 字节"
+          else
+            echo "::warning::重签失败，保留原包"
+          fi
+
       - name: Report APK size breakdown
         if: always()
         run: |

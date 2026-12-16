@@ -99,22 +99,17 @@ android {
         }
     }
 
-    androidResources {
-        // 排除 Flutter 构建时自动生成的第三方许可清单压缩包（NOTICES.Z），
-        // 该文件仅供应用内许可页读取，属于重复占位的大体积资源。
-        ignoreAssetsPatterns += listOf(
-            "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!NOTICES.Z",
-        )
-    }
-
     packaging {
+        resources {
+            // 依赖库自带的 LICENSE.txt 只在 META-INF 里重复占位，不参与运行
+            excludes += "/META-INF/**/LICENSE.txt"
+        }
+
         jniLibs {
             // 排除非目标架构的原生库目录
             excludes += excludedNativeLibs
         }
     }
-
-    sourceSets.getByName("main").assets.filter.exclude("**/NOTICES.Z")
 
 }
 
