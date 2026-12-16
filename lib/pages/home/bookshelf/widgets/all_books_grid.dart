@@ -407,8 +407,12 @@ class _AllBooksGridState extends State<AllBooksGrid> {
           // 每张卡单独隔离重绘：悬停动画、选中态、封面渐显都只重绘自己，
           // 书多时滚动与悬停的开销从整屏重绘降为单卡重绘
           return RepaintBoundary(
+            // 拖拽排序插件要求每个直接子级自带唯一 ValueKey：
+            // 插件在初始化时直接取 child.key!，外层没有 key 会在 release 下抛
+            // 空指针，导致整个网格区域被替换成灰色错误块（书架空白）。
+            // 因此 key 必须挂在这一层 RepaintBoundary 上，而不是内层卡片上。
+            key: ValueKey(book.uuid),
             child: HoverBookItem(
-              key: ValueKey(book.uuid),
               book: book,
               // 卡片尺寸由网格尺寸解析结果决定
               width: metrics.itemWidth,
