@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
+import 'package:quick_write/core/providers/riverpod/chapter_word_count_controller.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/providers/riverpod/writing_stats_controller.dart';
-import 'package:quick_write/core/services/chapter_word_count_service.dart';
 import 'package:quick_write/core/services/writing_stats_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
@@ -48,7 +48,7 @@ class _StatsPageState extends ConsumerState<StatsPage>
     }
     ref.read(writingStatsProvider.notifier).refresh();
     // 今日章节字数由独立服务缓存，同步强制重载避免展示旧数据
-    ChapterWordCountService.instance.ensureLoaded(forceNotify: true);
+    ref.read(chapterWordCountProvider.notifier).ensureLoaded(forceNotify: true);
   }
 
   @override
@@ -89,7 +89,7 @@ class _StatsPageState extends ConsumerState<StatsPage>
       onRefresh: () async {
         await ref.read(writingStatsProvider.notifier).refresh();
         // 章节字数由独立服务缓存，下拉刷新时同步重载
-        await ChapterWordCountService.instance.ensureLoaded(forceNotify: true);
+        await ref.read(chapterWordCountProvider.notifier).ensureLoaded(forceNotify: true);
       },
       child: ListView(
         // 内容不足一屏时也允许下拉，保证刷新手势始终可用

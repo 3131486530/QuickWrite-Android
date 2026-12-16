@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/services/chapter_word_count_service.dart';
+import 'package:quick_write/core/providers/riverpod/chapter_word_count_controller.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/services/writing_stats_service.dart';
 
@@ -330,7 +330,7 @@ class WritingStatsController extends Notifier<WritingStatsState> {
     state = state.copyWith(chapterWordCountEnabled: enabled);
     SettingsService.instance.updateStatsChapterWordCountEnabled(enabled);
     if (enabled) {
-      ChapterWordCountService.instance.ensureLoaded(forceNotify: true);
+      ref.read(chapterWordCountProvider.notifier).ensureLoaded(forceNotify: true);
     }
   }
 
