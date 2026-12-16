@@ -10,6 +10,9 @@ class _ParagraphImpl extends IParagraph {
   // Unicode value for a zero width joiner character.
   static const int _zwjUtf16 = 0x200d;
 
+  /// 合成字素簇内部取坐标时允许探测的最大步数
+  static const int _kClusterSnapMaxSteps = 16;
+
   final String text;
   final TextSpan span;
   final ui.Paragraph paragraph;
@@ -179,9 +182,13 @@ class _ParagraphImpl extends IParagraph {
       return Offset(_lineStartInset, 0);
     }
     if (position.affinity == TextAffinity.downstream) {
-      offset = _getOffsetDownstream(position.offset) ?? _getOffsetUpstream(position.offset);
+      offset = _getOffsetDownstream(position.offset) ??
+          _getOffsetUpstream(position.offset) ??
+          _snapClusterOffset(position.offset);
     } else {
-      offset = _getOffsetUpstream(position.offset) ?? _getOffsetDownstream(position.offset);
+      offset = _getOffsetUpstream(position.offset) ??
+          _getOffsetDownstream(position.offset) ??
+          _snapClusterOffset(position.offset);
     }
     (_offsets ??= {})[position] = offset;
     return offset;
@@ -218,6 +225,33 @@ class _ParagraphImpl extends IParagraph {
       return null;
     }
     return Offset(boxes.first.left, boxes.first.top);
+  }
+
+  /// 落在合成字素簇内部时的兜底坐标
+  ///
+  /// 引擎会把 ZWJ 家族序列等合成为一个字素簇，簇内部偏移在
+  /// [getBoxesForRange] 里取不到 caret box，[getOffset] 因此返回 null，
+  /// 上层按偏移取光标位置时就会丢光标。这里以 [offset] 为中心向前、向后
+  /// 逐 code unit 探测最近的可用偏移并返回其坐标，探测步数受
+  /// [_kClusterSnapMaxSteps] 限制，正常路径不会进入本方法。
+  Offset? _snapClusterOffset(int offset) {
+    for (int step = 1; step <= _kClusterSnapMaxSteps; step++) {
+      final int back = offset - step;
+      if (back >= 0 && back < length) {
+        final Offset? value = _getOffsetDownstream(back) ?? _getOffsetUpstream(back);
+        if (value != null) {
+          return value;
+        }
+      }
+      final int forward = offset + step;
+      if (forward >= 0 && forward < length) {
+        final Offset? value = _getOffsetUpstream(forward) ?? _getOffsetDownstream(forward);
+        if (value != null) {
+          return value;
+        }
+      }
+    }
+    return null;
   }
 
   Offset? _getOffsetUpstream(int position) {

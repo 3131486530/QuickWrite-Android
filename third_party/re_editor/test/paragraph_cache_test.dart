@@ -367,4 +367,69 @@ void main() {
       }
     });
   });
+
+  group('合成字素簇内的光标坐标兜底', () {
+    // 一家四口：11 个 UTF-16 单元、1 个字素簇，簇内部偏移取不到 caret box
+    const String zwjFamily =
+        '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}';
+
+    IParagraph buildFamily(String text) => newCache().build(
+      TextSpan(text: text, style: style),
+      400,
+    );
+
+    test('簇内部偏移不再返回 null', () {
+      final IParagraph paragraph = buildFamily(zwjFamily);
+      expect(paragraph.length, 11);
+      for (final int offset in <int>[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+        final Offset? value = paragraph.getOffset(TextPosition(offset: offset));
+        expect(
+          value,
+          isNotNull,
+          reason: 'offset $offset 落在合成簇内部，兜底后必须给出可用坐标',
+        );
+      }
+    });
+
+    test('簇内部坐标与簇起点落在同一行', () {
+      final IParagraph paragraph = buildFamily(zwjFamily);
+      final Offset start = paragraph.getOffset(const TextPosition(offset: 0))!;
+      expect(start.dx, 0);
+      for (final int offset in <int>[2, 5, 8, 10]) {
+        final Offset value = paragraph.getOffset(TextPosition(offset: offset))!;
+        expect(
+          value.dy,
+          closeTo(start.dy, 0.5),
+          reason: '簇内部 offset $offset 的纵坐标必须留在本行',
+        );
+        expect(value.dx, greaterThanOrEqualTo(start.dx));
+      }
+    });
+
+    test('簇尾偏移与首行同高且不越界', () {
+      final IParagraph paragraph = buildFamily(zwjFamily);
+      final Offset start = paragraph.getOffset(const TextPosition(offset: 0))!;
+      final Offset? tail = paragraph.getOffset(const TextPosition(offset: 11));
+      expect(tail, isNotNull);
+      expect(tail!.dy, closeTo(start.dy, 0.5));
+      expect(tail.dx, greaterThanOrEqualTo(start.dx));
+    });
+
+    test('混排文本里的簇内部偏移同样可兜底', () {
+      final String text = '光标${zwjFamily}之后还有正文';
+      final IParagraph paragraph = buildFamily(text);
+      final int clusterStart = text.indexOf(zwjFamily);
+      expect(clusterStart, 2);
+      for (final int delta in <int>[1, 3, 5, 7, 9, 11]) {
+        final Offset? value =
+            paragraph.getOffset(TextPosition(offset: clusterStart + delta));
+        expect(value, isNotNull, reason: '混排文本 offset ${clusterStart + delta} 必须可用');
+      }
+      final Offset before =
+          paragraph.getOffset(TextPosition(offset: clusterStart))!;
+      final Offset inside =
+          paragraph.getOffset(TextPosition(offset: clusterStart + 5))!;
+      expect(inside.dy, closeTo(before.dy, 0.5));
+    });
+  });
 }
