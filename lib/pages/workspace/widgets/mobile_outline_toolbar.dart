@@ -272,7 +272,7 @@ class _MobileOutlineToolbarState extends ConsumerState<MobileOutlineToolbar>
     final MobileTableToolbarController? table =
         ref.watch(mobileTableToolbarProvider).active;
     return ListenableBuilder(
-      listenable: state?.batchRevision,
+      listenable: Listenable.merge(<Listenable?>[state?.batchRevision]),
       builder: (context, _) {
             // 表格所在标签页已切走、节点正在输入或节点处于批量选择模式时，
             // 表格快捷栏让位给节点工具栏，并顺带清除表格的选中态
