@@ -10,7 +10,7 @@ import 'package:quick_write/core/providers/workspace_provider.dart';
 /// 拷贝进快照，因此这里只发布「当前工作区实例 + 修订号」：实例依旧由
 /// [WorkspaceProvider] 承载，每次该实例发出通知时修订号自增，依赖
 /// `ref.watch(workspaceStateProvider)` 的组件随之重建，语义等价于迁移前的
-/// `context.watch<WorkspaceProvider>()`。
+/// `ref.watch(workspaceStateProvider).instance`。
 @immutable
 class WorkspaceSnapshot {
   const WorkspaceSnapshot({this.workspace, this.revision = 0});
@@ -72,7 +72,7 @@ class WorkspaceController extends Notifier<WorkspaceSnapshot> {
     if (_workspace != null) return;
     final WorkspaceProvider created = WorkspaceProvider();
     _workspace = created;
-    created.addListener(_handleWorkspaceChanged);
+    created.onChanged = _handleWorkspaceChanged;
     // 工作区内部持有自定义高亮服务，实例创建后把它挂到独立的高亮控制器上，
     // 让高亮配置变更走 Riverpod 通知，而不是混在工作区的整体刷新里
     ref.read(customHighlightProvider.notifier).attach(created.customHighlightService);
@@ -99,7 +99,6 @@ class WorkspaceController extends Notifier<WorkspaceSnapshot> {
       ref.read(outlineKeywordProvider.notifier).detach();
     }
     _workspace = null;
-    current.removeListener(_handleWorkspaceChanged);
     current.dispose();
     _publish();
   }

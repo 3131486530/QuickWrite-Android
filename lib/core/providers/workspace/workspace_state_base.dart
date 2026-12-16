@@ -5,7 +5,7 @@ part of '../workspace_provider.dart';
 /// 提供跨 Mixin 共享的依赖（dispose 标志、窗口通信字段、
 /// 书架刷新通知、文件夹与迁移服务、标签页列表），并声明 [BookDataMixin]
 /// 与 [EditorMixin] 互相调用的协调方法。
-abstract class WorkspaceStateBase extends ChangeNotifier {
+abstract class WorkspaceStateBase {
   // ================= 共享状态 =================
 
   /// 是否已被释放（防止在 dispose 后继续调用方法导致报错）
@@ -152,10 +152,22 @@ abstract class WorkspaceStateBase extends ChangeNotifier {
   /// 以保证无论是手动保存还是自动保存都能持久化光标位置。
   Future<void> saveChapterCursorPositionIfAny(String chapterUuid);
 
-  // ================= notifyListeners 安全重写 =================
+  // ================= 变更通知 =================
 
-  @override
-  void notifyListeners() {
-    if (!_isDisposed) super.notifyListeners();
+  /// 状态变更回调（由工作区控制器挂载，把状态变化转成 Riverpod 通知）
+  VoidCallback? onChanged;
+
+  /// 通知外部状态已变更
+  ///
+  /// dispose 之后不再派发，避免控制器已摆除回调后仍触发刷新。
+  void notifyChanged() {
+    if (_isDisposed) return;
+    onChanged?.call();
+  }
+
+  /// 释放：摘除变更回调并置位释放标志
+  void dispose() {
+    onChanged = null;
+    _isDisposed = true;
   }
 }

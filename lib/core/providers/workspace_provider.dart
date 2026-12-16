@@ -204,7 +204,7 @@ class WorkspaceProvider extends WorkspaceStateBase
     _restoreTabSessionIfEnabled();
 
     _isInitialized = true;
-    notifyListeners();
+    notifyChanged();
 
     // 初始化码字会话追踪器（加载今日码字数据，启动会话计时与时长追踪）
     await _initSessionTracker();
@@ -217,7 +217,7 @@ class WorkspaceProvider extends WorkspaceStateBase
   void toggleLeftSidebar() {
     _isLeftSidebarExpanded = !_isLeftSidebarExpanded;
     _saveLeftSidebarExpandedState();
-    notifyListeners();
+    notifyChanged();
   }
 
   /// 设置左侧边栏展开状态
@@ -225,7 +225,7 @@ class WorkspaceProvider extends WorkspaceStateBase
     if (_isLeftSidebarExpanded != expanded) {
       _isLeftSidebarExpanded = expanded;
       _saveLeftSidebarExpandedState();
-      notifyListeners();
+      notifyChanged();
     }
   }
 
@@ -239,7 +239,7 @@ class WorkspaceProvider extends WorkspaceStateBase
   void setLeftSidebarSelectedIndex(int index) {
     if (_leftSidebarSelectedIndex != index) {
       _leftSidebarSelectedIndex = index;
-      notifyListeners();
+      notifyChanged();
     }
   }
 
@@ -251,7 +251,7 @@ class WorkspaceProvider extends WorkspaceStateBase
     if (_leftSidebarWidth != clampedWidth) {
       _leftSidebarWidth = clampedWidth;
       _saveLeftSidebarWidth();
-      notifyListeners();
+      notifyChanged();
     }
   }
 
@@ -267,14 +267,14 @@ class WorkspaceProvider extends WorkspaceStateBase
     _rightSidebarType = type;
     _isRightSidebarExpanded = true;
     _saveRightSidebarState();
-    notifyListeners();
+    notifyChanged();
   }
 
   /// 关闭右侧边栏
   void closeRightSidebar() {
     _isRightSidebarExpanded = false;
     _saveRightSidebarState();
-    notifyListeners();
+    notifyChanged();
   }
 
   /// 切换右侧边栏（如果已打开且类型相同则关闭，否则打开指定类型）
@@ -288,7 +288,7 @@ class WorkspaceProvider extends WorkspaceStateBase
       _isRightSidebarExpanded = true;
     }
     _saveRightSidebarState();
-    notifyListeners();
+    notifyChanged();
   }
 
   /// 将右侧边栏状态保存到缓存文件
@@ -308,7 +308,7 @@ class WorkspaceProvider extends WorkspaceStateBase
     if (_rightSidebarWidth != clampedWidth) {
       _rightSidebarWidth = clampedWidth;
       _saveRightSidebarWidth();
-      notifyListeners();
+      notifyChanged();
     }
   }
 
@@ -347,7 +347,7 @@ class WorkspaceProvider extends WorkspaceStateBase
       changed = true;
     }
 
-    if (changed) notifyListeners();
+    if (changed) notifyChanged();
   }
 
   /// 内部方法：根据当前可用宽度检查并调整边栏
@@ -367,7 +367,7 @@ class WorkspaceProvider extends WorkspaceStateBase
       changed = true;
     }
 
-    if (changed) notifyListeners();
+    if (changed) notifyChanged();
   }
 
   // ================= 工具栏方法 =================
@@ -375,14 +375,14 @@ class WorkspaceProvider extends WorkspaceStateBase
   /// 切换工具栏展开/收起
   void toggleToolbar() {
     _isToolbarExpanded = !_isToolbarExpanded;
-    notifyListeners();
+    notifyChanged();
   }
 
   /// 设置工具栏展开状态
   void setToolbarExpanded(bool expanded) {
     if (_isToolbarExpanded != expanded) {
       _isToolbarExpanded = expanded;
-      notifyListeners();
+      notifyChanged();
     }
   }
 
@@ -392,7 +392,7 @@ class WorkspaceProvider extends WorkspaceStateBase
   void setEditorFullscreen(bool fullscreen) {
     if (_isEditorFullscreen == fullscreen) return;
     _isEditorFullscreen = fullscreen;
-    notifyListeners();
+    notifyChanged();
   }
 
   // ================= 资源释放 =================
@@ -406,6 +406,9 @@ class WorkspaceProvider extends WorkspaceStateBase
     // 退出工作台前把尚未推送的书架刷新补齐，避免最近编辑时间/字数滞后
     // （必须在 _isDisposed 置位之前调用，否则会被通知保护拦掉）
     flushBookshelfRefresh();
+
+    // 摘除变更回调，防止释放过程中再向控制器派发刷新
+    onChanged = null;
 
     // 标记为已释放，防止后续操作
     _isDisposed = true;
