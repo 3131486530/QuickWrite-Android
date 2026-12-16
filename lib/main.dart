@@ -7,16 +7,10 @@ import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/services/app_info_service.dart';
 import 'package:quick_write/core/services/backup_service.dart';
 import 'package:quick_write/core/services/database_service.dart';
-import 'package:quick_write/core/services/cache_services/chapter_cursor_cache_service.dart';
-import 'package:quick_write/core/services/cache_services/custom_color_cache_service.dart';
-import 'package:quick_write/core/services/cache_services/outline_last_edit_cache_service.dart';
-import 'package:quick_write/core/services/cache_services/workspace_session_cache_service.dart';
+import 'package:quick_write/core/startup/deferred_bootstrap.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
-import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
-import 'package:quick_write/core/services/cache_services/name_gen_cache_service.dart';
-import 'package:quick_write/core/services/workspace/sensitive_word_service.dart';
 import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
 import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/pages/home/cloud_sync/widgets/sync_conflict_dialog.dart';
@@ -43,33 +37,10 @@ void main(List<String> args) async {
   // 初始化窗体缓存服务（用于独立管理窗体的临时性数据）
   // 包括：窗口大小、位置、最大化状态、侧边栏状态等
   await WindowCacheService.instance.initialize();
-  
-  // 初始化章节光标缓存服务（用于存储章节编辑时的光标位置）
-  await ChapterCursorCacheService.instance.initialize();
 
-  // 初始化大纲上次编辑节点缓存服务（用于「打开文件时」定位到上一次编辑的节点）
-  await OutlineLastEditCacheService.instance.initialize();
-  
   // 初始化杂项缓存服务（用于存储分组展开状态、书架分组选择等零散数据）
+  // 书架首屏要读分组选中与展开状态，必须留在首帧之前
   await MiscCacheService.instance.initialize();
-
-  // 初始化自定义颜色缓存服务（字体颜色、字底颜色等自定义色块共用一份缓存）
-  await CustomColorCacheService.instance.initialize();
-  
-  // 初始化全局敏感词服务（加载共用词库与标红开关）
-  await SensitiveWordService.instance.initialize();
-  
-  // 初始化随机取名缓存服务（用于存储词典选中、生成参数与生成历史）
-  await NameGenCacheService.instance.initialize();
-
-  // 初始化工作台会话缓存服务（用于恢复上次退出时打开的标签页）
-  await WorkspaceSessionCacheService.instance.initialize();
-  
-  // 初始化字体服务，加载系统字体列表
-  await FontService().initialize();
-
-  // 校验字体设置引用的字体在本机是否可用，避免云同步带入本机不存在的字体
-  await SettingsService.instance.validateFontAvailability();
 
   // 初始化云同步服务，读取本机保存的连接配置与同步设置
   // 仅在主窗口初始化，自动同步统一由主窗口负责，避免多个窗口重复执行
@@ -102,6 +73,10 @@ void main(List<String> args) async {
   // 预打开数据库：把建表与 PRAGMA 放到首帧之前，避免首个页面读库时才阻塞
   _preopenDatabase();
 
+  // 首帧之后才用到的服务（章节光标、大纲定位、自定义颜色、敏感词库、取名词典、
+  // 工作台会话恢复、系统字体枚举）改为并行初始化，不再卡在 runApp() 之前
+  startDeferredBootstrap();
+
   runApp(const MyWriterApp());
 
   // 启动时按设置自动打开上一次编辑的作品（不阻塞首帧渲染）
@@ -128,6 +103,9 @@ Future<void> _openWorkspaceForSmokeTest() async {
 
   const smokeBookUuid = 'smoke-test-book';
   await WidgetsBinding.instance.endOfFrame;
+
+  // 冒烟测试直接路由进工作台，同样要等延迟启动的服务就绪
+  await deferredBootstrapReady;
 
   try {
     // 书籍域已切到 drift，冒烟书必须写新库，否则书架读不到
@@ -157,6 +135,9 @@ Future<void> _autoOpenLastEditedWorkOnStartup() async {
 
   // 等待首帧渲染完成，确保路由器已挂载
   await WidgetsBinding.instance.endOfFrame;
+
+  // 等待延迟启动的服务就绪，避免直接跳进工作台时编辑器先按空数据渲染一次
+  await deferredBootstrapReady;
 
   // 等待启动同步结束，避免在作品文件尚未补齐时打开
   await CloudSyncService.instance.awaitStartupSync();

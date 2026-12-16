@@ -404,44 +404,48 @@ class _AllBooksGridState extends State<AllBooksGrid> {
 
         // 根据过滤后的书籍动态生成子组件
         final generatedChildren = filteredBooks.map((book) {
-          return HoverBookItem(
-            key: ValueKey(book.uuid),
-            book: book,
-            // 卡片尺寸由网格尺寸解析结果决定
-            width: metrics.itemWidth,
-            height: metrics.itemHeight,
-            // 批量模式下：点击切换选中状态；普通模式下：跳转到工作台
-            onTap: _isBatchMode
-                ? () => _toggleBookSelection(book.uuid)
-                : () => openWorkspace(
-                    context: context,
-                    bookId: book.uuid,
-                    bookTitle: book.title,
-                  ),
-            // 选中状态
-            isSelected: _isBatchMode && _selectedBookUuids.contains(book.uuid),
-            // 是否处于批量模式
-            isBatchMode: _isBatchMode,
-            // 当前分组 ID（用于移动到分组时禁用当前分组）
-            currentGroupId: _currentGroupId,
-            // 选中状态切换回调（右键菜单使用）
-            onToggleSelection: () => _toggleBookSelection(book.uuid),
-            // 批量删除回调（右键菜单使用）
-            onBatchDelete: _batchDelete,
-            // 批量导出回调（右键菜单使用）
-            onBatchExport: _batchExport,
-            // 移动到分组回调（右键菜单使用）
-            onMoveToGroup: (groupUuid) {
-              // 保存数量，因为 _exitBatchMode 会清空选中列表
-              final count = _selectedBookUuids.length;
-              context.read<BookshelfProvider>().moveBooksToGroup(
-                _selectedBookUuids.toList(),
-                groupUuid,
-              );
-              _exitBatchMode();
-              // 显示移动成功提示
-              SnackBarService.show(context, '已将 $count 本作品移动到分组');
-            },
+          // 每张卡单独隔离重绘：悬停动画、选中态、封面渐显都只重绘自己，
+          // 书多时滚动与悬停的开销从整屏重绘降为单卡重绘
+          return RepaintBoundary(
+            child: HoverBookItem(
+              key: ValueKey(book.uuid),
+              book: book,
+              // 卡片尺寸由网格尺寸解析结果决定
+              width: metrics.itemWidth,
+              height: metrics.itemHeight,
+              // 批量模式下：点击切换选中状态；普通模式下：跳转到工作台
+              onTap: _isBatchMode
+                  ? () => _toggleBookSelection(book.uuid)
+                  : () => openWorkspace(
+                      context: context,
+                      bookId: book.uuid,
+                      bookTitle: book.title,
+                    ),
+              // 选中状态
+              isSelected: _isBatchMode && _selectedBookUuids.contains(book.uuid),
+              // 是否处于批量模式
+              isBatchMode: _isBatchMode,
+              // 当前分组 ID（用于移动到分组时禁用当前分组）
+              currentGroupId: _currentGroupId,
+              // 选中状态切换回调（右键菜单使用）
+              onToggleSelection: () => _toggleBookSelection(book.uuid),
+              // 批量删除回调（右键菜单使用）
+              onBatchDelete: _batchDelete,
+              // 批量导出回调（右键菜单使用）
+              onBatchExport: _batchExport,
+              // 移动到分组回调（右键菜单使用）
+              onMoveToGroup: (groupUuid) {
+                // 保存数量，因为 _exitBatchMode 会清空选中列表
+                final count = _selectedBookUuids.length;
+                context.read<BookshelfProvider>().moveBooksToGroup(
+                  _selectedBookUuids.toList(),
+                  groupUuid,
+                );
+                _exitBatchMode();
+                // 显示移动成功提示
+                SnackBarService.show(context, '已将 $count 本作品移动到分组');
+              },
+            ),
           );
         }).toList();
 
@@ -619,10 +623,14 @@ class _AllBooksGridState extends State<AllBooksGrid> {
 
         // 网格区域
         Expanded(
-          // 如果首帧没画完，先显示一个透明占位
-          // 只有等窗口尺寸完全稳定（isReady == true），才初始化插件
+          // 首帧未就绪时用书架同色占位：显式取主题底色，
+          // 不依赖父级 Scaffold 默认色，避免出现「先浅色再变深」的跳变
+          // 只有等窗口尺寸完全稳定（isReady == true），才初始化拖拽插件
           child: !widget.isReady
-              ? const SizedBox.shrink()
+              ? ColoredBox(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  child: const SizedBox.expand(),
+                )
               : _buildGridArea(context, filteredBooks),
         ),
 

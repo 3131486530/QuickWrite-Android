@@ -49,14 +49,30 @@ class ThemedCoverImage extends StatelessWidget {
           // 如果没有封面路径，返回空占位
           imageWidget = const SizedBox.expand();
         } else {
-          // 构建图片组件
-          imageWidget = Image(
-            key: cacheKey != null ? ValueKey('${coverPath}_$cacheKey') : ValueKey(coverPath),
-            image: FileImage(File(coverPath)),
-            fit: fit,
-            // 新图片解码完成前保留上一帧，避免封面区域出现空白闪动
-            gaplessPlayback: true,
-            errorBuilder: errorBuilder,
+          // 按实际布局尺寸解码封面：原图常是相机直出的大图，
+          // 不限制解码尺寸会按原分辨率占内存并在主线程集中解码，
+          // 书架一次铺满屏幕时，那一下卡顿就出在这里
+          imageWidget = LayoutBuilder(
+            builder: (context, constraints) {
+              final double dpr = MediaQuery.devicePixelRatioOf(context);
+              final double layoutWidth = constraints.maxWidth;
+              final int? cacheWidth =
+                  layoutWidth.isFinite && layoutWidth > 0
+                      ? (layoutWidth * dpr).round()
+                      : null;
+              return Image(
+                key: cacheKey != null
+                    ? ValueKey('${coverPath}_$cacheKey')
+                    : ValueKey(coverPath),
+                image: FileImage(File(coverPath)),
+                fit: fit,
+                // 只限宽，高度按原比例缩放，避免封面被拉伸变形
+                cacheWidth: cacheWidth,
+                // 新图片解码完成前保留上一帧，避免封面区域出现空白闪动
+                gaplessPlayback: true,
+                errorBuilder: errorBuilder,
+              );
+            },
           );
         }
         
