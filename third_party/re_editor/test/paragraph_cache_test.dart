@@ -302,4 +302,63 @@ void main() {
       expect(controller.selection.baseOffset, 0);
     });
   });
+
+  group('emoji 与 ZWJ 边界', () {
+    // 家族 emoji：4 个码点用 ZWJ 连接，共 11 个 UTF-16 单元，屏幕上只占一个字。
+    const String family =
+        '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}';
+
+    test('单个 emoji 的 UTF-16 长度与字素长度不同', () {
+      final CodeLine line = CodeLine('\u{1F600}');
+      expect(line.length, 2);
+      expect(line.characterLength, 1);
+    });
+
+    test('ZWJ 家族序列整体算一个字素', () {
+      final CodeLine line = CodeLine(family);
+      expect(line.length, 11);
+      expect(line.characterLength, 1);
+      expect(line.takeCharacter(1), family);
+      expect(line.takeLastCharacter(1), family);
+      expect(line.skipCharacter(1), isEmpty);
+      expect(line.skipLastCharacter(1), isEmpty);
+    });
+
+    test('混排行按字素切分，不切出半个代理对', () {
+      final CodeLine line = CodeLine('a\u{1F600}b');
+      expect(line.length, 4);
+      expect(line.characterLength, 3);
+      expect(line.takeCharacter(2), 'a\u{1F600}');
+      expect(line.skipCharacter(2), 'b');
+      expect(line.skipLastCharacter(2), 'a');
+      expect(line.takeCharacterAt(1), '\u{1F600}');
+      expect(line.takeCharacterAtLastIndex(1), '\u{1F600}');
+    });
+
+    test('行尾只有一个字素时能整行删干净', () {
+      // 行尾退格的判据是 characterLength == 1，不是 length == 1：
+      // 一行只有一个 emoji 时 length 是 2，按 length 判会只删掉半个代理对，留下乱码。
+      final CodeLine line = CodeLine('\u{1F600}');
+      expect(line.characterLength, 1);
+      expect(line.length, 2);
+      expect(line.takeLastCharacter(1), '\u{1F600}');
+      expect(line.skipLastCharacter(1), isEmpty);
+    });
+
+    test('ZWJ 序列在排版层不被拆成多行', () {
+      final IParagraph paragraph = newCache().build(
+        TextSpan(text: family, style: style),
+        400,
+      );
+      expect(paragraph.length, 11, reason: '段落长度与行内偏移同一坐标系，按 UTF-16 单元计');
+      expect(paragraph.lineCount, 1);
+
+      final Offset? start = paragraph.getOffset(const TextPosition(offset: 0));
+      final Offset? end = paragraph.getOffset(const TextPosition(offset: 11));
+      expect(start, isNotNull);
+      expect(end, isNotNull);
+      expect(end!.dy, closeTo(start!.dy, 0.5), reason: '起止位置必须落在同一行');
+      expect(end.dx, greaterThanOrEqualTo(start.dx));
+    });
+  });
 }
