@@ -7,7 +7,6 @@ import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/theme_provider.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
-import 'package:quick_write/core/providers/window_provider.dart';
 import 'package:quick_write/core/providers/writing_stats_provider.dart';
 import 'package:quick_write/core/router/router.dart';
 import 'package:quick_write/core/services/settings_service.dart';
@@ -72,11 +71,6 @@ class _MyWriterAppState extends ConsumerState<MyWriterApp> {
     // 使用 MultiProvider 包装应用，注册所有全局状态管理 Provider
     return MultiProvider(
       providers: [
-        // 注册窗口状态 Provider，管理工作台与书架共用的窗口状态
-        ChangeNotifierProvider(
-          lazy: false,
-          create: (_) => WindowProvider(),
-        ),
         // 注册主题状态 Provider，管理应用的主题模式
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         // 注册书架 Provider，管理书籍列表

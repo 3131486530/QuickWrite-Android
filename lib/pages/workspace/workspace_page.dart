@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/providers/window_provider.dart';
 import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
@@ -48,7 +49,7 @@ class WorkspacePage extends StatelessWidget {
 }
 
 // 工作台内容组件
-class _WorkspaceContent extends StatefulWidget {
+class _WorkspaceContent extends ConsumerStatefulWidget {
   // 书籍ID
   final String bookId;
 
@@ -61,10 +62,10 @@ class _WorkspaceContent extends StatefulWidget {
   const _WorkspaceContent({required this.bookId, this.mainWindowId, this.onBookSaved});
 
   @override
-  State<_WorkspaceContent> createState() => _WorkspaceContentState();
+  ConsumerState<_WorkspaceContent> createState() => _WorkspaceContentState();
 }
 
-class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindingObserver {
+class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> with WidgetsBindingObserver {
   // 上一次已知的可用宽度，避免重复更新
   double _lastKnownWidth = 0;
 
@@ -140,7 +141,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
       if (!mounted) return;
 
       final workspaceProvider = context.read<WorkspaceProvider>();
-      _windowProvider = context.read<WindowProvider>();
+      _windowProvider = ref.read(windowProvider);
 
       unawaited(
         workspaceProvider
@@ -314,7 +315,7 @@ class _WorkspaceContentState extends State<_WorkspaceContent> with WidgetsBindin
   /// 界面元素隐藏与系统窗口全屏同步切换，使编辑区铺满整个屏幕
   void _setEditorFullscreen(bool fullscreen) {
     context.read<WorkspaceProvider>().setEditorFullscreen(fullscreen);
-    context.read<WindowProvider>().setFullScreen(fullscreen);
+    ref.read(windowProvider).setFullScreen(fullscreen);
 
     // 进入全屏后界面元素全部隐藏，通过浮动提示告知退出方式
     if (fullscreen) {

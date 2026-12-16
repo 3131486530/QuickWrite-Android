@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/models/outline_keyword.dart';
 import 'package:quick_write/core/providers/window_provider.dart';
@@ -37,7 +38,7 @@ import 'package:quick_write/shared/widgets/qw_text_field.dart';
 ///
 /// 基于 re_editor 实现的小说专用编辑器。
 /// 编辑器高度随正文篇幅自适应，纸张背景、页边距与滚动统一由外层容器负责。
-class NovelEditor extends StatefulWidget {
+class NovelEditor extends ConsumerStatefulWidget {
   /// 章节正文编辑控制器
   final CodeLineEditingController controller;
 
@@ -87,10 +88,10 @@ class NovelEditor extends StatefulWidget {
   });
 
   @override
-  State<NovelEditor> createState() => NovelEditorState();
+  ConsumerState<NovelEditor> createState() => NovelEditorState();
 }
 
-class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
+class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObserver {
   /// 大段粘贴阈值（不小于此值的文本在粘贴时统一换行符）
   static const int _largeTextThreshold = 5000;
 
@@ -2032,8 +2033,8 @@ class NovelEditorState extends State<NovelEditor> with WidgetsBindingObserver {
   /// 构建编辑器主体内容
   Widget _buildEditorBody(BuildContext context) {
     // 检测窗口从最小化恢复的情况，请求编辑器焦点
-    final bool isMinimized = context.select<WindowProvider, bool>(
-      (p) => p.isMinimized,
+    final bool isMinimized = ref.watch(
+      windowProvider.select((p) => p.isMinimized),
     );
     if (_wasMinimized && !isMinimized && widget.isActive) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

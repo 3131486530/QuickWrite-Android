@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:quick_write/core/utils/no_transition_route.dart';
 import 'package:quick_write/core/constants/constants.dart';
@@ -60,7 +61,7 @@ import 'widgets/outline_shortcut_panel.dart';
 ///
 /// 支持树形结构、折叠展开、快捷键操作。
 /// 通过快捷键完成节点的增删、缩进、导航等操作。
-class OutlineEditor extends StatefulWidget {
+class OutlineEditor extends ConsumerStatefulWidget {
   /// 颜色方案
   final ColorScheme colorScheme;
 
@@ -156,7 +157,7 @@ class OutlineEditor extends StatefulWidget {
   });
 
   @override
-  State<OutlineEditor> createState() => OutlineEditorState();
+  ConsumerState<OutlineEditor> createState() => OutlineEditorState();
 }
 
 /// 滚动视图的布局度量：内外边距、居中内缩量与底部预留高度
@@ -170,7 +171,7 @@ typedef _ScrollLayoutMetrics = ({
   double paddedCenterInset,
 });
 
-class OutlineEditorState extends State<OutlineEditor>
+class OutlineEditorState extends ConsumerState<OutlineEditor>
     with WidgetsBindingObserver, TickerProviderStateMixin,
         OutlineEditorKeyboardMixin
     implements FindReplaceTarget {
@@ -8256,7 +8257,7 @@ _focusNodeWithSelection(targetId, moveCursorToEnd: true);
 
     // 检测窗口从最小化恢复的情况，开启滚动保护防止 TextField 自动滚动到光标位置
     // 仅监听最小化状态，窗口其他状态变化时不重建大纲编辑器
-    final bool isMinimized = context.select<WindowProvider, bool>((p) => p.isMinimized);
+    final bool isMinimized = ref.watch(windowProvider.select((p) => p.isMinimized));
     if (_wasMinimized && !isMinimized) {
       _scrollGuard.protect(const Duration(milliseconds: 150));
     }

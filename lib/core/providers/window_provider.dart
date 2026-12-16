@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// 窗口类型枚举
 ///
@@ -18,7 +19,7 @@ enum WindowType {
 /// 本 Provider 仅保留界面层需要读取的状态与回调钩子：
 /// - 系统全屏（沉浸式）切换，用于编辑区进入全屏写作
 /// - 关闭前确认与收尾回调，供返回键退出流程复用
-class WindowProvider extends ChangeNotifier {
+class WindowProvider {
   // ================= 窗口状态 =================
 
   // 安卓端窗口始终铺满屏幕，不存在最大化/最小化状态
@@ -106,3 +107,11 @@ class WindowProvider extends ChangeNotifier {
   // 安卓端没有窗口关闭概念，由系统返回键退出应用，这里不执行操作
   Future<void> close() async {}
 }
+
+// ================= Riverpod 容器 =================
+
+/// 窗口状态容器
+///
+/// 安卓端窗口没有可观察的变更（全屏切换直接作用于系统 UI，最小化恒为 false），
+/// 因此用普通 Provider 暴露单例即可，不需要 Notifier 与监听通知。
+final windowProvider = Provider<WindowProvider>((ref) => WindowProvider());
