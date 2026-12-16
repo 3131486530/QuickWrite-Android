@@ -3,8 +3,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// 一条词典条目：日文原文 → 中文译文
 class DictionaryEntry {
-  const DictionaryEntry(this.source, this.target,
-      {this.predicate = false, this.pos = ''});
+  const DictionaryEntry(
+    this.source,
+    this.target, {
+    this.predicate = false,
+    this.pos = '',
+  });
 
   /// 待匹配的日文原文
   final String source;
@@ -61,7 +65,7 @@ class DictionaryParseResult {
 /// 原文预先拆成码位数组，匹配时只比较整数，避免逐条做子串查找。
 class _CompiledEntry {
   _CompiledEntry(this.runes, this.target, this.predicate, this.pos)
-      : senses = _splitSenses(target);
+    : senses = _splitSenses(target);
 
   final List<int> runes;
   final String target;
@@ -112,32 +116,32 @@ class _CompiledEntry {
 /// 分词单元：字面字符 / 普通词条 / 格助词
 class _Tok {
   _Tok.char(this.text)
-      : kind = 0,
-        source = '',
-        target = '',
-        eaten = '',
-        predicate = false,
-        pos = '';
+    : kind = 0,
+      source = '',
+      target = '',
+      eaten = '',
+      predicate = false,
+      pos = '';
 
   _Tok.part(this.source)
-      : kind = 2,
-        text = '',
-        target = '',
-        eaten = '',
-        predicate = false,
-        pos = '';
+    : kind = 2,
+      text = '',
+      target = '',
+      eaten = '',
+      predicate = false,
+      pos = '';
 
   _Tok.word(this.source, this.target, this.eaten, this.predicate, this.pos)
-      : kind = 1,
-        text = '';
+    : kind = 1,
+      text = '';
 
   _Tok.noun(this.text)
-      : kind = 3,
-        source = text,
-        target = text,
-        eaten = '',
-        predicate = false,
-        pos = 'n';
+    : kind = 3,
+      source = text,
+      target = text,
+      eaten = '',
+      predicate = false,
+      pos = 'n';
 
   final int kind;
   final String text;
@@ -163,6 +167,7 @@ class _SplitResult {
   final List<_Clause> clauses;
   final String trailing;
 }
+
 /// 离线词典引擎
 ///
 /// 只负责词表加载、解析与翻译，不再自己持有监听器；
@@ -17555,7 +17560,6 @@ SF	科幻	n
 仕留める	了结	v1
 ''';
 
-
   /// 首次加载词典与开关状态
   ///
   /// 页面 initState 调用；重复调用只会读取一次。
@@ -17574,9 +17578,11 @@ SF	科幻	n
       // 旧版本落盘的内置词表没有头部标记，靠首行判断会一律判成「用户改过」，
       // 于是安装包换了几十版词表、手机里那份永远停在同一个条数。
       // 现在以编辑标记为准：没标记过就是内置的，可以跟随升级。
-      final bool looksBuiltin = stored != null &&
+      final bool looksBuiltin =
+          stored != null &&
           (stored.trim().isEmpty || stored.trimLeft().startsWith(_seedHeader));
-      final bool storedIsBuiltin = stored != null && (!userEdited || looksBuiltin);
+      final bool storedIsBuiltin =
+          stored != null && (!userEdited || looksBuiltin);
       if (storedIsBuiltin && storedVersion < seedVersion) {
         text = seedText;
         // 覆盖前备份，旧版里编辑过但没留标记的用户也能找回原文
@@ -17808,8 +17814,9 @@ SF	科幻	n
   static String guessPos(String word) {
     if (word.length < 2) return 'n';
     final String last = word.substring(word.length - 1);
-    final String prev =
-        word.length >= 2 ? word.substring(word.length - 2, word.length - 1) : '';
+    final String prev = word.length >= 2
+        ? word.substring(word.length - 2, word.length - 1)
+        : '';
     if (last == 'る') {
       const String ichidan = 'えけげせぜてでねへべめれいきぎしじちにひびぴみり';
       if (ichidan.contains(prev)) return 'v1';
@@ -17864,13 +17871,16 @@ SF	科幻	n
     final String lead = _leadByZh[carry] ?? '';
     if (lead.isNotEmpty && buf.isNotEmpty) {
       int idx = buf.length - 1;
-      while (idx > 0 && buf[idx].length == 1 && _breakChars.contains(buf[idx])) {
+      while (idx > 0 &&
+          buf[idx].length == 1 &&
+          _breakChars.contains(buf[idx])) {
         idx--;
       }
       buf[idx] = lead + buf[idx];
     }
     return _finalPolish(
-        _normalizeDictPunct(_hoistGuess(_dropFakeAsk(text, buf.join()))));
+      _normalizeDictPunct(_hoistGuess(_dropFakeAsk(text, buf.join()))),
+    );
   }
 
   /// 终稿护栏（v28 新增，任何重构都不要删）
@@ -17886,17 +17896,19 @@ SF	科幻	n
     body = body.replaceAll('没在能', '不能').replaceAll('不在能', '不能');
     // 2) 义务形：v21 惯用连语译出「必须」后谓词留在原位，输出「进入的必须」
     body = body.replaceAllMapped(
-        RegExp(r'([^，。！？、]{1,12})的必须'), (m) => '必须' + m.group(1)!);
+      RegExp(r'([^，。！？、]{1,12})的必须'),
+      (m) => '必须' + m.group(1)!,
+    );
     // 3) 受身拼接点残留：「欺负的被在」→「欺负的」
     body = body.replaceAll('的被在', '的');
     // 4) 补助动词「〜ている/おる」在句末残留孤立「在」（v39）：
     //    「看了什么，在」→「看了什么」。只处理标点后孤立的「在」，不动「现在/所在」等实义用法。
-    body = body.replaceAllMapped(
-        RegExp(r'[，、；]在(?=[。！？？」』…]*$)'), (m) => '');
+    body = body.replaceAllMapped(RegExp(r'[，、；]在(?=[。！？？」』…]*$)'), (m) => '');
     // 5) 复合助词「について」倒装到句尾（v39）：「热水的圣兽关于」→「关于热水的圣兽」。
     body = body.replaceAllMapped(
-        RegExp(r'([^，。！？、；：『「（]{1,12})关于([。！？？」』…]*$)'),
-        (m) => '关于' + m.group(1)! + (m.group(2) ?? ''));
+      RegExp(r'([^，。！？、；：『「（]{1,12})关于([。！？？」』…]*$)'),
+      (m) => '关于' + m.group(1)! + (m.group(2) ?? ''),
+    );
     return body;
   }
 
@@ -17909,7 +17921,9 @@ SF	科幻	n
   static String _dropFakeAsk(String src, String dst) {
     final Match? m = RegExp(r'[。、」』）\s　]+$').firstMatch(dst);
     final String tail = m == null ? '' : m.group(0)!;
-    final String body = tail.isEmpty ? dst : dst.substring(0, dst.length - tail.length);
+    final String body = tail.isEmpty
+        ? dst
+        : dst.substring(0, dst.length - tail.length);
     if (!body.endsWith('吗')) return dst;
     if (src.contains('？') || src.contains('?')) return dst;
     String core = src;
@@ -18001,14 +18015,26 @@ SF	科幻	n
   /// 感情形容词（好き／嫌い／ほしい）中文要把谓词提到前面：「喜欢吃」；
   /// 其他形容词保持原序：「来这里很难」。
   static const Map<String, String> _noGaFront = <String, String>{
-    '好き': '喜欢', '好きだ': '喜欢', '大好き': '很喜欢', '大嫌い': '很讨厌',
-    '嫌い': '讨厌', '嫌いだ': '讨厌',
-    'ほしい': '想要', '欲しい': '想要', '欲しいんだ': '想要',
-    '上手': '擅长', '得意': '擅长', '下手': '不擅长', '苦手': '不擅长',
+    '好き': '喜欢',
+    '好きだ': '喜欢',
+    '大好き': '很喜欢',
+    '大嫌い': '很讨厌',
+    '嫌い': '讨厌',
+    '嫌いだ': '讨厌',
+    'ほしい': '想要',
+    '欲しい': '想要',
+    '欲しいんだ': '想要',
+    '上手': '擅长',
+    '得意': '擅长',
+    '下手': '不擅长',
+    '苦手': '不擅长',
   };
 
   static const Map<String, String> _noGaTail = <String, String>{
-    'いい': '比较好', 'よい': '比较好', '良い': '比较好', 'よかった': '比较好',
+    'いい': '比较好',
+    'よい': '比较好',
+    '良い': '比较好',
+    'よかった': '比较好',
   };
 
   String? _renderNoGaLike(List<_Tok> toks) {
@@ -18032,7 +18058,8 @@ SF	科幻	n
       }
       if (cand == null) continue;
       final String s = cand.source;
-      final bool ok = _noGaFront.containsKey(s) ||
+      final bool ok =
+          _noGaFront.containsKey(s) ||
           _noGaTail.containsKey(s) ||
           ((cand.pos.startsWith('a') || cand.pos.startsWith('na')) &&
               !cand.pos.startsWith('adv'));
@@ -18053,7 +18080,8 @@ SF	科幻	n
     if (front.isNotEmpty) {
       return _tidy(front + head + tailZh);
     }
-    final String tailWord = _noGaTail[pred.source] ??
+    final String tailWord =
+        _noGaTail[pred.source] ??
         (pred.target.isNotEmpty ? pred.target : pred.text);
     return _tidy(head + tailWord + tailZh);
   }
@@ -18072,6 +18100,9 @@ SF	科幻	n
     final List<String> datRole = <String>[];
     final List<String> dir = <String>[];
     final List<String> adv = <String>[];
+    // v48：场所主题（家には／森の中では）在中文里固定句首，先于主语与方式状语，
+    // 否则 subjFirst 会把它挤到主语后面（「谁都家里不在」）。
+    final List<String> locFront = <String>[];
     final List<String> tail = <String>[];
     final List<String> det = <String>[];
     String pend = '';
@@ -18154,8 +18185,7 @@ SF	科幻	n
       // 「手足のように使う」这类比喻：把前面的名词包成「像…一样」，
       // 不能只留一个「地」，否则整句读成「地…使用」
       if (t.kind == _tokWord &&
-          (t.source == 'ように' || t.source == 'ような' ||
-              t.source == 'みたいに')) {
+          (t.source == 'ように' || t.source == 'ような' || t.source == 'みたいに')) {
         if (pend.isNotEmpty) {
           String noun = pend;
           while (noun.endsWith('的')) {
@@ -18185,6 +18215,39 @@ SF	科幻	n
             }
           }
         }
+        // v48：も 的中文位置。旧路径一律 adv.add('也'+chunk)，于是
+        // 「私も行く」读成「也我去」、「誰も来ない」读成「也谁不来」。
+        // 中文里「也」贴在主语后，疑问词＋も 则是全面肯定/否定，要说成「谁都」。
+        if (t.source == 'も') {
+          final String mCore = _dropPerfectOnFace(pend);
+          pend = '';
+          if (mCore.isEmpty) continue;
+          // v48：数量/次数＋も 是「好几次」，不是把「也」挂到主语后面
+          // （何度も見ております →「好几次看」，而不是「看了…也」）。
+          final String times = _timesMore(mCore);
+          if (times.isNotEmpty) {
+            adv.add(times);
+            continue;
+          }
+          if (_isInterrogZh(mCore)) {
+            subj.add(mCore + '都');
+            subjGa = false;
+            subjIdx = i;
+            subjDetDepth = det.length;
+          } else if (subj.isNotEmpty) {
+            subj[subj.length - 1] = subj[subj.length - 1] + '也';
+          } else if (_isTimeNounZh(mCore)) {
+            // v48：时间名词＋も（昔もそうじゃった）没有主语可贴，
+            // 落进 subj 会被后续槽位覆盖成丢字，改挂状语位保留「也」。
+            adv.add(mCore + '也');
+          } else {
+            subj.add(mCore + '也');
+            subjGa = false;
+            subjIdx = i;
+            subjDetDepth = det.length;
+          }
+          continue;
+        }
         final String kind = _partKinds[t.source] ?? 'other';
         final _Tok? nxt = _nextReal(toks, i);
         if (kind == 'no') {
@@ -18196,7 +18259,8 @@ SF	科幻	n
             continue;
           }
           // 形式名词用法：谓词 + の + は/が/も，の 只是把谓词名词化，中文不出「的」
-          final bool nominalize = nxt != null &&
+          final bool nominalize =
+              nxt != null &&
               nxt.kind == _tokPart &&
               (nxt.source == 'は' || nxt.source == 'が' || nxt.source == 'も');
           if (nominalize) {
@@ -18210,12 +18274,14 @@ SF	科幻	n
             }
             continue;
           }
-          final bool adjNext = nxt != null &&
+          final bool adjNext =
+              nxt != null &&
               nxt.kind == _tokWord &&
               ((nxt.pos.startsWith('a') && !nxt.pos.startsWith('adv')) ||
                   (nxt.eaten.isNotEmpty &&
                       'かくい'.contains(nxt.eaten.substring(0, 1))));
-          if (adjNext || (nxt != null && nxt.kind == _tokWord && nxt.predicate)) {
+          if (adjNext ||
+              (nxt != null && nxt.kind == _tokWord && nxt.predicate)) {
             relSubj = pend;
             pend = '';
           } else {
@@ -18230,7 +18296,13 @@ SF	科幻	n
           // 但提示助词（も/だけ/ばかり…）修饰的是整句，成分被吃掉也要保留
           final String hint = _partPrefix[t.source] ?? '';
           const Set<String> hintOnly = <String>{
-            'も', 'だけ', 'より', 'こそ', 'さえ', 'ばかり', 'など'
+            'も',
+            'だけ',
+            'より',
+            'こそ',
+            'さえ',
+            'ばかり',
+            'など',
           };
           if (hint.isEmpty || !hintOnly.contains(t.source)) {
             continue;
@@ -18261,6 +18333,15 @@ SF	科幻	n
         } else if (kind == 'dat') {
           // v47：に 短语不再一律甩到谓语后。先按后续谓词判定角色
           // （对/给/在/向），判定不出就留空走原有位置与既有定语分支。
+          // v48：存在句/状态句的「には」是场所主题（家には誰もいない →
+          // 家里谁都不在）。若留在 dat 里会被甩到谓语后，读成「谁都家不在」。
+          // 只在名词确属场所、且 に 不是给予/言说对象时改判。
+          if (t.source == 'には' &&
+              _niRole(toks, i, chunk).isEmpty &&
+              _isPlaceChunk(chunk)) {
+            locFront.add(chunk + _placeHead(chunk));
+            continue;
+          }
           if (t.source == 'に' || t.source == 'には' || t.source == 'にも') {
             dat.add(chunk);
             datRole.add(_niRole(toks, i, chunk));
@@ -18268,24 +18349,26 @@ SF	科幻	n
             dat.add((_partPrefix[t.source] ?? '') + chunk);
             datRole.add('');
           }
-        } else if (kind == 'loc' && t.source == 'で' && _isVehicle(chunk)) {
+        } else if (kind == 'loc' &&
+            (t.source == 'で' || t.source == 'では') &&
+            _isVehicle(chunk)) {
           adv.add('乘' + chunk);
         } else if (kind == 'loc' &&
-            t.source == 'で' &&
+            (t.source == 'で' || t.source == 'では') &&
             _isBodyPart(chunk)) {
           adv.add('用' + chunk);
         } else if (kind == 'loc' &&
-            t.source == 'で' &&
+            (t.source == 'で' || t.source == 'では') &&
             _isMannerFace(chunk)) {
           // 困った顔で → 带着为难的表情
           adv.add('带着' + chunk);
         } else if (kind == 'loc' &&
-            t.source == 'で' &&
+            (t.source == 'で' || t.source == 'では') &&
             _isMannerVoice(chunk)) {
           // 大声で → 用大声
           adv.add('用' + chunk);
         } else if (kind == 'loc' &&
-            t.source == 'で' &&
+            (t.source == 'で' || t.source == 'では') &&
             _isMeansNoun(chunk)) {
           // v29：全力で逃げる／基本で判断する 这类「抽象名词＋で」是手段格，
           // 按场所格会读成「在全力…」，整句语序随之崩坏（在全力只我逃）。
@@ -18295,10 +18378,41 @@ SF	科幻	n
           // 只有表极端（小さな水かさまで）才是「连…都」。全按极端译会把
           // 高频时间/场所终点句读成「连夜晚都等了」。
           const List<String> untilWords = <String>[
-            '夜', '朝', '晚', '早', '昼', '今天', '明天', '昨天', '今日', '现在',
-            '当时', '最后', '末', '这里', '那里', '哪里', '此处', '车站', '村',
-            '镇', '家', '森', '山', '河', '川', '天空', '池', '泉', '边', '端',
-            '上', '下', '中', '前', '后'
+            '夜',
+            '朝',
+            '晚',
+            '早',
+            '昼',
+            '今天',
+            '明天',
+            '昨天',
+            '今日',
+            '现在',
+            '当时',
+            '最后',
+            '末',
+            '这里',
+            '那里',
+            '哪里',
+            '此处',
+            '车站',
+            '村',
+            '镇',
+            '家',
+            '森',
+            '山',
+            '河',
+            '川',
+            '天空',
+            '池',
+            '泉',
+            '边',
+            '端',
+            '上',
+            '下',
+            '中',
+            '前',
+            '后',
           ];
           if (untilWords.any((String w) => chunk.contains(w))) {
             adv.add('直到' + chunk);
@@ -18307,9 +18421,23 @@ SF	科幻	n
           }
         } else {
           // で 表场所时中文要补方位词，否则「機械室の椅子で」只剩「在机房的椅子」
-          final String locHead =
-              (kind == 'loc' && t.source == 'で') ? _locHead(chunk) : '';
-          adv.add((_partPrefix[t.source] ?? '') + chunk + locHead);
+          // v48：では 也是场所主题（森の中では誰も見つけられない →
+          // 在森林里谁都找不到），同样要带介词与方位词。
+          final String locHead = (kind == 'loc' && t.source == 'で')
+              ? _locHead(chunk)
+              : (kind == 'loc' && t.source == 'では')
+              ? _placeHead(chunk)
+              : '';
+          final String locStr = (_partPrefix[t.source] ?? '') + chunk + locHead;
+          // v48：では 未必是场所（湯ではあるまい 是强调，足では 是手段）。
+          // 只有名词确属场所才提到句首，其余仍留普通状语位置。
+          if (t.source == 'では' &&
+              _isPlaceChunk(chunk) &&
+              !_isExistPred(predTarget)) {
+            locFront.add(locStr);
+          } else {
+            adv.add(locStr);
+          }
         }
         continue;
       }
@@ -18332,7 +18460,8 @@ SF	科幻	n
         }
         // 只有连体形才是定语：て形（見上げて空）表并列、形容词连用形（軽く手）
         // 作状语、の（出会ったのは）是名词化，都不能当定语，否则整句语序会乱。
-        attrib = !attrBlocked &&
+        attrib =
+            !attrBlocked &&
             afterAttr != null &&
             (afterAttr.kind == _tokNoun || afterAttr.kind == _tokWord) &&
             t.target.isNotEmpty &&
@@ -18421,8 +18550,9 @@ SF	科幻	n
             }
           }
           // 表情类名词不带完成态：困った顔 → 为难的表情（不是「为难了的脸」）
-          String attrPost =
-              _isExpressionNoun(attrHead?.text ?? '') ? '' : _semPostOf(t.eaten);
+          String attrPost = _isExpressionNoun(attrHead?.text ?? '')
+              ? ''
+              : _semPostOf(t.eaten);
           // v35：定语位置的推量也要带过去：「吐いたみたいな声」不能只剩「好像吐声音」。
           // 只对声音/气味/样子这类「事件名词」补「了」——形容词性定语
           // （弱った肌 → 好像紧了弱皮肤）补了反而更不通，保持原样。
@@ -18435,8 +18565,7 @@ SF	科幻	n
               _isEventNoun(attrHead?.text ?? '')) {
             attrPost = '了';
           }
-          String attrPiece =
-              headAttr + attrPre + attrVerb + attrPost + '的';
+          String attrPiece = headAttr + attrPre + attrVerb + attrPost + '的';
           // 定语从句里的「に」短语是变化结果或场所，必须并进定语本身，
           // 否则会掉到中心词前面：村人の子供になった俺 → 「村民的小孩变成的我」。
           if (dat.isNotEmpty && headAttr.isEmpty) {
@@ -18476,15 +18605,30 @@ SF	科幻	n
         // 但实义动词紧邻连用（書いて送った／食べて寝た／開けて入った）必须各译一次，
         // 否则前一个动词整段静默丢失，只剩「送了信」「睡了饭」。
         const Set<String> auxChainSrc = <String>{
-          'しまう', '仕舞う', 'おく', '置く', 'くる', '来る', 'いく', '行く', 'ゆく',
-          'みる', '見る', 'いる', '居る', 'ある', '有る', 'なる', '成る'
+          'しまう',
+          '仕舞う',
+          'おく',
+          '置く',
+          'くる',
+          '来る',
+          'いく',
+          '行く',
+          'ゆく',
+          'みる',
+          '見る',
+          'いる',
+          '居る',
+          'ある',
+          '有る',
+          'なる',
+          '成る',
         };
         final String prevPredSrc =
             (lastPredIdx >= 0 && lastPredIdx < toks.length)
-                ? toks[lastPredIdx].source
-                : '';
-        final bool auxFollow = auxChainSrc.contains(t.source) ||
-            auxChainSrc.contains(prevPredSrc);
+            ? toks[lastPredIdx].source
+            : '';
+        final bool auxFollow =
+            auxChainSrc.contains(t.source) || auxChainSrc.contains(prevPredSrc);
         if (predTarget.isNotEmpty &&
             (i - lastPredIdx > 1 || !auxFollow) &&
             !noInfoPred.contains(predTarget)) {
@@ -18556,7 +18700,8 @@ SF	科幻	n
           after = x;
           break;
         }
-        final bool rentai = lastPred &&
+        final bool rentai =
+            lastPred &&
             !blocked &&
             after != null &&
             after.text.isNotEmpty &&
@@ -18572,8 +18717,7 @@ SF	科幻	n
             if (_changeVerbs.any((String v) => predTarget.contains(v))) {
               final bool hasCheng =
                   predTarget.contains('成') || predTarget.contains('为');
-              det.add(
-                  preR + predTarget + (hasCheng ? '' : '为') + datAll + '的');
+              det.add(preR + predTarget + (hasCheng ? '' : '为') + datAll + '的');
               dat.clear();
               datRole.clear();
               datUsed = true;
@@ -18605,6 +18749,13 @@ SF	科幻	n
           (_advTargets.contains(t.target) || t.pos == 'adv') &&
           (!seenPred || t.pos == 'adv')) {
         adv.add(t.target);
+        continue;
+      }
+      // v48：疑问词＋も 被词表收成整条（何も → 什么也）。中文的「也」要在
+      // 谓语前（什么都没有），留在词条里会读成「什么也不」，故按「什么都」入主语槽。
+      if (t.target.endsWith('也') &&
+          _isInterrogZh(t.target.substring(0, t.target.length - 1))) {
+        subj.add(t.target.substring(0, t.target.length - 1) + '都');
         continue;
       }
       pend += t.target;
@@ -18645,17 +18796,15 @@ SF	科幻	n
     bool bentPast = false;
     // v34：只认真正的过去式词尾（た／だ／けた／った…），不能见「た」就算，
     // 否则「冷たいけど」「だろう」也会被当过去式，形容词的「很」被删成「烫了」。
-    final bool pastEaten = eaten.length <= 2 &&
+    final bool pastEaten =
+        eaten.length <= 2 &&
         (eaten.endsWith('た') || eaten.endsWith('だ')) &&
         !eaten.startsWith('たい') &&
         !eaten.startsWith('だろ');
-    if (pastEaten &&
-        predSrc.isNotEmpty &&
-        !predPos.startsWith('adv')) {
+    if (pastEaten && predSrc.isNotEmpty && !predPos.startsWith('adv')) {
       final String tailCh = predSrc.substring(predSrc.length - 1);
       // 单字源形（寝／出／食）是活用后的词干，不可能带形容词的「很」
-      if ('んっいしきぎびみりえけげせてでねべめれる'.contains(tailCh) ||
-          predSrc.length == 1) {
+      if ('んっいしきぎびみりえけげせてでねべめれる'.contains(tailCh) || predSrc.length == 1) {
         bentPast = true;
       }
     }
@@ -18664,11 +18813,15 @@ SF	科幻	n
     if ((predSrc == 'ない' || predSrc == 'なかった' || predSrc == 'ありません') &&
         eaten.isEmpty &&
         predTarget == '不' &&
-        (subj.isNotEmpty || obj.isNotEmpty || dat.isNotEmpty || core.isNotEmpty)) {
+        (subj.isNotEmpty ||
+            obj.isNotEmpty ||
+            dat.isNotEmpty ||
+            core.isNotEmpty)) {
       predTarget = '没有';
     }
     // 方向状语归位：位移动词的 へ/に 短语提到谓语前，读作「向…去」
-    if (_moveVerbs.any((String v) => predTarget.contains(v)) && dat.isNotEmpty) {
+    if (_moveVerbs.any((String v) => predTarget.contains(v)) &&
+        dat.isNotEmpty) {
       final List<String> keep = <String>[];
       for (final String part in dat) {
         // 只有 へ 短语是纯方向状语；に 还可能是目的地/对象，留在原地更稳
@@ -18690,11 +18843,26 @@ SF	科幻	n
         !eaten.startsWith('で')) {
       preBody = '';
     }
+    // v48：状态动词＋ている 不是进行体。「その話は知っている」是「知道」，
+    // 不是「正知道着」；「住んでいる」「似ている」同理。动作动词仍走「正…着」，
+    // 只在源形确属状态动词时收掉前后缀，避免把「正跑着」也一起抹平。
+    final bool stativeTeiru =
+        _isStativeVerb(predSrc) &&
+        (eaten.contains('てい') ||
+            eaten.contains('でい') ||
+            eaten.contains('てる') ||
+            eaten.contains('でる') ||
+            eaten.contains('てま') ||
+            eaten.contains('でま') ||
+            eaten.contains('てた') ||
+            eaten.contains('でた'));
+    if (stativeTeiru) preBody = '';
     final String post = bentPast && _semPostOf(eaten).isEmpty
         ? '了'
-        : _semPostOf(eaten);
+        : (stativeTeiru ? '' : _semPostOf(eaten));
     // 形容词/形容动词单独作谓语时补程度副词，否则「寒い。」只剩一个「冷」
-    final String pre = (preBody.isEmpty &&
+    final String pre =
+        (preBody.isEmpty &&
             !bentPast &&
             predPos.startsWith('a') &&
             !predPos.startsWith('adv') &&
@@ -18726,8 +18894,7 @@ SF	科幻	n
     }
     // 存在句：に 表场所，提到谓语前
     String datFront = '';
-    if (_existVerbs.any((String v) =>
-        v == '住' ? predTarget == '住' : predTarget.contains(v))) {
+    if (_isExistPred(predTarget)) {
       if (dat.isNotEmpty) {
         datFront = dat.join();
         dat.clear();
@@ -18770,17 +18937,20 @@ SF	科幻	n
     for (final List<String> row in _colloquial) {
       plain = plain.replaceAll(row[0], row[1]);
     }
-    final String window =
-        plain.length > 6 ? plain.substring(plain.length - 6) : plain;
+    final String window = plain.length > 6
+        ? plain.substring(plain.length - 6)
+        : plain;
     if (_negMarks.any((String m) => eaten.contains(m) || window.contains(m))) {
       if (body.isNotEmpty && !_startsWithNegation(body)) body = '不是' + body;
     }
     // v48：…んだ／…のだ 已从句末语气尾（_strongMarks）里剔除——它们是说明语气，
     // 不是名词化，补「的」会把句末宾语堵回去（何を言ってるんだ →「正说的什么」）。
     // 只留 だよ／だぞ 这类终助词，补「的」仍成立（来た順だよ → 来的顺序哦）。
-    if (_strongMarks
-        .any((String m) => eaten.contains(m) || window.contains(m))) {
-      if (body.isNotEmpty && _strongMarks.any((String m) => window.contains(m))) {
+    if (_strongMarks.any(
+      (String m) => eaten.contains(m) || window.contains(m),
+    )) {
+      if (body.isNotEmpty &&
+          _strongMarks.any((String m) => window.contains(m))) {
         body = body + '的';
       }
     }
@@ -18794,15 +18964,24 @@ SF	科幻	n
         predTarget != '~' &&
         (predPos.startsWith('v') || predPos == 'vk') &&
         !body.endsWith('的') &&
-        !_existVerbs.any((String v) =>
-        v == '住' ? predTarget == '住' : predTarget.contains(v)) &&
+        !_existVerbs.any(
+          (String v) => v == '住' ? predTarget == '住' : predTarget.contains(v),
+        ) &&
         obj.join().length <= 14) {
       objBack = obj.join();
       obj.clear();
     }
     // 程度副词在中文里紧跟主语：「地面异常地近」而不是「异常地地面近」
     const Set<String> degAdv = <String>{
-      '异常地', '非常', '很', '太', '相当', '极其', '格外', '特别', '格外地'
+      '异常地',
+      '非常',
+      '很',
+      '太',
+      '相当',
+      '极其',
+      '格外',
+      '特别',
+      '格外地',
     };
     final List<String> advFront = <String>[];
     final List<String> degList = <String>[];
@@ -18810,12 +18989,13 @@ SF	科幻	n
       (degAdv.contains(a) ? degList : advFront).add(a);
     }
     // 判断句：だ/です 无实义，缺系词时「ここはどこだ」会读成「这里哪里」
-    final bool askWord = <String>[
-      '哪里', '哪儿', '什么', '谁', '何时', '为什么', '怎么', '哪个'
-    ].any((String w) =>
-        obj.join().contains(w) ||
-        dat.join().contains(w) ||
-        body.contains(w));
+    final bool askWord =
+        <String>['哪里', '哪儿', '什么', '谁', '何时', '为什么', '怎么', '哪个'].any(
+          (String w) =>
+              obj.join().contains(w) ||
+              dat.join().contains(w) ||
+              body.contains(w),
+        );
     // 名词谓语句的 だ/です 在语法成分层被吞成空译名，只看疑问词会漏掉陈述句：
     // 「これは難しい質問だなぁ」只剩「这难的提问」。句中确有系词成分且谓语空位时补「是」。
     // 系词可能被词表并进语气串（だな→啊），按前缀识别；只看最后一个有译名的词，
@@ -18829,35 +19009,44 @@ SF	科幻	n
     }
     // …のだ／…ことだ 是解释说明语气，不是名词判断句
     const Set<String> nominalTail = <String>{
-      'の', 'ん', 'こと', 'もの', 'わけ', 'はず', 'つもり', 'ため'
+      'の',
+      'ん',
+      'こと',
+      'もの',
+      'わけ',
+      'はず',
+      'つもり',
+      'ため',
     };
     final bool hasCopula = nominalTail.contains(prevWordSrc)
         ? false
         : (!lastWordSrc.startsWith('だろう') &&
-            !lastWordSrc.startsWith('でしょう') &&
-            (lastWordSrc == 'だ' ||
-                lastWordSrc == 'です' ||
-                lastWordSrc == 'だった' ||
-                lastWordSrc == 'でした' ||
-                (lastWordSrc.length <= 3 &&
-                    (lastWordSrc.startsWith('だ') ||
-                        lastWordSrc.startsWith('です')))));
+              !lastWordSrc.startsWith('でしょう') &&
+              (lastWordSrc == 'だ' ||
+                  lastWordSrc == 'です' ||
+                  lastWordSrc == 'だった' ||
+                  lastWordSrc == 'でした' ||
+                  (lastWordSrc.length <= 3 &&
+                      (lastWordSrc.startsWith('だ') ||
+                          lastWordSrc.startsWith('です')))));
     // 推量/传闻（そう・よう・はず・みたい・らしい）不是判断句，不能补「是」
-    final bool hedge = toks.any((_Tok x) =>
-        x.source == 'そう' ||
-        x.source == 'よう' ||
-        x.source == 'はず' ||
-        x.source == 'みたい' ||
-        x.source == 'らしい');
-    final bool copula = subj.isNotEmpty &&
+    final bool hedge = toks.any(
+      (_Tok x) =>
+          x.source == 'そう' ||
+          x.source == 'よう' ||
+          x.source == 'はず' ||
+          x.source == 'みたい' ||
+          x.source == 'らしい',
+    );
+    final bool copula =
+        subj.isNotEmpty &&
         predTarget.isEmpty &&
         (obj.isNotEmpty || tail.isNotEmpty) &&
         !hedge &&
         (askWord || hasCopula) &&
-        (plain.endsWith('だ') ||
-            plain.endsWith('です') ||
-            hasCopula);
+        (plain.endsWith('だ') || plain.endsWith('です') || hasCopula);
     final StringBuffer sb = StringBuffer();
+    sb.write(locFront.join());
     // 中文里主语先于方式/工具状语：「僕は鼻で払って」→「我用鼻子拨」。
     // 但主语判定不可靠时（含「的」的长片段、从句残片）把顺序换回来更安全，
     // v27 回归：受身句的 に 格是施事，必须在「被」后面，不能落到句末当宾语
@@ -18865,8 +19054,8 @@ SF	科幻	n
     // 「〜ておられます」被活用尾切成 れま 后仍会漏成「被在」，中文里「被在」
     // 不成立，属于敬语进行被误判受身的残留，直接抹掉被动标记。
     // v47：按角色拆 に 短语——带角色的（对/给/在/向）提到谓语前，
-// 无角色的保持原有谓语后位置。受身句的 に 是施事，必须交回原路径
-// 并进「被…」后面，否则方向会反（先生に褒められました → 被表扬了老师）。
+    // 无角色的保持原有谓语后位置。受身句的 に 是施事，必须交回原路径
+    // 并进「被…」后面，否则方向会反（先生に褒められました → 被表扬了老师）。
     final List<String> datMove = <String>[];
     final List<String> datStay = <String>[];
     for (int k = 0; k < dat.length; k++) {
@@ -18910,7 +19099,8 @@ SF	科幻	n
     }
     // 否则会出现「大鸟最站了我前面」这类倒装。
     final String subjStr = subj.join();
-    final bool subjFirst = subjStr.isNotEmpty &&
+    final bool subjFirst =
+        subjStr.isNotEmpty &&
         subjStr.length <= 6 &&
         !subjStr.contains('的') &&
         !subjStr.startsWith('也') &&
@@ -18955,14 +19145,18 @@ SF	科幻	n
         break;
       }
     }
-    final bool askEaten = tailFree &&
+    final bool askEaten =
+        tailFree &&
         lastEaten.endsWith('か') &&
         !lastEaten.endsWith('から') &&
         !lastEaten.endsWith('かも') &&
         !lastEaten.endsWith('かな') &&
         !lastEaten.endsWith('かしら') &&
         !lastEaten.endsWith('かね');
-    if (askEaten && res.isNotEmpty && !res.endsWith('吗') && !res.endsWith('吧')) {
+    if (askEaten &&
+        res.isNotEmpty &&
+        !res.endsWith('吗') &&
+        !res.endsWith('吧')) {
       res += '吗';
     }
     // 推量疑问收尾：かな / かしら 中文落「吧」，不再是光秃秃的句子
@@ -18999,8 +19193,21 @@ SF	科幻	n
   /// （笑わ＋れた / 褒めら＋れた / 泣か＋せた）。他动词过去「入れ＋た」的
   /// 词干末字是エ段，因此靠这个集合可以把受身与他动词过去分开。
   static const Set<int> _aDanTails = <int>{
-    0x3042, 0x304b, 0x3055, 0x305f, 0x306a, 0x306f, 0x307e, 0x3084,
-    0x3089, 0x308f, 0x304c, 0x3056, 0x3060, 0x3070, 0x3071,
+    0x3042,
+    0x304b,
+    0x3055,
+    0x305f,
+    0x306a,
+    0x306f,
+    0x307e,
+    0x3084,
+    0x3089,
+    0x308f,
+    0x304c,
+    0x3056,
+    0x3060,
+    0x3070,
+    0x3071,
   };
 
   /// 活用后缀 -> 谓语前置语义
@@ -19035,10 +19242,14 @@ SF	科幻	n
     final bool keigoRare = eaten.contains('おられ');
     final bool aDanTail = src.isNotEmpty && _aDanTails.contains(src.runes.last);
     if (!keigoRare &&
-        (eaten.startsWith('れた') || eaten.startsWith('れま') ||
-            eaten.contains('られて') || eaten.contains('れて') ||
-            eaten.contains('られま') || eaten.contains('れま') ||
-            eaten.contains('られた') || eaten.contains('れました')) &&
+        (eaten.startsWith('れた') ||
+            eaten.startsWith('れま') ||
+            eaten.contains('られて') ||
+            eaten.contains('れて') ||
+            eaten.contains('られま') ||
+            eaten.contains('れま') ||
+            eaten.contains('られた') ||
+            eaten.contains('れました')) &&
         (pos.startsWith('v5') || pos.startsWith('v1') || pos.isEmpty) &&
         (aDanTail || eaten.contains('られ') || eaten.contains('れま'))) {
       return '被';
@@ -19047,9 +19258,12 @@ SF	科幻	n
     // 活用尾吃掉后，v19 的使役还原同样在重构中丢失，句子退回「哭了小孩」，
     // 施事与受事完全颠倒。使役未然形词干同样是ア段（泣か・食べさせ）。
     if (!keigoRare &&
-        (eaten.startsWith('せた') || eaten.startsWith('せて') ||
-            eaten.startsWith('せます') || eaten.startsWith('せました') ||
-            eaten.startsWith('させ') || eaten.contains('させる')) &&
+        (eaten.startsWith('せた') ||
+            eaten.startsWith('せて') ||
+            eaten.startsWith('せます') ||
+            eaten.startsWith('せました') ||
+            eaten.startsWith('させ') ||
+            eaten.contains('させる')) &&
         (pos.startsWith('v5') || pos.startsWith('v1') || pos.isEmpty) &&
         (eaten.startsWith('させ') || aDanTail || eaten.contains('させ'))) {
       return '让';
@@ -19069,17 +19283,17 @@ SF	科幻	n
       return '必须';
     }
     // 进行/状态补助动词：ている/でいる 中文语序是「正…着」，只留句末「着」会变成孤立尾巴
-    if ((eaten.contains('てい') || eaten.contains('でい') ||
-            eaten.contains('てる') || eaten.contains('でる')) &&
+    if ((eaten.contains('てい') ||
+            eaten.contains('でい') ||
+            eaten.contains('てる') ||
+            eaten.contains('でる')) &&
         !eaten.contains('ない') &&
         !eaten.contains('なか')) {
       return '正';
     }
     // 否定被活用吃掉时（頑張りません / 分からない / 見なかった）必须显式补出否定，
     // 否则整句从否定翻成肯定（「もう頑張りません」会变成「已经很努力」）。
-    if (eaten.contains('ませ') ||
-        eaten.contains('ない') ||
-        eaten.contains('なか')) {
+    if (eaten.contains('ませ') || eaten.contains('ない') || eaten.contains('なか')) {
       if (eaten.contains('てい') || eaten.contains('でい')) return '没在';
       // なか 形是过去否定与中顿（答えなかった / 分からなくて）→ 用「没」；
       // ない／ませ 是现在否定（答えない / ありません）→ 用「不」。
@@ -19102,9 +19316,7 @@ SF	科幻	n
       if (pos == 'v1' || pos == 'vk' || pos == 'vs') return '能';
       return '被';
     }
-    if (eaten.contains('れる') ||
-        eaten.endsWith('れ') ||
-        eaten.startsWith('れ')) {
+    if (eaten.contains('れる') || eaten.endsWith('れ') || eaten.startsWith('れ')) {
       // 「救われた」「襲われる」的 れ 落在活用尾首（れた／れて／れます），
       // 只认 れる 与末尾 れ 会漏掉，一段受身受事方向也会读反。
       if (pos.startsWith('v5')) return '被';
@@ -19116,23 +19328,91 @@ SF	科幻	n
   }
 
   static const Map<String, String> _kanaZh = <String, String>{
-    'ア': '阿', 'イ': '伊', 'ウ': '乌', 'エ': '艾', 'オ': '奥',
-    'カ': '卡', 'キ': '基', 'ク': '库', 'ケ': '凯', 'コ': '科',
-    'サ': '萨', 'シ': '希', 'ス': '斯', 'セ': '塞', 'ソ': '索',
-    'タ': '塔', 'チ': '奇', 'ツ': '兹', 'テ': '特', 'ト': '托',
-    'ナ': '纳', 'ニ': '尼', 'ヌ': '努', 'ネ': '内', 'ノ': '诺',
-    'ハ': '哈', 'ヒ': '希', 'フ': '夫', 'ヘ': '赫', 'ホ': '霍',
-    'マ': '玛', 'ミ': '米', 'ム': '姆', 'メ': '梅', 'モ': '莫',
-    'ヤ': '亚', 'ユ': '尤', 'ヨ': '约', 'ラ': '拉', 'リ': '里',
-    'ル': '露', 'レ': '雷', 'ロ': '罗', 'ワ': '瓦', 'ヰ': '伊',
-    'ヱ': '艾', 'ヲ': '沃', 'ン': '恩', 'ガ': '加', 'ギ': '吉',
-    'グ': '古', 'ゲ': '格', 'ゴ': '戈', 'ザ': '扎', 'ジ': '吉',
-    'ズ': '祖', 'ゼ': '泽', 'ゾ': '佐', 'ダ': '达', 'ヂ': '迪',
-    'ヅ': '杜', 'デ': '德', 'ド': '多', 'バ': '巴', 'ビ': '比',
-    'ブ': '布', 'ベ': '贝', 'ボ': '波', 'パ': '帕', 'ピ': '皮',
-    'プ': '普', 'ペ': '佩', 'ポ': '波', 'ャ': '亚', 'ュ': '尤',
-    'ョ': '约', 'ァ': '阿', 'ィ': '伊', 'ゥ': '乌', 'ェ': '艾',
-    'ォ': '奥', 'ヴ': '维', 'ッ': '', 'ー': '', '・': '',
+    'ア': '阿',
+    'イ': '伊',
+    'ウ': '乌',
+    'エ': '艾',
+    'オ': '奥',
+    'カ': '卡',
+    'キ': '基',
+    'ク': '库',
+    'ケ': '凯',
+    'コ': '科',
+    'サ': '萨',
+    'シ': '希',
+    'ス': '斯',
+    'セ': '塞',
+    'ソ': '索',
+    'タ': '塔',
+    'チ': '奇',
+    'ツ': '兹',
+    'テ': '特',
+    'ト': '托',
+    'ナ': '纳',
+    'ニ': '尼',
+    'ヌ': '努',
+    'ネ': '内',
+    'ノ': '诺',
+    'ハ': '哈',
+    'ヒ': '希',
+    'フ': '夫',
+    'ヘ': '赫',
+    'ホ': '霍',
+    'マ': '玛',
+    'ミ': '米',
+    'ム': '姆',
+    'メ': '梅',
+    'モ': '莫',
+    'ヤ': '亚',
+    'ユ': '尤',
+    'ヨ': '约',
+    'ラ': '拉',
+    'リ': '里',
+    'ル': '露',
+    'レ': '雷',
+    'ロ': '罗',
+    'ワ': '瓦',
+    'ヰ': '伊',
+    'ヱ': '艾',
+    'ヲ': '沃',
+    'ン': '恩',
+    'ガ': '加',
+    'ギ': '吉',
+    'グ': '古',
+    'ゲ': '格',
+    'ゴ': '戈',
+    'ザ': '扎',
+    'ジ': '吉',
+    'ズ': '祖',
+    'ゼ': '泽',
+    'ゾ': '佐',
+    'ダ': '达',
+    'ヂ': '迪',
+    'ヅ': '杜',
+    'デ': '德',
+    'ド': '多',
+    'バ': '巴',
+    'ビ': '比',
+    'ブ': '布',
+    'ベ': '贝',
+    'ボ': '波',
+    'パ': '帕',
+    'ピ': '皮',
+    'プ': '普',
+    'ペ': '佩',
+    'ポ': '波',
+    'ャ': '亚',
+    'ュ': '尤',
+    'ョ': '约',
+    'ァ': '阿',
+    'ィ': '伊',
+    'ゥ': '乌',
+    'ェ': '艾',
+    'ォ': '奥',
+    'ヴ': '维',
+    'ッ': '',
+    'ー': '',
+    '・': '',
   };
 
   /// 片假名串音译兜底：逐字映射成汉字，用于词表外的人名 / 技能名 / 外来语。
@@ -19163,11 +19443,43 @@ SF	科幻	n
   /// 只收语境确定作手段/基准的抽象名词，具体事物（椅子・部屋）不能进表，
   /// 否则「機械室の椅子で」这类真场所格会被改写成「用椅子」。
   static const Set<String> _meansNouns = <String>{
-    '全力', '独力', '自力', '自分', '自身', '一生懸命', '本気', '実力',
-    '努力', '工夫', '我流', '独自', '適当', '強引', '無理', '急ぎ',
-    '普通', '基本', '一般', '大量', '少量', '多量', '全部', '半分',
-    '全身', '手作業', '実力行使', '直接', '間接', '簡単', '手軽',
-    '長時間', '短時間', '丸ごと', '独自性', '自己流', '独断',
+    '全力',
+    '独力',
+    '自力',
+    '自分',
+    '自身',
+    '一生懸命',
+    '本気',
+    '実力',
+    '努力',
+    '工夫',
+    '我流',
+    '独自',
+    '適当',
+    '強引',
+    '無理',
+    '急ぎ',
+    '普通',
+    '基本',
+    '一般',
+    '大量',
+    '少量',
+    '多量',
+    '全部',
+    '半分',
+    '全身',
+    '手作業',
+    '実力行使',
+    '直接',
+    '間接',
+    '簡単',
+    '手軽',
+    '長時間',
+    '短時間',
+    '丸ごと',
+    '独自性',
+    '自己流',
+    '独断',
   };
 
   /// 词干是否为音便形（っ／い／し／き／ぎ／み／び／り／え／け…），即过去式残留。
@@ -19183,15 +19495,57 @@ SF	科幻	n
   /// 「事件名词」：声音、气味、样子这类中心词，前面的过去式定语需要带「了」。
   /// 时间/频率副词：放在「被」前面仍成立，用来区分方式状语。
   static const Set<String> _timeAdvs = <String>{
-    '马上', '立刻', '立即', '顿时', '渐渐', '逐渐', '突然', '忽然', '已经', '曾',
-    '刚刚', '刚', '一直', '总是', '还在', '正', '终于', '将要', '快要', '先',
-    '又', '也', '都', '就', '才', '还', '再', '随即', '转眼', '大约', '大概',
-    '本来', '原来', '此前',
+    '马上',
+    '立刻',
+    '立即',
+    '顿时',
+    '渐渐',
+    '逐渐',
+    '突然',
+    '忽然',
+    '已经',
+    '曾',
+    '刚刚',
+    '刚',
+    '一直',
+    '总是',
+    '还在',
+    '正',
+    '终于',
+    '将要',
+    '快要',
+    '先',
+    '又',
+    '也',
+    '都',
+    '就',
+    '才',
+    '还',
+    '再',
+    '随即',
+    '转眼',
+    '大约',
+    '大概',
+    '本来',
+    '原来',
+    '此前',
   };
 
   static const Set<String> _eventNouns = <String>{
-    '声', '音', '物音', '話し声', '叫び声', 'におい', '匂い', '臭い',
-    '気配', '感じ', '様子', '味', '息遣い', '響き',
+    '声',
+    '音',
+    '物音',
+    '話し声',
+    '叫び声',
+    'におい',
+    '匂い',
+    '臭い',
+    '気配',
+    '感じ',
+    '様子',
+    '味',
+    '息遣い',
+    '響き',
   };
 
   static bool _isEventNoun(String n) => _eventNouns.contains(n);
@@ -19200,9 +19554,7 @@ SF	科幻	n
   /// 只有推量贴身时才需要补「了」；隔着「た」的普通过去定语不补
   /// （弱った肌にはきついみたいだ → 「好像紧了弱皮肤」是错补）。
   static bool _hasGuessAux(String eaten) =>
-      eaten.contains('みたい') ||
-      eaten.contains('よう') ||
-      eaten.contains('らしい');
+      eaten.contains('みたい') || eaten.contains('よう') || eaten.contains('らしい');
 
   static String _semPostOf(String eaten) {
     if (eaten.isEmpty) return '';
@@ -19220,27 +19572,85 @@ SF	科幻	n
   // 这三类都是「整句崩」的来源：数量词被拆成「ひ／と／月（月亮）」，
   // 推量只剩谓语，禁止形丢掉「な」。放在分词层合成，避免各处渲染分支重复处理。
   static const Map<String, String> _numPrefix = <String, String>{
-    '一': '一', '二': '二', '三': '三', '四': '四', '五': '五',
-    '六': '六', '七': '七', '八': '八', '九': '九', '十': '十',
-    '何': '几', 'ひ': '一', 'ふ': '二', 'み': '三', 'よ': '四',
-    'いつ': '五', 'む': '六', 'なな': '七', 'や': '八', 'ここの': '九',
-    'とお': '十', 'ひと': '一', 'ふた': '二', 'みっ': '三', 'よっ': '四',
-    'むっ': '六', 'やっ': '八', 'いっ': '一', 'はっ': '八', 'じゅっ': '十',
+    '一': '一',
+    '二': '二',
+    '三': '三',
+    '四': '四',
+    '五': '五',
+    '六': '六',
+    '七': '七',
+    '八': '八',
+    '九': '九',
+    '十': '十',
+    '何': '几',
+    'ひ': '一',
+    'ふ': '二',
+    'み': '三',
+    'よ': '四',
+    'いつ': '五',
+    'む': '六',
+    'なな': '七',
+    'や': '八',
+    'ここの': '九',
+    'とお': '十',
+    'ひと': '一',
+    'ふた': '二',
+    'みっ': '三',
+    'よっ': '四',
+    'むっ': '六',
+    'やっ': '八',
+    'いっ': '一',
+    'はっ': '八',
+    'じゅっ': '十',
   };
 
   static const Map<String, String> _counter = <String, String>{
-    '人': '人', '枚': '张', '回': '次', '度': '次', '個': '个', '匹': '匹',
-    '本': '本', '杯': '杯', '件': '件', '軒': '家', '冊': '本', '台': '台',
-    '歳': '岁', '羽': '只', '頭': '头', '着': '件', '足': '双', '組': '组',
-    '話': '话', '行': '行', '泊': '晚', '番': '号', '位': '位', '倍': '倍',
-    '週': '周', '円': '日元', '階': '层', '時': '点', '分': '分', '秒': '秒',
-    '日': '天', '月': '个月', '年': '年',
+    '人': '人',
+    '枚': '张',
+    '回': '次',
+    '度': '次',
+    '個': '个',
+    '匹': '匹',
+    '本': '本',
+    '杯': '杯',
+    '件': '件',
+    '軒': '家',
+    '冊': '本',
+    '台': '台',
+    '歳': '岁',
+    '羽': '只',
+    '頭': '头',
+    '着': '件',
+    '足': '双',
+    '組': '组',
+    '話': '话',
+    '行': '行',
+    '泊': '晚',
+    '番': '号',
+    '位': '位',
+    '倍': '倍',
+    '週': '周',
+    '円': '日元',
+    '階': '层',
+    '時': '点',
+    '分': '分',
+    '秒': '秒',
+    '日': '天',
+    '月': '个月',
+    '年': '年',
   };
 
   static const Map<String, String> _tsuCounter = <String, String>{
-    'ひとつ': '一个', 'ふたつ': '两个', 'みっつ': '三个', 'よっつ': '四个',
-    'いつつ': '五个', 'むっつ': '六个', 'ななつ': '七个', 'やっつ': '八个',
-    'ここのつ': '九个', 'とお': '十个',
+    'ひとつ': '一个',
+    'ふたつ': '两个',
+    'みっつ': '三个',
+    'よっつ': '四个',
+    'いつつ': '五个',
+    'むっつ': '六个',
+    'ななつ': '七个',
+    'やっつ': '八个',
+    'ここのつ': '九个',
+    'とお': '十个',
   };
 
   bool _sameRun(List<int> runes, int i, List<int> pat) {
@@ -19273,8 +19683,13 @@ SF	科幻	n
       for (final String m in <String>['か月', 'ヶ月', 'カ月', '箇月', 'ケ月']) {
         final List<int> mp = m.runes.toList(growable: false);
         if (_sameRun(runes, c, mp)) {
-          return _Tok.word(String.fromCharCodes(runes.sublist(i, c + mp.length)),
-              '${np.value}个月', '', false, 'n');
+          return _Tok.word(
+            String.fromCharCodes(runes.sublist(i, c + mp.length)),
+            '${np.value}个月',
+            '',
+            false,
+            'n',
+          );
         }
       }
       for (final MapEntry<String, String> cq in _counter.entries) {
@@ -19286,11 +19701,12 @@ SF	科幻	n
           if (nx == '曜' || nx == '並') continue;
         }
         return _Tok.word(
-            String.fromCharCodes(runes.sublist(i, c + qp.length)),
-            '${np.value}${cq.value}',
-            '',
-            false,
-            'n');
+          String.fromCharCodes(runes.sublist(i, c + qp.length)),
+          '${np.value}${cq.value}',
+          '',
+          false,
+          'n',
+        );
       }
     }
     return null;
@@ -19299,8 +19715,17 @@ SF	科幻	n
   /// 推量「みたい（だ）／ようだ／っぽい」合成一个语气 token，出口前移到句首。
   _Tok? _matchGuess(List<int> runes, int i) {
     const List<String> keys = <String>[
-      'みたいでした', 'みたいです', 'みたいだ', 'みたいだった', 'みたい',
-      'ようでした', 'ようです', 'ようだ', 'ようだった', 'っぽい', 'っぽかった',
+      'みたいでした',
+      'みたいです',
+      'みたいだ',
+      'みたいだった',
+      'みたい',
+      'ようでした',
+      'ようです',
+      'ようだ',
+      'ようだった',
+      'っぽい',
+      'っぽかった',
     ];
     for (final String k in keys) {
       final List<int> pat = k.runes.toList(growable: false);
@@ -19338,8 +19763,13 @@ SF	科幻	n
         .replaceAll('~', '')
         .trim();
     if (tgt.isEmpty || tgt == src) return null;
-    return _Tok.word(String.fromCharCodes(runes.sublist(i, end + 1)), '别$tgt',
-        '', true, e.pos);
+    return _Tok.word(
+      String.fromCharCodes(runes.sublist(i, end + 1)),
+      '别$tgt',
+      '',
+      true,
+      e.pos,
+    );
   }
 
   /// 推量词在句中出现的位置不固定，统一前移到句首（引号开口之内）。
@@ -19367,7 +19797,8 @@ SF	科幻	n
     final int n = runes.length;
     int i = 0;
     while (i < n) {
-      final _Tok? preTok = _matchNumeral(runes, i) ??
+      final _Tok? preTok =
+          _matchNumeral(runes, i) ??
           _matchGuess(runes, i) ??
           _matchBan(runes, i);
       if (preTok != null) {
@@ -19418,13 +19849,17 @@ SF	科幻	n
             // 是「残留假名句」的全部剩余来源（ガチ／ベット／アクティブ／ゼー…）。
             // 人名、技能名、外来语没有中文词条时按五十音音译，宁可音译也不留日文。
             if (hitAt > i) {
-              out.add(_Tok.noun(
-                  _kanaToZh(String.fromCharCodes(runes.sublist(i, hitAt)))));
+              out.add(
+                _Tok.noun(
+                  _kanaToZh(String.fromCharCodes(runes.sublist(i, hitAt))),
+                ),
+              );
               i = hitAt;
               continue;
             }
-            out.add(_Tok.noun(
-                _kanaToZh(String.fromCharCodes(runes.sublist(i, j)))));
+            out.add(
+              _Tok.noun(_kanaToZh(String.fromCharCodes(runes.sublist(i, j)))),
+            );
             i = j;
             continue;
           }
@@ -19433,7 +19868,8 @@ SF	科幻	n
       final _CompiledEntry? entry = _matchAt(runes, i);
       // 单字空占位条目（译名为 ~ 或空）会把连续假名串切碎，导致形态还原层
       // 拿不到整串、译名又被清理掉形成静默丢词。这类位置先让还原层用整串试一次。
-      final bool weakEntry = entry != null &&
+      final bool weakEntry =
+          entry != null &&
           entry.length == 1 &&
           entry.target.replaceAll('~', '').trim().isEmpty;
       if (entry == null || weakEntry) {
@@ -19464,14 +19900,19 @@ SF	科幻	n
             if (hit != null) {
               final int back = _conjTailStart(run);
               final int used = back > 0 ? back : run.length;
-              out.add(_Tok.word(
+              out.add(
+                _Tok.word(
                   hitSource,
-                  hit.senseFor(i + used < runes.length
-                      ? String.fromCharCodes(<int>[runes[i + used]])
-                      : ''),
+                  hit.senseFor(
+                    i + used < runes.length
+                        ? String.fromCharCodes(<int>[runes[i + used]])
+                        : '',
+                  ),
                   run.substring(0, used),
                   hit.predicate,
-                  hit.pos));
+                  hit.pos,
+                ),
+              );
               i = i + used;
               continue;
             }
@@ -19482,8 +19923,9 @@ SF	科幻	n
             int pieceLen = 0;
             final int maxLen = k - i < 8 ? k - i : 8;
             for (int len = maxLen; len >= 2; len--) {
-              final String piece =
-                  String.fromCharCodes(runes.sublist(i, i + len));
+              final String piece = String.fromCharCodes(
+                runes.sublist(i, i + len),
+              );
               for (final String cand in _candidates(piece)) {
                 final _CompiledEntry? got = _lookupExact(cand);
                 if (got != null) {
@@ -19495,16 +19937,22 @@ SF	科幻	n
               if (pieceHit != null) break;
             }
             if (pieceHit != null) {
-              final String piece =
-                  String.fromCharCodes(runes.sublist(i, i + pieceLen));
-              out.add(_Tok.word(
+              final String piece = String.fromCharCodes(
+                runes.sublist(i, i + pieceLen),
+              );
+              out.add(
+                _Tok.word(
                   piece,
-                  pieceHit.senseFor(i + pieceLen < n
-                      ? String.fromCharCodes(<int>[runes[i + pieceLen]])
-                      : ''),
+                  pieceHit.senseFor(
+                    i + pieceLen < n
+                        ? String.fromCharCodes(<int>[runes[i + pieceLen]])
+                        : '',
+                  ),
                   '',
                   pieceHit.predicate,
-                  pieceHit.pos));
+                  pieceHit.pos,
+                ),
+              );
               i += pieceLen;
               continue;
             }
@@ -19544,7 +19992,8 @@ SF	科幻	n
                   runes[q] >= 0x3041 &&
                   runes[q] <= 0x309f &&
                   !_partKinds.containsKey(
-                      String.fromCharCodes(<int>[runes[q]]))) {
+                    String.fromCharCodes(<int>[runes[q]]),
+                  )) {
                 q++;
               }
               if (q > k && q - i <= 12) {
@@ -19554,9 +20003,8 @@ SF	科幻	n
                 // 只走形态还原会被判成形容词＋的（早的），副词性整条丢失。
                 _CompiledEntry? hitE = _lookupExact(combo);
                 if (hitE != null) hitSrc = combo;
-                for (final String cand in hitE == null
-                    ? _candidates(combo)
-                    : const <String>[]) {
+                for (final String cand
+                    in hitE == null ? _candidates(combo) : const <String>[]) {
                   final _CompiledEntry? got = _lookupExact(cand);
                   if (got != null) {
                     hitSrc = cand;
@@ -19568,14 +20016,19 @@ SF	科幻	n
                   final String tail = String.fromCharCodes(runes.sublist(k, q));
                   final int back = _conjTailStart(tail);
                   final int tailEnd = back > 0 ? k + back : q;
-                  out.add(_Tok.word(
+                  out.add(
+                    _Tok.word(
                       hitSrc,
-                      hitE.senseFor(tailEnd < n
-                          ? String.fromCharCodes(<int>[runes[tailEnd]])
-                          : ''),
+                      hitE.senseFor(
+                        tailEnd < n
+                            ? String.fromCharCodes(<int>[runes[tailEnd]])
+                            : '',
+                      ),
                       String.fromCharCodes(runes.sublist(k, tailEnd)),
                       hitE.predicate,
-                      hitE.pos));
+                      hitE.pos,
+                    ),
+                  );
                   i = tailEnd;
                   continue;
                 }
@@ -19620,7 +20073,8 @@ SF	科幻	n
                 runes[k] >= 0x3041 &&
                 runes[k] <= 0x309f &&
                 !_partKinds.containsKey(
-                    String.fromCharCodes(<int>[runes[k]]))) {
+                  String.fromCharCodes(<int>[runes[k]]),
+                )) {
               k++;
             }
             final String gapRun = String.fromCharCodes(runes.sublist(i, k));
@@ -19633,7 +20087,9 @@ SF	科幻	n
           continue;
         }
       }
-      final String src = String.fromCharCodes(runes.sublist(i, i + entry.length));
+      final String src = String.fromCharCodes(
+        runes.sublist(i, i + entry.length),
+      );
       int j = i + entry.length;
       String eaten = '';
       if (entry.predicate) {
@@ -19652,7 +20108,8 @@ SF	科幻	n
               runes[k2] <= 0x309f) {
             k2++;
           }
-          final String comb = raw0 + String.fromCharCodes(runes.sublist(end, k2));
+          final String comb =
+              raw0 + String.fromCharCodes(runes.sublist(end, k2));
           if (_startsConjWord(comb)) end = j;
         }
         eaten = String.fromCharCodes(runes.sublist(j, end));
@@ -19675,14 +20132,17 @@ SF	科幻	n
       if (!entry.predicate && _partKinds.containsKey(src)) {
         out.add(_Tok.part(src));
       } else {
-        out.add(_Tok.word(
+        out.add(
+          _Tok.word(
             src,
-            entry.senseFor(j < runes.length
-                ? String.fromCharCodes(<int>[runes[j]])
-                : ''),
+            entry.senseFor(
+              j < runes.length ? String.fromCharCodes(<int>[runes[j]]) : '',
+            ),
             eaten,
             entry.predicate,
-            entry.pos));
+            entry.pos,
+          ),
+        );
       }
       i = j;
     }
@@ -19703,7 +20163,8 @@ SF	科幻	n
             b.predicate &&
             _suruForms.contains(b.source)) {
           merged.add(
-              _Tok.word(a.source + b.source, a.target, b.eaten, true, 'v5'));
+            _Tok.word(a.source + b.source, a.target, b.eaten, true, 'v5'),
+          );
           m++;
           continue;
         }
@@ -19746,8 +20207,24 @@ SF	科幻	n
 
   /// 汉字词后允许直接出现的多字活用尾：这些开头的假名串属语法成分，不当注音跳过。
   static const List<String> _gramTailHeads = <String>[
-    'ませ', 'まし', 'ます', 'ない', 'なか', 'られ', 'させ', 'れる', 'せる',
-    'たい', 'たく', 'そう', 'すぎ', 'てい', 'てる', 'でい', 'でる', 'ず',
+    'ませ',
+    'まし',
+    'ます',
+    'ない',
+    'なか',
+    'られ',
+    'させ',
+    'れる',
+    'せる',
+    'たい',
+    'たく',
+    'そう',
+    'すぎ',
+    'てい',
+    'てる',
+    'でい',
+    'でる',
+    'ず',
   ];
 
   /// 判断 [at] 处是否紧跟一个已知活用后缀（供连用形尾跳过判定使用）。
@@ -19817,7 +20294,8 @@ SF	科幻	n
     while (after < len && (runes[after] == 0x20 || runes[after] == 0x3000)) {
       after++;
     }
-    final bool atEnd = after >= len ||
+    final bool atEnd =
+        after >= len ||
         _breakChars.contains(String.fromCharCodes(<int>[runes[after]]));
     if (atEnd) {
       bool allGram = true;
@@ -19832,7 +20310,8 @@ SF	科幻	n
     // v28 回归护栏（勿删）：注音只可能 1~3 个假名紧跟汉字，4 字以上的假名串一定是
     // 正文。「兄にいじめられている」的「いじめられている」被当读音整段跳掉后，
     // 整句塌成「每天，哥。」——这是 v22/v25 的注音保护在重构中被放宽覆盖的实证。
-    if (stop > 3 && (prevSrc.isEmpty || !_isKanji(prevSrc.runes.last))) return start;
+    if (stop > 3 && (prevSrc.isEmpty || !_isKanji(prevSrc.runes.last)))
+      return start;
     if (prevSrc.isNotEmpty && _isKanji(prevSrc.runes.last)) return start + stop;
     for (int t = 2; t <= ruby.length; t++) {
       final String head = ruby.substring(0, t);
@@ -19909,24 +20388,57 @@ SF	科幻	n
 
   /// 接续助词 -> 中文连接词
   static const Map<String, String> _contPart = <String, String>{
-    'ので': '所以', 'から': '所以', 'けど': '但', 'けれど': '但',
-    'けれども': '但', 'が': '但', 'のに': '却', 'ながら': '同时',
-    'たら': '的话', 'なら': '的话', 'ば': '的话', 'れば': '的话',
-    'ければ': '的话', 'なかったら': '的话',
+    'ので': '所以',
+    'から': '所以',
+    'けど': '但',
+    'けれど': '但',
+    'けれども': '但',
+    'が': '但',
+    'のに': '却',
+    'ながら': '同时',
+    'たら': '的话',
+    'なら': '的话',
+    'ば': '的话',
+    'れば': '的话',
+    'ければ': '的话',
+    'なかったら': '的话',
     'ても': '即使',
-    'でも': '但是', 'し': '而且', 'と': '就',
+    'でも': '但是',
+    'し': '而且',
+    'と': '就',
   };
 
   /// 无需前接谓词即可判定为接续的助词
   static const Set<String> _contAlways = <String>{
-    'ので', 'のに', 'ながら', 'たら', 'ば', 'ても', 'なら', 'れば', 'ければ',
-    'けど', 'けれど', 'けれども', 'し',
+    'ので',
+    'のに',
+    'ながら',
+    'たら',
+    'ば',
+    'ても',
+    'なら',
+    'れば',
+    'ければ',
+    'けど',
+    'けれど',
+    'けれども',
+    'し',
   };
 
   /// 引出引用内容的谓语（前面出现 と 时按引用处理，不译「和」）
   static const List<String> _quoteVerbs = <String>[
-    '说', '想', '问', '答', '称', '叫', '觉得', '认为', '笑', '喊',
-    '嘟囔', '低语',
+    '说',
+    '想',
+    '问',
+    '答',
+    '称',
+    '叫',
+    '觉得',
+    '认为',
+    '笑',
+    '喊',
+    '嘟囔',
+    '低语',
   ];
 
   /// 存在 / 状态谓语：に 表示场所而非与格
@@ -19934,36 +20446,98 @@ SF	科幻	n
 
   /// 变化类谓语：に 短语是变化结果，定语位置读「变成X的／转生为X的」
   static const List<String> _changeVerbs = <String>[
-    '变成', '成为', '变作', '化作', '转生', '转世', '就任', '就职',
-    '当选', '变',
+    '变成',
+    '成为',
+    '变作',
+    '化作',
+    '转生',
+    '转世',
+    '就任',
+    '就职',
+    '当选',
+    '变',
   ];
 
   /// 居住 / 生活类谓语：定语位置的 に 是场所，读「在X住的」
   static const List<String> _liveVerbs = <String>[
-    '住', '居住', '生活', '工作', '停留', '栖身',
+    '住',
+    '居住',
+    '生活',
+    '工作',
+    '停留',
+    '栖身',
   ];
 
   /// サ変動詞的「する」各种活用形：与前面的名词合并成一个动词
   static const Set<String> _suruForms = <String>{
-    'する', 'した', 'して', 'している', 'していた', 'します', 'しました',
-    'し', 'しろ', 'すれば', 'しよう',
+    'する',
+    'した',
+    'して',
+    'している',
+    'していた',
+    'します',
+    'しました',
+    'し',
+    'しろ',
+    'すれば',
+    'しよう',
   };
 
   /// 这些名词不接「する」当动词用，合并会误伤语法
   static const Set<String> _suruVeto = <String>{
-    'そう', 'どう', 'こう', 'ああ', 'ため', 'はず', 'わけ', 'こと',
-    'もの', 'の', 'ん', 'それ', 'これ', 'あれ', 'どこ', 'ここ', 'そこ',
+    'そう',
+    'どう',
+    'こう',
+    'ああ',
+    'ため',
+    'はず',
+    'わけ',
+    'こと',
+    'もの',
+    'の',
+    'ん',
+    'それ',
+    'これ',
+    'あれ',
+    'どこ',
+    'ここ',
+    'そこ',
   };
 
   /// 位移动词：这类谓词前的 へ/に 短语是方向状语，按中文语序提到动词前
   static const List<String> _moveVerbs = <String>[
-    '走', '去', '来', '回', '进', '入', '跑', '赶', '逃', '朝', '向',
-    '归', '抵', '前往', '返回', '离开', '落下', '流', '涌', '爬', '钻',
+    '走',
+    '去',
+    '来',
+    '回',
+    '进',
+    '入',
+    '跑',
+    '赶',
+    '逃',
+    '朝',
+    '向',
+    '归',
+    '抵',
+    '前往',
+    '返回',
+    '离开',
+    '落下',
+    '流',
+    '涌',
+    '爬',
+    '钻',
   ];
 
   /// 这些活用后缀表示非过去，不能补「了」
   static const List<String> _noPastPost = <String>[
-    'たい', 'たく', 'たかっ', 'ない', 'なかっ', 'ます', 'ませ',
+    'たい',
+    'たく',
+    'たかっ',
+    'ない',
+    'なかっ',
+    'ます',
+    'ませ',
   ];
 
   /// 句末孤立「的」清理
@@ -19973,44 +20547,137 @@ SF	科幻	n
 
   /// 助动词链：剥离时按长度优先，先长后短
   static const List<String> _auxChain = <String>[
-    'ていませんでした', 'ていなかった', 'でいませんでした', 'でいなかった',
-    'ていない', 'でいない', 'ていました', 'でいました',
-    'ています', 'でいます', 'ていた', 'でいた', 'ている', 'でいる',
-    'てる', 'でる', 'てた', 'でた', 'て', 'で',
-    'んだよ', 'んだけど', 'んですけど', 'んですが', 'んです', 'んだ',
-    'ませんでした', 'ません', 'ました', 'ます',
-    'なかった', 'なく', 'ない', 'たい', 'たかった', 'たく',
-    'られ', 'させ', 'れる', 'せる', 'そう', 'すぎ',
-    'なかったら', 'なかったり', 'かったら', 'ければ', 'たら', 'れば', 'けれ',
-    'ても', 'でも', 'ちゃ', 'じゃ', 'なきゃ', 'なくちゃ', 'たり', 'だり',
-    'た', 'だ',
+    'ていませんでした',
+    'ていなかった',
+    'でいませんでした',
+    'でいなかった',
+    'ていない',
+    'でいない',
+    'ていました',
+    'でいました',
+    'ています',
+    'でいます',
+    'ていた',
+    'でいた',
+    'ている',
+    'でいる',
+    'てる',
+    'でる',
+    'てた',
+    'でた',
+    'て',
+    'で',
+    'んだよ',
+    'んだけど',
+    'んですけど',
+    'んですが',
+    'んです',
+    'んだ',
+    'ませんでした',
+    'ません',
+    'ました',
+    'ます',
+    'なかった',
+    'なく',
+    'ない',
+    'たい',
+    'たかった',
+    'たく',
+    'られ',
+    'させ',
+    'れる',
+    'せる',
+    'そう',
+    'すぎ',
+    'なかったら',
+    'なかったり',
+    'かったら',
+    'ければ',
+    'たら',
+    'れば',
+    'けれ',
+    'ても',
+    'でも',
+    'ちゃ',
+    'じゃ',
+    'なきゃ',
+    'なくちゃ',
+    'たり',
+    'だり',
+    'た',
+    'だ',
   ];
 
   /// て形 / た形 -> 辞书形词尾候选
   static const List<List<String>> _teRestore = <List<String>>[
-    <String>['って', 'く,う,つ,る'], <String>['んで', 'ぬ,ぶ,む'],
-    <String>['いて', 'く'], <String>['いで', 'ぐ'], <String>['して', 'す'],
-    <String>['て', 'る'], <String>['で', 'る'],
-    <String>['った', 'く,う,つ,る'], <String>['んだ', 'ぬ,ぶ,む'],
-    <String>['いた', 'く'], <String>['いだ', 'ぐ'], <String>['した', 'す'],
-    <String>['た', 'る'], <String>['だ', 'る'],
+    <String>['って', 'く,う,つ,る'],
+    <String>['んで', 'ぬ,ぶ,む'],
+    <String>['いて', 'く'],
+    <String>['いで', 'ぐ'],
+    <String>['して', 'す'],
+    <String>['て', 'る'],
+    <String>['で', 'る'],
+    <String>['った', 'く,う,つ,る'],
+    <String>['んだ', 'ぬ,ぶ,む'],
+    <String>['いた', 'く'],
+    <String>['いだ', 'ぐ'],
+    <String>['した', 'す'],
+    <String>['た', 'る'],
+    <String>['だ', 'る'],
   ];
 
   /// 未然形 / 連用形 -> 辞书形词尾
   /// 一段动词连用形/て形词干结尾（え段 / い段）
   static const Set<String> _ichidanTails = <String>{
-    'え', 'け', 'げ', 'せ', 'ぜ', 'て', 'で', 'ね', 'へ', 'べ', 'め', 'れ',
-    'い', 'き', 'ぎ', 'し', 'じ', 'ち', 'に', 'ひ', 'び', 'ぴ', 'み', 'り',
+    'え',
+    'け',
+    'げ',
+    'せ',
+    'ぜ',
+    'て',
+    'で',
+    'ね',
+    'へ',
+    'べ',
+    'め',
+    'れ',
+    'い',
+    'き',
+    'ぎ',
+    'し',
+    'じ',
+    'ち',
+    'に',
+    'ひ',
+    'び',
+    'ぴ',
+    'み',
+    'り',
   };
 
   static const Map<String, String> _aToU = <String, String>{
-    'わ': 'う', 'か': 'く', 'が': 'ぐ', 'さ': 'す', 'た': 'つ',
-    'な': 'ぬ', 'ば': 'ぶ', 'ま': 'む', 'ら': 'る', 'あ': 'う',
+    'わ': 'う',
+    'か': 'く',
+    'が': 'ぐ',
+    'さ': 'す',
+    'た': 'つ',
+    'な': 'ぬ',
+    'ば': 'ぶ',
+    'ま': 'む',
+    'ら': 'る',
+    'あ': 'う',
   };
 
   static const Map<String, String> _iToU = <String, String>{
-    'い': 'う', 'き': 'く', 'ぎ': 'ぐ', 'し': 'す', 'ち': 'つ',
-    'に': 'ぬ', 'び': 'ぶ', 'み': 'む', 'り': 'る',
+    'い': 'う',
+    'き': 'く',
+    'ぎ': 'ぐ',
+    'し': 'す',
+    'ち': 'つ',
+    'に': 'ぬ',
+    'び': 'ぶ',
+    'み': 'む',
+    'り': 'る',
   };
 
   /// 促音便 / 撥音便 / い音便 词尾 -> 辞书形词尾
@@ -20125,8 +20792,7 @@ SF	科幻	n
     String r = text.replaceAll('。。', '。').replaceAll('、、', '、');
     r = r.replaceAll(_doubleDe, '的');
     r = r.replaceAll('我的我们', '我们的');
-    r = r.replaceAllMapped(
-        _doubleZai, (Match m) => '在' + (m.group(1) ?? ''));
+    r = r.replaceAllMapped(_doubleZai, (Match m) => '在' + (m.group(1) ?? ''));
     r = r.replaceAll(_trailDe, '');
     // 连体修饰里的「了的 / 着的」在中文不成立：「弄掉了的泥」「正变成着的圆」
     // 一律压成「的」，动词直接修饰名词。
@@ -20134,7 +20800,9 @@ SF	科幻	n
     // 受身句里「着」不成立：「我被叫着她」应作「我被叫了」。被字结构后统一
     // 把进行体「着」改成完成「了」，比留着「被叫着」通顺。
     r = r.replaceAllMapped(
-        RegExp(r'(被[^，。！？着]{1,6})着'), (Match m) => '${m.group(1)}了');
+      RegExp(r'(被[^，。！？着]{1,6})着'),
+      (Match m) => '${m.group(1)}了',
+    );
     // 句首孤立出现「和」「的」是助词判定残留，去掉更接近中文
     if (r.length > 1 && r.startsWith('和')) {
       final String nx = r.substring(1, 2);
@@ -20168,14 +20836,19 @@ SF	科幻	n
     final String s = t.source;
     if (s.isEmpty) return false;
     const List<String> negs = <String>[
-      'ない', 'いない', 'なかった', 'ありません', 'ません', 'なかっ', 'ぬ',
+      'ない',
+      'いない',
+      'なかった',
+      'ありません',
+      'ません',
+      'なかっ',
+      'ぬ',
     ];
     for (final String g in negs) {
       if (s == g || s.endsWith(g)) return true;
     }
     return false;
   }
-
 
   static const String _tailMoodSrc = 'ねよねえよなぁさわぞぜかだろでしすじやもんさかなこそ';
 
@@ -20222,9 +20895,14 @@ SF	科幻	n
 
   /// 句末接续助词的汉语前置说法（主句省略时中文不能后置连接词）
   static const Map<String, String> _contLead = <String, String>{
-    'から': '因为', 'ので': '因为', 'のに': '明明',
-    'けど': '虽然', 'けれど': '虽然', 'けれども': '虽然',
-    'ながら': '一边', 'ても': '即使',
+    'から': '因为',
+    'ので': '因为',
+    'のに': '明明',
+    'けど': '虽然',
+    'けれど': '虽然',
+    'けれども': '虽然',
+    'ながら': '一边',
+    'ても': '即使',
   };
 
   /// 被活用/形态还原吃掉的尾巴里若正好是连接助词，返回其起点偏移；否则 -1。
@@ -20259,8 +20937,18 @@ SF	科幻	n
   /// 挂在空 body 子句上仍值得保留的连接词（'就'／'也' 这类弱连接不保留，
   /// 否则 と＋おる、こと 被误判接续时会凭空冒出「就」）
   static const Set<String> _carryKeep = <String>{
-    '所以', '因为', '却', '明明', '但', '但是', '虽然',
-    '的话', '即使', '同时', '而且', '之后',
+    '所以',
+    '因为',
+    '却',
+    '明明',
+    '但',
+    '但是',
+    '虽然',
+    '的话',
+    '即使',
+    '同时',
+    '而且',
+    '之后',
   };
 
   /// 段末悬空的连接词（无后续段可挂）改前置时的汉语说法
@@ -20436,7 +21124,8 @@ SF	科幻	n
       }
       // v50：から／ので 的「因为」不能只靠 _isCont（词条形态 pos=prt 会绕过），
       // 且段末断定（食っとるからだ）时连接词无位置可挂，直接给本段前置。
-      if (t.kind == _tokPart || (t.kind == _tokWord && (t.pos == 'prt' || t.pos == 'conj'))) {
+      if (t.kind == _tokPart ||
+          (t.kind == _tokWord && (t.pos == 'prt' || t.pos == 'conj'))) {
         final String role = _causeRole(toks, i, lastSeg);
         if (role == '从') {
           // 起点（昨日から／角狼の群れから），交给格助词渲染「从」，不切句
@@ -20549,9 +21238,7 @@ SF	科幻	n
           i += 1;
           continue;
         }
-        if (prev != null &&
-            _isPredTok(prev) &&
-            nxt != null) {
+        if (prev != null && _isPredTok(prev) && nxt != null) {
           if (cur.isNotEmpty) {
             clauses.add(_Clause(cur, conn));
             cur = <_Tok>[];
@@ -20584,8 +21271,11 @@ SF	科幻	n
   }
 
   /// 渲染一个句读段，返回 [正文, 段末未消费的连接词]
-  List<String> _renderSegment(List<_Tok> toks, String carry,
-      [bool lastSeg = false]) {
+  List<String> _renderSegment(
+    List<_Tok> toks,
+    String carry, [
+    bool lastSeg = false,
+  ]) {
     final _SplitResult split = _splitClauses(toks, lastSeg);
     final List<String> bodies = <String>[];
     final List<String> conns = <String>[];
@@ -20653,12 +21343,13 @@ SF	科幻	n
     String askTail = plainTail.replaceAll(RegExp(r'[。、「」『』（）…\s]+$'), '');
     // 「熱いかぁ」「そうかあ」这类拉长语气不改变疑问性质，先剥掉尾部延长音再判，
     // 否则句末 か 被「ぁ」挡住，问句会被误判成陈述句。
-    final String askCore =
-        askTail.replaceAll(RegExp(r'[ぁあぃぃぅぅぇぇぉぉっー]+$'), '');
+    final String askCore = askTail.replaceAll(RegExp(r'[ぁあぃぃぅぅぇぇぉぉっー]+$'), '');
     // 单字名词句（「ばか」）的末字 か 不是疑问助词，不补「吗」
-    final bool askable = toks.any((_Tok t) => _isPredTok(t)) ||
+    final bool askable =
+        toks.any((_Tok t) => _isPredTok(t)) ||
         toks.where((_Tok t) => t.kind == _tokWord).length > 1;
-    final bool askEnd = askable &&
+    final bool askEnd =
+        askable &&
         askCore.endsWith('か') &&
         !askTail.endsWith('から') &&
         !askTail.endsWith('かも') &&
@@ -20679,7 +21370,9 @@ SF	科幻	n
     }
     // 原文句末既没有「か」也没有问号，却补出了「吗」：多半是 から／だけ／ほど
     // 这类词尾被疑问路径误判（決まりだから → 「定下吗」）。留着会把陈述句变成问句。
-    if (text.endsWith('吗') && !askCore.endsWith('か') && !plainTail.contains('？')) {
+    if (text.endsWith('吗') &&
+        !askCore.endsWith('か') &&
+        !plainTail.contains('？')) {
       text = text.substring(0, text.length - 1);
     }
     return <String>[text, tail];
@@ -20706,26 +21399,64 @@ SF	科幻	n
 
   /// 词表没有词性标注，这些高频副词按中文词形识别，避免被塞进宾语
   static const Set<String> _advTargets = <String>{
-    '只是', '仅仅', '也', '还', '就', '才', '已经', '大概', '一定', '非常',
-    '很', '更', '最', '又', '再', '却', '终于', '果然', '相当', '稍微',
-    '一点', '一直', '总是',
+    '只是',
+    '仅仅',
+    '也',
+    '还',
+    '就',
+    '才',
+    '已经',
+    '大概',
+    '一定',
+    '非常',
+    '很',
+    '更',
+    '最',
+    '又',
+    '再',
+    '却',
+    '终于',
+    '果然',
+    '相当',
+    '稍微',
+    '一点',
+    '一直',
+    '总是',
   };
 
   /// 可以和前面的名词合成中文动词的谓语
   static const Set<String> _verbLike = <String>{
-    '做', '进行', '发生', '出现', '成为', '变成',
+    '做',
+    '进行',
+    '发生',
+    '出现',
+    '成为',
+    '变成',
   };
 
   /// 口语否定：句尾窗口命中时把谓语包成「不是…」
   static const List<String> _negMarks = <String>[
-    'じゃね', 'じゃな', 'ではな', 'でね', 'じゃありませ',
+    'じゃね',
+    'じゃな',
+    'ではな',
+    'でね',
+    'じゃありませ',
   ];
 
   /// 强调语气：句尾窗口命中时补一个「的」
   /// v48：句末说明语气的形式名词/语气尾，连体位置仍需保留「的」
   static const Set<String> _moodTailSrcs = <String>{
-    'んだ', 'んだよ', 'んだね', 'んだな', 'んだわ', 'んです',
-    'のだ', 'のだよ', 'のです', 'のよ', 'のね'
+    'んだ',
+    'んだよ',
+    'んだね',
+    'んだな',
+    'んだわ',
+    'んです',
+    'のだ',
+    'のだよ',
+    'のです',
+    'のよ',
+    'のね',
   };
 
   /// 从句末尾：后面只剩标点或空译名
@@ -20740,26 +21471,35 @@ SF	科幻	n
     return true;
   }
 
-  static const List<String> _strongMarks = <String>[
-    'だよ', 'だぞ',
-  ];
+  static const List<String> _strongMarks = <String>['だよ', 'だぞ'];
 
   /// 口语归一化，只用于判断语气，不改写原文
   static const List<List<String>> _colloquial = <List<String>>[
-    <String>['んじゃねぇ', 'ではない'], <String>['じゃねぇ', 'ではない'],
-    <String>['じゃねえ', 'ではない'], <String>['じゃね', 'ではない'],
-    <String>['っつう', 'という'], <String>['っつー', 'という'],
+    <String>['んじゃねぇ', 'ではない'],
+    <String>['じゃねぇ', 'ではない'],
+    <String>['じゃねえ', 'ではない'],
+    <String>['じゃね', 'ではない'],
+    <String>['っつう', 'という'],
+    <String>['っつー', 'という'],
   ];
 
   static bool _isKanji(int code) => code >= 0x4e00 && code <= 0x9fff;
 
-  static const String _breakChars =
-      '。！？!?…、，,；;：:\n【】「」『』（）()《》〈〉［］[]｛｝＜＞';
+  static const String _breakChars = '。！？!?…、，,；;：:\n【】「」『』（）()《》〈〉［］[]｛｝＜＞';
 
   static final RegExp _hanWord = RegExp(r'^[\u4e00-\u9fff]+$');
 
   static const Set<String> _noDe = <String>{
-    '是', '曾是', '有', '变成', '成为', '做', '进行', '出现', '发生', '叫做',
+    '是',
+    '曾是',
+    '有',
+    '变成',
+    '成为',
+    '做',
+    '进行',
+    '出现',
+    '发生',
+    '叫做',
   };
 
   static const Map<String, String> _partKinds = <String, String>{
@@ -20775,32 +21515,101 @@ SF	科幻	n
 
   /// 「名词＋数量词」尾部量词：鳴き声ひとつで / 一歩で 的手段格判定用
   static final RegExp _quantTail = RegExp(
-      r'^(.*?)([一二两三四五六七八九十百千万半几0-9０-９]+'
-      r'(个|声|次|回|度|人|枚|本|杯|匹|只|头|条|张|件|年|月|日|分|秒|步))$');
+    r'^(.*?)([一二两三四五六七八九十百千万半几0-9０-９]+'
+    r'(个|声|次|回|度|人|枚|本|杯|匹|只|头|条|张|件|年|月|日|分|秒|步))$',
+  );
 
   /// に 的给予/交付对象：父に渡した → 给父亲、友達に教えた → 给朋友
   static const List<String> _niGiveVerbs = <String>[
-    'あげ', 'くれ', 'もら', '渡', '送', '貸', '返', '売', '預', '届',
-    '配', '与え', '差し上げ', '申し上げ', '贈', '貸し', '売り', '伝え',
+    'あげ',
+    'くれ',
+    'もら',
+    '渡',
+    '送',
+    '貸',
+    '返',
+    '売',
+    '預',
+    '届',
+    '配',
+    '与え',
+    '差し上げ',
+    '申し上げ',
+    '贈',
+    '貸し',
+    '売り',
+    '伝え',
   ];
 
   /// に 的言说/请求/态度对象：父に言った → 对父亲说、先生に頼んだ → 对老师请求。
   /// 只收中文里「必须要介词才成立」的动词：従う／触る／慣れる／似る／勝つ 这类
   /// 中文直接带宾语（顺从命令、碰烫的东西），加「对」反而退化成「对主人的命顺从」。
   static const List<String> _niToVerbs = <String>[
-    '言', '話', '語', '答', '告', '報', '説明',
-    '叫', '叱', '怒', '謝', '礼', '挨拶', '命令', '相談', '問', '文句',
-    '注意', '呼', '誓', '祈', '打ち明', '申し',
+    '言',
+    '話',
+    '語',
+    '答',
+    '告',
+    '報',
+    '説明',
+    '叫',
+    '叱',
+    '怒',
+    '謝',
+    '礼',
+    '挨拶',
+    '命令',
+    '相談',
+    '問',
+    '文句',
+    '注意',
+    '呼',
+    '誓',
+    '祈',
+    '打ち明',
+    '申し',
   ];
 
   /// に 前面是形式名词/惯用型时，这个 に 依附前项，不是对象也不是场所：
   /// 泥鼠のくせに → 「对泥鼠的习惯」就是这么错出来的。
   static const Set<String> _niSkipBases = <String>{
-    'くせ', 'ため', 'よう', 'まま', 'うち', 'あいだ', 'かわり', 'せい',
-    'おかげ', 'つもり', 'ばかり', 'たび', 'かぎり', 'くらべ', 'とおり',
-    'ほう', 'わけ', 'はず', 'ころ', 'とき', 'まえ', 'あと', 'そば',
-    'よこ', 'した', 'うえ', 'なか', 'まわり', 'ごと', 'ついで', '以上',
-    '以下', '以外', '最中', 'たびに', 'ことに', 'ところ',
+    'くせ',
+    'ため',
+    'よう',
+    'まま',
+    'うち',
+    'あいだ',
+    'かわり',
+    'せい',
+    'おかげ',
+    'つもり',
+    'ばかり',
+    'たび',
+    'かぎり',
+    'くらべ',
+    'とおり',
+    'ほう',
+    'わけ',
+    'はず',
+    'ころ',
+    'とき',
+    'まえ',
+    'あと',
+    'そば',
+    'よこ',
+    'した',
+    'うえ',
+    'なか',
+    'まわり',
+    'ごと',
+    'ついで',
+    '以上',
+    '以下',
+    '以外',
+    '最中',
+    'たびに',
+    'ことに',
+    'ところ',
   };
 
   /// v47：に 的角色判定。返回中文前置词：'对'（言说/请求/态度对象）、
@@ -20836,6 +21645,161 @@ SF	科幻	n
     return '';
   }
 
+  /// v48：存在动词判定。原先对 '在/有/住' 用 contains，会把「在意」「有名」
+  /// 「居住」这类复合词一并当存在句，于是「気にしない」被改写成「有孩子」。
+  /// 改为精确匹配或词尾匹配：「拥有」仍算，「在意」不算。
+  static bool _isExistPred(String t) {
+    if (t.isEmpty) return false;
+    // 「住」不能做词尾匹配：「接住／抓住／站住」全是补语，会被误判成居住。
+    // 「在」同理（自在／实在），只有「存在」算。「有」做词尾是安全的（拥有／持有）。
+    if (t == '住' || t == '在' || t == '有') return true;
+    if (t.contains('存在')) return true;
+    if (t.length > 1 && t.endsWith('有')) return true;
+    return false;
+  }
+
+  /// v48：数量/次数＋も 的中文说法（何度も → 好几次）。
+  static String _timesMore(String zh) {
+    if (zh.length < 2) return '';
+    if (zh.startsWith('几')) return '好' + zh;
+    if (zh.startsWith('多少')) return '好' + zh.substring(2) + '次';
+    if (zh == '多次' || zh == '数次') return zh;
+    return '';
+  }
+
+  /// v48：时间名词判定（中文译名），も 挂状语位而非主语位。
+  static bool _isTimeNounZh(String zh) {
+    const Set<String> t = <String>{
+      '从前的',
+      '从前',
+      '以前',
+      '过去',
+      '现在',
+      '如今',
+      '今天',
+      '昨天',
+      '明天',
+      '当时',
+      '那时',
+      '这时',
+      '刚才',
+      '早上',
+      '晚上',
+      '白天',
+      '夜里',
+      '当年',
+    };
+    if (t.contains(zh)) return true;
+    return zh.endsWith('时候');
+  }
+
+  /// v48：状态动词（源形前缀）。这些动词的「ている」表状态而非进行，
+  /// 中文直译成「正…着」会读成「正知道着」「正住着」。
+  static const List<String> _stativeVerbs = <String>[
+    '知',
+    '分か',
+    '似',
+    '属',
+    '要',
+    'できる',
+    '出来',
+    '優れ',
+    '勝れ',
+    '違',
+    '面し',
+    '聳え',
+    'ずば抜け',
+    '恵まれ',
+    '有し',
+    '含',
+    '占',
+    '保',
+    '住',
+    '慣れ',
+    '太',
+    '痩せ',
+    '結婚し',
+    '勤め',
+    '通っ',
+    '滞在',
+    '存在し',
+    '持',
+    '値し',
+    '及',
+    '沿っ',
+    '接し',
+    '隣接',
+    '相当し',
+    '該当',
+  ];
+
+  static bool _isStativeVerb(String src) {
+    if (src.isEmpty) return false;
+    for (final String v in _stativeVerbs) {
+      if (src.startsWith(v)) return true;
+    }
+    return false;
+  }
+
+  /// v48：场所类名词判定（中文译名）。存在句的「には／では」是场所主题，
+  /// 只有确属场所才改判，避免把「先生には話した」这类对象格一起带偏。
+  /// 收得窄：末字为方位字，或整词落在常见场所集合里。
+  static bool _isPlaceChunk(String s) {
+    if (s.isEmpty || s.length > 6) return false;
+    final String last = s.substring(s.length - 1);
+    const String keep = '上下里中内外的旁侧面临边处方面间口';
+    if (keep.contains(last)) return true;
+    const String places = '室屋房间箱袋包库馆店校园院城村镇市都楼层舱';
+    if (places.contains(last)) return true;
+    const String field =
+        '家森林山海水河川池空背胸头脸手肩膝桌床壁窗门道街田野'
+        '草地洞穴塔台顶';
+    if (field.contains(last)) return true;
+    return false;
+  }
+
+  /// v48：场所主题的方位补足。「家には」→「家里」，「背中には」→「背上」。
+  /// 与 _locHead 分开：_locHead 服务「で」的手段/场所二分，口径更保守。
+  static String _placeHead(String s) {
+    if (s.isEmpty) return '';
+    final String last = s.substring(s.length - 1);
+    const String keep = '上下里中内外的旁侧面临边处方面间';
+    if (keep.contains(last)) return '';
+    if ('天空'.contains(last)) return '中';
+    if ('家室屋房间馆店校园院城村镇市都楼层舱箱袋包库'.contains(last)) {
+      return '里';
+    }
+    const String surface = '背胸头脸手肩膝桌床壁窗门道街田野草地台顶';
+    if (surface.contains(last)) return '上';
+    return '里';
+  }
+
+  /// v48：中文疑问代词的译名判定。も 前面的疑问词是全面肯定/否定
+  /// （誰も／何も／どこにも），中文要成「谁都／什么都／哪儿都」。
+  static bool _isInterrogZh(String s) {
+    if (s.isEmpty || s.length > 5) return false;
+    const List<String> qs = <String>[
+      '谁',
+      '什么',
+      '哪儿',
+      '哪里',
+      '哪个',
+      '哪些',
+      '怎么',
+      '多少',
+      '何时',
+      '何处',
+      '为何',
+      '多久',
+      '几时',
+      '什么时候',
+    ];
+    for (final String q in qs) {
+      if (s == q || s.endsWith(q)) return true;
+    }
+    return false;
+  }
+
   /// 「で」短语补方位：机械室の椅子で → 在机房的椅子上，中文缺方位词就只剩「在机房的椅子」
   static String _locHead(String chunk) {
     if (chunk.isEmpty) return '';
@@ -20852,9 +21816,30 @@ SF	科幻	n
   /// 附着／悬挂类动词：壁に掛けられた 的 に 是位置不是施事，
   /// 按施事读会变成「被墙挂上的」，方向与语义都偏。
   static const Set<String> _attachVerbs = <String>{
-    '掛け', '掛か', '掛けられ', '置か', '置い', '貼っ', '貼ら',
-    '並べ', '並ん', '据え', '座っ', '立て', '立っ', '描か', '書か', '縫わ',
-    '埋ま', '埋め', '積も', '積ん', '浮か', '染ま', '濡れ', '汚れ',
+    '掛け',
+    '掛か',
+    '掛けられ',
+    '置か',
+    '置い',
+    '貼っ',
+    '貼ら',
+    '並べ',
+    '並ん',
+    '据え',
+    '座っ',
+    '立て',
+    '立っ',
+    '描か',
+    '書か',
+    '縫わ',
+    '埋ま',
+    '埋め',
+    '積も',
+    '積ん',
+    '浮か',
+    '染ま',
+    '濡れ',
+    '汚れ',
   };
 
   bool _isAttachVerb(String src) {
@@ -20887,7 +21872,14 @@ SF	科幻	n
   /// 「为难了的脸」→「为难的脸」：表情类名词去掉完成体「了」
   static String _dropPerfectOnFace(String chunk) {
     const List<String> faces = <String>[
-      '脸', '表情', '笑', '笑容', '样子', '神情', '神色', '脸色',
+      '脸',
+      '表情',
+      '笑',
+      '笑容',
+      '样子',
+      '神情',
+      '神色',
+      '脸色',
     ];
     for (final String w in faces) {
       final String tail = '了的' + w;
@@ -20902,8 +21894,22 @@ SF	科幻	n
   /// 加「了」会变成「为难了的脸」
   static bool _isExpressionNoun(String noun) {
     const Set<String> face = <String>{
-      '脸', '表情', '笑', '笑容', '样子', '神情', '神色', '脸色', '口调', '语气',
-      '眼神', '眼', '目光', '声音', '声', '颜',
+      '脸',
+      '表情',
+      '笑',
+      '笑容',
+      '样子',
+      '神情',
+      '神色',
+      '脸色',
+      '口调',
+      '语气',
+      '眼神',
+      '眼',
+      '目光',
+      '声音',
+      '声',
+      '颜',
     };
     for (final String w in face) {
       if (noun == w || noun.endsWith(w)) return true;
@@ -20932,14 +21938,40 @@ SF	科幻	n
   /// 不是方位短语（の音／の代わり）或没有格助词（の上）时返回空串。
   static String _relTailOf(String src) {
     const Set<String> dirs = <String>{
-      '上', '中', '下', '前', '后', '横', '旁', '隣', '间', '向', '侧', '外',
-      '内', '里', '表', '近', '周', '底', '顶', '端',
+      '上',
+      '中',
+      '下',
+      '前',
+      '后',
+      '横',
+      '旁',
+      '隣',
+      '间',
+      '向',
+      '侧',
+      '外',
+      '内',
+      '里',
+      '表',
+      '近',
+      '周',
+      '底',
+      '顶',
+      '端',
     };
     if (src.length < 2) return '';
     String body = src.substring(1);
     String tail = '';
     for (final String p in <String>[
-      'から', 'まで', 'で', 'に', 'へ', 'を', 'は', 'が', 'も',
+      'から',
+      'まで',
+      'で',
+      'に',
+      'へ',
+      'を',
+      'は',
+      'が',
+      'も',
     ]) {
       if (body.endsWith(p)) {
         tail = p;
@@ -20960,9 +21992,37 @@ SF	科幻	n
 
   static bool _isBodyPart(String chunk) {
     const Set<String> body = <String>{
-      '鼻', '手', '脚', '足', '口', '嘴', '眼', '目', '耳', '头', '指', '爪',
-      '牙', '尾', '翅膀', '背', '肩', '膝', '掌', '舌', '腕', '臂', '腿', '角',
-      '前脚', '后脚', '前足', '后足', '喙', '胡子', '触手',
+      '鼻',
+      '手',
+      '脚',
+      '足',
+      '口',
+      '嘴',
+      '眼',
+      '目',
+      '耳',
+      '头',
+      '指',
+      '爪',
+      '牙',
+      '尾',
+      '翅膀',
+      '背',
+      '肩',
+      '膝',
+      '掌',
+      '舌',
+      '腕',
+      '臂',
+      '腿',
+      '角',
+      '前脚',
+      '后脚',
+      '前足',
+      '后足',
+      '喙',
+      '胡子',
+      '触手',
     };
     // 词表译名常带「子/头」后缀（鼻子、爪子），比对前先剥掉
     String core = chunk;
@@ -20986,16 +22046,41 @@ SF	科幻	n
   /// 交通工具名词的「で」读「乘…」，不是「在…里面」
   static bool _isVehicle(String chunk) {
     const Set<String> veh = <String>{
-      '车', '电车里', '电车', '火车', '公交', '巴士', '飞机', '船', '地铁',
-      '出租车', '自行车', '马车', '卡车', '小车', '电梯',
+      '车',
+      '电车里',
+      '电车',
+      '火车',
+      '公交',
+      '巴士',
+      '飞机',
+      '船',
+      '地铁',
+      '出租车',
+      '自行车',
+      '马车',
+      '卡车',
+      '小车',
+      '电梯',
     };
     return veh.contains(chunk);
   }
 
-  static const Map<String, String> _partPrefix = <String, String>{ 'より': '比',
-    'で': '在', 'へ': '向', 'と': '和', 'から': '从', 'まで': '到', 
-    'や': '和', 'だけ': '只', 'しか': '只', 'ばかり': '光是',
-    'こそ': '正是', 'さえ': '连', 'など': '等', 'も': '也',
+  static const Map<String, String> _partPrefix = <String, String>{
+    'より': '比',
+    'で': '在',
+    'では': '在',
+    'へ': '向',
+    'と': '和',
+    'から': '从',
+    'まで': '到',
+    'や': '和',
+    'だけ': '只',
+    'しか': '只',
+    'ばかり': '光是',
+    'こそ': '正是',
+    'さえ': '连',
+    'など': '等',
+    'も': '也',
   };
 
   /// 谓语是否已由活用后缀带上否定语义（避免「不是不…」重复否定）
@@ -21008,37 +22093,63 @@ SF	科幻	n
 
   /// 活用后缀 -> 谓语前置语义（正在 / 想 / 不 / 被 / 让 …）
   static const List<List<String>> _semPre = <List<String>>[
-    <String>['てみせ', '给'], <String>['てみ', '试着'],
-    <String>['ておい', '预先'], <String>['ておく', '预先'],
+    <String>['てみせ', '给'],
+    <String>['てみ', '试着'],
+    <String>['ておい', '预先'],
+    <String>['ておく', '预先'],
     <String>['はじめ', '开始'],
-    <String>['ないで', '不'], <String>['ずに', '不'],
-    <String>['てあげ', '给'], <String>['てやっ', '给'],
+    <String>['ないで', '不'],
+    <String>['ずに', '不'],
+    <String>['てあげ', '给'],
+    <String>['てやっ', '给'],
     <String>['てもら', '请'],
-    <String>['たかった', '曾想'], <String>['たくない', '不想'],
-    <String>['たく', '想'], <String>['たい', '想'],
-    <String>['なかった', '没'], <String>['なくない', '不'],
-    <String>['なく', '不'], <String>['ない', '不'],
-    <String>['ませんでした', '没'], <String>['ません', '不'],
-    <String>['られる', '能'], <String>['させる', '让'],
-    <String>['れる', '被'], <String>['せる', '让'],
-    <String>['すぎる', '太'], <String>['すぎ', '太'],
-    <String>['そう', '好像'], <String>['だった', '曾是'], <String>['だっ', '曾是'],
+    <String>['たかった', '曾想'],
+    <String>['たくない', '不想'],
+    <String>['たく', '想'],
+    <String>['たい', '想'],
+    <String>['なかった', '没'],
+    <String>['なくない', '不'],
+    <String>['なく', '不'],
+    <String>['ない', '不'],
+    <String>['ませんでした', '没'],
+    <String>['ません', '不'],
+    <String>['られる', '能'],
+    <String>['させる', '让'],
+    <String>['れる', '被'],
+    <String>['せる', '让'],
+    <String>['すぎる', '太'],
+    <String>['すぎ', '太'],
+    <String>['そう', '好像'],
+    <String>['だった', '曾是'],
+    <String>['だっ', '曾是'],
   ];
 
   /// 活用后缀 -> 谓语后置语气（了 / 吧）
   static const List<List<String>> _semPost = <List<String>>[
-    <String>['ていなかった', '着'], <String>['でいなかった', '着'],
-    <String>['ていませんでした', '着'], <String>['でいませんでした', '着'],
-    <String>['ていました', '着'], <String>['でいました', '着'],
-    <String>['ています', '着'], <String>['でいます', '着'],
-    <String>['ている', '着'], <String>['でいる', '着'],
-    <String>['ていた', '着'], <String>['でいた', '着'],
-    <String>['てた', '着'], <String>['でた', '着'],
-    <String>['てる', '着'], <String>['でる', '着'],
-    <String>['てしま', '了'], <String>['ちゃっ', '了'],
+    <String>['ていなかった', '着'],
+    <String>['でいなかった', '着'],
+    <String>['ていませんでした', '着'],
+    <String>['でいませんでした', '着'],
+    <String>['ていました', '着'],
+    <String>['でいました', '着'],
+    <String>['ています', '着'],
+    <String>['でいます', '着'],
+    <String>['ている', '着'],
+    <String>['でいる', '着'],
+    <String>['ていた', '着'],
+    <String>['でいた', '着'],
+    <String>['てた', '着'],
+    <String>['でた', '着'],
+    <String>['てる', '着'],
+    <String>['でる', '着'],
+    <String>['てしま', '了'],
+    <String>['ちゃっ', '了'],
     <String>['じゃっ', '了'],
-    <String>['ました', '了'], <String>['だろう', '吧'],
-    <String>['でしょう', '吧'], <String>['ましょう', '吧'], <String>['た', '了'],
+    <String>['ました', '了'],
+    <String>['だろう', '吧'],
+    <String>['でしょう', '吧'],
+    <String>['ましょう', '吧'],
+    <String>['た', '了'],
   ];
 
   /// 谓词条目命中后继续吞掉的活用后缀，按长度降序排列
@@ -21102,9 +22213,15 @@ SF	科幻	n
         if (cursor + gp.length <= runes.length) {
           bool hitG = true;
           for (int k = 0; k < gp.length; k++) {
-            if (runes[cursor + k] != gp[k]) { hitG = false; break; }
+            if (runes[cursor + k] != gp[k]) {
+              hitG = false;
+              break;
+            }
           }
-          if (hitG) { isGuess = true; break; }
+          if (hitG) {
+            isGuess = true;
+            break;
+          }
         }
       }
       if (isGuess) break;
@@ -21117,8 +22234,7 @@ SF	科幻	n
           final int nx = cursor + 1 < runes.length ? runes[cursor + 1] : 0;
           // な 不算词头：「いかないと」里的 か＋な 是否定活用的一部分，
           // 拦下来会把「不早的话」改回「早的」。
-          if (nx == 0x3082 || nx == 0x3089 ||
-              nx == 0x3057 || nx == 0x3069) {
+          if (nx == 0x3082 || nx == 0x3089 || nx == 0x3057 || nx == 0x3069) {
             continue;
           }
         }
@@ -21141,10 +22257,16 @@ SF	科幻	n
     // 分句层再看不到接续语，整句会丢掉「的话」只剩两个小句硬拼
     // （忙しくしていれば → 只剩「正忙」）。这里把它们退回去。
     for (final String cc in <String>[
-      'なかったら', 'なければ', 'ければ', 'かったら', 'たら', 'れば',
+      'なかったら',
+      'なければ',
+      'ければ',
+      'かったら',
+      'たら',
+      'れば',
     ]) {
       if (cursor - cc.length >= start &&
-          String.fromCharCodes(runes.sublist(cursor - cc.length, cursor)) == cc) {
+          String.fromCharCodes(runes.sublist(cursor - cc.length, cursor)) ==
+              cc) {
         return cursor - cc.length;
       }
     }
@@ -21177,8 +22299,7 @@ SF	科幻	n
         final int at = body.indexOf(sep);
         if (at <= 0) continue;
         final String left = body.substring(0, at).trim();
-        final List<String> cells =
-            body.substring(at + sep.length).split(sep);
+        final List<String> cells = body.substring(at + sep.length).split(sep);
         final String raw = cells.first.trim();
         posCell = cells.length > 1 ? cells[1].trim() : '';
         final bool drop = raw == _deleteMark;
@@ -21208,8 +22329,7 @@ SF	科幻	n
       } else {
         merged[source] = target;
       }
-      mergedPredicate[source] =
-          (mergedPredicate[source] ?? false) || predicate;
+      mergedPredicate[source] = (mergedPredicate[source] ?? false) || predicate;
       final String prevPos = mergedPos[source] ?? '';
       mergedPos[source] = posCell.isNotEmpty && (predicate || prevPos.isEmpty)
           ? posCell
