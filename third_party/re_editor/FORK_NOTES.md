@@ -60,7 +60,7 @@
 
 - 内核里 `_CodeParagraphProvider`、`_CachedParagraph`、行偏移表都是库私有成员，库外测试完全拿不到，因此新增 `lib/src/paragraph_cache_probe.dart`（`DebugCodeParagraphCache`）作为**只转发、不加逻辑**的探针。生产代码不引用它，tree shaking 会整类丢弃。
 - 引擎行为：ZWJ 家族序列在排版层被引擎合成一个字素簇，簇内部偏移（含簇尾）在 `getBoxesForRange` 里取不到 caret box，因此 `_ParagraphImpl.getOffset` 的上下两路探测都会返回 null。这是 Flutter 引擎行为，不是 fork 改动引入的。
-- fork 兜底：`_ParagraphImpl.getOffset` 在上下两路都为空时调用 `_snapClusterOffset`，以该偏移为中心向前、向后逐 code unit 探测最近的可用偏移并返回其坐标，探测上限 `_kClusterSnapMaxSteps = 16`，正常路径不进入该分支。效果是光标落在簇内部时贴在最近的字素边界上绘制，而不是整条光标消失。上层 `_CodeFieldCaretPainter` / `_CodeFieldSelectionsPainter` / `caretDxOf` / `getUpPosition` / `getDownPosition` 的 null 分支保留为防御，正常不再触发。
+- fork 兜底：`_ParagraphImpl.getOffset` 在上下两路都为空时调用 `_snapClusterOffset`，以该偏移为中心向前、向后逐 code unit 探测最近的可用偏移并返回其坐标，探测上限 `_kClusterSnapMaxSteps = 16`，正常路径不进入该分支。效果是光标落在簇内部时贴在最近的字素边界上绘制，而不是整条光标消失；整行只由合成簇构成、两侧都取不到 box 的极端情形退化为段落首行行首坐标（贴近行首但不丢光标）。上层 `_CodeFieldCaretPainter` / `_CodeFieldSelectionsPainter` / `caretDxOf` / `getUpPosition` / `getDownPosition` 的 null 分支保留为防御，正常不再触发。
 - 探针只读取缓存状态与 key 计算，不改变任何排版行为。补断言时优先用探针验证缓存契约，**不要为了可测性去改内核逻辑**。
 - CI 在「Run unit tests」之后追加「Run re_editor fork tests」：`cd third_party/re_editor && flutter test`，失败即停止出包。
 

@@ -233,7 +233,8 @@ class _ParagraphImpl extends IParagraph {
   /// [getBoxesForRange] 里取不到 caret box，[getOffset] 因此返回 null，
   /// 上层按偏移取光标位置时就会丢光标。这里以 [offset] 为中心向前、向后
   /// 逐 code unit 探测最近的可用偏移并返回其坐标，探测步数受
-  /// [_kClusterSnapMaxSteps] 限制，正常路径不会进入本方法。
+  /// [_kClusterSnapMaxSteps] 限制。整行只由合成簇构成、两侧都取不到 box 时
+  /// 退化为段落首行行首坐标，保证不会返回 null。正常路径不会进入本方法。
   Offset? _snapClusterOffset(int offset) {
     for (int step = 1; step <= _kClusterSnapMaxSteps; step++) {
       final int back = offset - step;
@@ -251,7 +252,9 @@ class _ParagraphImpl extends IParagraph {
         }
       }
     }
-    return null;
+    // 整行只由合成簇构成时两侧都取不到 box，退化为段落首行行首坐标：
+    // 位置会贴近行首，但不再让上层因为拿不到坐标而整条丢掉光标。
+    return Offset(_lineStartInset, 0);
   }
 
   Offset? _getOffsetUpstream(int position) {
