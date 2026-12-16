@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:math';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/constants/material_icons.dart';
 import 'package:quick_write/core/models/name_gen/name_dictionary.dart';
 import 'package:quick_write/core/models/name_gen/name_gen_options.dart';
 import 'package:quick_write/core/services/cache_services/name_gen_cache_service.dart';
-import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
+import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
 import 'package:quick_write/core/services/name_gen/name_generator.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/bottom_overlay.dart';
@@ -96,14 +97,14 @@ Future<String?> showMobileNameGeneratorDialog({required BuildContext context}) {
 }
 
 /// 移动端随机取名弹窗内容
-class _MobileNameGeneratorDialog extends StatefulWidget {
+class _MobileNameGeneratorDialog extends ConsumerStatefulWidget {
   const _MobileNameGeneratorDialog();
 
   @override
-  State<_MobileNameGeneratorDialog> createState() => _MobileNameGeneratorDialogState();
+  ConsumerState<_MobileNameGeneratorDialog> createState() => _MobileNameGeneratorDialogState();
 }
 
-class _MobileNameGeneratorDialogState extends State<_MobileNameGeneratorDialog> {
+class _MobileNameGeneratorDialogState extends ConsumerState<_MobileNameGeneratorDialog> {
   /// 内容区左右留白
   static const double _horizontalPadding = 20;
 
@@ -112,12 +113,6 @@ class _MobileNameGeneratorDialogState extends State<_MobileNameGeneratorDialog> 
 
   /// 缓存服务
   final NameGenCacheService _cache = NameGenCacheService.instance;
-
-  /// 云同步服务：词典文件由同步直接落盘，需要据此重新读盘
-  final CloudSyncService _syncService = CloudSyncService.instance;
-
-  /// 已处理过的同步版本号，避免同步进度通知反复触发读盘
-  int _handledSyncRevision = 0;
 
   /// 随机数发生器
   final Random _random = Random();
@@ -160,8 +155,6 @@ class _MobileNameGeneratorDialogState extends State<_MobileNameGeneratorDialog> 
     // 打开弹窗时立即生成一次结果
     _results = _generateNames();
 
-    _handledSyncRevision = _syncService.syncRevision;
-    _syncService.addListener(_onCloudSyncChanged);
     // 云同步可能已把新词典写进 dict 目录，先按内存渲染首帧，再从磁盘校正
     _refreshDictionariesFromDisk();
   }
@@ -170,7 +163,6 @@ class _MobileNameGeneratorDialogState extends State<_MobileNameGeneratorDialog> 
   void dispose() {
     _focusGuard?.cancel();
     _focusGuard = null;
-    _syncService.removeListener(_onCloudSyncChanged);
     super.dispose();
   }
 
@@ -178,12 +170,8 @@ class _MobileNameGeneratorDialogState extends State<_MobileNameGeneratorDialog> 
 
   /// 云同步结束后重新读盘
   ///
-  /// 同步服务在同步进度、忙碌状态变化时会频繁通知，只有数据真正落地后
-  /// 版本号才会递增，据此避免无谓的磁盘扫描
+  /// 只在数据真正落地（版本号递增）时触发，同步进度变化不会引起磁盘扫描
   void _onCloudSyncChanged() {
-    final revision = _syncService.syncRevision;
-    if (revision == _handledSyncRevision) return;
-    _handledSyncRevision = revision;
     _refreshDictionariesFromDisk();
   }
 
@@ -379,6 +367,15 @@ class _MobileNameGeneratorDialogState extends State<_MobileNameGeneratorDialog> 
 
   @override
   Widget build(BuildContext context) {
+    // 词典文件由云同步直接落盘，数据落地后重新读盘
+    ref.listen<int>(
+      cloudSyncProvider.select((snapshot) => snapshot.syncRevision),
+      (previous, next) {
+        if (previous == next) return;
+        _onCloudSyncChanged();
+      },
+    );
+
     // 高度与键盘留白由外层浮动面板统一控制，这里只负责纵向排布：
     // 内容区可滚动，生成按钮固定于底部，内容少时按内容高度收缩
     return Column(

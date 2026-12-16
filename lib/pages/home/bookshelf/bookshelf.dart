@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
+import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
 import 'package:quick_write/core/providers/riverpod/writing_stats_controller.dart';
-import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 import 'package:quick_write/shared/dialogs/integrity_check_dialog.dart';
 import 'widgets/widgets.dart';
 
@@ -20,16 +20,9 @@ class BookshelfPage extends ConsumerStatefulWidget {
 class _BookshelfPageState extends ConsumerState<BookshelfPage> {
   // 用于控制首帧后才真正渲染拖拽网格，避免在数据加载前就渲染拖拽网格，导致异常行为
   bool _isReady = false;
-  // 最近一次已经反映到界面的同步轮次，用于识别同步是否带来了新数据
-  int _syncedRevision = CloudSyncService.instance.syncRevision;
-
   @override
   void initState() {
     super.initState();
-    
-    // 自动同步会在后台改写数据库，完成后需要重新加载书架与统计数据
-    CloudSyncService.instance.addListener(_onCloudSyncChanged);
-
     // 上次选择稍后处理时，重新进入界面按最新文件状态再次检测并提示
     ref.read(bookshelfProvider.notifier).refreshIntegrityPrompt();
     
@@ -43,20 +36,10 @@ class _BookshelfPageState extends ConsumerState<BookshelfPage> {
     });
   }
 
-  @override
-  void dispose() {
-    CloudSyncService.instance.removeListener(_onCloudSyncChanged);
-    super.dispose();
-  }
-
   /// 响应云同步状态变化
   ///
   /// 仅在同步结束（轮次增加）时刷新数据，同步进度等信息无需触发刷新
   void _onCloudSyncChanged() {
-    final service = CloudSyncService.instance;
-    if (service.syncRevision == _syncedRevision) return;
-
-    _syncedRevision = service.syncRevision;
     if (!mounted) return;
 
     ref.read(bookshelfProvider.notifier).refresh();
@@ -65,6 +48,15 @@ class _BookshelfPageState extends ConsumerState<BookshelfPage> {
 
   @override
   Widget build(BuildContext context) {
+    // 自动同步会在后台改写数据库，数据落地后重新加载书架与统计数据
+    ref.listen<int>(
+      cloudSyncProvider.select((snapshot) => snapshot.syncRevision),
+      (previous, next) {
+        if (previous == next) return;
+        _onCloudSyncChanged();
+      },
+    );
+
     // 监听书架状态：状态更新时 build 会重新执行
     final state = ref.watch(bookshelfProvider);
 

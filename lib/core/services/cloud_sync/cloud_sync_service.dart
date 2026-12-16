@@ -26,11 +26,22 @@ const String _conflictCopyMarker = '(冲突-';
 /// - 连接测试、建立连接与断开连接
 /// - 调度同步引擎并聚合同步状态供界面展示
 /// - 按设置安排自动同步的执行时机
-class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
+class CloudSyncService with WidgetsBindingObserver {
   // ================= 单例模式 =================
 
   static final CloudSyncService instance = CloudSyncService._internal();
   CloudSyncService._internal();
+
+  // ================= 状态通知 =================
+
+  /// 状态变化回调
+  ///
+  /// 服务本身不再持有监听列表，状态变化统一交给 Riverpod 控制器接管：
+  /// 控制器在构建时挂上回调，把服务取值搬成不可变快照
+  VoidCallback? onChanged;
+
+  /// 通知状态变化
+  void _notify() => onChanged?.call();
 
   // ================= 常量定义 =================
 
@@ -62,7 +73,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   late final SyncScheduler _scheduler = SyncScheduler(
     onTrigger: _autoSync,
     // 冷却状态变化时刷新界面提示
-    onCooldownChanged: notifyListeners,
+    onCooldownChanged: _notify,
   );
 
   /// 是否已注册前后台生命周期监听
@@ -340,7 +351,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       '章节归档=${_config.connectionConfig.packsChapters}',
     );
 
-    notifyListeners();
+    _notify();
   }
 
   // ================= 生命周期 =================
@@ -381,7 +392,6 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       _lifecycleObserverRegistered = false;
     }
     _scheduler.stop();
-    super.dispose();
   }
 
   // ================= 连接操作 =================
@@ -443,7 +453,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     // 重建客户端供后续同步使用
     _rebuildClient();
     _applySchedulerSettings();
-    notifyListeners();
+    _notify();
     return const CloudSyncResult.success('已连接云服务');
   }
 
@@ -482,7 +492,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     _setHasUnsyncedChanges(true);
     _config.isConnected = false;
     await _config.saveConfig();
-    notifyListeners();
+    _notify();
   }
 
   // ================= 同步操作 =================
@@ -607,14 +617,14 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     // 先标记进入同步流程并立即通知：元数据合并阶段没有任何进度回调，
     // 若等到首个进度再刷新，界面会在这段时间里一直显示成「没在同步」
     _isSyncing = true;
-    notifyListeners();
+    _notify();
     final future = _executeSync();
     _runningSync = future;
     return future.whenComplete(() {
       _runningSync = null;
       _isSyncing = false;
       // 同步任务已结束，通知界面同步状态由「正在同步」回落
-      notifyListeners();
+      _notify();
       _scheduleFollowUpSync();
     });
   }
@@ -649,7 +659,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       await _config.saveConfig();
       // 远端已清空，本地内容需要重新推送
       _setHasUnsyncedChanges(true);
-      notifyListeners();
+      _notify();
       return const CloudSyncResult.success('已清空云端同步数据');
     } catch (e) {
       // 清空是逐个删除的，中途失败意味着远端已经被删掉了一部分。
@@ -728,7 +738,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
       }
     } finally {
       _setBusy(false);
-      notifyListeners();
+      _notify();
     }
 
     if (failed == 0) {
@@ -774,7 +784,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
           // 被风险确认拦下也是一次同步尝试，历史里要留痕
           asNewRun: true,
         );
-        notifyListeners();
+        _notify();
         return CloudSyncResult.failure(cancelledMessage);
       }
       _pendingRisk = null;
@@ -861,7 +871,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
 
     await _persistSyncReport(remaining);
     _clearSyncFailedIfNoPendingWork(remaining);
-    notifyListeners();
+    _notify();
   }
 
   /// 待办全部处理完后解除失败标记
@@ -904,7 +914,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
 
     await _persistSyncReport(report);
     _clearSyncFailedIfNoPendingWork(report);
-    notifyListeners();
+    _notify();
   }
 
   /// 记录本次同步的结果报告
@@ -978,7 +988,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
         return;
       }
       _pendingRisk = null;
-      notifyListeners();
+      _notify();
     }
 
     if (_runningSync != null) {
@@ -991,7 +1001,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
     final result = await syncNow();
     // 冷却节奏已由同步流程按结果统一记录，这里只把冷却状态变化推给界面，
     // 避免同一结果被重复计入阶梯（连续两次限流就会多跳一级）
-    if (result.rateLimited) notifyListeners();
+    if (result.rateLimited) _notify();
     if (result.success) {
       _lastNoticeMessage = null;
       // 已经同步成功，此前安排的短延时重试没有意义，取消掉避免多打一轮请求
@@ -1053,7 +1063,7 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   /// 上报同步进度
   void _onSyncProgress(int done, int total) {
     _syncProgress = SyncProgress(done: done, total: total);
-    notifyListeners();
+    _notify();
   }
 
   /// 按当前设置配置自动同步的调度方式
@@ -1178,21 +1188,21 @@ class CloudSyncService extends ChangeNotifier with WidgetsBindingObserver {
   void _setBusy(bool value) {
     if (_isBusy == value) return;
     _isBusy = value;
-    notifyListeners();
+    _notify();
   }
 
   /// 更新「存在未同步改动」标记，仅在状态变化时通知界面
   void _setHasUnsyncedChanges(bool value) {
     if (_hasUnsyncedChanges == value) return;
     _hasUnsyncedChanges = value;
-    notifyListeners();
+    _notify();
   }
 
   /// 更新「最近一次同步是否失败」标记，仅在状态变化时通知界面
   void _setSyncFailed(bool value) {
     if (_lastSyncFailed == value) return;
     _lastSyncFailed = value;
-    notifyListeners();
+    _notify();
   }
 
   /// 将同步计划转换为便于用户理解的提示文本

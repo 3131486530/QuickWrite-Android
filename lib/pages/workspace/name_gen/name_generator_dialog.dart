@@ -1,11 +1,12 @@
 import 'dart:math';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/models/name_gen/name_dictionary.dart';
 import 'package:quick_write/core/models/name_gen/name_gen_options.dart';
 import 'package:quick_write/core/services/cache_services/name_gen_cache_service.dart';
-import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
+import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
 import 'package:quick_write/core/services/name_gen/name_generator.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
@@ -40,22 +41,16 @@ Future<String?> showNameGeneratorDialog({
 /// 结果区一行一个名字，固定生成五条，不再提供自定义数量。
 const int _batchCount = 5;
 
-class _NameGeneratorDialog extends StatefulWidget {
+class _NameGeneratorDialog extends ConsumerStatefulWidget {
   const _NameGeneratorDialog();
 
   @override
-  State<_NameGeneratorDialog> createState() => _NameGeneratorDialogState();
+  ConsumerState<_NameGeneratorDialog> createState() => _NameGeneratorDialogState();
 }
 
-class _NameGeneratorDialogState extends State<_NameGeneratorDialog> {
+class _NameGeneratorDialogState extends ConsumerState<_NameGeneratorDialog> {
   /// 缓存服务
   final NameGenCacheService _cache = NameGenCacheService.instance;
-
-  /// 云同步服务：词典文件由同步直接落盘，需要据此重新读盘
-  final CloudSyncService _syncService = CloudSyncService.instance;
-
-  /// 已处理过的同步版本号，避免同步进度通知反复触发读盘
-  int _handledSyncRevision = 0;
 
   /// 随机数发生器
   final Random _random = Random();
@@ -98,15 +93,12 @@ class _NameGeneratorDialogState extends State<_NameGeneratorDialog> {
     // 打开界面时立即生成一次结果
     _results = _generateNames();
 
-    _handledSyncRevision = _syncService.syncRevision;
-    _syncService.addListener(_onCloudSyncChanged);
     // 云同步可能已把新词典写进 dict 目录，先按内存渲染首帧，再从磁盘校正
     _refreshDictionariesFromDisk();
   }
 
   @override
   void dispose() {
-    _syncService.removeListener(_onCloudSyncChanged);
     _surnameController.dispose();
     _suffixController.dispose();
     _surnameFocusNode.dispose();
@@ -118,12 +110,8 @@ class _NameGeneratorDialogState extends State<_NameGeneratorDialog> {
 
   /// 云同步结束后重新读盘
   ///
-  /// 同步服务在同步进度、忙碌状态变化时会频繁通知，只有数据真正落地后
-  /// 版本号才会递增，据此避免无谓的磁盘扫描
+  /// 只在数据真正落地（版本号递增）时触发，同步进度变化不会引起磁盘扫描
   void _onCloudSyncChanged() {
-    final revision = _syncService.syncRevision;
-    if (revision == _handledSyncRevision) return;
-    _handledSyncRevision = revision;
     _refreshDictionariesFromDisk();
   }
 
@@ -316,6 +304,15 @@ class _NameGeneratorDialogState extends State<_NameGeneratorDialog> {
 
   @override
   Widget build(BuildContext context) {
+    // 词典文件由云同步直接落盘，数据落地后重新读盘
+    ref.listen<int>(
+      cloudSyncProvider.select((snapshot) => snapshot.syncRevision),
+      (previous, next) {
+        if (previous == next) return;
+        _onCloudSyncChanged();
+      },
+    );
+
     final colorScheme = Theme.of(context).colorScheme;
 
     return Row(

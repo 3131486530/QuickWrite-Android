@@ -1,5 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/constants/material_icons.dart';
+import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 
 /// 当前文件的同步状态图标
@@ -27,8 +29,11 @@ class CloudSyncStatusIcon extends StatefulWidget {
 
 class _CloudSyncStatusIconState extends State<CloudSyncStatusIcon>
     with SingleTickerProviderStateMixin {
-  // 云同步服务单例，直接监听其状态变化以刷新图标
+  // 云同步服务单例，状态变化经 Riverpod 通知到本组件
   final CloudSyncService _service = CloudSyncService.instance;
+
+  // 云同步状态订阅，卸载时释放
+  ProviderSubscription<CloudSyncState>? _syncSubscription;
 
   // 正在同步时驱动图标旋转的动画控制器
   late final AnimationController _rotationController = AnimationController(
@@ -45,18 +50,41 @@ class _CloudSyncStatusIconState extends State<CloudSyncStatusIcon>
   @override
   void initState() {
     super.initState();
-    _service.addListener(_handleServiceChanged);
     _syncRotationWithState();
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 本组件带 Ticker mixin，无法改为 ConsumerState，改用容器订阅
+    final container = _resolveContainer(context);
+    if (container == null) return;
+    _syncSubscription ??= container.listen<CloudSyncState>(
+      cloudSyncProvider,
+      (previous, next) => _handleServiceChanged(),
+    );
+  }
+
+  @override
   void dispose() {
-    _service.removeListener(_handleServiceChanged);
+    _syncSubscription?.close();
     _rotationController.dispose();
     super.dispose();
   }
 
-  /// 服务状态变化时刷新图标，并让旋转动画与同步状态保持一致
+  /// 取当前 Riverpod 容器
+  ///
+  /// 组件可能被脱离 ProviderScope 的测试宿主单独挂载，
+  /// 此时返回 null，退化为不跟随云同步状态刷新，避免直接崩溃
+  ProviderContainer? _resolveContainer(BuildContext context) {
+    try {
+      return ProviderScope.containerOf(context, listen: false);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 云同步状态变化时刷新图标，并让旋转动画与同步状态保持一致
   void _handleServiceChanged() {
     if (!mounted) return;
     _syncRotationWithState();
@@ -132,7 +160,7 @@ class _CloudSyncStatusIconState extends State<CloudSyncStatusIcon>
 /// 云同步状态的悬停提示
 ///
 /// 包裹状态图标与其后的文件名，使整块当前文件信息都能展示同步状态说明
-class CloudSyncStatusTooltip extends StatelessWidget {
+class CloudSyncStatusTooltip extends ConsumerWidget {
   /// 当前文件是否还有未保存到本地的编辑内容
   final bool hasPendingLocalEdits;
 
@@ -146,16 +174,15 @@ class CloudSyncStatusTooltip extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: CloudSyncService.instance,
-      builder: (context, _) => Tooltip(
-        message: _describeSyncStatus(
-          CloudSyncService.instance,
-          hasPendingLocalEdits: hasPendingLocalEdits,
-        ),
-        child: child,
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 服务状态变化由控制器搬进 Provider，watch 后按快照变化重建
+    ref.watch(cloudSyncProvider);
+    return Tooltip(
+      message: _describeSyncStatus(
+        CloudSyncService.instance,
+        hasPendingLocalEdits: hasPendingLocalEdits,
       ),
+      child: child,
     );
   }
 }

@@ -14,6 +14,7 @@ import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
 class CloudSyncState {
   const CloudSyncState({
     required this.isConnected,
+    required this.syncRevision,
     required this.isBusy,
     required this.isSyncing,
     required this.lastSyncTime,
@@ -47,6 +48,7 @@ class CloudSyncState {
   factory CloudSyncState.fromService(CloudSyncService service) {
     return CloudSyncState(
       isConnected: service.isConnected,
+      syncRevision: service.syncRevision,
       isBusy: service.isBusy,
       isSyncing: service.isSyncing,
       lastSyncTime: service.lastSyncTime,
@@ -81,6 +83,12 @@ class CloudSyncState {
 
   /// 是否已连接云服务
   final bool isConnected;
+
+  /// 数据落地版本号
+  ///
+  /// 同步进度与忙碌状态变化时不会递增，只有远端数据真正写入本地后才 +1，
+  /// 消费方据此判断是否需要重新读盘
+  final int syncRevision;
 
   /// 是否正在执行连接相关的耗时操作
   final bool isBusy;
@@ -175,6 +183,7 @@ class CloudSyncState {
     if (identical(this, other)) return true;
     return other is CloudSyncState &&
         other.isConnected == isConnected &&
+        other.syncRevision == syncRevision &&
         other.isBusy == isBusy &&
         other.isSyncing == isSyncing &&
         other.lastSyncTime == lastSyncTime &&
@@ -207,6 +216,7 @@ class CloudSyncState {
   @override
   int get hashCode => Object.hashAll(<Object?>[
         isConnected,
+        syncRevision,
         isBusy,
         isSyncing,
         lastSyncTime,
@@ -254,14 +264,18 @@ class CloudSyncController extends Notifier<CloudSyncState> {
   @override
   CloudSyncState build() {
     final service = CloudSyncService.instance;
-    // 服务是 ChangeNotifier，状态变化时把最新取值整体搬进 Riverpod。
-    // 用同名局部函数保持引用一致，卸载时才能正确移除监听
+    // 服务通过 onChanged 回调把状态变化交给 Riverpod，
+    // 用同名局部函数保持引用一致，卸载时才能正确摘掉回调
     void onServiceChanged() {
       state = CloudSyncState.fromService(service);
     }
 
-    service.addListener(onServiceChanged);
-    ref.onDispose(() => service.removeListener(onServiceChanged));
+    service.onChanged = onServiceChanged;
+    ref.onDispose(() {
+      if (identical(service.onChanged, onServiceChanged)) {
+        service.onChanged = null;
+      }
+    });
     return CloudSyncState.fromService(service);
   }
 
