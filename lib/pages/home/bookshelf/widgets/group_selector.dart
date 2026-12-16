@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/models/group.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
+import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/dialogs/group_manage_dialog.dart';
 import 'package:quick_write/shared/dialogs/new_group_dialog.dart';
@@ -32,23 +32,24 @@ class GroupSelector extends StatelessWidget {
   });
 
   /// 获取显示名称
-  String _getDisplayName(BookshelfProvider provider) {
+  String _getDisplayName(BookshelfState state) {
     if (selectedGroupId.isEmpty) {
       return '书架';
     } else if (selectedGroupId == '__all__') {
       return '全部作品';
     } else {
-      final group = provider.getGroupByUuid(selectedGroupId);
+      final group = state.getGroupByUuid(selectedGroupId);
       return group?.name ?? '书架';
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<BookshelfProvider>(
-      builder: (context, provider, child) {
-        final groups = provider.groups;
-        final displayName = _getDisplayName(provider);
+    return Consumer(
+      builder: (context, ref, child) {
+        final state = ref.watch(bookshelfProvider);
+        final groups = state.groups;
+        final displayName = _getDisplayName(state);
 
         return MenuAnchor(
           alignmentOffset: const Offset(0, 8),

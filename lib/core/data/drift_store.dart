@@ -43,7 +43,7 @@ class DriftStore {
   Future<List<BookModel>> allBooks() async {
     final db = await _database();
     final rows = await db.select(db.books).get();
-    // 必须返回可增长列表：调用方（BookshelfProvider）会在结果上做 insert/removeWhere，
+    // 必须返回可增长列表：调用方（书架控制器）会在结果上做 insert/removeWhere，
     // 固定长度列表会抛 Unsupported operation: Cannot add to a fixed-length list
     return rows.map(bookFromDrift).toList();
   }

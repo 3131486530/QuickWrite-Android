@@ -1,10 +1,10 @@
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
+import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
@@ -46,7 +46,7 @@ Future<void> showEditBookDialog(BuildContext context, BookModel book) {
 }
 
 /// 新建/编辑作品对话框内容
-class _NewBookDialogContent extends StatefulWidget {
+class _NewBookDialogContent extends ConsumerStatefulWidget {
   /// 编辑模式时传入的作品数据
   final BookModel? book;
 
@@ -56,10 +56,10 @@ class _NewBookDialogContent extends StatefulWidget {
   const _NewBookDialogContent({this.book, this.groupId = ''});
 
   @override
-  State<_NewBookDialogContent> createState() => _NewBookDialogContentState();
+  ConsumerState<_NewBookDialogContent> createState() => _NewBookDialogContentState();
 }
 
-class _NewBookDialogContentState extends State<_NewBookDialogContent> {
+class _NewBookDialogContentState extends ConsumerState<_NewBookDialogContent> {
   // 书名控制器
   late final TextEditingController _titleController;
   // 简介控制器
@@ -249,12 +249,12 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
     });
 
     // 在 async gap 之前获取 Provider 引用
-    final bookshelfProvider = context.read<BookshelfProvider>();
+    final bookshelfController = ref.read(bookshelfProvider.notifier);
     final synopsis = _synopsisController.text.trim();
 
     // 书名重复预检：作品目录以书名为名，重名时后续会复用已存在作品的目录，
     // 若等到 addBook 返回重名再清理，就会把那本作品的文件一起删掉
-    if (bookshelfProvider.books.any((book) => book.title == title)) {
+    if (bookshelfController.books.any((book) => book.title == title)) {
       setState(() {
         _errorMessage = '书名已存在';
         _isLoading = false;
@@ -270,7 +270,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
       final coverFileName = await _copyCoverToBookDirectory(bookFolderPath);
 
       // 3. 调用 Provider 创建作品（只操作数据库）
-      final result = await bookshelfProvider.addBook(
+      final result = await bookshelfController.addBook(
         bookTitle: title,
         coverFileName: coverFileName ?? '',
         synopsis: synopsis,
@@ -337,7 +337,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
     });
 
     // 在 async gap 之前获取 Provider 引用
-    final bookshelfProvider = context.read<BookshelfProvider>();
+    final bookshelfController = ref.read(bookshelfProvider.notifier);
     final synopsis = _synopsisController.text.trim();
     final oldTitle = widget.book!.title;
     final worksPath = await AppPaths.instance.getBooksPath();
@@ -355,7 +355,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
       // 书名唯一性：重名会让两本作品指向同一个目录，
       // 之后删除或移动其中一本会连带破坏另一本的章节文件
       if (titleChanged &&
-          bookshelfProvider.books.any(
+          bookshelfController.books.any(
               (book) => book.uuid != widget.book!.uuid && book.title == title)) {
         setState(() {
           _errorMessage = '书名已存在';
@@ -412,7 +412,7 @@ class _NewBookDialogContentState extends State<_NewBookDialogContent> {
       }
 
       // 3. 更新数据库
-      await bookshelfProvider.updateBookInfo(
+      await bookshelfController.updateBookInfo(
         bookUuid: widget.book!.uuid,
         title: title,
         synopsis: synopsis,

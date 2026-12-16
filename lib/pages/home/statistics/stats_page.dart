@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
+import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/providers/riverpod/writing_stats_controller.dart';
 import 'package:quick_write/core/services/chapter_word_count_service.dart';
@@ -72,7 +71,7 @@ class _StatsPageState extends ConsumerState<StatsPage>
     );
 
     final stats = ref.watch(writingStatsProvider);
-    final bookshelf = context.watch<BookshelfProvider>();
+    final bookshelf = ref.watch(bookshelfProvider);
 
     // 窄屏使用单列纵向排布
     return _buildMobileLayout(context, stats, bookshelf);
@@ -82,7 +81,7 @@ class _StatsPageState extends ConsumerState<StatsPage>
   Widget _buildMobileLayout(
     BuildContext context,
     WritingStatsState stats,
-    BookshelfProvider bookshelf,
+    BookshelfState bookshelf,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -277,7 +276,7 @@ class _StatsPageState extends ConsumerState<StatsPage>
   }
 
   /// 构建书籍筛选选项列表（含"全部书籍"）
-  List<DropdownItem> _buildBookItems(BookshelfProvider bookshelf) {
+  List<DropdownItem> _buildBookItems(BookshelfState bookshelf) {
     final items = <DropdownItem>[const DropdownItem(displayText: '全部书籍', value: '')];
     for (final book in bookshelf.books) {
       items.add(DropdownItem(displayText: book.title, value: book.uuid));

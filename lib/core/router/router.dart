@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
-import 'package:provider/provider.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:quick_write/pages/home/home_page.dart';
 import 'package:quick_write/pages/workspace/workspace_page.dart';
 
@@ -38,11 +37,11 @@ final GoRouter appRouter = GoRouter(
         final page = WorkspacePage(
           bookId: bookId,
           onBookSaved: () {
-            // 通过顶层 MultiProvider 获取 BookshelfProvider 并刷新数据
+            // 通过根部 ProviderScope 取得书架控制器并刷新数据
             // 工作台关闭时可能仍在收尾（如释放前补齐一次刷新），
             // 此时页面上下文已失效，跳过以免触发未挂载上下文的查找异常
             if (!context.mounted) return;
-            context.read<BookshelfProvider>().refresh();
+            ProviderScope.containerOf(context).read(bookshelfProvider.notifier).refresh();
           },
         );
 

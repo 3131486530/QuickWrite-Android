@@ -3,13 +3,12 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/setting_group.dart';
 import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/volume.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
+import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/providers/riverpod/recycle_bin_controller.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
@@ -149,7 +148,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
   /// 批量恢复书籍
   Future<void> _restoreSelectedBooks() async {
     final recycleBinController = ref.read(recycleBinProvider.notifier);
-    final bookshelfProvider = context.read<BookshelfProvider>();
+    final bookshelfController = ref.read(bookshelfProvider.notifier);
     final selectedBooks = recycleBinController.recycledBooks
         .where((b) => _selectedBookUuids.contains(b.uuid))
         .toList();
@@ -171,7 +170,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
         int successCount = 0;
         try {
           for (final book in selectedBooks) {
-            final success = await bookshelfProvider.restoreFromRecycleBin(book);
+            final success = await bookshelfController.restoreFromRecycleBin(book);
             if (success) {
               successCount++;
             }
@@ -202,7 +201,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
   /// 批量恢复章节/设定项
   Future<void> _restoreSelectedItems() async {
     final recycleBinController = ref.read(recycleBinProvider.notifier);
-    final bookshelfProvider = context.read<BookshelfProvider>();
+    final bookshelfController = ref.read(bookshelfProvider.notifier);
     final selectedItems = recycleBinController.recycledItems
         .where((i) => _selectedItemUuids.contains(i.uuid))
         .toList();
@@ -211,7 +210,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
     final bookUuids = selectedItems.map((i) => i.bookUuid).toSet();
     final existingBooks = <String, BookModel>{};
     for (final bookUuid in bookUuids) {
-      final book = bookshelfProvider.books.where((b) => b.uuid == bookUuid).firstOrNull;
+      final book = bookshelfController.books.where((b) => b.uuid == bookUuid).firstOrNull;
       if (book != null) {
         existingBooks[bookUuid] = book;
       }
@@ -557,7 +556,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
   /// 恢复单个书籍
   Future<void> _restoreSingleBook(String uuid) async {
     final recycleBinController = ref.read(recycleBinProvider.notifier);
-    final bookshelfProvider = context.read<BookshelfProvider>();
+    final bookshelfController = ref.read(bookshelfProvider.notifier);
     final book = recycleBinController.getRecycledBookByUuid(uuid);
     if (book == null) return;
 
@@ -570,7 +569,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
       cancelText: '取消',
       icon: Icons.restore,
       onConfirm: () async {
-        final success = await bookshelfProvider.restoreFromRecycleBin(book);
+        final success = await bookshelfController.restoreFromRecycleBin(book);
         if (!success) {
           // 回收站文件夹缺失或写入失败时保持回收项不变，明确告知便于用户重试
           if (!mounted) return;
@@ -639,12 +638,12 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
   /// 恢复单个章节/设定项
   Future<void> _restoreSingleItem(String uuid) async {
     final recycleBinController = ref.read(recycleBinProvider.notifier);
-    final bookshelfProvider = context.read<BookshelfProvider>();
+    final bookshelfController = ref.read(bookshelfProvider.notifier);
     final item = recycleBinController.getRecycledItemByUuid(uuid);
     if (item == null) return;
 
     // 检查原书籍是否存在
-    final book = bookshelfProvider.books.where((b) => b.uuid == item.bookUuid).firstOrNull;
+    final book = bookshelfController.books.where((b) => b.uuid == item.bookUuid).firstOrNull;
     if (book == null) {
       SnackBarService.show(context, '原书籍「${item.bookTitle}」已被删除，无法恢复');
       return;
@@ -810,8 +809,8 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
                     )
                   : ItemRecycleView(
                       recycledItems: state.recycledItems,
-                      existingBookUuids: context
-                          .watch<BookshelfProvider>()
+                      existingBookUuids: ref
+                          .watch(bookshelfProvider)
                           .books
                           .map((b) => b.uuid)
                           .toSet(),

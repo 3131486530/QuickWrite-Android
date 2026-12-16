@@ -28,7 +28,7 @@ import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 /// - 批量彻底删除
 /// - 清空回收站
 ///
-/// 书籍的移入与恢复均由 BookshelfProvider 负责（moveToRecycleBin / restoreFromRecycleBin），
+/// 书籍的移入与恢复均由书架控制器负责（moveToRecycleBin / restoreFromRecycleBin），
 /// 二者需同时写 bookModels、调整 orderIndex 并触发云同步，故不在此处重复实现。
 
 /// 回收站不可变状态快照

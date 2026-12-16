@@ -2,9 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' as flutter_l10n;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:provider/provider.dart';
 import 'package:quick_write/core/constants/constants.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
 import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
 import 'package:quick_write/core/providers/riverpod/update_controller.dart';
 import 'package:quick_write/core/router/router.dart';
@@ -67,14 +65,7 @@ class _MyWriterAppState extends ConsumerState<MyWriterApp> {
 
   @override
   Widget build(BuildContext context) {
-    // 使用 MultiProvider 包装应用，注册所有全局状态管理 Provider
-    return MultiProvider(
-      providers: [
-        // 注册主题状态 Provider，管理应用的主题模式
-        // 注册书架 Provider，管理书籍列表
-        ChangeNotifierProvider(create: (_) => BookshelfProvider()),
-      ],
-      child: Consumer(
+    return Consumer(
         builder: (context, ref, child) {
           final themeProvider = themeHandle(ref);
           return MaterialApp.router(
@@ -106,7 +97,6 @@ class _MyWriterAppState extends ConsumerState<MyWriterApp> {
             ),
           );
         },
-      ),
-    );
+      );
   }
 }

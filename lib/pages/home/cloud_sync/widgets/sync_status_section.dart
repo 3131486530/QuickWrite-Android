@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:state/state.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
+import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
 import 'package:quick_write/core/router/router.dart';
@@ -826,7 +826,7 @@ class _SyncStatusSectionState extends ConsumerState<SyncStatusSection> {
 
   /// 立即同步：手动执行一次完整的同步流程
   Future<void> _syncNow(BuildContext context) async {
-    final bookshelf = context.read<BookshelfProvider>();
+    final bookshelf = ref.read(bookshelfProvider.notifier);
     final result = await ref.read(cloudSyncProvider.notifier).syncNow();
     if (!context.mounted) return;
 

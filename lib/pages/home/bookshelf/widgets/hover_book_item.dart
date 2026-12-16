@@ -1,8 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
+import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/dialogs/book_detail_dialog.dart';
@@ -15,7 +15,7 @@ import 'workspace_opener.dart';
 /// 
 /// 用于右侧网格中的书籍卡片，悬停时有放大和阴影效果
 /// 支持批量操作模式下的选中状态
-class HoverBookItem extends StatefulWidget {
+class HoverBookItem extends ConsumerStatefulWidget {
   final BookModel book;
   final VoidCallback onTap;
   // 卡片宽度
@@ -53,10 +53,10 @@ class HoverBookItem extends StatefulWidget {
   });
 
   @override
-  State<HoverBookItem> createState() => _HoverBookItemState();
+  ConsumerState<HoverBookItem> createState() => _HoverBookItemState();
 }
 
-class _HoverBookItemState extends State<HoverBookItem> {
+class _HoverBookItemState extends ConsumerState<HoverBookItem> {
   bool _isHovered = false;
 
   /// 构建默认封面（无封面或加载失败时显示）
@@ -73,7 +73,7 @@ class _HoverBookItemState extends State<HoverBookItem> {
   /// 悬停进入：拖拽排序期间不响应，避免拖动反馈中的卡片重新播放悬停动画
   void _handleHoverEnter(PointerEnterEvent _) {
     if (widget.isBatchMode || _isHovered) return;
-    if (context.read<BookshelfProvider>().isReorderingBooks) return;
+    if (ref.read(bookshelfProvider.notifier).isReorderingBooks) return;
     setState(() => _isHovered = true);
   }
 
@@ -367,7 +367,7 @@ List<ContextMenuItem> buildSingleBookMenuItems(
         currentGroupId: book.groupId,
         enabled: true,
         onSelect: (groupUuid, groupLabel) {
-          context.read<BookshelfProvider>().moveBooksToGroup(
+          ref.read(bookshelfProvider.notifier).moveBooksToGroup(
             [book.uuid],
             groupUuid,
           );
@@ -406,7 +406,7 @@ List<ContextMenuItem> buildMoveToGroupMenuItems(
   required void Function(String groupUuid, String groupLabel) onSelect,
 }) {
   // 获取分组列表
-  final groups = context.read<BookshelfProvider>().groups;
+  final groups = ref.read(bookshelfProvider.notifier).groups;
   final items = <ContextMenuItem>[];
 
   // "书架"选项 - 如果书籍当前就在书架，则禁用此选项
@@ -445,7 +445,7 @@ void showDeleteBookConfirmDialog(BuildContext context, BookModel book) {
     confirmText: '删除',
     cancelText: '取消',
     onConfirm: () {
-      context.read<BookshelfProvider>().deleteBook(book);
+      ref.read(bookshelfProvider.notifier).deleteBook(book);
       // 显示删除成功提示
       SnackBarService.show(context, '作品已移入回收站');
     },

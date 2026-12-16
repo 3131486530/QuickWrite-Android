@@ -1,10 +1,10 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_reorderable_grid_view/widgets/widgets.dart';
 import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/providers/bookshelf_provider.dart';
+import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
 import 'package:quick_write/shared/dialogs/export_dialog.dart';
 import 'package:quick_write/shared/dialogs/import_book_dialog.dart';
@@ -21,17 +21,17 @@ import 'normal_toolbar.dart';
 /// 右侧书籍网格组件
 ///
 /// 展示所有书籍的网格列表，支持拖拽排序、右键菜单和批量操作
-class AllBooksGrid extends StatefulWidget {
+class AllBooksGrid extends ConsumerStatefulWidget {
   final List<BookModel> books;
   final bool isReady;
 
   const AllBooksGrid({super.key, required this.books, required this.isReady});
 
   @override
-  State<AllBooksGrid> createState() => _AllBooksGridState();
+  ConsumerState<AllBooksGrid> createState() => _AllBooksGridState();
 }
 
-class _AllBooksGridState extends State<AllBooksGrid> {
+class _AllBooksGridState extends ConsumerState<AllBooksGrid> {
   // 网格的控制器
   final ScrollController _gridScrollController = ScrollController();
   // 网格的 GlobalKey
@@ -80,7 +80,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
     if (_currentGroupId.isEmpty || _currentGroupId == '__all__') return;
 
     // 检查分组是否存在
-    final provider = context.read<BookshelfProvider>();
+    final provider = ref.read(bookshelfProvider.notifier);
     final group = provider.getGroupByUuid(_currentGroupId);
     if (group == null) {
       // 分组已被删除，回退到默认值
@@ -187,7 +187,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
       cancelText: '取消',
       onConfirm: () {
         // 使用批量删除方法，避免唯一索引冲突
-        context.read<BookshelfProvider>().deleteBooks(selectedBooks);
+        ref.read(bookshelfProvider.notifier).deleteBooks(selectedBooks);
         _exitBatchMode();
         // 显示删除成功提示
         SnackBarService.show(context, '已将 ${selectedBooks.length} 本作品移入回收站');
@@ -199,7 +199,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
   void _batchMoveToGroup() {
     if (_selectedBookUuids.isEmpty) return;
 
-    final groups = context.read<BookshelfProvider>().groups;
+    final groups = ref.read(bookshelfProvider.notifier).groups;
     if (groups.isEmpty) {
       SnackBarService.show(context, '请先创建分组');
       return;
@@ -222,7 +222,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
       onSelected: (groupId) {
         // 保存数量，因为 _exitBatchMode 会清空选中列表
         final count = _selectedBookUuids.length;
-        context.read<BookshelfProvider>().moveBooksToGroup(
+        ref.read(bookshelfProvider.notifier).moveBooksToGroup(
           _selectedBookUuids.toList(),
           groupId,
         );
@@ -304,7 +304,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
         labelText: '刷新书架',
         icon: Icons.refresh,
         onTap: () {
-          context.read<BookshelfProvider>().refresh();
+          ref.read(bookshelfProvider.notifier).refresh();
           SnackBarService.show(context, '书架已刷新');
         },
       ),
@@ -441,7 +441,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
               onMoveToGroup: (groupUuid) {
                 // 保存数量，因为 _exitBatchMode 会清空选中列表
                 final count = _selectedBookUuids.length;
-                context.read<BookshelfProvider>().moveBooksToGroup(
+                ref.read(bookshelfProvider.notifier).moveBooksToGroup(
                   _selectedBookUuids.toList(),
                   groupUuid,
                 );
@@ -518,14 +518,14 @@ class _AllBooksGridState extends State<AllBooksGrid> {
                       ),
                       onDragStarted: (index) {
                         // 拖拽期间暂缓书架重载，避免列表被替换导致卡片位置错乱
-                        context.read<BookshelfProvider>().beginBookReorder();
+                        ref.read(bookshelfProvider.notifier).beginBookReorder();
                         // 移动端长按抬起时记录位置，用于松手后判断是拖动还是弹菜单
                         _handleMobileLiftStart(index);
                       },
                       // 拖动结束时：原地松手弹菜单，发生拖动则完成排序
                       onDragEnd: (_) {
                         // 解除暂缓，被推迟的刷新会在排序落盘后补做
-                        context.read<BookshelfProvider>().endBookReorder();
+                        ref.read(bookshelfProvider.notifier).endBookReorder();
                         _handleMobileLiftEnd(filteredBooks);
                       },
                       onReorder: (ReorderedListFunction reorderedListFunction) {
@@ -535,7 +535,7 @@ class _AllBooksGridState extends State<AllBooksGrid> {
                         // 否则用户只看到卡片弹回原位、不知道是保存失败
                         () async {
                           try {
-                            await context.read<BookshelfProvider>().reorderBooks(
+                            await ref.read(bookshelfProvider.notifier).reorderBooks(
                               reorderedListFunction,
                               groupId: _currentGroupId == '__all__'
                                   ? null
