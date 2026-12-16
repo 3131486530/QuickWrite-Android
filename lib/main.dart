@@ -70,7 +70,7 @@ void main(List<String> args) async {
   startDeferredBootstrap();
 
   // 应用根部包一层 ProviderScope：Riverpod 容器随应用生命周期创建。
-  // 迁移期间与上层 MultiProvider 共存，Provider 逐个迁入后再移除 provider 包。
+  // 状态管理已全量迁移到 Riverpod，应用不再依赖 provider 包。
   runApp(const ProviderScope(child: MyWriterApp()));
 
   // 云同步与包信息都要走平台通道往返，统一放到首帧之后初始化。
