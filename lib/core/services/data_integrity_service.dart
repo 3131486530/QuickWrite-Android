@@ -68,6 +68,14 @@ class DataIntegrityService {
       final books = await DriftStore.instance.allBooks();
       final bookUuidSet = books.map((b) => b.uuid).toSet();
 
+      // 1.1 一次性取出全部章节并按书籍分组
+      // 逐本查询会为每本书各打一次数据库，书多时纯往返开销就能拖慢启动
+      final allChapters = await DriftStore.instance.allChapters();
+      final chaptersByBookUuid = <String, List<ChapterModel>>{};
+      for (final chapter in allChapters) {
+        chaptersByBookUuid.putIfAbsent(chapter.bookUuid, () => <ChapterModel>[]).add(chapter);
+      }
+
       // 2. 检查每本书的文件夹是否存在
       for (final book in books) {
         final bookFolderPath = '$worksPath${Platform.pathSeparator}${book.title}';
@@ -80,34 +88,53 @@ class DataIntegrityService {
         }
 
         // 3. 检查该书籍的章节文件是否存在
-        final chapters = await DriftStore.instance.chaptersByBook(book.uuid);
+        // 逐章 exists() 要按章节数打同量级的文件系统往返，章节多时为数千次平台调用；
+        // 改为把 chapters 目录列一遍拿到真实文件集合，再与数据库记录比对
+        final chapters = chaptersByBookUuid[book.uuid] ?? const <ChapterModel>[];
+        if (chapters.isNotEmpty) {
+          final chaptersDirPath = '$bookFolderPath${Platform.pathSeparator}chapters';
+          final existingChapterPaths = <String>{};
+          try {
+            await for (final entity in Directory(chaptersDirPath)
+                .list(recursive: true, followLinks: false)) {
+              if (entity is File) {
+                existingChapterPaths.add(entity.path);
+              }
+            }
+          } on FileSystemException {
+            // chapters 目录不存在或不可读：下面按全部缺失处理，与原逐章检查结论一致
+          }
 
-        final missingChapters = <MissingChapterInfo>[];
+          final missingChapters = <MissingChapterInfo>[];
 
-        for (final chapter in chapters) {
-          // 构建章节文件的完整路径
-          final chapterFilePath =
-              '$bookFolderPath${Platform.pathSeparator}chapters'
-              '${Platform.pathSeparator}${relativePathToPlatform(chapter.filePath)}';
-          final chapterFile = File(chapterFilePath);
+          for (final chapter in chapters) {
+            // 构建章节文件的完整路径
+            final chapterFilePath =
+                '$chaptersDirPath${Platform.pathSeparator}'
+                '${relativePathToPlatform(chapter.filePath)}';
 
-          if (!await chapterFile.exists()) {
-            debugPrint('章节文件不存在: ${book.title} - ${chapter.title}');
-            missingChapters.add(MissingChapterInfo(
-              chapter: chapter,
-              expectedPath: chapterFilePath,
-            ));
+            if (!existingChapterPaths.contains(chapterFilePath)) {
+              debugPrint('章节文件不存在: ${book.title} - ${chapter.title}');
+              missingChapters.add(MissingChapterInfo(
+                chapter: chapter,
+                expectedPath: chapterFilePath,
+              ));
+            }
+          }
+
+          if (missingChapters.isNotEmpty) {
+            missingFileChapters[book.uuid] = missingChapters;
           }
         }
 
-        if (missingChapters.isNotEmpty) {
-          missingFileChapters[book.uuid] = missingChapters;
-        }
+        // 每本书处理完让出一次事件循环：校验期间界面仍要出帧，
+        // 长时间连续占用主 isolate 会表现为进入应用后持续卡顿
+        await Future<void>.delayed(Duration.zero);
       }
 
       // 4. 检查无主章节（所属书籍不存在的章节）
       // 注意：需要同时检查书架和回收站中的书籍，避免误报
-      final allChapters = await DriftStore.instance.allChapters();
+      // 章节已在上方一次性取全，这里直接复用，不再重复查库
       
       // 获取回收站中所有书籍的 bookUuid
       final recycledBooks = await DriftStore.instance.allRecycleBins();

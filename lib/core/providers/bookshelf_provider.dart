@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_reorderable_grid_view/widgets/widgets.dart';
@@ -178,23 +179,42 @@ class BookshelfProvider extends ChangeNotifier {
 
   /// 加载数据
   Future<void> _initDatabase() async {
+    final stopwatch = Stopwatch()..start();
+
     // 确保 AppPaths 已初始化
     if (!AppPaths.instance.isInitialized) {
       await AppPaths.instance.initialize();
     }
-    // 从数据库中拉取所有数据
-    await _loadBooks();
-    await _loadGroups();
+    // 从数据库中拉取所有数据：书籍与分组互不依赖，并行查询少等一次往返
+    await Future.wait([_loadBooks(), _loadGroups()]);
 
     _isInitialized = true;
     notifyListeners();
+    debugPrint('书架首屏数据就绪: ${stopwatch.elapsedMilliseconds}ms');
 
-    // 启动同步会从云端补齐本地缺失的文件，校验需等其结束再进行，
-    // 否则会读到同步前的过期状态，导致缺失项已被恢复却仍被提示
+    // 完整性校验要逐本核对磁盘文件，放在首屏之后后台执行：
+    // 串在加载链路里会让卡片刚出现就被磁盘遍历抢占主线程，表现为进入应用后卡顿
+    unawaited(_runDeferredIntegrityCheck());
+  }
+
+  /// 首屏渲染完成后再做完整性校验
+  ///
+  /// 启动同步会从云端补齐本地缺失的文件，校验需等其结束再进行，
+  /// 否则会读到同步前的过期状态，导致缺失项已被恢复却仍被提示
+  Future<void> _runDeferredIntegrityCheck() async {
+    final stopwatch = Stopwatch()..start();
+
+    // 先留出首帧渲染与封面解码的时间窗，避免与首屏抢主 isolate
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
     await CloudSyncService.instance.awaitStartupSync();
 
     _integrityCheckResult = await DataIntegrityService.instance.checkIntegrity();
-    notifyListeners();
+    debugPrint('数据完整性校验耗时: ${stopwatch.elapsedMilliseconds}ms');
+
+    // 没有问题时不触发整屏重建，避免用户浏览书架时被二次重排打断
+    if (_integrityCheckResult?.hasIssues ?? false) {
+      notifyListeners();
+    }
   }
 
   /// 从 drift 查出所有书籍
