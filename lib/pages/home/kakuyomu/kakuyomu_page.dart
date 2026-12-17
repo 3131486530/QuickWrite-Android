@@ -275,7 +275,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
               ),
               const SizedBox(width: 4),
               Text(
-                'カクヨム',
+                '轻小说',
                 style: context.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
             ],

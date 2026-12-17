@@ -88,7 +88,7 @@ class _OfflineDictionaryPageState extends ConsumerState<OfflineDictionaryPage> {
         Padding(
           padding: const EdgeInsets.only(left: 8),
           child: Text(
-            '本地词表把 カクヨム 的日文正文替换为中文，不联网、可自行改写',
+            '本地词表把 轻小说 的日文正文替换为中文，不联网、可自行改写',
             style: context.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
@@ -117,7 +117,7 @@ class _OfflineDictionaryPageState extends ConsumerState<OfflineDictionaryPage> {
           style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
-          '打开后，カクヨム 章节进入阅读模式前按词表替换日文；关闭则显示原文',
+          '打开后，轻小说 章节进入阅读模式前按词表替换日文；关闭则显示原文',
           style: context.bodySmall?.copyWith(
             color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
             height: 1.4,

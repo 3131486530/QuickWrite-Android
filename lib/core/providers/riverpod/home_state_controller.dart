@@ -13,7 +13,7 @@ enum HomePageEnum {
   about(5, '关于', Icons.info_outline_rounded),
   tools(6, '工具', Icons.grid_view_rounded),
   help(7, '帮助', Icons.help_outline_rounded),
-  kakuyomu(8, 'カクヨム', Icons.menu_book_rounded),
+  kakuyomu(8, '轻小说', Icons.menu_book_rounded),
   dictionary(9, '离线词典', Icons.translate);
 
   final int pageIndex; // 页面索引
