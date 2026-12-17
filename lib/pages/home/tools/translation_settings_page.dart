@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
+import 'package:quick_write/core/services/translation/agnes_translator.dart';
 import 'package:quick_write/core/services/translation/translation_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/home/cloud_sync/widgets/setting_input_tile.dart';
@@ -28,6 +29,7 @@ class _TranslationSettingsPageState
   bool _saved = false;
   final TextEditingController _keyController = TextEditingController();
   final TextEditingController _modelController = TextEditingController();
+  final TextEditingController _baseController = TextEditingController();
   Timer? _ticker;
 
   @override
@@ -44,6 +46,7 @@ class _TranslationSettingsPageState
     _ticker?.cancel();
     _keyController.dispose();
     _modelController.dispose();
+    _baseController.dispose();
     super.dispose();
   }
 
@@ -53,6 +56,7 @@ class _TranslationSettingsPageState
     setState(() {
       _keyController.text = _service.apiKey;
       _modelController.text = _service.modelName;
+      _baseController.text = _service.baseUrl;
     });
   }
 
@@ -106,7 +110,7 @@ class _TranslationSettingsPageState
         Padding(
           padding: const EdgeInsets.only(left: 8),
           child: Text(
-            '轻小说 的日文正文走 Agnes 在线大模型翻译，需先填一次访问串，译文缓存在本地',
+            '轻小说 的日文正文走在线大模型翻译，地址、访问串、模型都可自己填，译文缓存在本地',
             style: context.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
@@ -121,7 +125,7 @@ class _TranslationSettingsPageState
     await _service.saveConfig(
       key: _keyController.text,
       model: _modelController.text,
-      base: '',
+      base: _baseController.text,
     );
     if (!mounted) return;
     setState(() => _saved = true);
@@ -150,9 +154,16 @@ class _TranslationSettingsPageState
             ),
           ),
           SettingInputTile(
+            icon: Icons.link_rounded,
+            title: '接口地址',
+            subtitle: 'OpenAI 兼容地址，不带 /chat/completions；留空用默认',
+            controller: _baseController,
+            hintText: AgnesTranslator.defaultBaseUrl,
+          ),
+          SettingInputTile(
             icon: Icons.key_rounded,
             title: '访问串',
-            subtitle: '在 Agnes 控制台创建后粘贴到这里，只存在本机',
+            subtitle: '填接口的 API Key，也就是调用凭据，只存在本机',
             controller: _keyController,
             hintText: '粘贴访问串',
             obscureText: true,
@@ -160,9 +171,9 @@ class _TranslationSettingsPageState
           SettingInputTile(
             icon: Icons.memory_rounded,
             title: '模型',
-            subtitle: '留空则用默认模型',
+            subtitle: '可填任意可用模型名，留空用默认',
             controller: _modelController,
-            hintText: 'agnes-3.0-flash',
+            hintText: AgnesTranslator.defaultModel,
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
@@ -366,7 +377,7 @@ class _TranslationSettingsPageState
             ),
             const SizedBox(height: 8),
             Text(
-              '· 在线大模型单通道（Agnes，OpenAI 兼容接口），要自己填一次访问串\n'
+              '· 在线大模型单通道（OpenAI 兼容接口，默认接 Agnes），接口地址、访问串与模型名都可自行填写\n'
               '· 免费额度每分钟约 10 次请求，所以按整块批量发送，撞上限自动退避重试\n'
               '· 要译的日文会发送到第三方服务器，介意内容外发就把开关关掉\n'
               '· 断网、访问串失效或额度用尽时正文显示日文原文，本地没有词表兜底\n'

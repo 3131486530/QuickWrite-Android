@@ -54,6 +54,7 @@ class TranslationService {
   String get channelName => _translator.statusText;
   String get apiKey => AgnesTranslator.apiKey;
   String get modelName => AgnesTranslator.model;
+  String get baseUrl => AgnesTranslator.baseUrl;
   String? get lastError => _lastError;
   bool get available => _translator.available;
 
