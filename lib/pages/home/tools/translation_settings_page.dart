@@ -64,6 +64,10 @@ class _TranslationSettingsPageState
     });
   }
 
+  Future<void> _retryNow() async {
+    await _service.retryNow();
+  }
+
   Future<void> _clearCache() async {
     await _service.clearCache();
     if (!mounted) return;
@@ -365,6 +369,13 @@ class _TranslationSettingsPageState
             _statRow(
               context,
               colorScheme,
+              '本分钟额度',
+              '已用 ${_service.quotaUsed}/${_service.quotaLimit} 次，'
+                  '${_service.quotaWaitSeconds == 0 ? '可立即发送' : '${_service.quotaWaitSeconds} 秒后可发下一次'}',
+            ),
+            _statRow(
+              context,
+              colorScheme,
               '已缓存译文',
               '${_service.cacheSize} 条',
             ),
@@ -372,7 +383,7 @@ class _TranslationSettingsPageState
               context,
               colorScheme,
               '本次请求',
-              '${_service.requestCount} 次',
+              '${_service.httpRequestCount} 次（含降级重发）',
             ),
             _statRow(
               context,
@@ -385,6 +396,15 @@ class _TranslationSettingsPageState
               colorScheme,
               '失败',
               '${_service.failureCount} 次',
+            ),
+            _statRow(
+              context,
+              colorScheme,
+              '已放弃',
+              _service.abandonedCount == 0
+                  ? '0 段'
+                  : '${_service.abandonedCount} 段（同一段连试 3 次还译不出来就停止自动重试，'
+                      '点「立刻重试」或清空缓存后可再排一次）',
             ),
             _statRow(
               context,
@@ -406,17 +426,32 @@ class _TranslationSettingsPageState
               ),
             ],
             const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                onPressed: _service.cacheSize == 0
-                    ? null
-                    : () {
-                        unawaited(_clearCache());
-                      },
-                icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                label: const Text('清空译文缓存'),
-              ),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                // 有段落被放弃或处于冷却时，给一个不等倒计时的出口
+                OutlinedButton.icon(
+                  onPressed: _service.pendingCount == 0 &&
+                          _service.abandonedCount == 0
+                      ? null
+                      : () {
+                          unawaited(_retryNow());
+                        },
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('立刻重试'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _service.cacheSize == 0
+                      ? null
+                      : () {
+                          unawaited(_clearCache());
+                        },
+                  icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                  label: const Text('清空译文缓存'),
+                ),
+              ],
             ),
             if (_cleared)
               Padding(

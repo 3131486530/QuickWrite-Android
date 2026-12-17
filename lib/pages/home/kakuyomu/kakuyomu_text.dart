@@ -1,37 +1,59 @@
 import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:quick_write/core/services/translation/translation_service.dart';
 
-/// 把 カクヨム 组件里的日文译成中文
+/// 日文假名（平假名 + 片假名）
+const RegExp _kanaPattern = RegExp(r'[\u3040-\u309F\u30A0-\u30FF]');
+
+/// 取一段轻小说文本的译文
 ///
-/// 组件里所有会出现日文的地方都走这里：作品标题、标语、简介、作者名、
-/// 题材、标签、章节名、连载状态与章节正文。
-///
-/// 通道只有一条：Agnes 在线大模型，译文按原文缓存在本地。
-/// 渲染期不能等网络，所以命中缓存才返回中文；没命中先返回日文原文，
-/// 把它排进后台队列，译完后通过 [kakuyomuTranslationRevision] 通知页面重建，
-/// 同一段文字下一次 build 就变成中文了。
-///
-/// 关掉在线翻译开关、接口连续失败或当日额度用完时，看到的始终是站点原文，
-/// 本地不再有词表兜底。
-String kakuTranslate(String text) {
+/// 有缓存直接给中文，没有就返回原文并把这段排进后台队列，译完后通过
+/// [kakuyomuTranslationRevision] 通知页面重建。
+/// [priority] 给书名、简介、标签、目录标题这类骨架文本用，它们会插到
+/// 正文段落前面先翻：每分钟只有 9 次请求，先让页面整体变成中文。
+String kakuTranslate(String text, {bool priority = false}) {
   if (text.isEmpty) return text;
-  return TranslationService.instance.translateSync(text);
+  // 不含假名的文本（数字、英文名、已经是中文的）不必占用请求额度
+  if (!_kanaPattern.hasMatch(text)) return text;
+  return TranslationService.instance.translateSync(text, priority: priority);
 }
 
-/// 后台每译完一批就通知一次，页面订阅它来重建
+/// 译文进度的通知源
 Listenable get kakuyomuTranslationRevision =>
     TranslationService.instance.revision;
 
-/// 页面进入时把本地译文缓存读出来，已译过的句子首屏就能直接显示中文
 Future<void> warmUpKakuyomuTranslation() async {
   await TranslationService.instance.warmUp();
 }
 
-/// 页面退出时把还没写盘的译文补上
-///
-/// 界面销毁时不能 await，这里异步发起后立即返回，缓存文件由服务内部写。
 void flushKakuyomuTranslation() {
   unawaited(TranslationService.instance.flush());
+}
+
+/// 译文进度监听的合并器
+///
+/// 后台每译完一批就推进一次 revision，批量与降级重发叠加时一秒内可能来好几次。
+/// 列表页整页重建要重算几百个标题的指纹，通知一次就 setState 一次会明显掉帧。
+/// 这里统一合并成 400ms 一次，肉眼仍然即时，重建次数降到十分之一。
+class KakuTranslationThrottle {
+  KakuTranslationThrottle(this._onChanged);
+
+  static const Duration _interval = Duration(milliseconds: 400);
+
+  final VoidCallback _onChanged;
+  Timer? _timer;
+
+  /// 请求刷新：间隔内的多次请求只算一次
+  void schedule() {
+    if (_timer != null) return;
+    _timer = Timer(_interval, () {
+      _timer = null;
+      _onChanged();
+    });
+  }
+
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+  }
 }

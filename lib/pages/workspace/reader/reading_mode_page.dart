@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/providers/riverpod/custom_highlight_controller.dart';
@@ -25,21 +27,32 @@ import 'package:quick_write/shared/widgets/widgets.dart';
 /// 章节正文按需加载，避免一次性把全书读进内存；
 /// [loadContent] 由调用方决定取文件内容还是编辑器里尚未落盘的正文，
 /// [saveContent] 供长按段落的「编辑」把改后的整章正文写回。
+/// [localize] 把原始正文变成展示用正文（例如逐段换成译文），可空。
 class ReaderChapter {
   const ReaderChapter({
     required this.title,
     required this.loadContent,
     this.saveContent,
+    this.localize,
   });
 
   /// 章节标题
   final String title;
 
   /// 读取章节正文
+  ///
+  /// 返回的是**原始正文**，展示前的二次加工交给 [localize]：
+  /// 这样译文陆续就绪时只需对同一份原始正文重新加工，不必重新联网取正文。
   final Future<String> Function() loadContent;
 
   /// 写回整章正文，返回是否成功；为空表示该章只读
   final Future<bool> Function(String content)? saveContent;
+
+  /// 展示前加工：入参是 [loadContent] 的原始正文，返回要参与排版显示的正文
+  ///
+  /// 每次调用都必须可重复执行且无副作用（只读缓存、不写状态），
+  /// 阅读页会在翻译进展通知到来时重复调用它。
+  final String Function(String content)? localize;
 }
 
 /// 打开阅读模式
@@ -52,6 +65,7 @@ Future<void> showReadingMode(
   int initialChapterIndex = 0,
   CustomHighlightService? customHighlightService,
   OutlineKeywordService? outlineKeywordService,
+  Listenable? contentRevision,
 }) {
   if (chapters.isEmpty) return Future<void>.value();
   return Navigator.of(context).push(
@@ -62,6 +76,7 @@ Future<void> showReadingMode(
         initialChapterIndex: initialChapterIndex.clamp(0, chapters.length - 1),
         customHighlightService: customHighlightService,
         outlineKeywordService: outlineKeywordService,
+        contentRevision: contentRevision,
       ),
     ),
   );
@@ -84,6 +99,7 @@ class ReadingModePage extends ConsumerStatefulWidget {
     required this.initialChapterIndex,
     this.customHighlightService,
     this.outlineKeywordService,
+    this.contentRevision,
   });
 
   /// 书名
@@ -103,6 +119,12 @@ class ReadingModePage extends ConsumerStatefulWidget {
   /// 阅读模式没有修饰键与工具栏开关，节点关键词始终参与着色，
   /// 与写作页开启关键词高亮后的正文观感保持一致。
   final OutlineKeywordService? outlineKeywordService;
+
+  /// 正文内容版本（例如译文陆续就绪）
+  ///
+  /// 通知到来时就地重跑当前章的 [ReaderChapter.localize] 并重新分页，
+  /// 不必退出重进阅读模式；为空表示正文不会变，不订阅。
+  final Listenable? contentRevision;
 
   @override
   ConsumerState<ReadingModePage> createState() => _ReadingModePageState();
@@ -134,8 +156,17 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
   /// 与编辑器保持一致：每段正文后额外占 1 像素，分页时按块累加。
   static const double _separatorHeight = 1;
 
-  /// 已加载的章节正文（按章节序号缓存）
-  final Map<int, String> _contentCache = <int, String>{};
+  /// 已加载章节的原始正文（按章节序号缓存）
+  ///
+  /// 存的是**未加工**的原文：译文陆续就绪时只需对这份原文重新跑一遍
+  /// [ReaderChapter.localize]，不用重新联网取正文。当前展示正文见 [_content]。
+  final Map<int, String> _rawContentCache = <int, String>{};
+
+  /// 正文内容版本通知的合并定时器
+  ///
+  /// 后台翻译按批通知，一批几段会连着来好几次；这里合并成一次重排，
+  /// 避免章节分页在短时间内反复重算、页面来回跳。
+  Timer? _contentRevisionTimer;
 
   late final PageController _pageController;
 
@@ -241,6 +272,9 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
     }
     // 退到后台时停止朗读，回到前台由用户自行继续
     WidgetsBinding.instance.addObserver(this);
+    // 正文内容版本变化（译文陆续就绪）后当前章要就地换成中文，
+    // 否则读到的仍是进入时抓到的日文，只能退出重进才看到译文
+    widget.contentRevision?.addListener(_onContentRevision);
     // 语速与单章循环是本地持久化偏好，读到后刷新一次按钮状态
     _tts.loadPreferences().then((_) {
       if (mounted) setState(() {});
@@ -282,6 +316,11 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
         );
       }
     }
+    // 换书或换入参时内容版本源可能变，重新绑定，避免继续监听旧的翻译服务
+    if (!identical(oldWidget.contentRevision, widget.contentRevision)) {
+      oldWidget.contentRevision?.removeListener(_onContentRevision);
+      widget.contentRevision?.addListener(_onContentRevision);
+    }
   }
 
   /// 关键词索引变化：触发重建，[_ensurePaginated] 会因版本号变化而重新分页
@@ -293,6 +332,10 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
   @override
   void dispose() {
     _rootFocusNode.dispose();
+    // 先摘掉内容版本监听与合并定时器，避免销毁后回调继续 setState
+    widget.contentRevision?.removeListener(_onContentRevision);
+    _contentRevisionTimer?.cancel();
+    _contentRevisionTimer = null;
     _outlineKeywordSubscription?.close();
     _outlineKeywordSubscription = null;
     _customHighlightSubscription?.close();
@@ -442,8 +485,8 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
     // 长按选中的段落同样属于旧章，换章时收起浮动栏
     _selectedParagraph = null;
     _selectionBarVisible = false;
-    String? cached = _contentCache[target];
-    if (cached == null) {
+    String? raw = _rawContentCache[target];
+    if (raw == null) {
       setState(() {
         _loading = true;
         _chapterIndex = target;
@@ -452,11 +495,12 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
         _paginationSignature = '';
       });
       try {
-        cached = await widget.chapters[target].loadContent();
+        raw = await widget.chapters[target].loadContent();
       } catch (_) {
-        cached = '';
+        raw = '';
       }
-      _contentCache[target] = cached;
+      // 原始正文单独存一份：译文陆续就绪时对它重新加工即可换出中文
+      _rawContentCache[target] = raw;
     }
     // 已有更新的换章请求：本次结果作废，但仍保留上面的缓存写入
     if (!mounted || requestId != _loadRequestId) return;
@@ -472,13 +516,66 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
         _ttsPlaying = false;
       }
     }
+    final String display = _localizeContent(target, raw);
     setState(() {
       _chapterIndex = target;
-      _content = cached;
+      _content = display;
       _loading = false;
       _pages = const <ReaderPageSlice>[];
       _paginationSignature = '';
       _pageIndex = 0;
+    });
+  }
+
+  /// 把某章原始正文加工成展示正文
+  ///
+  /// 没有 [ReaderChapter.localize] 的章节（本地书籍、编辑器正文）原样返回；
+  /// 加工函数抛异常时退回原始正文，不能让一次加工失败把整章变成空白。
+  String _localizeContent(int chapter, String raw) {
+    final String Function(String content)? localize =
+        widget.chapters[chapter].localize;
+    if (localize == null) return raw;
+    try {
+      return localize(raw);
+    } catch (_) {
+      return raw;
+    }
+  }
+
+  /// 正文内容版本变化（例如译文陆续就绪）
+  ///
+  /// 后台翻译按批通知，短时间内可能连着来几次，这里合并一次再重排，
+  /// 避免章节在几秒内被反复分页、页面来回跳。
+  void _onContentRevision() {
+    if (!mounted) return;
+    _contentRevisionTimer?.cancel();
+    _contentRevisionTimer = Timer(const Duration(milliseconds: 700), () {
+      _contentRevisionTimer = null;
+      _refreshCurrentChapterContent();
+    });
+  }
+
+  /// 用原始正文重新加工当前章：文本真有变化才重排，并停回原来看的那一段
+  ///
+  /// 这是「原文时等译文、译好后不用重进」的关键路径：`_content` 一换，
+  /// 分页指纹随之变化，[_ensurePaginated] 会在这一帧重排，译文立刻可见。
+  void _refreshCurrentChapterContent() {
+    if (!mounted || _loading) return;
+    if (_chapterIndex < 0 || _chapterIndex >= widget.chapters.length) return;
+    final String? raw = _rawContentCache[_chapterIndex];
+    if (raw == null) return;
+    if (widget.chapters[_chapterIndex].localize == null) return;
+    final String display = _localizeContent(_chapterIndex, raw);
+    // 这一段还没译出来（或刚好与当前展示一致）：不折腾分页，等下一次通知
+    if (display == _content) return;
+    // 译文通常比原文长，重排后页数会变；按当前页首段重新落位，
+    // 读者还停留在原来读到的那一段，不会被甩到别的页
+    final int anchor = _pages.isEmpty ? 0 : _firstParagraphOfPage(_pageIndex);
+    setState(() {
+      _content = display;
+      _pages = const <ReaderPageSlice>[];
+      _paginationSignature = '';
+      _pendingRevealParagraph = anchor;
     });
   }
 
@@ -1292,7 +1389,9 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
     final bool wasPlaying = _ttsPlaying;
     setState(() {
       _content = updated;
-      _contentCache[chapter] = updated;
+      // 编辑后的正文不再回落到原始正文：若保留原文缓存，后续译文通知会用
+      // 原文重新加工，把用户刚改的内容整章覆盖掉
+      _rawContentCache.remove(chapter);
       _pages = const <ReaderPageSlice>[];
       _paginationSignature = '';
       _pendingRevealParagraph = index;
@@ -1318,10 +1417,10 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
     }
     if (!mounted) return;
     if (!ok) {
-      // 落盘失败：本页仍显示新文本供用户继续修改，但必须撤掉章节缓存，
+      // 落盘失败：本页仍显示新文本供用户继续修改，但必须撤掉原文缓存，
       // 否则切走再回来会命中这份"看起来已保存"的缓存、不再读文件，
       // 用户会误以为修改已经生效
-      if (_contentCache[chapter] == updated) _contentCache.remove(chapter);
+      _rawContentCache.remove(chapter);
     }
     SnackBarService.show(context, ok ? '段落已保存' : '段落已修改，但写入章节失败');
   }

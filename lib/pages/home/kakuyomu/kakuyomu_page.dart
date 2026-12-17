@@ -48,6 +48,12 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
   /// 本地留下过阅读进度的作品，用于列表「已读」角标
   Set<String> _readWorkIds = <String>{};
 
+  /// 译文进度的合并器：后台一批一批往前推，通知合并成 400ms 一次刷新
+  late final KakuTranslationThrottle _translationThrottle =
+      KakuTranslationThrottle(() {
+    if (mounted) setState(() {});
+  });
+
   /// 上次的关键词与筛选条件，存 shared_preferences
   static const String _prefKeyword = 'kakuyomu.search.keyword';
   static const String _prefGenre = 'kakuyomu.search.genre';
@@ -75,8 +81,11 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
   }
 
   /// 后台翻译有进展时刷新界面
+  ///
+  /// 榜单一次几十部作品，每部都要算书名与简介的指纹，通知一次就整页重建
+  /// 会明显掉帧，这里合并成 400ms 一次。
   void _handleTranslationUpdated() {
-    if (mounted) setState(() {});
+    _translationThrottle.schedule();
   }
 
   /// 恢复上次的关键词与筛选条件，然后拉第一页并同步已读作品
@@ -141,6 +150,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
 
   @override
   void dispose() {
+    _translationThrottle.dispose();
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
     _searchController.dispose();
@@ -565,8 +575,9 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     final bool hasStatus = work.serialStatusLabel.isNotEmpty && work.serialStatusLabel != '状態不明';
     final bool isRead = _readWorkIds.contains(work.id);
     final List<String> metas = <String>[
-      kakuTranslate(work.authorName),
-      if (work.genreLabel.isNotEmpty) kakuTranslate(work.genreLabel),
+      kakuTranslate(work.authorName, priority: true),
+      if (work.genreLabel.isNotEmpty)
+        kakuTranslate(work.genreLabel, priority: true),
       '共${work.episodeCount}话',
       '${work.characterCount}字',
       if (work.updatedAt != null) _updatedText(work.updatedAt!),
@@ -586,7 +597,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      kakuTranslate(work.title),
+                      kakuTranslate(work.title, priority: true),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
@@ -610,7 +621,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
               if (work.introduction.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 8),
                 Text(
-                  kakuTranslate(work.introduction),
+                  kakuTranslate(work.introduction, priority: true),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: context.bodySmall,

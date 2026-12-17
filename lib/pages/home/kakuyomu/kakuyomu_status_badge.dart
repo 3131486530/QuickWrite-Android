@@ -51,7 +51,7 @@ class KakuyomuStatusBadge extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Text(
-        kakuTranslate(label),
+        kakuTranslate(label, priority: true),
         style: baseStyle?.copyWith(
           color: color,
           fontWeight: FontWeight.w600,

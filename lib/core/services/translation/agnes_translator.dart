@@ -108,6 +108,36 @@ class AgnesTranslator {
   int get successCount => _successCount;
   int get failureCount => _failureCount;
   int get requestCount => _requestCount;
+
+  /// 当前滚动窗口内已用掉的请求次数
+  ///
+  /// 设置页据此显示"本分钟还剩几次"，把看不见的限速变成看得见的额度。
+  int get usedInWindow {
+    final DateTime now = DateTime.now();
+    _sentAt.removeWhere((DateTime at) => now.difference(at) > _window);
+    return _sentAt.length;
+  }
+
+  /// 还要等几秒才有下一次请求额度，0 表示现在就能发
+  ///
+  /// 取"最小间隔剩余"与"窗口腾位"两者较大值，与实际 `_acquireSlot` 的等待一致。
+  int get nextSlotSeconds {
+    final DateTime now = DateTime.now();
+    _sentAt.removeWhere((DateTime at) => now.difference(at) > _window);
+    Duration wait = Duration.zero;
+    if (_sentAt.isNotEmpty) {
+      final DateTime last = _sentAt.last;
+      final Duration gap = now.difference(last);
+      if (gap < minRequestGap) wait = minRequestGap - gap;
+    }
+    if (_sentAt.length >= localRequestsPerWindow) {
+      final DateTime first = _sentAt.first;
+      final Duration roll = _window - now.difference(first);
+      if (roll > wait) wait = roll;
+    }
+    if (wait.inMilliseconds <= 0) return 0;
+    return (wait.inMilliseconds / 1000).ceil();
+  }
   String? get lastError => _lastError;
 
   /// 是否已配置 API Key
@@ -117,7 +147,11 @@ class AgnesTranslator {
   String get statusText {
     if (!available) return '未配置 API Key';
     final String name = model.trim().isEmpty ? defaultModel : model.trim();
-    return 'Agnes 在线翻译（' + name + '，每分钟 10 次）';
+    return 'Agnes 在线翻译（' +
+        name +
+        '，每分钟 ' +
+        localRequestsPerWindow.toString() +
+        ' 次）';
   }
 
   static Dio _createDio() {
