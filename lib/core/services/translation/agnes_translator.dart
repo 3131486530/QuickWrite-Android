@@ -462,7 +462,7 @@ class AgnesTranslator {
       case DioExceptionType.badResponse:
         final int status = error.response?.statusCode ?? 0;
         return 'Agnes 服务异常（' + status.toString() + '）';
-      case DioExceptionType.unknown:
+      default:
         return 'Agnes 网络异常';
     }
   }
