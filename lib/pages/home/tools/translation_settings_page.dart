@@ -451,7 +451,17 @@ class _TranslationSettingsPageState
               colorScheme,
               '本地限速',
               '每分钟 ${AgnesTranslator.localRequestsPerWindow} 次，'
-                  '间隔 ${AgnesTranslator.minRequestGap.inSeconds} 秒',
+                  '间隔 '
+                  '${(AgnesTranslator.minRequestGap.inMilliseconds / 1000).toStringAsFixed(1)}'
+                  ' 秒',
+            ),
+            _statRow(
+              context,
+              colorScheme,
+              '单批预算',
+              '原文 ${AgnesTranslator.chunkLimit} 字，'
+                  '最多 ${AgnesTranslator.maxBatchSegments} 段，'
+                  '输出上限 ${AgnesTranslator.maxOutputTokens} tokens',
             ),
             _statRow(
               context,

@@ -26,11 +26,21 @@ class TranslationService {
   static const String _enabledKey = 'translation.agnes.enabled';
   /// 一次请求最多送多少段（防御上限，真正的闸门是 [_maxBatchChars]）
   ///
-  /// 轻小说正文对话行很短，按段数卡会浪费额度：40 行 10 字的对话只凑到
-  /// 400 字，离单次 2400 字的上限还差很远，白白多花一次请求。
-  static const int _maxBatchSegments = 80;
+  /// 轻小说正文对话行很短，按段数卡会浪费额度：几百行 10 字的对话凑不满
+  /// 字数预算就先被段数截断，白白多花一次请求。段数只作防爆保护，
+  /// 与 [AgnesTranslator.maxBatchSegments] 对齐。
+  static const int _maxBatchSegments = AgnesTranslator.maxBatchSegments;
   /// 一次请求的原文字数预算，与 [AgnesTranslator.chunkLimit] 对齐
   static const int _maxBatchChars = AgnesTranslator.chunkLimit;
+  /// 一批低于这个字数就值得先等一等再发
+  ///
+  /// 请求按次占额度，几十字也吃掉一次完整额度；队列太瘦时先等新段落进队，
+  /// 等不到就照发，不能让段落一直挂在队列里。
+  static const int _minBatchChars = 300;
+  /// 凑料最多等多久
+  static const Duration _minBatchWait = Duration(milliseconds: 1200);
+  /// 凑料期间的重试间隔
+  static const Duration _minBatchPoll = Duration(milliseconds: 200);
   static const int _maxAttemptsPerSegment = 3;
   static const int _maxConsecutiveFailures = 3;
   /// 队列里排在前面的段数不超过它时不做优先提升，避免同一页反复重排队列
@@ -46,12 +56,13 @@ class TranslationService {
   /// 排水协程会永远停在 await 上：界面一直是"正在翻译，队列还剩 N 段"，
   /// 额度显示又可立即发送，点「立刻重试」也被 _running 挡住。超过这个时长
   /// 没有任何进展就强制复位，让队列重新跑起来。
-  static const Duration _drainWatchdog = Duration(minutes: 2);
+  static const Duration _drainWatchdog = Duration(minutes: 4);
   /// 单次翻译请求的整体超时
   ///
   /// Dio 的 receiveTimeout 只约束"两次数据之间的间隔"，服务端不断连又不回正文时
-  /// 它永远不会触发；这里给整次调用兜一个上限。
-  static const Duration _translateTimeout = Duration(seconds: 100);
+  /// 它永远不会触发；这里给整次调用兜一个上限。单批 4000 字生成时间比小批长得多，
+  /// 超时留足 150 秒，比它短会把正常的大批请求判成失败。
+  static const Duration _translateTimeout = Duration(seconds: 150);
   /// 用户点「立刻重试」时允许强制复位运行标记的阈值
   static const Duration _retryResetThreshold = Duration(seconds: 20);
   /// 排水静默多久后，状态行改说"没有响应"
@@ -494,6 +505,41 @@ class TranslationService {
     });
   }
 
+  /// 当前入队顺序：界面骨架短文本在前，其余按入队先后
+  List<String> _orderedKeys() {
+    return <String>[
+      ..._priority,
+      ..._pending.keys.where((String key) => !_priority.contains(key)),
+    ];
+  }
+
+  /// 按顺序装一批：字数到预算或段数到上限就停
+  ///
+  /// 先装进这一段再判：单段超过预算也要独占一次请求发出去，
+  /// 不能因为超长就永远留在队列里。
+  List<String> _assembleKeys(List<String> ordered) {
+    final List<String> keys = <String>[];
+    int chars = 0;
+    for (final String key in ordered) {
+      final String? value = _pending[key];
+      if (value == null) continue;
+      keys.add(key);
+      chars += value.length;
+      if (chars >= _maxBatchChars) break;
+      if (keys.length >= _maxBatchSegments) break;
+    }
+    return keys;
+  }
+
+  /// 一批段落的原文字数合计，用来判断这批值不值得发
+  int _charsOf(List<String> keys) {
+    int chars = 0;
+    for (final String key in keys) {
+      chars += _pending[key]?.length ?? 0;
+    }
+    return chars;
+  }
+
   Future<void> _drain() async {
     if (_running) {
       final DateTime? last = _lastProgressAt;
@@ -526,24 +572,29 @@ class TranslationService {
         final int before = _pending.length;
         // 先丢掉已经不在队列里的优先键，再按“优先键 → 其余”的顺序装批次
         _priority.removeWhere((String key) => !_pending.containsKey(key));
-        final List<String> ordered = <String>[
-          ..._priority,
-          ..._pending.keys.where((String key) => !_priority.contains(key)),
-        ];
-        final List<String> keys = <String>[];
-        final List<String> sources = <String>[];
-        int chars = 0;
-        for (final String orderedKey in ordered) {
-          final String? orderedValue = _pending[orderedKey];
-          if (orderedValue == null) continue;
-          keys.add(orderedKey);
-          sources.add(orderedValue);
-          chars += orderedValue.length;
-          // 先装进这一段再判：单段超过预算也要独占一次请求发出去，
-          // 不能因为超长就永远留在队列里
-          if (chars >= _maxBatchChars) break;
-          if (keys.length >= _maxBatchSegments) break;
+        List<String> ordered = _orderedKeys();
+        List<String> keys = _assembleKeys(ordered);
+        int chars = _charsOf(keys);
+        if (chars < _minBatchChars) {
+          // 队列太瘦：几十字也照样吃掉一次完整额度，先等新段落进队凑一凑。
+          // 等到 [_minBatchWait] 还没料就照发，不能让段落一直挂在队列里。
+          final DateTime deadline = DateTime.now().add(_minBatchWait);
+          while (chars < _minBatchChars &&
+              DateTime.now().isBefore(deadline) &&
+              myRun == _runSeq &&
+              _enabled &&
+              !paused) {
+            await Future<void>.delayed(_minBatchPoll);
+            _priority.removeWhere((String key) => !_pending.containsKey(key));
+            ordered = _orderedKeys();
+            keys = _assembleKeys(ordered);
+            chars = _charsOf(keys);
+          }
         }
+        if (keys.isEmpty) continue;
+        final List<String> sources = <String>[
+          for (final String key in keys) _pending[key] ?? '',
+        ];
         _requestCount++;
         try {
           final List<String> outputs =

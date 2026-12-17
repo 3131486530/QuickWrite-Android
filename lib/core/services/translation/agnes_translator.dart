@@ -26,10 +26,19 @@ class AgnesTranslator {
   static const String defaultModel = 'agnes-3.0-flash';
 
   /// 单次请求原文上限（日文字符）
-  static const int chunkLimit = 2400;
+  ///
+  /// 请求按次占额度，字数少不省次数：一次尽量多送才划算，配 [maxOutputTokens]
+  /// 兜住输出长度，避免译文被截断反而多花次数。
+  static const int chunkLimit = 4000;
+
+  /// 单次请求输出上限（token），必须与 [chunkLimit] 一起抬，否则译文被截断
+  static const int maxOutputTokens = 8000;
 
   /// 一批最多拼多少段
-  static const int maxBatchSegments = 40;
+  ///
+  /// 段数只作防爆保护，真正的闸门是字数：短段小说一章动辄几百段，
+  /// 段数限太小会导致每批只送几百字就发一次请求。
+  static const int maxBatchSegments = 200;
 
   /// 免费账户每分钟请求上限
   static const int maxRequestsPerWindow = 10;
@@ -38,7 +47,9 @@ class AgnesTranslator {
   static const int localRequestsPerWindow = 9;
 
   /// 两次请求的最小间隔
-  static const Duration minRequestGap = Duration(seconds: 6);
+  ///
+  /// 60 秒 ÷ 9 次 ≈ 6.67 秒，按 6 秒发会在窗口尾部空等，按 6.7 秒铺满窗口。
+  static const Duration minRequestGap = Duration(milliseconds: 6700);
 
   static const Duration _window = Duration(minutes: 1);
 
@@ -158,7 +169,9 @@ class AgnesTranslator {
     final Dio dio = Dio(
       BaseOptions(
         connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 60),
+        // 非流式请求要等整段正文生成完才回包：单批 4000 字可能要一两分钟，
+        // 60 秒会把大请求全部判成失败，反而白烧额度
+        receiveTimeout: const Duration(seconds: 180),
         sendTimeout: const Duration(seconds: 15),
         responseType: ResponseType.plain,
         validateStatus: (int? status) => status != null && status < 500,
@@ -228,8 +241,9 @@ class AgnesTranslator {
 
   /// 一组段落翻成中文，返回顺序与 [group] 一致。
   ///
-  /// 批量返回行数对不上时按层级降级：换成带编号的提示重发一次、拆成两半、
-  /// 最后退到逐段单发。绝不因为一次形状不符就让整组段落作废。
+  /// 批量返回行数对不上时按层级降级，且不再整组重来：先带编号重发一次，
+  /// 按序号定位哪几条没回来，只补发缺口，已经拿到的译文直接返回、直接落库。
+  /// 缺口过半说明这一组装不下，拆半点发比逐段省请求；绝不让整组作废。
   Future<List<String>> _translateGroup(
     List<_Batch> group, {
     int depth = 0,
@@ -239,24 +253,43 @@ class AgnesTranslator {
       return <String>[text];
     }
     try {
-      return await _requestBatch(group, numbered: depth > 0);
+      return await _requestBatch(group);
     } on TranslationQuotaException {
       rethrow;
     } on TranslationShapeException {
       if (depth >= maxDegradeDepth || group.length <= 2) {
-        final List<String> outputs = <String>[];
-        for (final _Batch batch in group) {
-          outputs.add(await _requestSingle(batch.text));
-        }
-        return outputs;
+        return _translateEach(group);
       }
-      final int half = group.length ~/ 2;
-      final List<String> head =
-          await _translateGroup(group.sublist(0, half), depth: depth + 1);
-      final List<String> tail =
-          await _translateGroup(group.sublist(half), depth: depth + 1);
-      return <String>[...head, ...tail];
+      final List<String> partial = await _requestBatchNumbered(group);
+      final List<int> missing = <int>[];
+      for (int i = 0; i < partial.length; i++) {
+        if (partial[i].isEmpty) missing.add(i);
+      }
+      // 全部回来了：直接用，一次补发就收工
+      if (missing.isEmpty) return partial;
+      if (missing.length * 2 > group.length) {
+        final int half = group.length ~/ 2;
+        final List<String> head =
+            await _translateGroup(group.sublist(0, half), depth: depth + 1);
+        final List<String> tail =
+            await _translateGroup(group.sublist(half), depth: depth + 1);
+        return <String>[...head, ...tail];
+      }
+      // 只补没回来的那几条，已拿到的译文保留
+      for (final int index in missing) {
+        partial[index] = await _requestSingle(group[index].text);
+      }
+      return partial;
     }
+  }
+
+  /// 逐段单发：最后的兜底，保证一组段落一定能出结果
+  Future<List<String>> _translateEach(List<_Batch> group) async {
+    final List<String> outputs = <String>[];
+    for (final _Batch batch in group) {
+      outputs.add(await _requestSingle(batch.text));
+    }
+    return outputs;
   }
 
   /// 连通性自检：发一条最小请求，返回服务端回显的译文
@@ -279,23 +312,38 @@ class AgnesTranslator {
     return trimmed;
   }
 
-  Future<List<String>> _requestBatch(
-    List<_Batch> group, {
-    bool numbered = false,
-  }) async {
+  Future<List<String>> _requestBatch(List<_Batch> group) async {
     final StringBuffer buffer = StringBuffer();
     for (int i = 0; i < group.length; i++) {
       if (i > 0) buffer.write('\n');
       final String text = group[i].text.replaceAll('\n', ' ').trim();
-      if (numbered) {
-        buffer.write('${i + 1}. $text');
-      } else {
-        buffer.write(text);
-      }
+      buffer.write(text);
     }
-    final String system = numbered ? _numberedSystem(group.length) : _batchSystem;
-    final String content = await _post(_body(system, buffer.toString()));
+    final String content = await _post(_body(_batchSystem, buffer.toString()));
     return _parseLines(content, group.length);
+  }
+
+  /// 编号模式补发：输入带序号、输出也带序号，按序号回填，缺的留空。
+  ///
+  /// 不抛形状异常，缺口交给上层只补发没回来的那几条，
+  /// 已经拿到的译文不必因为别人的形状问题跟着重发。
+  Future<List<String>> _requestBatchNumbered(List<_Batch> group) async {
+    final StringBuffer buffer = StringBuffer();
+    for (int i = 0; i < group.length; i++) {
+      if (i > 0) buffer.write('\n');
+      final String text = group[i].text.replaceAll('\n', ' ').trim();
+      buffer.write('${i + 1}. $text');
+    }
+    final String content =
+        await _post(_body(_numberedSystem(group.length), buffer.toString()));
+    final List<String> numbered = _parseNumberedLines(content, group.length);
+    if (numbered.any((String line) => line.isNotEmpty)) return numbered;
+    // 模型没按序号输出：退回按数组整体解析，解析不出来才算全部缺口
+    try {
+      return _parseLines(content, group.length);
+    } on TranslationShapeException {
+      return numbered;
+    }
   }
 
   Map<String, Object?> _body(String system, String user) {
@@ -307,6 +355,7 @@ class AgnesTranslator {
         <String, Object?>{'role': 'user', 'content': user},
       ],
       'temperature': 0.2,
+      'max_tokens': maxOutputTokens,
       'stream': false,
     };
   }
@@ -442,6 +491,25 @@ class AgnesTranslator {
       throw TranslationException(message);
     }
   }
+
+  /// 编号输出的解析：按“序号. 译文”回填，没回来的条目留空。
+  ///
+  /// 返回长度恒为 [count]，供上层判断哪些条目要单独补发。
+  List<String> _parseNumberedLines(String content, int count) {
+    final List<String> lines = List<String>.filled(count, '');
+    final RegExp pattern = RegExp(r'^(\d{1,4})\s*[.、．)）:：]\s*(.*)$');
+    for (final String raw in content.split('\n')) {
+      final RegExpMatch? match = pattern.firstMatch(raw.trim());
+      if (match == null) continue;
+      final int index = int.tryParse(match.group(1) ?? '') ?? 0;
+      if (index < 1 || index > count) continue;
+      final String text = (match.group(2) ?? '').trim();
+      if (text.isEmpty) continue;
+      lines[index - 1] = text;
+    }
+    return lines;
+  }
+
   List<String> _parseLines(String content, int count) {
     final String text = content.trim();
     final int start = text.indexOf('[');
