@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:quick_write/core/services/translation/translation_service.dart';
 
 /// 日文假名（平假名 + 片假名）
-const RegExp _kanaPattern = RegExp(r'[\u3040-\u309F\u30A0-\u30FF]');
+final RegExp _kanaPattern = RegExp(r'[\u3040-\u309F\u30A0-\u30FF]');
 
 /// 取一段轻小说文本的译文
 ///
