@@ -231,7 +231,7 @@ class OfflineDictionaryEngine {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 46;
+  static const int seedVersion = 47;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -252,7 +252,7 @@ class OfflineDictionaryEngine {
   /// 覆盖名词、动词、形容词、副词、外来语与助词；谓词条目以 - 前缀标记，
   /// 右值写 ~ 表示这个词中文里不需要，译文里直接删掉。
   /// 用户可以在此基础上增删，也可以整体清空换成自己的词表。
-  static const String seedText = '''# 离线词典 内置词表 v37
+  static const String seedText = '''# 离线词典 内置词表 v58
 とにかく	总之	adv
 どのくらい	多久	adv
 どのぐらい	多久	adv
@@ -17600,6 +17600,28 @@ SF	科幻	n
 痩やせ	瘦	adj
 おられる	待着	v1
 おられ	待着	v1
+住まれる	住	v1
+住まれ	住	v1
+発信	发送	vs
+見放され	抛弃	v1
+見放す	抛弃	v5
+見放し	抛弃	v5
+わたし	我	pn
+我ら	我们	pn
+そやつ	那家伙	pn
+めくっ	翻	v5
+めくる	翻	v5
+めくり	翻	v5
+めくって	翻	v5
+しゃべる	说	v5
+しゃべり	说	v5
+しゃべら	说	v5
+剥がれ	剥落	v1
+剥がれて	剥落	v1
+剥がれた	剥落	v1
+かっこむ	猛吃	v5
+かっこん	猛吃	v5
+
 ''';
 
   /// 首次加载词典与开关状态
