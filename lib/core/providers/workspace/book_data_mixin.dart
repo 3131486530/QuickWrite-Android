@@ -1554,14 +1554,13 @@ mixin BookDataMixin on WorkspaceStateBase {
         .toList()
       ..sort((a, b) => a.volumeOrderIndex.compareTo(b.volumeOrderIndex));
 
-    if (oldIndex < 0 || oldIndex >= volumeChapters.length) return;
-    if (newIndex < 0 || newIndex > volumeChapters.length) return;
-
-    if (oldIndex < newIndex) {
-      newIndex -= 1;
-    }
-
-    if (oldIndex == newIndex) return;
+    // 章节与分卷共用同一套拖拽索引换算，边界（越界、拖回原位）在其中统一判断
+    final int? insertIndex = resolveReorderInsertIndex(
+      oldIndex: oldIndex,
+      newIndex: newIndex,
+      itemCount: volumeChapters.length,
+    );
+    if (insertIndex == null) return;
 
     // 写盘失败时数据库事务会整体回滚，但下面改动的是 _chapters 里的同一批对象，
     // 卷内序号、全局序号、修改时间和标题里的章节序号都要能还原，
@@ -1584,7 +1583,7 @@ mixin BookDataMixin on WorkspaceStateBase {
     };
 
     final chapter = volumeChapters.removeAt(oldIndex);
-    volumeChapters.insert(newIndex, chapter);
+    volumeChapters.insert(insertIndex, chapter);
 
     try {
       // 更新卷内序号与修改时间，修改时间保证排序变化参与同步合并
@@ -1702,13 +1701,12 @@ mixin BookDataMixin on WorkspaceStateBase {
     if (_currentBook == null) return;
 
     final volumes = List<VolumeModel>.from(_volumes);
-    if (oldIndex < 0 || oldIndex >= volumes.length) return;
-    if (newIndex < 0 || newIndex > volumes.length) return;
-
-    if (oldIndex < newIndex) {
-      newIndex -= 1;
-    }
-    if (oldIndex == newIndex) return;
+    final int? insertIndex = resolveReorderInsertIndex(
+      oldIndex: oldIndex,
+      newIndex: newIndex,
+      itemCount: volumes.length,
+    );
+    if (insertIndex == null) return;
 
     // 写盘失败时数据库会回滚，内存里的分卷列表与序号需要按原状还原
     final previousVolumes = _volumes;
@@ -1718,7 +1716,7 @@ mixin BookDataMixin on WorkspaceStateBase {
     };
 
     final volume = volumes.removeAt(oldIndex);
-    volumes.insert(newIndex, volume);
+    volumes.insert(insertIndex, volume);
 
     // 重排分卷序号与修改时间，修改时间保证排序变化参与同步合并
     final now = DateTime.now();

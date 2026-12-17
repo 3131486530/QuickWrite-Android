@@ -225,7 +225,14 @@ class SyncPlanner {
   /// 满足以下条件时才删除，避免误删：
   /// - 上次同步留有基线，说明该图片曾在本地存在
   /// - 远端内容自上次同步后未变化，其他设备新增的图片不被覆盖
-  /// - 所属书籍仍有设定文件在本地，整本书被删除时不会误删云端图片
+  /// - 所属书籍在本地仍然存在，整本书被删除时不误删云端图片
+  /// - 逻辑键确实落在该书的设定图片目录下（由 [isSettingImageSyncKey] 判定），
+  ///   封面等非设定图片不会走到这里
+  ///
+  /// 这里不再要求「本书仍有设定文件」：删掉最后一条设定项后，它的备注图片已经
+  /// 没有本地引用，继续保留云端副本只会让下次同步把它重新下载回本地，变成一张
+  /// 无人引用的孤儿图片。因此把条件放宽为「书籍还在本地」，即该书前缀下仍有
+  /// 任意文件；确认书籍是否还在由 [localKeys] 判断，与图表文件的清理口径一致。
   bool _shouldDeleteRemoteImage({
     required String key,
     required RemoteSyncFile remote,
@@ -238,9 +245,9 @@ class SyncPlanner {
     final String bookUuid = bookUuidOfSettingImageSyncKey(key);
     if (bookUuid.isEmpty) return false;
 
-    // 书籍的设定文件整体缺失时视为书籍尚未就绪或已被删除，保留云端图片
-    final String settingsPrefix = '$kBooksKeyPrefix$bookUuid/settings/';
-    if (!localKeys.any((localKey) => localKey.startsWith(settingsPrefix))) {
+    // 整本书在本地已不存在：保留云端图片，交给书籍删除流程统一处理
+    final String bookPrefix = '$kBooksKeyPrefix$bookUuid/';
+    if (!localKeys.any((localKey) => localKey.startsWith(bookPrefix))) {
       return false;
     }
 

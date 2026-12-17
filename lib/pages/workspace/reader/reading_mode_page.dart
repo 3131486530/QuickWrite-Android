@@ -778,6 +778,14 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
       },
     );
     _pages = pages;
+    if (_pages.isEmpty) {
+      // 当前分页器对空正文也会强制产出一页，这里只是防御未来分页策略变更：
+      // 没有页时 clamp 的上界是 -1，页码会被算成异常值，后面的翻页落位也没有目标页。
+      // 与 _jumpToPage 一样先判空返回，不要带着空页去 jumpToPage
+      _pageIndex = 0;
+      _pendingChapterEnd = false;
+      return;
+    }
     if (_pendingChapterEnd) {
       // 由「上一章」触发：分页完成后停在最后一页正文，而不是章首
       _pendingChapterEnd = false;
