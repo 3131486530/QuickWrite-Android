@@ -24,11 +24,21 @@ class _TranslationSettingsPageState
 
   /// 刚清过缓存时给一句提示，切换页面或重新进入就消失
   bool _cleared = false;
+  Timer? _ticker;
 
   @override
   void initState() {
     super.initState();
+    _ticker = Timer.periodic(const Duration(milliseconds: 600), (_) {
+      if (mounted) setState(() {});
+    });
     unawaited(_warmUp());
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
   }
 
   Future<void> _warmUp() async {
@@ -172,6 +182,12 @@ class _TranslationSettingsPageState
               colorScheme,
               '本次请求',
               '${_service.requestCount} 次',
+            ),
+            _statRow(
+              context,
+              colorScheme,
+              '待译队列',
+              '${_service.pendingCount} 段',
             ),
             _statRow(
               context,

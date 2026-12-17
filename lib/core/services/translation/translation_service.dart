@@ -28,7 +28,7 @@ class TranslationService {
   static const String _enabledKey = 'translation.mymemory.enabled';
 
   /// 两次请求之间的间隔
-  static const Duration _requestGap = Duration(milliseconds: 250);
+  static const Duration _requestGap = Duration(milliseconds: 80);
 
   /// 连续失败到这个数就歇一会儿，避免把时间耗在打不通的接口上
   static const int _maxConsecutiveFailures = 5;
@@ -141,15 +141,71 @@ class TranslationService {
     if (_running) return;
     _running = true;
     try {
-      while (_pending.isNotEmpty && _enabled && !paused) {
-        final String key = _pending.keys.first;
-        final String source = _pending.remove(key) ?? '';
-        if (source.isEmpty) continue;
+      while (_enabled && _pending.isNotEmpty) {
+        final DateTime? until = _pausedUntil;
+        if (until != null && DateTime.now().isBefore(until)) break;
+        final List<String> keys = <String>[];
+        final List<String> sources = <String>[];
+        final StringBuffer buffer = StringBuffer();
+        for (final String key in _pending.keys.toList()) {
+          final String piece = _pending[key] ?? '';
+          if (piece.isEmpty) {
+            _pending.remove(key);
+            continue;
+          }
+          final int next = buffer.length + piece.length + 1;
+          if (buffer.isNotEmpty && next > MyMemoryTranslator.chunkLimit) break;
+          if (buffer.isNotEmpty) buffer.write('\n');
+          buffer.write(piece);
+          keys.add(key);
+          sources.add(piece);
+          if (keys.length >= 20) break;
+        }
+        if (keys.isEmpty) break;
+        for (final String key in keys) {
+          _pending.remove(key);
+        }
         await Future<void>.delayed(_requestGap);
-        await _translateOne(key, source);
+        await _translateBatch(keys, sources, buffer.toString());
       }
     } finally {
       _running = false;
+    }
+  }
+
+  Future<void> _translateBatch(
+    List<String> keys,
+    List<String> sources,
+    String batch,
+  ) async {
+    if (keys.length == 1) {
+      await _translateOne(keys.first, sources.first);
+      return;
+    }
+    _requestCount++;
+    try {
+      final String translated = await _translator.translate(batch);
+      final List<String> lines = translated.split('\n');
+      if (lines.length == keys.length) {
+        for (int i = 0; i < keys.length; i++) {
+          final String line = lines[i].trim();
+          if (line.isNotEmpty) _cache.put(keys[i], line);
+        }
+        _consecutiveFailures = 0;
+        revision.value++;
+        return;
+      }
+      for (int i = 0; i < keys.length; i++) {
+        await Future<void>.delayed(_requestGap);
+        await _translateOne(keys[i], sources[i]);
+      }
+    } on TranslationQuotaException {
+      _pausedUntil = DateTime.now().add(_quotaCooldown);
+    } on TranslationException {
+      _fail();
+    } catch (error) {
+      _fail();
+      debugPrint('批量翻译异常：$error');
     }
   }
 
@@ -167,11 +223,9 @@ class TranslationService {
       // 这一条虽然拿到了译文，但接口已经提示额度用完，后面的就别再发了
       if (_translator.quotaExhausted) {
         _pausedUntil = DateTime.now().add(_quotaCooldown);
-        _pending.clear();
       }
     } on TranslationQuotaException catch (error) {
       _pausedUntil = DateTime.now().add(_quotaCooldown);
-      _pending.clear();
       debugPrint('翻译暂停：${error.message}');
     } on TranslationException catch (error) {
       _fail();
@@ -187,7 +241,6 @@ class TranslationService {
     _consecutiveFailures++;
     if (_consecutiveFailures >= _maxConsecutiveFailures) {
       _pausedUntil = DateTime.now().add(_failureCooldown);
-      _pending.clear();
       _consecutiveFailures = 0;
     }
   }

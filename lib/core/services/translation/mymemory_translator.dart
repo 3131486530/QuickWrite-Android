@@ -37,10 +37,10 @@ class MyMemoryTranslator {
   static const String _endpoint = 'https://api.mymemory.translated.net/get';
 
   /// 单次请求的原文上限，接口本身是 500 字符，留出余量避免边界报错
-  static const int chunkLimit = 450;
+  static const int chunkLimit = 350;
 
   /// 句末标点，切分长文本用
-  static const String _sentenceEnds = '。！？!?…；;：:\n';
+  static const String _sentenceEnds = '。！？!?…；;：:';
 
   final Dio _dio;
 
