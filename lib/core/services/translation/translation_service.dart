@@ -40,6 +40,22 @@ class TranslationService {
   /// 失败后下一次尝试的间隔：不得小于两次请求的最小间隔，否则等于空转
   static const Duration _retryDelay = AgnesTranslator.minRequestGap;
   static const Duration _failureCooldown = Duration(seconds: 60);
+  /// 单次排水允许的最长静默时间
+  ///
+  /// 请求挂住（服务端不断连、也不回正文）时 Dio 的分项超时可能永不触发，
+  /// 排水协程会永远停在 await 上：界面一直是"正在翻译，队列还剩 N 段"，
+  /// 额度显示又可立即发送，点「立刻重试」也被 _running 挡住。超过这个时长
+  /// 没有任何进展就强制复位，让队列重新跑起来。
+  static const Duration _drainWatchdog = Duration(minutes: 2);
+  /// 单次翻译请求的整体超时
+  ///
+  /// Dio 的 receiveTimeout 只约束"两次数据之间的间隔"，服务端不断连又不回正文时
+  /// 它永远不会触发；这里给整次调用兜一个上限。
+  static const Duration _translateTimeout = Duration(seconds: 100);
+  /// 用户点「立刻重试」时允许强制复位运行标记的阈值
+  static const Duration _retryResetThreshold = Duration(seconds: 20);
+  /// 排水静默多久后，状态行改说"没有响应"
+  static const Duration _stalledHintAfter = Duration(seconds: 30);
 
   final AgnesTranslator _translator = AgnesTranslator();
   final TranslationCache _cache = TranslationCache();
@@ -64,6 +80,10 @@ class TranslationService {
   bool _enabled = true;
   bool _ready = false;
   bool _running = false;
+  /// 排水轮次号：每起一轮递增，被强制复位的旧轮次凭它判断自己已过期
+  int _runSeq = 0;
+  /// 看门狗：排水卡在请求里时靠它把队列救回来
+  Timer? _watchdogTimer;
   /// 读取配置时出的错，设置页直接显示给用户看
   String? _configError;
   /// 上次把译文缓存备份到云端的时间，用来节流
@@ -73,6 +93,8 @@ class TranslationService {
   DateTime? _pausedUntil;
   Timer? _timer;
   Timer? _drainTimer;
+  /// 排水协程最近一次有进展的时间，配合 [_drainWatchdog] 判卡死
+  DateTime? _lastProgressAt;
 
   String? _fpRaw;
   String? _fpCache;
@@ -131,7 +153,15 @@ class TranslationService {
     if (!available) return '未填访问串，正文显示日文原文';
     final int wait = pausedSeconds;
     if (wait > 0) return '暂停 $wait 秒后自动重试';
-    if (_running) return '正在翻译，队列还剩 ${_pending.length} 段';
+    if (_running) {
+      // 请求挂住时不能一直显示"正在翻译"，否则用户只看到队列不动
+      final DateTime? lastAt = _lastProgressAt;
+      if (lastAt != null &&
+          DateTime.now().difference(lastAt) > _stalledHintAfter) {
+        return '翻译请求没有响应，队列还剩 ${_pending.length} 段，稍后自动重试';
+      }
+      return '正在翻译，队列还剩 ${_pending.length} 段';
+    }
     if (_pending.isNotEmpty) return '排队 ${_pending.length} 段，等待发送';
     if (_abandoned.isNotEmpty) {
       return '空闲，${_abandoned.length} 段连试多次仍译不出来，已停止自动重试';
@@ -227,6 +257,18 @@ class TranslationService {
 
   /// 立刻重试：清冷却再跑队列
   Future<void> retryNow() async {
+    // 上一轮排水若是卡在请求里没回来，运行标记还挂着，这次重试会被直接挡掉；
+    // 静默超过阈值就强制复位，让用户点一下就能立刻动起来。
+    final DateTime? lastAt = _lastProgressAt;
+    if (_running &&
+        (lastAt == null ||
+            DateTime.now().difference(lastAt) >= _retryResetThreshold)) {
+      debugPrint('立刻重试：复位疑似卡死的排水协程');
+      _running = false;
+      _lastProgressAt = null;
+      _runSeq++;
+    }
+    _cancelDrain();
     _pausedUntil = null;
     _consecutiveFailures = 0;
     _lastError = null;
@@ -420,8 +462,51 @@ class TranslationService {
     _drainTimer = null;
   }
 
+  /// 看门狗：排水卡在 await 上时，没人会再来叫醒它
+  ///
+  /// 请求挂住时 `_running` 会一直是 true，`_scheduleDrain` 和「立刻重试」都会被挡，
+  /// 界面就停在"正在翻译，队列还剩 N 段"再也不动。这里每隔一会儿查一次是否有进展，
+  /// 超过 [_drainWatchdog] 就把这一轮作废并重新排程。
+  void _startWatchdog() {
+    _watchdogTimer?.cancel();
+    _watchdogTimer =
+        Timer.periodic(const Duration(seconds: 15), (Timer timer) {
+      if (!_running) {
+        timer.cancel();
+        return;
+      }
+      final DateTime? last = _lastProgressAt;
+      if (last == null) return;
+      if (DateTime.now().difference(last) < _drainWatchdog) return;
+      debugPrint('翻译排水卡死超过 ${_drainWatchdog.inSeconds} 秒，看门狗复位并重排');
+      timer.cancel();
+      _watchdogTimer = null;
+      _running = false;
+      _lastProgressAt = null;
+      _runSeq++;
+      revision.value++;
+      if (!_enabled || _pending.isEmpty) return;
+      if (paused) {
+        _scheduleResume();
+        return;
+      }
+      _scheduleRetry();
+    });
+  }
+
   Future<void> _drain() async {
-    if (_running || !_enabled) return;
+    if (_running) {
+      final DateTime? last = _lastProgressAt;
+      final bool stale =
+          last == null || DateTime.now().difference(last) >= _drainWatchdog;
+      if (!stale) return;
+      // 上一次排水卡在请求里没回来：强制复位，否则后面的重试全被 _running 挡住
+      debugPrint('翻译排水超过 ${_drainWatchdog.inSeconds} 秒没有进展，强制复位');
+      _running = false;
+      _lastProgressAt = null;
+      _runSeq++;
+    }
+    if (!_enabled) return;
     if (paused) {
       _scheduleResume();
       return;
@@ -432,8 +517,12 @@ class TranslationService {
       return;
     }
     _running = true;
+    final int myRun = ++_runSeq;
+    _lastProgressAt = DateTime.now();
+    _startWatchdog();
     try {
-      while (_pending.isNotEmpty && _enabled && !paused) {
+      while (myRun == _runSeq && _pending.isNotEmpty && _enabled && !paused) {
+        _lastProgressAt = DateTime.now();
         final int before = _pending.length;
         // 先丢掉已经不在队列里的优先键，再按“优先键 → 其余”的顺序装批次
         _priority.removeWhere((String key) => !_pending.containsKey(key));
@@ -457,7 +546,15 @@ class TranslationService {
         }
         _requestCount++;
         try {
-          final List<String> outputs = await _translator.translate(sources);
+          final List<String> outputs =
+              await _translator.translate(sources).timeout(
+            _translateTimeout,
+            onTimeout: () => throw TranslationException(
+              '翻译请求超过 ' +
+                  _translateTimeout.inSeconds.toString() +
+                  ' 秒没有返回，已放弃这一批',
+            ),
+          );
           _consecutiveFailures = 0;
           _lastError = null;
           _applyResult(keys, outputs);
@@ -485,8 +582,15 @@ class TranslationService {
         if (_pending.length >= before) break;
       }
     } finally {
-      _running = false;
+      // 只有最新一轮排水才有资格清运行标记：
+      // 被看门狗复位过的旧协程晚一步返回时，不能把新一轮的标记抹掉
+      if (myRun == _runSeq) {
+        _running = false;
+        _watchdogTimer?.cancel();
+        _watchdogTimer = null;
+      }
     }
+    if (myRun != _runSeq) return;
     if (_pending.isNotEmpty && _enabled) {
       if (paused) {
         _scheduleResume();
@@ -600,7 +704,14 @@ class TranslationService {
   void _scheduleRetry() {
     _timer?.cancel();
     _timer = Timer(_retryDelay, () {
-      if (_enabled && _pending.isNotEmpty && !paused) unawaited(_drain());
+      if (!_enabled || _pending.isEmpty) return;
+      // 排到点时若还在冷却里，必须改排到冷却结束，
+      // 否则这一次 timer 用完就没人再叫醒排水，队列会一直停在"排队"。
+      if (paused) {
+        _scheduleResume();
+        return;
+      }
+      unawaited(_drain());
     });
   }
 }
