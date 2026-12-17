@@ -231,7 +231,7 @@ class OfflineDictionaryEngine {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 44;
+  static const int seedVersion = 45;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -2471,6 +2471,11 @@ class OfflineDictionaryEngine {
 -途切れら	中断	v5
 -途切れる	中断	v1
 -途切れ	中断	v1
+-膨らませ	鼓起	v1
+-瞬かせ	眨	v1
+-浮かせ	抬	v1
+-走らせ	挥动	v1
+-滑らせ	滑	v1
 -膨らま	膨胀	v5
 -膨らみ	膨胀	v5
 -膨らむ	膨胀	v5
@@ -19063,6 +19068,13 @@ SF	科幻	n
       if (core.isNotEmpty) obj.insert(0, core);
       body = pre + (predTarget == '~' ? '' : predTarget) + post;
     }
+    // v56：使役的「让」是介词性动词，被使役者（に格）必须紧跟其后，
+    // 否则「先生は学生に本を読ませた」会读成「老师让读了书学生」。
+    // 词表直收的「让吃／让看」这类条目同样把 に 格插在「让」后面。
+    if (dat.isNotEmpty && (pre == '让' || predTarget.startsWith('让'))) {
+      body = '让' + dat.join() + body.substring(1);
+      dat.clear();
+    }
     // 受授动词的译文已含对象，与格不再重复
     if (dat.isNotEmpty &&
         (predTarget.contains('给我') ||
@@ -19335,6 +19347,19 @@ SF	科幻	n
     if (copula) sb.write('是');
     sb.write(degList.join());
     sb.write(dir.join());
+    // v56：谓语译文本身已含「给」（交给／送给／还给）时，datMove 里的
+    // 「给X」不能再前置，否则读成「我给他交给了书」；改为接在谓语后读「交给了X」。
+    if (datMove.isNotEmpty &&
+        body.contains('给') &&
+        datMove.join().startsWith('给')) {
+      final String moved = datMove.join().substring(1);
+      datMove.clear();
+      if (post.isNotEmpty && body.endsWith(post)) {
+        body = body.substring(0, body.length - post.length) + moved + post;
+      } else {
+        body = body + moved;
+      }
+    }
     sb.write(datFront);
     // v47：带角色判定的 に 短语（对/给/在/向）固定在谓语前
     sb.write(datMove.join());
