@@ -123,7 +123,7 @@ class VolcTranslator {
     try {
       response = await _dio.post<dynamic>(
         _endpoint,
-        <String, dynamic>{
+        data: <String, dynamic>{
           'text': chunk,
           'source_language': 'ja',
           // 目标语言只能是 zh，写 zh-CN 或 zh-Hans 都会返回英文
