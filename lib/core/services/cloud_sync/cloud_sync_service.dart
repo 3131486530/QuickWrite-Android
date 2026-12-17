@@ -457,6 +457,58 @@ class CloudSyncService with WidgetsBindingObserver {
     return const CloudSyncResult.success('已连接云服务');
   }
 
+  /// 是否已经连上远端
+  bool get connected => _storage != null;
+
+  /// 把译文缓存整份备份到云端
+  ///
+  /// 走 [kTranslationCacheSyncKey] 这个独立路径，不经过同步引擎，
+  /// 因此不会影响书籍数据的差分结果；没连上远端时返回 false，
+  /// 由调用方提示用户先连接云同步。
+  Future<bool> backupTranslationCache(Uint8List bytes) async {
+    final RemoteStorage? storage = _storage;
+    if (storage == null || bytes.isEmpty) return false;
+    try {
+      await storage.uploadBytes(
+        bytes,
+        storage.remotePathOf(kTranslationCacheSyncKey),
+      );
+      return true;
+    } catch (error) {
+      debugPrint('备份译文缓存失败: $error');
+      return false;
+    }
+  }
+
+  /// 读取云端译文缓存，没有备份时返回 null
+  Future<Uint8List?> fetchTranslationCache() async {
+    final RemoteStorage? storage = _storage;
+    if (storage == null) return null;
+    try {
+      return await storage.downloadBytesIfExists(
+        storage.remotePathOf(kTranslationCacheSyncKey),
+      );
+    } catch (error) {
+      debugPrint('读取云端译文缓存失败: $error');
+      return null;
+    }
+  }
+
+  /// 删除云端译文缓存，返回是否真的删掉了
+  Future<bool> deleteTranslationCache() async {
+    final RemoteStorage? storage = _storage;
+    if (storage == null) return false;
+    try {
+      final String path = storage.remotePathOf(kTranslationCacheSyncKey);
+      if (!await storage.exists(path)) return false;
+      await storage.deleteFile(path);
+      return true;
+    } catch (error) {
+      debugPrint('删除云端译文缓存失败: $error');
+      return false;
+    }
+  }
+
   /// 断开连接
   ///
   /// 释放连接资源并停止同步，本机保留配置以便下次快速连接

@@ -84,6 +84,9 @@ class SyncPlanner {
     required Set<String> localKeys,
     required Set<String> incompleteChunkBookUuids,
   }) {
+    // 译文缓存是独立备份文件，由翻译设置页直接读写远端，不参与同步差分
+    if (key == kTranslationCacheSyncKey) return null;
+
     // 基线被标记为墓碑时，等同于没有基线，文件视为重新出现
     final hasBaseline = baseline != null && !baseline.deleted;
 

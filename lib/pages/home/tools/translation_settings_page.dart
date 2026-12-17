@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
@@ -7,6 +8,7 @@ import 'package:quick_write/core/services/translation/agnes_translator.dart';
 import 'package:quick_write/core/services/translation/translation_exception.dart';
 import 'package:quick_write/core/services/translation/translation_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:quick_write/pages/home/cloud_sync/widgets/setting_input_tile.dart';
 
 /// 在线翻译设置页（工具页入口进入）
@@ -31,6 +33,13 @@ class _TranslationSettingsPageState
   bool _testing = false;
   bool _testFailed = false;
   String? _testMessage;
+  /// 云端备份/恢复的结果提示
+  String? _cloudMessage;
+
+  /// 上一次测试连接的结果落在偏好里，重进页面、覆盖安装后都还能看到
+  static const String _testResultKey = 'translation.agnes.lastTest';
+  static const String _testOkKey = 'translation.agnes.lastTestOk';
+  static const String _testAtKey = 'translation.agnes.lastTestAt';
   final TextEditingController _keyController = TextEditingController();
   final TextEditingController _modelController = TextEditingController();
   final TextEditingController _baseController = TextEditingController();
@@ -55,13 +64,60 @@ class _TranslationSettingsPageState
   }
 
   Future<void> _warmUp() async {
-    await _service.warmUp();
+    try {
+      await _service.warmUp();
+    } catch (error) {
+      debugPrint('初始化翻译服务失败: $error');
+    }
+    await _restoreTestResult();
     if (!mounted) return;
+    // 无论读取成败都把拿到的值回填：覆盖安装后安全存储解不开时，
+    // 界面至少能显示“读失败”的原因，而不是一片空白让人以为配置丢了
     setState(() {
       _keyController.text = _service.apiKey;
       _modelController.text = _service.modelName;
       _baseController.text = _service.baseUrl;
+      final String? error = _service.configError;
+      if (error != null && _testMessage == null) {
+        _testFailed = true;
+        _testMessage = error;
+      }
     });
+  }
+
+  /// 恢复上一次测试连接的结果
+  Future<void> _restoreTestResult() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String? message = prefs.getString(_testResultKey);
+      if (message == null || message.isEmpty) return;
+      final bool ok = prefs.getBool(_testOkKey) ?? false;
+      final String at = prefs.getString(_testAtKey) ?? '';
+      _testFailed = !ok;
+      _testMessage = at.isEmpty ? message : '$message（$at）';
+    } catch (error) {
+      debugPrint('恢复测试结果失败: $error');
+    }
+  }
+
+  /// 记下这次测试的结果，下次进页面直接显示
+  Future<void> _rememberTestResult({
+    required String message,
+    required bool ok,
+  }) async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_testResultKey, message);
+      await prefs.setBool(_testOkKey, ok);
+      await prefs.setString(_testAtKey, _formatTime(DateTime.now()));
+    } catch (error) {
+      debugPrint('保存测试结果失败: $error');
+    }
+  }
+
+  String _formatTime(DateTime time) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${time.month}月${two(time.day)}日 ${two(time.hour)}:${two(time.minute)}';
   }
 
   Future<void> _retryNow() async {
@@ -69,9 +125,43 @@ class _TranslationSettingsPageState
   }
 
   Future<void> _clearCache() async {
-    await _service.clearCache();
+    // 只清本地等于白清：下一轮同步会顺着云端备份把译文拉回来
+    final bool remoteCleared = await _service.clearCache();
     if (!mounted) return;
-    setState(() => _cleared = true);
+    setState(() {
+      _cleared = true;
+      _cloudMessage = remoteCleared
+          ? '本地与云端译文缓存都已清空'
+          : '本地已清空；云端没有备份或云同步未连接';
+    });
+  }
+
+  /// 把本地译文缓存整份传到云端
+  Future<void> _backupCloud() async {
+    final bool ok = await _service.backupCacheToCloud();
+    if (!mounted) return;
+    setState(() {
+      _cloudMessage = ok
+          ? '已备份到云端，换设备或重装后可以恢复'
+          : '备份失败，请先到云同步里连上账号';
+    });
+  }
+
+  /// 从云端备份补回本地缺的译文
+  Future<void> _restoreCloud() async {
+    final int added = await _service.restoreCacheFromCloud();
+    if (!mounted) return;
+    String text;
+    if (added == -2) {
+      text = '云同步还没连上，先连上再来恢复';
+    } else if (added == -1) {
+      text = '云端还没有译文备份';
+    } else if (added == 0) {
+      text = '云端备份里的译文本地都有，不用补';
+    } else {
+      text = '已从云端补回 $added 条译文';
+    }
+    setState(() => _cloudMessage = text);
   }
 
   @override
@@ -153,6 +243,7 @@ class _TranslationSettingsPageState
         base: _baseController.text,
       );
       final String message = await _service.testConnection();
+      await _rememberTestResult(message: message, ok: true);
       if (!mounted) return;
       setState(() {
         _testing = false;
@@ -162,6 +253,8 @@ class _TranslationSettingsPageState
       if (!mounted) return;
       final String detail =
           error is TranslationException ? error.message : error.toString();
+      await _rememberTestResult(message: '连接失败：$detail', ok: false);
+      if (!mounted) return;
       setState(() {
         _testing = false;
         _testFailed = true;
@@ -377,7 +470,8 @@ class _TranslationSettingsPageState
               context,
               colorScheme,
               '已缓存译文',
-              '${_service.cacheSize} 条',
+              '${_service.cacheSize} 条，约 ${(_service.cacheChars / 10000).toStringAsFixed(1)} 万字；'
+                  '不设上限，看过的译文一直保留，重看不重新翻',
             ),
             _statRow(
               context,
@@ -446,6 +540,22 @@ class _TranslationSettingsPageState
                   onPressed: _service.cacheSize == 0
                       ? null
                       : () {
+                          unawaited(_backupCloud());
+                        },
+                  icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                  label: const Text('备份到云端'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    unawaited(_restoreCloud());
+                  },
+                  icon: const Icon(Icons.cloud_download_outlined, size: 18),
+                  label: const Text('从云端恢复'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _service.cacheSize == 0
+                      ? null
+                      : () {
                           unawaited(_clearCache());
                         },
                   icon: const Icon(Icons.delete_sweep_outlined, size: 18),
@@ -460,6 +570,17 @@ class _TranslationSettingsPageState
                   '已清空，读过的章节下次打开会重新请求翻译',
                   style: context.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            if (_cloudMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _cloudMessage!,
+                  style: context.bodySmall?.copyWith(
+                    color: colorScheme.primary,
+                    height: 1.4,
                   ),
                 ),
               ),

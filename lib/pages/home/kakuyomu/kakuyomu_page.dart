@@ -195,6 +195,8 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
         _hasNextPage = feed.hasNextPage;
         _loading = false;
       });
+      // 整页预热：不用滚到底，这一页所有作品的标题与简介直接排进队列
+      primeKakuyomuTranslations(feed.works);
     } on KakuyomuException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -225,6 +227,8 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
         _hasNextPage = feed.hasNextPage;
         _loadingMore = false;
       });
+      // 新一页同样整页入队，不等滚动触发
+      primeKakuyomuTranslations(feed.works);
     } on KakuyomuException {
       if (!mounted) return;
       setState(() {
@@ -621,7 +625,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
               if (work.introduction.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 8),
                 Text(
-                  kakuTranslate(work.introduction, priority: true),
+                  kakuTranslate(kakuIntroExcerpt(work.introduction), priority: true),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: context.bodySmall,

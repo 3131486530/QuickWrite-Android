@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:quick_write/core/models/kakuyomu_models.dart';
 import 'package:quick_write/core/services/translation/translation_service.dart';
 
 /// 日文假名（平假名 + 片假名）
@@ -16,6 +17,40 @@ String kakuTranslate(String text, {bool priority = false}) {
   // 不含假名的文本（数字、英文名、已经是中文的）不必占用请求额度
   if (!_kanaPattern.hasMatch(text)) return text;
   return TranslationService.instance.translateSync(text, priority: priority);
+}
+
+/// 列表卡片里的简介摘录
+///
+/// 列表最多显示三行，榜单一次几十部作品，完整简介动辄几百字，会把一次请求
+/// 的字符预算占满，标题这类决定页面骨架的短文本反而排不上。截到三行左右
+/// 的长度，既够看懂，也让一个批次装得下更多作品。
+String kakuIntroExcerpt(String text, {int maxChars = 120}) {
+  final String source = text.trim();
+  if (source.length <= maxChars) return source;
+  int end = maxChars;
+  // 别把代理对（emoji 之类）切成半个字符，切出来会是乱码方块
+  final int last = source.codeUnitAt(end - 1);
+  if (last >= 0xD800 && last <= 0xDBFF) end -= 1;
+  return '${source.substring(0, end)}…';
+}
+
+/// 整页预热：拿到列表数据后一次把所有作品的骨架文本排进队列
+///
+/// 以前只有滚到屏幕里的条目才会走到 [kakuTranslate]，从顶部滚到底等于把
+/// 整页几十部作品一条条塞进队列，队列越滚越长、翻得越来越慢。这里在数据
+/// 到手时就把标题、作者、标签、简介摘录全部入队，后台按每分钟 9 次的额度
+/// 连续发，用户不用滚到底也能等到中文。
+void primeKakuyomuTranslations(Iterable<KakuyomuWorkSummary> works) {
+  for (final KakuyomuWorkSummary work in works) {
+    kakuTranslate(work.title, priority: true);
+    kakuTranslate(work.authorName, priority: true);
+    if (work.genreLabel.isNotEmpty) {
+      kakuTranslate(work.genreLabel, priority: true);
+    }
+    if (work.introduction.isNotEmpty) {
+      kakuTranslate(kakuIntroExcerpt(work.introduction), priority: true);
+    }
+  }
 }
 
 /// 译文进度的通知源

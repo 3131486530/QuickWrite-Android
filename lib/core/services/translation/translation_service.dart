@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 import 'package:quick_write/core/services/translation/agnes_config_store.dart';
 import 'package:quick_write/core/services/translation/agnes_translator.dart';
 import 'package:quick_write/core/services/translation/translation_cache.dart';
@@ -62,6 +64,12 @@ class TranslationService {
   bool _enabled = true;
   bool _ready = false;
   bool _running = false;
+  /// 读取配置时出的错，设置页直接显示给用户看
+  String? _configError;
+  /// 上次把译文缓存备份到云端的时间，用来节流
+  DateTime? _lastCloudBackup;
+  /// 上次备份时的缓存条数，条数没变就跳过整份重传
+  int _lastBackupLength = 0;
   DateTime? _pausedUntil;
   Timer? _timer;
   Timer? _drainTimer;
@@ -76,6 +84,10 @@ class TranslationService {
 
   bool get enabled => _enabled;
   int get cacheSize => _cache.length;
+  /// 缓存占用的字符数，设置页用来解释“缓存会不会越攒越大”
+  int get cacheChars => _cache.charCount;
+  /// 读取配置时的错误，没有错误返回 null
+  String? get configError => _configError;
   int get requestCount => _requestCount;
   /// 真正发出去的请求次数（降级重发也算一次），额度按它计算
   int get httpRequestCount => _translator.requestCount;
@@ -130,12 +142,35 @@ class TranslationService {
   Future<void> warmUp() async {
     if (_ready) return;
     _ready = true;
-    await _cache.load();
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    _enabled = prefs.getBool(_enabledKey) ?? true;
-    final String key = await _store.readKey();
-    final String model = await _store.readModel();
-    final String base = await _store.readBase();
+    _configError = null;
+    try {
+      await _cache.load();
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      _enabled = prefs.getBool(_enabledKey) ?? true;
+    } catch (error) {
+      debugPrint('读取翻译开关失败: $error');
+    }
+    // 配置分散在三处（安全存储、偏好、旧版默认基址），任何一处抛异常都不该
+    // 让设置页整页变成空白：逐项兜住，读到什么用什么，失败的那项留空并记录原因。
+    String key = '';
+    String model = '';
+    String base = '';
+    try {
+      key = await _store.readKey();
+    } catch (error) {
+      _configError = '读取访问串失败，可能需要在设置里重新填一次：$error';
+      debugPrint(_configError!);
+    }
+    try {
+      model = await _store.readModel();
+    } catch (error) {
+      debugPrint('读取模型名失败: $error');
+    }
+    try {
+      base = await _store.readBase();
+    } catch (error) {
+      debugPrint('读取接口地址失败: $error');
+    }
     AgnesTranslator.applyConfig(key: key, model: model, base: base);
   }
 
@@ -230,33 +265,88 @@ class TranslationService {
     final String source = text.trim();
     if (source.isEmpty) return text;
     if (!_enabled) return text;
-    final String key = _keyOf(source);
+    final String hash = _hashOf(source);
+    final String key = '$_fingerprint:$hash';
     final String? cached = _cache.get(key);
     // 旧版本可能把“原样退回”的结果当成译文存了下来，这种命中等于没译，
     // 判出来当未译重新排队，否则那一段会永久停在日文
     if (cached != null && !_looksUntranslated(source, cached)) return cached;
-    // 已经试满次数被放弃的段落直接给原文，避免刷新一次就重新排队一次
-    if (_abandoned.containsKey(key)) return text;
-    _enqueue(key, source, priority: priority);
+    // 已经试满次数被放弃的段落不再重复排队，避免刷新一次就重新排队一次
+    if (!_abandoned.containsKey(key)) {
+      _enqueue(key, source, priority: priority);
+    }
+    // 精确键没命中，但这段以前（换模型或改提示词之前）译过：先拿旧译文顶着，
+    // 上面已经把它排进队列按当前配置重译。否则旧书重看一遍全是日文，
+    // 等于把已经花掉的额度再花一次。
+    final String? stale = _cache.staleOf(hash);
+    if (stale != null && !_looksUntranslated(source, stale)) return stale;
     return text;
   }
 
   Future<void> flush() => _cache.flush();
 
-  Future<void> clearCache() async {
+  /// 清空译文缓存
+  ///
+  /// [alsoCloud] 为 true 时连云端备份一起删掉；否则下次同步会顺着云端备份
+  /// 把刚清掉的译文又拉回来，用户看到的就是“清了但没清”。
+  Future<bool> clearCache({bool alsoCloud = true}) async {
     await _cache.clear();
     _abandoned.clear();
     _priority.clear();
+    _lastCloudBackup = null;
+    _lastBackupLength = 0;
     revision.value++;
+    if (!alsoCloud) return false;
+    return CloudSyncService.instance.deleteTranslationCache();
   }
 
-  /// 缓存键 = 配置指纹 + 原文摘要
-  ///
-  /// 指纹含接口地址、模型与提示词版本，换配置后旧译文不再命中，
-  /// 避免继续用别的模型产出的译文。
-  String _keyOf(String text) {
-    return '$_fingerprint:${sha256.convert(utf8.encode(text))}';
+  /// 把当前译文缓存整份备份到云端
+  Future<bool> backupCacheToCloud() async {
+    await _cache.flush();
+    final bool ok = await CloudSyncService.instance
+        .backupTranslationCache(_cache.encodeBytes());
+    if (ok) {
+      _lastCloudBackup = DateTime.now();
+      _lastBackupLength = _cache.length;
+    }
+    return ok;
   }
+
+  /// 从云端备份合并回本地缓存
+  ///
+  /// 返回新增条数；云端没有备份返回 -1，云端没连上返回 -2。
+  Future<int> restoreCacheFromCloud() async {
+    if (!CloudSyncService.instance.connected) return -2;
+    final Uint8List? bytes =
+        await CloudSyncService.instance.fetchTranslationCache();
+    if (bytes == null || bytes.isEmpty) return -1;
+    final int added = _cache.mergeBytes(bytes);
+    if (added > 0) revision.value++;
+    return added;
+  }
+
+  /// 缓存有更新时顺手备份一次，最多每 10 分钟一次
+  ///
+  /// 云同步已经连上才做：没连云端就等于什么都不发生，不去打扰用户。
+  void _maybeBackupCloud() {
+    if (!CloudSyncService.instance.connected) return;
+    final DateTime? last = _lastCloudBackup;
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(minutes: 10)) {
+      return;
+    }
+    // 条数没变说明这十分钟里没有新译文，整份重传一遍纯属浪费
+    if (_cache.length == _lastBackupLength) return;
+    _lastCloudBackup = DateTime.now();
+    unawaited(backupCacheToCloud());
+  }
+
+  /// 原文摘要，十六进制 sha256
+  ///
+  /// 缓存键是「配置指纹 + 原文摘要」：指纹含接口地址、模型与提示词版本，
+  /// 换配置后旧键不再命中，避免继续用别的模型产出的译文；旧译文由缓存的
+  /// 兜底索引按这里的摘要找回。
+  String _hashOf(String text) => sha256.convert(utf8.encode(text)).toString();
 
   /// 当前配置指纹，取前 12 位十六进制
   String get _fingerprint {
@@ -391,6 +481,7 @@ class TranslationService {
         }
         revision.value++;
         await _cache.flush();
+        _maybeBackupCloud();
         if (_pending.length >= before) break;
       }
     } finally {

@@ -1273,3 +1273,10 @@ int _readReportInt(Object? value) {
   if (value is num) return value.toInt();
   return 0;
 }
+
+/// 译文缓存备份的逻辑键
+///
+/// 译文缓存是独立的一整份 JSON，由翻译设置页直接上传、下载、删除，
+/// 不参与同步差分：同步引擎看到这个键直接跳过，避免每次同步都把它
+/// 卷进三方比对，也避免它被当成「本地缺失」的远端文件反复下载。
+const String kTranslationCacheSyncKey = 'app/translation_cache.json';

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 发布资产（Release 中上传的文件）
 class UpdateAsset {
@@ -185,6 +187,8 @@ class UpdateService {
   /// [currentVersion] 为当前应用版本号；按优先级依次尝试各更新源，
   /// 全部失败时抛出 [UpdateException]
   static Future<UpdateCheckResult> checkForUpdate(String currentVersion) async {
+    // 每次检查更新顺手把以前下过、没装成的安装包清掉，避免越攒越多
+    unawaited(cleanupStalePackages(currentVersion: currentVersion));
     UpdateException? lastError;
 
     for (final source in _sources) {
@@ -286,13 +290,94 @@ class UpdateService {
     UpdateCancelToken? cancelToken,
   }) async {
     try {
-      return await _downloadToFile(asset, onProgress: onProgress, cancelToken: cancelToken);
+      final String path =
+          await _downloadToFile(asset, onProgress: onProgress, cancelToken: cancelToken);
+      await _rememberPackage(path);
+      return path;
     } on UpdateException {
       // 当前源不可用时，改用其他源的同名资产重试
       final fallback = await _resolveFallbackAsset(asset);
       if (fallback == null) rethrow;
-      return await _downloadToFile(fallback, onProgress: onProgress, cancelToken: cancelToken);
+      final String path =
+          await _downloadToFile(fallback, onProgress: onProgress, cancelToken: cancelToken);
+      await _rememberPackage(path);
+      return path;
     }
+  }
+
+  /// 上一次下载但可能还没安装的安装包路径
+  static const String _pendingPackageKey = 'update.pendingPackage';
+
+  /// 上一次下载的安装包对应的版本号
+  static const String _pendingVersionKey = 'update.pendingVersion';
+
+  /// 记下这次下到的包，供下次启动清理时判断留还是删
+  static Future<void> _rememberPackage(String path) async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_pendingPackageKey, path);
+      await prefs.setString(_pendingVersionKey, _versionOfPackage(path));
+    } catch (error) {
+      debugPrint('记录安装包路径失败: $error');
+    }
+  }
+
+  /// 从安装包文件名里取版本号，形如 quick-write-5.3.9900388-android-arm64.apk
+  static String _versionOfPackage(String path) {
+    final String name = path.split(Platform.pathSeparator).last;
+    final RegExp pattern = RegExp(r'quick-write-([0-9][^-]*)-');
+    final RegExpMatch? match = pattern.firstMatch(name);
+    return match?.group(1) ?? '';
+  }
+
+  /// 清理历史安装包
+  ///
+  /// 下载了却没安装的包会一直躺在下载目录里，下几次就攒成几百兆。
+  /// 这里只删自己下的 `quick-write-*.apk` 与半截的 `.part`：
+  /// 最新那份、且版本比当前应用高（说明还没装上）的留着，其余都清掉；
+  /// 记录里的那份如果版本已经等于当前版本，说明装完了，同样清掉。
+  /// 返回清掉的字节数。
+  static Future<int> cleanupStalePackages({String? currentVersion}) async {
+    int freed = 0;
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String pending = prefs.getString(_pendingPackageKey) ?? '';
+      final String pendingVersion = prefs.getString(_pendingVersionKey) ?? '';
+      final String current = (currentVersion ?? '').trim();
+      // 装完了：记录的版本和当前版本一致，那份包已经是垃圾
+      final bool installed =
+          pendingVersion.isNotEmpty && pendingVersion == current;
+      for (final Directory dir in await _candidateDirectories()) {
+        if (!await dir.exists()) continue;
+        try {
+          await for (final FileSystemEntity entity
+              in dir.list(followLinks: false)) {
+            if (entity is! File) continue;
+            final String name = entity.path.split(Platform.pathSeparator).last;
+            final bool isPackage = name.startsWith('quick-write-') &&
+                (name.endsWith('.apk') || name.endsWith('.apk.part'));
+            if (!isPackage) continue;
+            if (!installed && entity.path == pending) continue;
+            try {
+              final int size = await entity.length();
+              await entity.delete();
+              freed += size;
+            } catch (error) {
+              debugPrint('删除安装包失败: ${entity.path}, $error');
+            }
+          }
+        } catch (error) {
+          debugPrint('列举下载目录失败: ${dir.path}, $error');
+        }
+      }
+      if (installed && pending.isNotEmpty) {
+        await prefs.remove(_pendingPackageKey);
+        await prefs.remove(_pendingVersionKey);
+      }
+    } catch (error) {
+      debugPrint('清理历史安装包失败: $error');
+    }
+    return freed;
   }
 
   /// 下载专用网络客户端
