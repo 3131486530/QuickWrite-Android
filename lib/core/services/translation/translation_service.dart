@@ -93,6 +93,32 @@ class TranslationService {
     if (_enabled && _pending.isNotEmpty) unawaited(_drain());
   }
 
+  /// 连通性自检：用当前配置发一次最小请求
+  ///
+  /// 成功返回一句可读结果，失败直接把异常抛给调用方展示。
+  Future<String> testConnection() async {
+    await warmUp();
+    final Stopwatch watch = Stopwatch()..start();
+    try {
+      final String reply = await _translator.testConnection();
+      watch.stop();
+      _lastError = null;
+      _consecutiveFailures = 0;
+      _pausedUntil = null;
+      _requestCount++;
+      revision.value++;
+      return '连接成功，耗时 ${watch.elapsedMilliseconds} 毫秒，回显：$reply';
+    } catch (error) {
+      watch.stop();
+      _failureCount++;
+      _lastError = error is TranslationException
+          ? error.message
+          : error.toString();
+      revision.value++;
+      rethrow;
+    }
+  }
+
   /// 立刻重试：清冷却再跑队列
   Future<void> retryNow() async {
     _pausedUntil = null;

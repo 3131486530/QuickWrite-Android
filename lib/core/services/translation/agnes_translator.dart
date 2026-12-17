@@ -174,6 +174,17 @@ class AgnesTranslator {
     return _requestBatch(group);
   }
 
+  /// 连通性自检：发一条最小请求，返回服务端回显的译文
+  ///
+  /// 与正式翻译共用请求构造与错误映射，设置页可直接展示成功或失败原因。
+  Future<String> testConnection() async {
+    if (apiKey.trim().isEmpty) {
+      throw TranslationException('未填访问串（API Key）');
+    }
+    resetStats();
+    return _requestSingle('おはよう');
+  }
+
   Future<String> _requestSingle(String text) async {
     final String content = await _post(_body(_singleSystem, text));
     final String trimmed = content.trim();

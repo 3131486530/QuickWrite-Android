@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/services/translation/agnes_translator.dart';
+import 'package:quick_write/core/services/translation/translation_exception.dart';
 import 'package:quick_write/core/services/translation/translation_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/home/cloud_sync/widgets/setting_input_tile.dart';
@@ -27,6 +28,9 @@ class _TranslationSettingsPageState
   /// 刚清过缓存时给一句提示，切换页面或重新进入就消失
   bool _cleared = false;
   bool _saved = false;
+  bool _testing = false;
+  bool _testFailed = false;
+  String? _testMessage;
   final TextEditingController _keyController = TextEditingController();
   final TextEditingController _modelController = TextEditingController();
   final TextEditingController _baseController = TextEditingController();
@@ -131,6 +135,37 @@ class _TranslationSettingsPageState
     setState(() => _saved = true);
   }
 
+  /// 用输入框里的配置发一次最小请求，把结果直接写在卡片里
+  Future<void> _testConnection() async {
+    setState(() {
+      _testing = true;
+      _testFailed = false;
+      _testMessage = null;
+    });
+    try {
+      await _service.saveConfig(
+        key: _keyController.text,
+        model: _modelController.text,
+        base: _baseController.text,
+      );
+      final String message = await _service.testConnection();
+      if (!mounted) return;
+      setState(() {
+        _testing = false;
+        _testMessage = message;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final String detail =
+          error is TranslationException ? error.message : error.toString();
+      setState(() {
+        _testing = false;
+        _testFailed = true;
+        _testMessage = '连接失败：$detail';
+      });
+    }
+  }
+
   Widget _buildConfigCard(BuildContext context, ColorScheme colorScheme) {
     return Material(
       color: colorScheme.surface,
@@ -177,21 +212,53 @@ class _TranslationSettingsPageState
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                FilledButton.icon(
-                  onPressed: _saveConfig,
-                  icon: const Icon(Icons.check_rounded, size: 18),
-                  label: const Text('保存'),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    FilledButton.icon(
+                      onPressed: _testing ? null : _saveConfig,
+                      icon: const Icon(Icons.check_rounded, size: 18),
+                      label: const Text('保存'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _testing ? null : _testConnection,
+                      icon: _testing
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : const Icon(Icons.wifi_tethering_rounded, size: 18),
+                      label: Text(_testing ? '测试中…' : '测试连接'),
+                    ),
+                    if (_saved && !_testing)
+                      Text(
+                        '已保存',
+                        style: context.bodySmall?.copyWith(
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                if (_saved)
+                if (_testMessage != null) ...<Widget>[
+                  const SizedBox(height: 10),
                   Text(
-                    '已保存',
+                    _testMessage!,
                     style: context.bodySmall?.copyWith(
-                      color: colorScheme.primary,
+                      color: _testFailed
+                          ? colorScheme.error
+                          : colorScheme.primary,
+                      height: 1.5,
                     ),
                   ),
+                ],
               ],
             ),
           ),
@@ -290,10 +357,21 @@ class _TranslationSettingsPageState
               '失败',
               '${_service.failureCount} 次',
             ),
+            _statRow(
+              context,
+              colorScheme,
+              '通道状态',
+              !_service.available
+                  ? '未填访问串'
+                  : (_service.lastError ?? '就绪'),
+            ),
             if (paused) ...<Widget>[
               const SizedBox(height: 8),
               Text(
-                '当前通道不可用，已暂停 60 秒后自动重试',
+                _service.lastError == null
+                    ? '当前通道不可用，已暂停，稍后自动重试'
+                    : '当前通道不可用，已暂停，稍后自动重试：'
+                        '${_service.lastError}',
                 style: context.bodySmall?.copyWith(
                   color: colorScheme.error,
                   height: 1.4,
