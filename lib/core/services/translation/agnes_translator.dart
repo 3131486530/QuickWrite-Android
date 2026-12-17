@@ -13,8 +13,11 @@ import 'package:quick_write/core/services/translation/translation_exception.dart
 class AgnesTranslator {
   AgnesTranslator({Dio? dio}) : _dio = dio ?? _createDio();
 
-  /// 国际站统一 Base URL
-  static const String defaultBaseUrl = 'https://apihub.agnes-ai.com/v1';
+  /// 默认 Base URL（国内站）
+  static const String defaultBaseUrl = 'https://api.agnes-ai.cn/v1';
+
+  /// 旧版默认基址（国际站），读到它按未设置处理，自动迁到当前默认
+  static const String legacyBaseUrl = 'https://apihub.agnes-ai.com/v1';
 
   /// 默认文本模型
   static const String defaultModel = 'agnes-3.0-flash';
@@ -56,6 +59,13 @@ class AgnesTranslator {
   static String model = defaultModel;
   static String apiKey = '';
 
+  /// 归一化基址：空值与旧默认值都回落到当前默认地址
+  static String normalizeBase(String raw) {
+    final String value = raw.trim();
+    if (value.isEmpty || value == legacyBaseUrl) return defaultBaseUrl;
+    return value;
+  }
+
   /// 一次性套用运行时配置，空值回落到默认
   static void applyConfig({
     required String key,
@@ -66,7 +76,7 @@ class AgnesTranslator {
     AgnesTranslator.model =
         model.trim().isEmpty ? defaultModel : model.trim();
     AgnesTranslator.baseUrl =
-        base.trim().isEmpty ? defaultBaseUrl : base.trim();
+        normalizeBase(base);
   }
 
   final Dio _dio;
@@ -218,8 +228,7 @@ class AgnesTranslator {
   }
 
   String _endpoint() {
-    String base = baseUrl.trim();
-    if (base.isEmpty) base = defaultBaseUrl;
+    String base = normalizeBase(baseUrl);
     if (base.endsWith('/')) {
       base = base.substring(0, base.length - 1);
     }
