@@ -277,7 +277,10 @@ class BookImportService {
       if (!_hasGarbledText(content)) {
         return content;
       }
-    } catch (_) {}
+    } catch (_) {
+      // UTF-8 严格解码失败是预期分支，不是错误：文本多半是 GBK/GB18030 编码。
+      // 这里不记日志，避免正常导入 GBK 文件时刷屏，下面直接走系统字符集解码。
+    }
     
     // 安卓端没有内置 GBK 码表，交给系统字符集解码（GB18030 覆盖 GBK 与 GB2312）
     final String? nativeContent =
@@ -402,7 +405,10 @@ class BookImportService {
     } catch (e) {
       try {
         if (await tempFile.exists()) await tempFile.delete();
-      } catch (_) {}
+      } catch (cleanupError) {
+        // 清理失败不能盖掉原始写入异常，下面还要 debugPrint 并 rethrow 原始错误
+        debugPrint('导入章节临时文件清理失败: ${tempFile.path}，$cleanupError');
+      }
       debugPrint('写入章节文件失败: ${target.path.split(separator).last}，$e');
       rethrow;
     }

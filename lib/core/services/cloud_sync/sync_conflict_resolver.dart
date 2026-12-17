@@ -46,7 +46,10 @@ class SyncConflictResolver {
         if (await tempFile.exists()) {
           await tempFile.delete();
         }
-      } catch (_) {}
+      } catch (cleanupError) {
+        // 清理替换用临时文件失败不能盖掉原始异常，下面仍要 rethrow
+        debugPrint('冲突替换临时文件清理失败: ${tempFile.path}，$cleanupError');
+      }
       rethrow;
     }
 

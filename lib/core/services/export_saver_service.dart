@@ -162,7 +162,10 @@ class ExportSaverService {
     if (uri.scheme == 'file' || uri.scheme.isEmpty) {
       try {
         return uri.toFilePath();
-      } catch (_) {}
+      } catch (_) {
+        // 形如 file: 但路径不合法时 toFilePath 会抛，这里不是错误分支：
+        // 下面统一退回 uri.toString()，行为与升级前的字符串路径一致。
+      }
     }
     return uri.toString();
   }

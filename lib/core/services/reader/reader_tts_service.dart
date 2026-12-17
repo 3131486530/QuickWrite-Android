@@ -75,7 +75,10 @@ class ReaderTtsService {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setDouble(_rateKey, _rate);
-    } catch (_) {}
+    } catch (error) {
+      // 持久化失败不影响本次语速切换，但重启后会退回默认语速，留一条线索便于排查
+      debugPrint('语速偏好保存失败: $error');
+    }
     if (!_ready) return;
     await _applyRate();
   }
@@ -86,7 +89,10 @@ class ReaderTtsService {
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_loopKey, value);
-    } catch (_) {}
+    } catch (error) {
+      // 同上：本次循环设置已生效，只是没能存盘，重启后会回到关闭状态
+      debugPrint('单章循环偏好保存失败: $error');
+    }
   }
 
   /// 准备引擎：选择中文语音、应用语速、挂上回调
@@ -172,7 +178,10 @@ class ReaderTtsService {
   Future<void> stop() async {
     try {
       await _channel.invokeMethod<bool>('ttsStop');
-    } catch (_) {}
+    } catch (error) {
+      // 引擎已卸载或通道未就绪时 stop 会抛，此时本就没有声音在播，按已停止处理
+      debugPrint('停止朗读失败: $error');
+    }
   }
 
   /// 释放引擎与回调
@@ -197,7 +206,10 @@ class ReaderTtsService {
       );
       await _channel.invokeMethod<bool>('ttsSetPitch', <String, Object?>{'pitch': 1.0});
       await _channel.invokeMethod<bool>('ttsSetVolume', <String, Object?>{'volume': 1.0});
-    } catch (_) {}
+    } catch (error) {
+      // 语速/音调/音量下发失败会让用户「调了没反应」，必须留痕，否则无从定位
+      debugPrint('朗读参数下发失败: $error');
+    }
   }
 
   /// 处理原生侧回传的朗读事件

@@ -267,7 +267,10 @@ mixin BookDataMixin on WorkspaceStateBase {
       // 异常继续上抛，交由上层重建目录后重试一次
       try {
         if (await tempFile.exists()) await tempFile.delete();
-      } catch (_) {}
+      } catch (cleanupError) {
+        // 清理写入用临时文件失败不能盖掉原始异常，下面仍要 rethrow
+        debugPrint('章节临时文件清理失败: ${tempFile.path}，$cleanupError');
+      }
       rethrow;
     }
   }

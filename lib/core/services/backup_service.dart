@@ -651,7 +651,10 @@ class BackupService {
         if (await temp.exists()) {
           await temp.delete();
         }
-      } catch (_) {}
+      } catch (cleanupError) {
+        // 清理半截临时文件失败只记录，不能盖掉原始写入异常（外层要 rethrow 给调用方）
+        debugPrint('备份临时文件清理失败: ${temp.path}，$cleanupError');
+      }
       rethrow;
     }
   }
