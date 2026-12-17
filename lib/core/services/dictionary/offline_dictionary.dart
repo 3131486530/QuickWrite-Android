@@ -231,7 +231,7 @@ class OfflineDictionaryEngine {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 43;
+  static const int seedVersion = 44;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -17574,6 +17574,12 @@ SF	科幻	n
 -任さ	托付	v5
 -任せ	委派	v1
 -任され	被委派	v5
+傘	伞	n
+-閉まっ	关	v5
+-閉まる	关	v5
+-閉まら	关	v5
+-閉ま	关	v5
+-閉まり	关	v5
 ''';
 
   /// 首次加载词典与开关状态
@@ -17853,6 +17859,58 @@ SF	科幻	n
   /// 「破壊されていた」这类「サ変名词 + される」在词表里只能逐段命中，
   /// 渲染出来是「破坏被在」。这里把词干与被动助动词吃成一个谓词条目，
   /// 译文统一成「被＋词干」，时态按后续 いる／いた 折算。
+  /// v55：使役＋てくる 补助链（復興させてきた）在分词后是三个普通名词
+  /// 「復興／させて（让）／きた（来了）」，纯拼接会读成「复兴让来了」。
+  /// 中文这一族要读作「使…起来」：「使」提到被使役名词前，「来」收成「起来」。
+  static List<_Tok> _foldCausativeKuru(List<_Tok> toks) {
+    if (toks.length < 3) return toks;
+    const Set<String> kuru = <String>{
+      'き',
+      'きた',
+      'くる',
+      'きます',
+      'きまし',
+      'きて',
+      'きてい',
+      'きている',
+      'きていた',
+      'きちゃ',
+    };
+    final List<_Tok> out = <_Tok>[];
+    for (int i = 0; i < toks.length; i++) {
+      final _Tok t = toks[i];
+      final bool caus = t.kind == _tokWord &&
+          t.source.startsWith('させて') &&
+          t.target == '让' &&
+          out.isNotEmpty;
+      if (!caus) {
+        out.add(t);
+        continue;
+      }
+      _Tok? kur;
+      if (i + 1 < toks.length &&
+          toks[i + 1].kind == _tokWord &&
+          kuru.contains(toks[i + 1].source)) {
+        kur = toks[i + 1];
+      }
+      final _Tok prev = out.last;
+      final bool nounBefore = prev.kind == _tokWord &&
+          prev.target.isNotEmpty &&
+          !prev.predicate &&
+          (prev.pos == 'n' || prev.pos == 'nl' || prev.pos == 'vs');
+      // 「考えさせてくれ」不是 てくる 链，保持原样（让我考虑）
+      if (kur == null || !nounBefore) {
+        out.add(t);
+        continue;
+      }
+      out.removeLast();
+      out.add(prev);
+      out.add(_Tok.word(kur.source, '起来', '', false, 'n'));
+      i++;
+    }
+    return out;
+  }
+
   static List<_Tok> _foldPassive(List<_Tok> toks) {
     if (toks.length < 2) return toks;
     const Set<String> passive = <String>{
@@ -17923,7 +17981,7 @@ SF	科幻	n
   String applyDictionaryFlowing(String text) {
     if (text.isEmpty || _index.isEmpty) return text;
     final List<int> runes = text.runes.toList(growable: false);
-    final List<_Tok> toks = _foldPassive(_tokenize(runes));
+    final List<_Tok> toks = _foldCausativeKuru(_foldPassive(_tokenize(runes)));
     final List<String> buf = <String>[];
     final List<_Tok> seg = <_Tok>[];
     String carry = '';
@@ -18945,9 +19003,41 @@ SF	科幻	n
             eaten.contains('てた') ||
             eaten.contains('でた'));
     if (stativeTeiru) preBody = '';
-    final String post = bentPast && _semPostOf(eaten).isEmpty
+    // v55：〜ていた 有两种读法。「読んでいた」是进行（正读着），
+    // 「店はもう閉まっていた」「明かりはもう消えていた」是完成并留下结果
+    // （已经关门了／已经灭了）。句中出现 もう／すでに／とっくに 这类完成
+    // 提示副词时按完成读，收掉「正」并补句末「了」，否则会得到
+    // 「正消失着」这种既非进行又丢了时态的句子。
+    bool doneTeiru = false;
+    // 受身（破壊されていた／包まれていた）已由 stativeTeiru 收成「包裹了」，
+    // 再叠一层完成体会让 preBody 归空，把 body 顶到「被」开头，触发后面的
+    // 抹被动标记分支，反而丢「被」（自家已经包裹了火焰）。故受身句不走这条。
+    if (!predTarget.contains('被') &&
+        !eaten.startsWith('れ') &&
+        !eaten.startsWith('ら') &&
+        !eaten.contains('られ') &&
+        !eaten.contains('され') &&
+        !eaten.contains('まれ') &&
+        (eaten.contains('ていた') ||
+            eaten.contains('でいた') ||
+            eaten.endsWith('てた') ||
+            eaten.endsWith('でた'))) {
+      for (final _Tok tk in toks) {
+        if (tk.source == 'もう' ||
+            tk.source == 'すでに' ||
+            tk.source == 'とっくに' ||
+            tk.source == '既に') {
+          doneTeiru = true;
+          break;
+        }
+      }
+    }
+    if (doneTeiru) preBody = '';
+    final String post = doneTeiru
         ? '了'
-        : (stativeTeiru ? '' : _semPostOf(eaten));
+        : (bentPast && _semPostOf(eaten).isEmpty
+            ? '了'
+            : (stativeTeiru ? '' : _semPostOf(eaten)));
     // 形容词/形容动词单独作谓语时补程度副词，否则「寒い。」只剩一个「冷」
     final String pre =
         (preBody.isEmpty &&
@@ -19162,7 +19252,34 @@ SF	科幻	n
     // 下面两条「可能形与受身同形」的剥离规则会把真实的被动态整个抹掉。
     final bool sahenPassive =
         eaten.startsWith('され') || eaten.startsWith('せら');
-    if (body.startsWith('被')) {
+    // v55：受身句的 に 有两种方向。任す／渡す／貸す 这类交付动词的 に 是
+    // 受领者（その仕事は私に任された → 被委派给我），不能并进「被…」后面
+    // 读成「被我委派」（施事反了）。其余动词的 に 仍是施事，走原路径。
+    // 谓语译文本身已含「给」（被交给）时不再补，否则会读成「被交给给我」。
+    // 进行体受身（任されている → 正被委派）的 body 以「正被」开头，
+    // 下面那块按 startsWith('被') 拦不到，所以这层判定放在块外。
+    final bool recipPassive =
+        _niRecipientVerbs.any((String v) => predSrc.startsWith(v));
+    bool recipDone = false;
+    if (recipPassive &&
+        datStay.isNotEmpty &&
+        body.contains('被')) {
+      recipDone = true;
+      datMove.clear();
+      // 谓语译文已含「给」（渡された → 被交给）时只把受领者挪到动词后，
+      // 不再补「给」，否则读成「被交给给我」。
+      if (datStay.isNotEmpty) {
+        final String toZh =
+            (predTarget.contains('给') ? '' : '给') + datStay.join();
+        datStay.clear();
+        if (post.isNotEmpty && body.endsWith(post)) {
+          body = body.substring(0, body.length - post.length) + toZh + post;
+        } else {
+          body = body + toZh;
+        }
+      }
+    }
+    if (body.startsWith('被') && !recipDone) {
       datStay.insertAll(0, datMove);
       datMove.clear();
     }
@@ -19173,7 +19290,7 @@ SF	科幻	n
     body = body.replaceAll('被在', '在');
     // v28：可能形＋否定的语序收口、义务形前置、受身拼接点残留统一收敛到
     // _finalPolish（见其注释），勿在此处再各写一份——历史上分散写才被重构覆盖。
-    if (body.startsWith('被') && dat.isNotEmpty) {
+    if (body.startsWith('被') && dat.isNotEmpty && !recipDone) {
       body = '被' + dat.join() + body.substring(1);
       dat.clear();
     } else if (body.startsWith('被') &&
@@ -19202,7 +19319,9 @@ SF	科幻	n
     final bool subjFirst =
         subjStr.isNotEmpty &&
         subjStr.length <= 6 &&
-        !subjStr.contains('的') &&
+        (!subjStr.contains('的') ||
+            (advFront.every((String a) => _timeAdvs.contains(a)) &&
+                !subjStr.endsWith('的'))) &&
         !subjStr.startsWith('也') &&
         !subjStr.startsWith('和') &&
         advFront.isNotEmpty;
@@ -21960,6 +22079,30 @@ SF	科幻	n
   );
 
   /// に 的给予/交付对象：父に渡した → 给父亲、友達に教えた → 给朋友
+  /// v55：受身句里 に 是受领者（不是施事）的交付类动词词干。
+  /// 只收「把东西／职责交到某人手上」这一族：任す・渡す｜貸す・預ける・届ける・
+  /// 与える・贈る・売る・返す。教える／伝える／見せる 的 に 多为施事
+  /// （先生に教えられた → 被老师教），混进来会把施事读成受领者，故不收。
+  static const List<String> _niRecipientVerbs = <String>[
+    '任さ',
+    '任せ',
+    '渡さ',
+    '渡し',
+    '貸さ',
+    '貸し',
+    '預け',
+    '預か',
+    '届け',
+    '与え',
+    '贈っ',
+    '贈ら',
+    '贈り',
+    '売っ',
+    '売ら',
+    '返さ',
+    '返し',
+  ];
+
   static const List<String> _niGiveVerbs = <String>[
     'あげ',
     'くれ',
