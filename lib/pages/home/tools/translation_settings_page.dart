@@ -8,7 +8,7 @@ import 'package:quick_write/core/utils/typography_extension.dart';
 
 /// 在线翻译设置页（工具页入口进入）
 ///
-/// 轻小说阅读页的日文翻译只有一条通道：MyMemory 免 key 公共接口。
+/// 轻小说阅读页的日文翻译走免费通道：火山翻译为主、MyMemory 备用，自动切换。
 /// 页面给出开关、运行状态、缓存清理与数据去向说明。
 class TranslationSettingsPage extends ConsumerStatefulWidget {
   const TranslationSettingsPage({super.key});
@@ -94,7 +94,7 @@ class _TranslationSettingsPageState
         Padding(
           padding: const EdgeInsets.only(left: 8),
           child: Text(
-            '轻小说 的日文正文交给 MyMemory 在线接口翻译，免 key，译文缓存在本地',
+            '轻小说 的日文正文走免 key 免费通道翻译，火山为主、MyMemory 备用，译文缓存在本地',
             style: context.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
@@ -169,7 +169,7 @@ class _TranslationSettingsPageState
               context,
               colorScheme,
               '通道',
-              'MyMemory（免 key）',
+              _service.channelName,
             ),
             _statRow(
               context,
@@ -198,7 +198,7 @@ class _TranslationSettingsPageState
             if (paused) ...<Widget>[
               const SizedBox(height: 8),
               Text(
-                '接口暂时不可用或额度已用完，当前只显示原文，稍后会自动恢复',
+                '当前通道不可用，已暂停 60 秒后自动重试',
                 style: context.bodySmall?.copyWith(
                   color: colorScheme.error,
                   height: 1.4,
@@ -282,10 +282,10 @@ class _TranslationSettingsPageState
             ),
             const SizedBox(height: 8),
             Text(
-              '· 免 key、免注册，直接用 MyMemory 公共接口\n'
-              '· 单次原文上限 500 字符，长段落会自动按句切分后合并\n'
+              '· 免 key、免注册，火山翻译与 MyMemory 两条免费通道自动切换\n'
+              '· 火山单次上限 3000 字符，长段落会自动按句切分后合并\n'
               '· 要译的日文会发送到第三方服务器，介意内容外发就把开关关掉\n'
-              '· 断网、额度用完或连续失败时正文显示日文原文，本地没有词表兜底\n'
+              '· 断网或两条通道都失败时正文显示日文原文，本地没有词表兜底\n'
               '· 译文按原文缓存在本机，读过的章节再读直接用缓存，不重复请求',
               style: context.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
