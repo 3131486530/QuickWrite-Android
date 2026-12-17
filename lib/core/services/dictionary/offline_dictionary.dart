@@ -231,7 +231,7 @@ class OfflineDictionaryEngine {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 48;
+  static const int seedVersion = 49;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -253,7 +253,7 @@ class OfflineDictionaryEngine {
   /// 右值写 ~ 表示这个词中文里不需要，译文里直接删掉。
   /// 用户可以在此基础上增删，也可以整体清空换成自己的词表。
   static const String seedText = '''# 离线词典 内置词表 v58
-# 离线词典 内置词表 v59
+# 离线词典 内置词表 v60
 とにかく	总之	adv
 どのくらい	多久	adv
 どのぐらい	多久	adv
@@ -17636,6 +17636,29 @@ SF	科幻	n
 掘ら	挖	v5
 掘り	挖	v5
 掘れ	挖	v5
+晩	夜晚	n
+溺	溺水	v1
+痛	疼	v5
+越	越过	v5
+増	增加	v5
+溜	积存	v5
+挟	夹	v5
+団	团	n
+傍	旁	n
+厄	厄	n
+徴税	征税	n
+猛毒	剧毒	n
+吉	吉	n
+眠れ	睡	v1
+毎晩	每晚	n
+ひと晩	一晚	n
+ふた晩	两晚	n
+痛がる	喊疼	v5
+晩じゅう	整晚	n
+痛め	伤	v1
+災厄	灾厄	n
+喚き	喊	v5
+喚く	喊	v5
 ''';
 
   /// 首次加载词典与开关状态
