@@ -231,7 +231,7 @@ class OfflineDictionaryEngine {
   /// 词表种子版本
   ///
   /// 2 起换成按 カクヨム 正文统计出的扩充词表，老版本首次启动时自动升级。
-  static const int seedVersion = 47;
+  static const int seedVersion = 48;
 
   /// 是否启用译文
   static const String _versionKey = 'dictionary.seedVersion';
@@ -253,6 +253,7 @@ class OfflineDictionaryEngine {
   /// 右值写 ~ 表示这个词中文里不需要，译文里直接删掉。
   /// 用户可以在此基础上增删，也可以整体清空换成自己的词表。
   static const String seedText = '''# 离线词典 内置词表 v58
+# 离线词典 内置词表 v59
 とにかく	总之	adv
 どのくらい	多久	adv
 どのぐらい	多久	adv
@@ -17621,7 +17622,20 @@ SF	科幻	n
 剥がれた	剥落	v1
 かっこむ	猛吃	v5
 かっこん	猛吃	v5
-
+熊	熊	n
+意	意	n
+西	西	n
+穴	穴	n
+芋	芋	n
+豚	猪	n
+据える	放置	v1
+埋める	埋	v1
+比べる	比较	v1
+敷く	铺	v5
+冴える	清醒	v1
+掘ら	挖	v5
+掘り	挖	v5
+掘れ	挖	v5
 ''';
 
   /// 首次加载词典与开关状态
