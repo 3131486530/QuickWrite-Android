@@ -8,7 +8,7 @@ import 'package:quick_write/core/services/translation/translation_service.dart';
 /// 组件里所有会出现日文的地方都走这里：作品标题、标语、简介、作者名、
 /// 题材、标签、章节名、连载状态与章节正文。
 ///
-/// 通道只有一条：MyMemory 免 key 在线接口，译文按原文缓存在本地。
+/// 通道只有一条：Agnes 在线大模型，译文按原文缓存在本地。
 /// 渲染期不能等网络，所以命中缓存才返回中文；没命中先返回日文原文，
 /// 把它排进后台队列，译完后通过 [kakuyomuTranslationRevision] 通知页面重建，
 /// 同一段文字下一次 build 就变成中文了。

@@ -5,10 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
 import 'package:quick_write/core/services/translation/translation_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:quick_write/pages/home/cloud_sync/widgets/setting_input_tile.dart';
 
 /// 在线翻译设置页（工具页入口进入）
 ///
-/// 轻小说阅读页的日文翻译走免费通道：火山翻译为主、MyMemory 备用，自动切换。
+/// 轻小说阅读页的日文翻译走 Agnes 在线大模型通道。
 /// 页面给出开关、运行状态、缓存清理与数据去向说明。
 class TranslationSettingsPage extends ConsumerStatefulWidget {
   const TranslationSettingsPage({super.key});
@@ -24,6 +25,9 @@ class _TranslationSettingsPageState
 
   /// 刚清过缓存时给一句提示，切换页面或重新进入就消失
   bool _cleared = false;
+  bool _saved = false;
+  final TextEditingController _keyController = TextEditingController();
+  final TextEditingController _modelController = TextEditingController();
   Timer? _ticker;
 
   @override
@@ -38,12 +42,18 @@ class _TranslationSettingsPageState
   @override
   void dispose() {
     _ticker?.cancel();
+    _keyController.dispose();
+    _modelController.dispose();
     super.dispose();
   }
 
   Future<void> _warmUp() async {
     await _service.warmUp();
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      _keyController.text = _service.apiKey;
+      _modelController.text = _service.modelName;
+    });
   }
 
   Future<void> _clearCache() async {
@@ -60,6 +70,8 @@ class _TranslationSettingsPageState
       children: <Widget>[
         _buildHeader(context, colorScheme),
         const SizedBox(height: 16),
+        _buildConfigCard(context, colorScheme),
+        const SizedBox(height: 12),
         _buildSwitchCard(context, colorScheme),
         const SizedBox(height: 12),
         _buildStatusCard(context, colorScheme),
@@ -94,7 +106,7 @@ class _TranslationSettingsPageState
         Padding(
           padding: const EdgeInsets.only(left: 8),
           child: Text(
-            '轻小说 的日文正文走免 key 免费通道翻译，火山为主、MyMemory 备用，译文缓存在本地',
+            '轻小说 的日文正文走 Agnes 在线大模型翻译，需先填一次访问串，译文缓存在本地',
             style: context.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
@@ -105,6 +117,78 @@ class _TranslationSettingsPageState
   }
 
   /// 翻译总开关
+  Future<void> _saveConfig() async {
+    await _service.saveConfig(
+      key: _keyController.text,
+      model: _modelController.text,
+      base: '',
+    );
+    if (!mounted) return;
+    setState(() => _saved = true);
+  }
+
+  Widget _buildConfigCard(BuildContext context, ColorScheme colorScheme) {
+    return Material(
+      color: colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+            child: Text(
+              '通道配置',
+              style: context.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          SettingInputTile(
+            icon: Icons.key_rounded,
+            title: '访问串',
+            subtitle: '在 Agnes 控制台创建后粘贴到这里，只存在本机',
+            controller: _keyController,
+            hintText: '粘贴访问串',
+            obscureText: true,
+          ),
+          SettingInputTile(
+            icon: Icons.memory_rounded,
+            title: '模型',
+            subtitle: '留空则用默认模型',
+            controller: _modelController,
+            hintText: 'agnes-3.0-flash',
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+            child: Row(
+              children: <Widget>[
+                FilledButton.icon(
+                  onPressed: _saveConfig,
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: const Text('保存'),
+                ),
+                const SizedBox(width: 12),
+                if (_saved)
+                  Text(
+                    '已保存',
+                    style: context.bodySmall?.copyWith(
+                      color: colorScheme.primary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSwitchCard(BuildContext context, ColorScheme colorScheme) {
     return Material(
       color: colorScheme.surface,
@@ -282,10 +366,10 @@ class _TranslationSettingsPageState
             ),
             const SizedBox(height: 8),
             Text(
-              '· 免 key、免注册，火山翻译与 MyMemory 两条免费通道自动切换\n'
-              '· 火山单次上限 3000 字符，长段落会自动按句切分后合并\n'
+              '· 在线大模型单通道（Agnes，OpenAI 兼容接口），要自己填一次访问串\n'
+              '· 免费额度每分钟约 10 次请求，所以按整块批量发送，撞上限自动退避重试\n'
               '· 要译的日文会发送到第三方服务器，介意内容外发就把开关关掉\n'
-              '· 断网或两条通道都失败时正文显示日文原文，本地没有词表兜底\n'
+              '· 断网、访问串失效或额度用尽时正文显示日文原文，本地没有词表兜底\n'
               '· 译文按原文缓存在本机，读过的章节再读直接用缓存，不重复请求',
               style: context.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,

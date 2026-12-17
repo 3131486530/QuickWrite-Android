@@ -54,7 +54,7 @@ class ToolsPage extends ConsumerWidget {
           context,
           icon: HomePageEnum.translation.icon,
           title: HomePageEnum.translation.title,
-          subtitle: 'MyMemory 免 key 在线翻译，译文缓存在本地',
+          subtitle: 'Agnes 在线大模型翻译，译文缓存在本地',
           onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.translation),
         ),
         const SizedBox(height: _itemSpacing),

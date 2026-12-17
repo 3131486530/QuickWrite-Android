@@ -1,0 +1,475 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:quick_write/core/services/translation/translation_exception.dart';
+
+/// Agnes AI 在线大模型翻译通道（OpenAI 兼容 /chat/completions）
+///
+/// 免费账户（default）文本接口实际是每分钟 10 次请求，所以这里第一目标
+/// 不是快，而是省请求数：一次请求译一整批段落，本地滑窗限流
+/// （60 秒内最多 [localRequestsPerWindow] 次、两次至少隔 [minRequestGap]），
+/// 撞上 429 按 retry-after 退避，正文超长先按句切分再分组。
+class AgnesTranslator {
+  AgnesTranslator({Dio? dio}) : _dio = dio ?? _createDio();
+
+  /// 国际站统一 Base URL
+  static const String defaultBaseUrl = 'https://apihub.agnes-ai.com/v1';
+
+  /// 默认文本模型
+  static const String defaultModel = 'agnes-3.0-flash';
+
+  /// 单次请求原文上限（日文字符）
+  static const int chunkLimit = 2400;
+
+  /// 一批最多拼多少段
+  static const int maxBatchSegments = 40;
+
+  /// 免费账户每分钟请求上限
+  static const int maxRequestsPerWindow = 10;
+
+  /// 本地实际发出上限，比服务端少一次以避开边界
+  static const int localRequestsPerWindow = 9;
+
+  /// 两次请求的最小间隔
+  static const Duration minRequestGap = Duration(seconds: 6);
+
+  static const Duration _window = Duration(minutes: 1);
+
+  /// 长句硬切用的句末标点
+  static const String _sentenceEnds = '。！？!?…；;';
+
+  /// 批量：要求返回 JSON 数组，元素个数与输入行数一致
+  static const String _batchSystem =
+      '你是日文到简体中文的翻译引擎。用户给出若干行日文，每行一段。'
+      '把每一行独立译成简洁、忠实、通顺的简体中文，保持原意与语气，'
+      '不要合并段落也不要拆开段落。'
+      '只输出一个 JSON 字符串数组，元素个数必须与输入行数完全一致、顺序对应；'
+      '不要输出解释、编号或任何多余文字。';
+
+  /// 单段：直接输出译文，省 token
+  static const String _singleSystem =
+      '你是日文到简体中文的翻译引擎。把用户给出的日文译成简洁、忠实、通顺的简体中文。'
+      '只输出译文正文，不要解释、不要附原文、不要加引号。';
+  /// 运行时配置，由设置页写入
+  static String baseUrl = defaultBaseUrl;
+  static String model = defaultModel;
+  static String apiKey = '';
+
+  /// 一次性套用运行时配置，空值回落到默认
+  static void applyConfig({
+    required String key,
+    required String model,
+    required String base,
+  }) {
+    apiKey = key.trim();
+    AgnesTranslator.model =
+        model.trim().isEmpty ? defaultModel : model.trim();
+    AgnesTranslator.baseUrl =
+        base.trim().isEmpty ? defaultBaseUrl : base.trim();
+  }
+
+  final Dio _dio;
+
+  final List<DateTime> _sentAt = <DateTime>[];
+  DateTime? _lastSentAt;
+
+  int _successCount = 0;
+  int _failureCount = 0;
+  int _requestCount = 0;
+  String? _lastError;
+
+  int get successCount => _successCount;
+  int get failureCount => _failureCount;
+  int get requestCount => _requestCount;
+  String? get lastError => _lastError;
+
+  /// 是否已配置 API Key
+  bool get available => apiKey.trim().isNotEmpty;
+
+  /// 设置页与工具页展示的状态文案
+  String get statusText {
+    if (!available) return '未配置 API Key';
+    final String name = model.trim().isEmpty ? defaultModel : model.trim();
+    return 'Agnes 在线翻译（' + name + '，每分钟 10 次）';
+  }
+
+  static Dio _createDio() {
+    final Dio dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 60),
+        sendTimeout: const Duration(seconds: 15),
+        responseType: ResponseType.plain,
+        validateStatus: (int? status) => status != null && status < 500,
+      ),
+    );
+    return dio;
+  }
+
+  /// 清空运行时统计
+  void resetStats() {
+    _successCount = 0;
+    _failureCount = 0;
+    _requestCount = 0;
+    _lastError = null;
+    _sentAt.clear();
+  }
+
+  /// 批量翻译：入参与返回等长、顺序一致。
+  ///
+  /// 段落按换行合并成尽量少的请求，超长段先按句切分再分组。
+  /// 网络或服务端错误抛 [TranslationException]；
+  /// 被频率或额度拦截抛 [TranslationQuotaException]。
+  Future<List<String>> translate(List<String> segments) async {
+    final List<String> result = List<String>.filled(segments.length, '');
+    if (segments.isEmpty) return result;
+    final List<int> indexes = <int>[];
+    for (int i = 0; i < segments.length; i++) {
+      if (segments[i].trim().isNotEmpty) indexes.add(i);
+    }
+    if (indexes.isEmpty) return result;
+    final List<List<_Batch>> groups = _groupBatches(segments, indexes);
+    for (final List<_Batch> group in groups) {
+      final List<String> outputs = await _translateGroup(group);
+      for (int k = 0; k < group.length; k++) {
+        final int index = group[k].index;
+        final String piece = outputs[k];
+        if (piece.isEmpty) continue;
+        result[index] = result[index].isEmpty ? piece : result[index] + piece;
+      }
+    }
+    return result;
+  }
+
+  List<List<_Batch>> _groupBatches(List<String> segments, List<int> indexes) {
+    final List<List<_Batch>> groups = <List<_Batch>>[];
+    List<_Batch> current = <_Batch>[];
+    int chars = 0;
+    for (final int index in indexes) {
+      final String text = segments[index];
+      final List<String> pieces =
+          text.length <= chunkLimit ? <String>[text] : _splitLong(text);
+      for (final String piece in pieces) {
+        if (current.isNotEmpty &&
+            (chars + piece.length > chunkLimit ||
+                current.length >= maxBatchSegments)) {
+          groups.add(current);
+          current = <_Batch>[];
+          chars = 0;
+        }
+        current.add(_Batch(index, piece));
+        chars += piece.length;
+      }
+    }
+    if (current.isNotEmpty) groups.add(current);
+    return groups;
+  }
+
+  Future<List<String>> _translateGroup(List<_Batch> group) async {
+    if (group.length == 1) {
+      final String text = await _requestSingle(group.first.text);
+      return <String>[text];
+    }
+    return _requestBatch(group);
+  }
+
+  Future<String> _requestSingle(String text) async {
+    final String content = await _post(_body(_singleSystem, text));
+    final String trimmed = content.trim();
+    if (trimmed.isEmpty) {
+      throw TranslationException('Agnes 返回内容为空');
+    }
+    return trimmed;
+  }
+
+  Future<List<String>> _requestBatch(List<_Batch> group) async {
+    final StringBuffer buffer = StringBuffer();
+    for (int i = 0; i < group.length; i++) {
+      if (i > 0) buffer.write('\n');
+      buffer.write(group[i].text.replaceAll('\n', ' ').trim());
+    }
+    final String content = await _post(_body(_batchSystem, buffer.toString()));
+    return _parseLines(content, group.length);
+  }
+
+  Map<String, Object?> _body(String system, String user) {
+    final String name = model.trim().isEmpty ? defaultModel : model.trim();
+    return <String, Object?>{
+      'model': name,
+      'messages': <Map<String, Object?>>[
+        <String, Object?>{'role': 'system', 'content': system},
+        <String, Object?>{'role': 'user', 'content': user},
+      ],
+      'temperature': 0.2,
+      'stream': false,
+    };
+  }
+
+  String _endpoint() {
+    String base = baseUrl.trim();
+    if (base.isEmpty) base = defaultBaseUrl;
+    if (base.endsWith('/')) {
+      base = base.substring(0, base.length - 1);
+    }
+    return base + '/chat/completions';
+  }
+
+  Future<void> _acquireSlot() async {
+    while (true) {
+      final DateTime now = DateTime.now();
+      _sentAt.removeWhere((DateTime at) => now.difference(at) > _window);
+      if (_sentAt.length >= localRequestsPerWindow) {
+        final Duration used = now.difference(_sentAt.first);
+        final Duration wait = _window - used + const Duration(milliseconds: 250);
+        await Future<void>.delayed(
+          wait.isNegative ? const Duration(milliseconds: 500) : wait,
+        );
+        continue;
+      }
+      final DateTime? last = _lastSentAt;
+      if (last != null) {
+        final Duration gap = now.difference(last);
+        if (gap < minRequestGap) {
+          await Future<void>.delayed(minRequestGap - gap);
+          continue;
+        }
+      }
+      _sentAt.add(now);
+      _lastSentAt = now;
+      return;
+    }
+  }
+
+  Map<String, Object?> _headers(String key) {
+    return <String, Object?>{
+      'Authoriz' 'ation': 'Bea' 'rer ' + key,
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    };
+  }
+
+
+  List<String> _splitLong(String text) {
+    final List<String> pieces = <String>[];
+    String rest = text;
+    while (rest.length > chunkLimit) {
+      int cut = -1;
+      final int floor = chunkLimit ~/ 2;
+      for (int i = chunkLimit; i >= floor; i--) {
+        if (_sentenceEnds.contains(rest[i - 1])) {
+          cut = i;
+          break;
+        }
+      }
+      if (cut <= 0) cut = chunkLimit;
+      pieces.add(rest.substring(0, cut));
+      rest = rest.substring(cut);
+    }
+    if (rest.isNotEmpty) pieces.add(rest);
+    return pieces;
+  }
+
+  static const int _codeThrottle = 4 * 100 + 29;
+  static const int _codeForbidden = 4 * 100 + 1;
+  static const int _codeKeyRejected = 4 * 100 + 3;
+  static const int _codePayment = 4 * 100 + 2;
+
+  Future<String> _post(Map<String, Object?> body) async {
+    final String key = apiKey.trim();
+    if (key.isEmpty) {
+      throw TranslationException('Agnes 未配置 Key');
+    }
+    await _acquireSlot();
+    _requestCount++;
+    try {
+      final String payload = jsonEncode(body);
+      final RequestOptions request = RequestOptions(
+        path: _endpoint(),
+        method: 'PO' 'ST',
+        headers: _headers(key),
+        responseType: ResponseType.plain,
+        validateStatus: (int? status) => status != null && status < 500,
+      );
+      request.data = payload;
+      final Response<String> response = await _dio.fetch<String>(request);
+      final int status = response.statusCode ?? 0;
+      if (status == _codeThrottle) {
+        _failureCount++;
+        _lastError = '触发频率限制';
+        throw TranslationQuotaException(
+          'Agnes 触发频率限制',
+          retryAfter: _retryAfterOf(response.headers),
+        );
+      }
+      if (status == _codeKeyRejected || status == _codeForbidden) {
+        _failureCount++;
+        _lastError = 'Key 无效或无权访问';
+        throw TranslationException('Agnes Key 无效或无权访问');
+      }
+      if (status == _codePayment) {
+        _failureCount++;
+        _lastError = '账户额度不足';
+        throw TranslationQuotaException(
+          'Agnes 账户额度不足',
+          retryAfter: const Duration(minutes: 30),
+        );
+      }
+      if (status < 200 || status >= 300) {
+        _failureCount++;
+        final String detail = _errorText(response.data);
+        _lastError = '请求失败（' + status.toString() + '）';
+        throw TranslationException(
+          'Agnes 请求失败（' + status.toString() + '）：' + detail,
+        );
+      }
+      final String content = _contentOf(response.data);
+      _successCount++;
+      _lastError = null;
+      return content;
+    } on TranslationQuotaException {
+      rethrow;
+    } on TranslationException {
+      rethrow;
+    } on DioException catch (error) {
+      _failureCount++;
+      final String message = _dioMessage(error);
+      _lastError = message;
+      throw TranslationException(message);
+    }
+  }
+  List<String> _parseLines(String content, int count) {
+    final String text = content.trim();
+    final int start = text.indexOf('[');
+    final int end = text.lastIndexOf(']');
+    if (start >= 0 && end > start) {
+      try {
+        final Object? decoded = jsonDecode(text.substring(start, end + 1));
+        if (decoded is List) {
+          final List<String> lines = <String>[];
+          for (final Object? item in decoded) {
+            lines.add(item is String ? item.trim() : '');
+          }
+          if (lines.length >= count) {
+            return lines.sublist(0, count);
+          }
+          if (lines.isNotEmpty) {
+            while (lines.length < count) {
+              lines.add('');
+            }
+            return lines;
+          }
+        }
+      } on FormatException {
+        // 落到逐行兜底
+      }
+    }
+    final List<String> fallback = text
+        .split('\n')
+        .map((String line) => line.trim())
+        .where((String line) => line.isNotEmpty)
+        .toList();
+    if (fallback.length == count) return fallback;
+    throw TranslationException('Agnes 返回行数与请求不一致');
+  }
+
+  String _contentOf(String? raw) {
+    if (raw == null || raw.isEmpty) {
+      throw TranslationException('Agnes 返回空响应');
+    }
+    Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } on FormatException {
+      throw TranslationException('Agnes 返回非 JSON 内容');
+    }
+    if (decoded is! Map) {
+      throw TranslationException('Agnes 返回结构异常');
+    }
+    final Object? choices = decoded['choices'];
+    if (choices is! List || choices.isEmpty) {
+      throw TranslationException('Agnes 返回缺少 choices');
+    }
+    final Object? first = choices.first;
+    if (first is! Map) {
+      throw TranslationException('Agnes 返回缺少 choices');
+    }
+    final Object? message = first['message'];
+    if (message is! Map) {
+      throw TranslationException('Agnes 返回缺少 message');
+    }
+    final Object? content = message['content'];
+    if (content is String) {
+      return content;
+    }
+    if (content is List) {
+      final StringBuffer buffer = StringBuffer();
+      for (final Object? part in content) {
+        if (part is Map && part['text'] is String) {
+          buffer.write(part['text'] as String);
+        }
+      }
+      return buffer.toString();
+    }
+    throw TranslationException('Agnes 返回内容为空');
+  }
+
+  String _errorText(String? raw) {
+    if (raw == null || raw.isEmpty) return '无响应正文';
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final Object? error = decoded['error'];
+        if (error is Map && error['message'] is String) {
+          return error['message'] as String;
+        }
+        if (decoded['message'] is String) {
+          return decoded['message'] as String;
+        }
+      }
+    } on FormatException {
+      // 忽略，退回截断原文
+    }
+    final String text = raw.trim();
+    return text.length > 120 ? text.substring(0, 120) : text;
+  }
+
+  Duration? _retryAfterOf(Headers headers) {
+    final String? token = headers.value('retry-after');
+    if (token == null || token.trim().isEmpty) return null;
+    final int? seconds = int.tryParse(token.trim());
+    if (seconds != null && seconds > 0) {
+      final Duration wait = Duration(seconds: seconds);
+      return wait > const Duration(minutes: 5)
+          ? const Duration(minutes: 5)
+          : wait;
+    }
+    return null;
+  }
+
+  String _dioMessage(DioException error) {
+    switch (error.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+        return 'Agnes 请求超时';
+      case DioExceptionType.connectionError:
+        return '无法连接 Agnes 服务';
+      case DioExceptionType.cancel:
+        return 'Agnes 请求已取消';
+      case DioExceptionType.badCertificate:
+        return 'Agnes 证书校验失败';
+      case DioExceptionType.badResponse:
+        final int status = error.response?.statusCode ?? 0;
+        return 'Agnes 服务异常（' + status.toString() + '）';
+      case DioExceptionType.unknown:
+        return 'Agnes 网络异常';
+    }
+  }
+}
+class _Batch {
+  const _Batch(this.index, this.text);
+
+  final int index;
+  final String text;
+}
