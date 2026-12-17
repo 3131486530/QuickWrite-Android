@@ -53,6 +53,19 @@ class AgnesTranslator {
       '只输出一个 JSON 字符串数组，元素个数必须与输入行数完全一致、顺序对应；'
       '不要输出解释、编号或任何多余文字。';
 
+  /// 形状不符时的补救提示：把条数说死，并允许输入带序号
+  static String _numberedSystem(int count) {
+    return '你是日文到简体中文的翻译引擎。用户给出 $count 条日文，'
+        '每条前面带形如“1. ”的序号。序号只用于定位，不要译进正文。'
+        '逐条独立译成简洁、忠实、通顺的简体中文，不要合并条目，不要漏条。'
+        '只输出一个 JSON 字符串数组，数组长度必须正好是 $count，'
+        '第 k 个元素是第 k 条日文的译文，顺序严格对应；'
+        '不要输出解释、序号或任何多余文字。';
+  }
+
+  /// 批量形状不符最多拆几层，超过就直接逐段单发
+  static const int maxDegradeDepth = 2;
+
   /// 单段：直接输出译文，省 token
   static const String _singleSystem =
       '你是日文到简体中文的翻译引擎。把用户给出的日文译成简洁、忠实、通顺的简体中文。'
@@ -179,12 +192,37 @@ class AgnesTranslator {
     return groups;
   }
 
-  Future<List<String>> _translateGroup(List<_Batch> group) async {
+  /// 一组段落翻成中文，返回顺序与 [group] 一致。
+  ///
+  /// 批量返回行数对不上时按层级降级：换成带编号的提示重发一次、拆成两半、
+  /// 最后退到逐段单发。绝不因为一次形状不符就让整组段落作废。
+  Future<List<String>> _translateGroup(
+    List<_Batch> group, {
+    int depth = 0,
+  }) async {
     if (group.length == 1) {
       final String text = await _requestSingle(group.first.text);
       return <String>[text];
     }
-    return _requestBatch(group);
+    try {
+      return await _requestBatch(group, numbered: depth > 0);
+    } on TranslationQuotaException {
+      rethrow;
+    } on TranslationShapeException {
+      if (depth >= maxDegradeDepth || group.length <= 2) {
+        final List<String> outputs = <String>[];
+        for (final _Batch batch in group) {
+          outputs.add(await _requestSingle(batch.text));
+        }
+        return outputs;
+      }
+      final int half = group.length ~/ 2;
+      final List<String> head =
+          await _translateGroup(group.sublist(0, half), depth: depth + 1);
+      final List<String> tail =
+          await _translateGroup(group.sublist(half), depth: depth + 1);
+      return <String>[...head, ...tail];
+    }
   }
 
   /// 连通性自检：发一条最小请求，返回服务端回显的译文
@@ -207,13 +245,22 @@ class AgnesTranslator {
     return trimmed;
   }
 
-  Future<List<String>> _requestBatch(List<_Batch> group) async {
+  Future<List<String>> _requestBatch(
+    List<_Batch> group, {
+    bool numbered = false,
+  }) async {
     final StringBuffer buffer = StringBuffer();
     for (int i = 0; i < group.length; i++) {
       if (i > 0) buffer.write('\n');
-      buffer.write(group[i].text.replaceAll('\n', ' ').trim());
+      final String text = group[i].text.replaceAll('\n', ' ').trim();
+      if (numbered) {
+        buffer.write('${i + 1}. $text');
+      } else {
+        buffer.write(text);
+      }
     }
-    final String content = await _post(_body(_batchSystem, buffer.toString()));
+    final String system = numbered ? _numberedSystem(group.length) : _batchSystem;
+    final String content = await _post(_body(system, buffer.toString()));
     return _parseLines(content, group.length);
   }
 
@@ -376,12 +423,9 @@ class AgnesTranslator {
           if (lines.length >= count) {
             return lines.sublist(0, count);
           }
-          if (lines.isNotEmpty) {
-            while (lines.length < count) {
-              lines.add('');
-            }
-            return lines;
-          }
+          throw TranslationShapeException(
+            'Agnes 返回 ${lines.length} 行，请求 $count 行',
+          );
         }
       } on FormatException {
         // 落到逐行兜底
@@ -393,7 +437,9 @@ class AgnesTranslator {
         .where((String line) => line.isNotEmpty)
         .toList();
     if (fallback.length == count) return fallback;
-    throw TranslationException('Agnes 返回行数与请求不一致');
+    throw TranslationShapeException(
+      'Agnes 返回 ${fallback.length} 行，请求 $count 行',
+    );
   }
 
   String _contentOf(String? raw) {

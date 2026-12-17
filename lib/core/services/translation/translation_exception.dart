@@ -19,3 +19,11 @@ class TranslationQuotaException extends TranslationException {
   /// 服务端建议的等待时长（retry-after 头）
   final Duration? retryAfter;
 }
+
+/// 批量请求的返回行数和请求行数对不上
+///
+/// 单独成类是为了让上层只在形状不符时做拆批降级；
+/// 网络错误和额度拦截不触发这种降级，避免请求数被无谓放大。
+class TranslationShapeException extends TranslationException {
+  const TranslationShapeException(super.message);
+}

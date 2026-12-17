@@ -331,7 +331,36 @@ class _TranslationSettingsPageState
               context,
               colorScheme,
               '通道',
-              _service.channelName,
+              'Agnes 在线翻译',
+            ),
+            _statRow(
+              context,
+              colorScheme,
+              '模型',
+              _service.modelName.trim().isEmpty
+                  ? AgnesTranslator.defaultModel
+                  : _service.modelName,
+            ),
+            _statRow(
+              context,
+              colorScheme,
+              '接口地址',
+              _service.baseUrl.isEmpty
+                  ? AgnesTranslator.defaultBaseUrl
+                  : _service.baseUrl,
+            ),
+            _statRow(
+              context,
+              colorScheme,
+              '本地限速',
+              '每分钟 ${AgnesTranslator.localRequestsPerWindow} 次，'
+                  '间隔 ${AgnesTranslator.minRequestGap.inSeconds} 秒',
+            ),
+            _statRow(
+              context,
+              colorScheme,
+              '运行状态',
+              _service.statusSummary,
             ),
             _statRow(
               context,
@@ -360,18 +389,16 @@ class _TranslationSettingsPageState
             _statRow(
               context,
               colorScheme,
-              '通道状态',
+              '最近错误',
               !_service.available
                   ? '未填访问串'
-                  : (_service.lastError ?? '就绪'),
+                  : (_service.lastError ?? '无'),
             ),
             if (paused) ...<Widget>[
               const SizedBox(height: 8),
               Text(
-                _service.lastError == null
-                    ? '当前通道不可用，已暂停，稍后自动重试'
-                    : '当前通道不可用，已暂停，稍后自动重试：'
-                        '${_service.lastError}',
+                '通道临时不可用，${_service.pausedSeconds} 秒后自动重试'
+                '${_service.lastError == null ? '' : '：${_service.lastError}'}',
                 style: context.bodySmall?.copyWith(
                   color: colorScheme.error,
                   height: 1.4,
@@ -416,18 +443,26 @@ class _TranslationSettingsPageState
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Expanded(
-            child: Text(
-              label,
-              style: context.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+          Text(
+            label,
+            style: context.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
-          Text(
-            value,
-            style: context.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+          const SizedBox(width: 12),
+          // 值可能很长（接口地址、模型名、错误原因），
+          // 用 Flexible 让它换行，别被右侧裁掉。
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: context.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+              ),
+            ),
           ),
         ],
       ),
@@ -457,6 +492,8 @@ class _TranslationSettingsPageState
             Text(
               '· 在线大模型单通道（OpenAI 兼容接口，默认接 Agnes），接口地址、访问串与模型名都可自行填写\n'
               '· 免费额度每分钟约 10 次请求，所以按整块批量发送，撞上限自动退避重试\n'
+              '· 模型返回条数和请求条数对不上时，会自动换成带编号的提示重发，'
+              '再不行就拆小批、逐段发，不会整章卡住\n'
               '· 要译的日文会发送到第三方服务器，介意内容外发就把开关关掉\n'
               '· 断网、访问串失效或额度用尽时正文显示日文原文，本地没有词表兜底\n'
               '· 译文按原文缓存在本机，读过的章节再读直接用缓存，不重复请求',

@@ -70,6 +70,28 @@ class TranslationService {
     return DateTime.now().isBefore(until);
   }
 
+  /// 距离解除暂停还有多少秒，0 表示没在暂停
+  int get pausedSeconds {
+    final DateTime? until = _pausedUntil;
+    if (until == null) return 0;
+    final int ms = until.difference(DateTime.now()).inMilliseconds;
+    return ms > 0 ? (ms / 1000).ceil() : 0;
+  }
+
+  /// 一句话运行状态，给设置页直接展示
+  ///
+  /// 按“关闭 → 未配置 → 暂停中 → 正在翻 → 排队 → 空闲”的优先级降级，
+  /// 每种状态都能看出下一步会自己发生什么，不用猜为什么不动。
+  String get statusSummary {
+    if (!_enabled) return '已关闭，正文显示日文原文';
+    if (!available) return '未填访问串，正文显示日文原文';
+    final int wait = pausedSeconds;
+    if (wait > 0) return '暂停 $wait 秒后自动重试';
+    if (_running) return '正在翻译，队列还剩 ${_pending.length} 段';
+    if (_pending.isNotEmpty) return '排队 ${_pending.length} 段，等待发送';
+    return '空闲，可正常翻译';
+  }
+
   Future<void> warmUp() async {
     if (_ready) return;
     _ready = true;
@@ -284,7 +306,18 @@ class TranslationService {
     for (int i = 0; i < keys.length; i++) {
       final String key = keys[i];
       final String value = i < outputs.length ? outputs[i] : '';
-      if (value.isEmpty) continue;
+      if (value.isEmpty) {
+        // 返回里缺这一段：算一次尝试，到顶就丢弃。
+        // 不计数会让同一批在队列里反复重发，界面一直卡在“待译”。
+        final int used = (_attempts[key] ?? 0) + 1;
+        if (used >= _maxAttemptsPerSegment) {
+          _pending.remove(key);
+          _attempts.remove(key);
+        } else {
+          _attempts[key] = used;
+        }
+        continue;
+      }
       _pending.remove(key);
       _attempts.remove(key);
       _cache.put(key, value);
