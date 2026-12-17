@@ -19,6 +19,9 @@ class AgnesTranslator {
   /// 旧版默认基址（国际站），读到它按未设置处理，自动迁到当前默认
   static const String legacyBaseUrl = 'https://apihub.agnes-ai.com/v1';
 
+  /// 提示词版本：提示词改动后递增，旧译文缓存随之失效
+  static const String promptRevision = 'p1';
+
   /// 默认文本模型
   static const String defaultModel = 'agnes-3.0-flash';
 

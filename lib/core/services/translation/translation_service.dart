@@ -25,6 +25,8 @@ class TranslationService {
   static const int _maxBatchSegments = 20;
   static const int _maxAttemptsPerSegment = 3;
   static const int _maxConsecutiveFailures = 3;
+  /// 入队后等一小会儿再开跑，让整页段落先攒齐再发
+  static const Duration _drainDelay = Duration(milliseconds: 180);
   static const Duration _retryDelay = Duration(seconds: 3);
   static const Duration _failureCooldown = Duration(seconds: 60);
 
@@ -40,6 +42,10 @@ class TranslationService {
   bool _running = false;
   DateTime? _pausedUntil;
   Timer? _timer;
+  Timer? _drainTimer;
+
+  String? _fpRaw;
+  String? _fpCache;
 
   int _requestCount = 0;
   int _failureCount = 0;
@@ -86,6 +92,9 @@ class TranslationService {
     await _store.writeModel(model);
     await _store.writeBase(base);
     AgnesTranslator.applyConfig(key: key, model: model, base: base);
+    _cancelDrain();
+    _pending.clear();
+    _attempts.clear();
     _consecutiveFailures = 0;
     _lastError = null;
     _pausedUntil = null;
@@ -135,6 +144,7 @@ class TranslationService {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_enabledKey, value);
     if (!value) {
+      _cancelDrain();
       _pending.clear();
       _attempts.clear();
       revision.value++;
@@ -150,7 +160,7 @@ class TranslationService {
     final String source = text.trim();
     if (source.isEmpty) return text;
     if (!_enabled) return text;
-    final String key = _hashOf(source);
+    final String key = _keyOf(source);
     final String? cached = _cache.get(key);
     if (cached != null) return cached;
     _enqueue(key, source);
@@ -164,8 +174,25 @@ class TranslationService {
     revision.value++;
   }
 
-  static String _hashOf(String text) {
-    return sha256.convert(utf8.encode(text)).toString();
+  /// 缓存键 = 配置指纹 + 原文摘要
+  ///
+  /// 指纹含接口地址、模型与提示词版本，换配置后旧译文不再命中，
+  /// 避免继续用别的模型产出的译文。
+  String _keyOf(String text) {
+    return '$_fingerprint:${sha256.convert(utf8.encode(text))}';
+  }
+
+  /// 当前配置指纹，取前 12 位十六进制
+  String get _fingerprint {
+    final String raw = '${AgnesTranslator.baseUrl}|'
+        '${AgnesTranslator.model}|${AgnesTranslator.promptRevision}';
+    final String? cached = _fpCache;
+    if (cached != null && _fpRaw == raw) return cached;
+    _fpRaw = raw;
+    final String value =
+        sha256.convert(utf8.encode(raw)).toString().substring(0, 12);
+    _fpCache = value;
+    return value;
   }
 
   void _enqueue(String key, String source) {
@@ -175,7 +202,24 @@ class TranslationService {
       _scheduleResume();
       return;
     }
-    unawaited(_drain());
+    _scheduleDrain();
+  }
+
+  /// 攒一小会儿再开跑
+  ///
+  /// 同步渲染会一次塞进整页段落，立刻 drain 只能取到第一段，
+  /// 等于把一次请求额度浪费在单段上。
+  void _scheduleDrain() {
+    if (_drainTimer != null || _running) return;
+    _drainTimer = Timer(_drainDelay, () {
+      _drainTimer = null;
+      unawaited(_drain());
+    });
+  }
+
+  void _cancelDrain() {
+    _drainTimer?.cancel();
+    _drainTimer = null;
   }
 
   Future<void> _drain() async {
