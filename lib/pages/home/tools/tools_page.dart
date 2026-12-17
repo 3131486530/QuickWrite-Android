@@ -52,10 +52,10 @@ class ToolsPage extends ConsumerWidget {
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
           context,
-          icon: HomePageEnum.dictionary.icon,
-          title: HomePageEnum.dictionary.title,
-          subtitle: '兜底通道：库里没有的句子按本地词表逐词替换',
-          onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.dictionary),
+          icon: HomePageEnum.translation.icon,
+          title: HomePageEnum.translation.title,
+          subtitle: 'MyMemory 免 key 在线翻译，译文缓存在本地',
+          onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.translation),
         ),
         const SizedBox(height: _itemSpacing),
         _buildToolTile(

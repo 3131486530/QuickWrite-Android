@@ -66,10 +66,17 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
       _searchController.text = pinned;
     }
     _restoreSearchState();
-    // 词表是异步读出来的，加载完再刷一次，避免首屏还是站点原文
-    warmUpKakuyomuDictionary().then((_) {
+    // 译文缓存是异步读出来的，加载完再刷一次，已译过的句子首屏就是中文
+    warmUpKakuyomuTranslation().then((_) {
       if (mounted) setState(() {});
     });
+    // 后台译完一批就重建一次，标题与正文逐段从日文换成中文
+    kakuyomuTranslationRevision.addListener(_handleTranslationUpdated);
+  }
+
+  /// 后台翻译有进展时刷新界面
+  void _handleTranslationUpdated() {
+    if (mounted) setState(() {});
   }
 
   /// 恢复上次的关键词与筛选条件，然后拉第一页并同步已读作品
@@ -137,6 +144,8 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
     _searchController.dispose();
+    kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
+    flushKakuyomuTranslation();
     super.dispose();
   }
 

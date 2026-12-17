@@ -1,9 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' as flutter_l10n;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/constants/constants.dart';
-import 'package:quick_write/core/providers/riverpod/offline_dictionary_controller.dart';
 import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
 import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
@@ -70,10 +71,8 @@ class _MyWriterAppState extends ConsumerState<MyWriterApp> {
     bindSensitiveWordInitializer(
       () => ref.read(sensitiveWordProvider.notifier).initialize(),
     );
-    // 日文翻译是顶层函数，把持有离线词典的控制器注入进去
-    bindOfflineDictionaryController(
-      ref.read(offlineDictionaryProvider.notifier),
-    );
+    // 日文翻译是顶层函数，翻译服务是单例，先把本地译文缓存读出来
+    unawaited(warmUpKakuyomuTranslation());
   }
 
   @override

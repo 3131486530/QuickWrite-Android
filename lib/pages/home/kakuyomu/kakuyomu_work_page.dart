@@ -42,10 +42,24 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   void initState() {
     super.initState();
     _load();
-    // 词表加载完再刷一次，标题与简介才能显示为中文
-    warmUpKakuyomuDictionary().then((_) {
+    // 缓存读完再刷一次，已译过的标题与简介首屏就能显示为中文
+    warmUpKakuyomuTranslation().then((_) {
       if (mounted) setState(() {});
     });
+    // 后台译完一批就重建一次，正文与简介逐段换成中文
+    kakuyomuTranslationRevision.addListener(_handleTranslationUpdated);
+  }
+
+  @override
+  void dispose() {
+    kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
+    flushKakuyomuTranslation();
+    super.dispose();
+  }
+
+  /// 后台翻译有进展时刷新界面
+  void _handleTranslationUpdated() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -95,9 +109,9 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
           title: kakuTranslate(episode.title),
           loadContent: () async {
             await _saveProgress(detail.id, episode, episodeIndex);
-            // 先加载检索库与词表：正文段落优先用库里已译好的句子，
-            // 没有命中的段落再交给离线词典逐词替换
-            await warmUpKakuyomuDictionary();
+            // 先把本地译文缓存读出来：命中缓存的段落直接是中文，
+            // 没命中的先显示原文，再交给后台按段翻译
+            await warmUpKakuyomuTranslation();
             final String text = await KakuyomuApi.instance.fetchEpisodeText(
               workId: detail.id,
               episodeId: episode.id,
@@ -117,8 +131,8 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
 
   /// 正文逐段翻译
   ///
-  /// 每段先查本地检索库，命中就用库里已经译好的中文；
-  /// 没命中的段落再交给离线词典逐词替换，保证不会有日文残留。
+  /// 每段先查本地译文缓存，命中就直接是中文；
+  /// 没命中的先返回日文原文并排进后台队列，译完由监听重建换成中文。
   String _translateBody(String text) {
     final List<String> lines = text.split(RegExp(r'\n+'));
     final List<String> translated = <String>[];

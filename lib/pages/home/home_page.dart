@@ -12,7 +12,7 @@ import 'package:quick_write/pages/home/kakuyomu/kakuyomu_page.dart';
 import 'package:quick_write/pages/home/recycle_bin/recycle_bin_page.dart';
 import 'package:quick_write/pages/home/settings/settings_page.dart';
 import 'package:quick_write/pages/home/statistics/stats_page.dart';
-import 'package:quick_write/pages/home/tools/offline_dictionary_page.dart';
+import 'package:quick_write/pages/home/tools/translation_settings_page.dart';
 import 'package:quick_write/pages/home/tools/tools_page.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 
@@ -90,11 +90,11 @@ List<Widget> _buildHomePages() {
     // Index 7: 帮助
     const HelpPage(),
 
-    // Index 8: カクヨム（工具页入口进入）
+    // Index 8: 轻小说（工具页入口进入）
     const KakuyomuPage(),
 
-    // Index 9: 离线词典（工具页入口进入）
-    const OfflineDictionaryPage(),
+    // Index 9: 在线翻译（工具页入口进入）
+    const TranslationSettingsPage(),
 
   ];
 }

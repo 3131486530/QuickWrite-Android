@@ -1,33 +1,37 @@
-import 'package:quick_write/core/providers/riverpod/offline_dictionary_controller.dart';
+import 'dart:async';
 
-/// 离线词典控制器（供下方的顶层翻译函数取用）
-///
-/// 翻译函数是顶层函数，拿不到 `ref`；由 App 根组件启动时注入，
-/// 避免给三十多个调用点逐一补参数。
-OfflineDictionaryController? _dictionaryController;
+import 'package:flutter/foundation.dart';
+import 'package:quick_write/core/services/translation/translation_service.dart';
 
 /// 把 カクヨム 组件里的日文译成中文
 ///
 /// 组件里所有会出现日文的地方都走这里：作品标题、标语、简介、作者名、
 /// 题材、标签、章节名、连载状态与章节正文。
 ///
-/// 翻译通道按顺序取：
-/// 1. 离线词典：按本地词表逐词替换，保证任何日文都有输出；
-/// 2. 用户关掉翻译开关时原样返回，用户看到的仍然是站点原文。
+/// 通道只有一条：MyMemory 免 key 在线接口，译文按原文缓存在本地。
+/// 渲染期不能等网络，所以命中缓存才返回中文；没命中先返回日文原文，
+/// 把它排进后台队列，译完后通过 [kakuyomuTranslationRevision] 通知页面重建，
+/// 同一段文字下一次 build 就变成中文了。
+///
+/// 关掉在线翻译开关、接口连续失败或当日额度用完时，看到的始终是站点原文，
+/// 本地不再有词表兜底。
 String kakuTranslate(String text) {
   if (text.isEmpty) return text;
-
-  final OfflineDictionaryController? dictionary = _dictionaryController;
-  if (dictionary == null) return text;
-  return dictionary.translate(text);
+  return TranslationService.instance.translateSync(text);
 }
 
-/// 注入离线词典控制器（App 根组件启动时调用）
-void bindOfflineDictionaryController(OfflineDictionaryController controller) {
-  _dictionaryController = controller;
+/// 后台每译完一批就通知一次，页面订阅它来重建
+Listenable get kakuyomuTranslationRevision =>
+    TranslationService.instance.revision;
+
+/// 页面进入时把本地译文缓存读出来，已译过的句子首屏就能直接显示中文
+Future<void> warmUpKakuyomuTranslation() async {
+  await TranslationService.instance.warmUp();
 }
 
-/// 页面进入时先把词表加载好，避免首屏渲染时还没读出来
-Future<void> warmUpKakuyomuDictionary() async {
-  await _dictionaryController?.ensureLoaded();
+/// 页面退出时把还没写盘的译文补上
+///
+/// 界面销毁时不能 await，这里异步发起后立即返回，缓存文件由服务内部写。
+void flushKakuyomuTranslation() {
+  unawaited(TranslationService.instance.flush());
 }
