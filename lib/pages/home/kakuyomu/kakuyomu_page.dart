@@ -48,6 +48,12 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
   /// 本地留下过阅读进度的作品，用于列表「已读」角标
   Set<String> _readWorkIds = <String>{};
 
+  /// 已经为哪些作品排过骨架文本的翻译
+  ///
+  /// 列表每 400ms 就可能因为译文进展重建一次，重建时 itemBuilder 会重跑，
+  /// 记下 id 就不必对同一部作品反复算指纹、反复入队。
+  final Set<String> _primedWorkIds = <String>{};
+
   /// 译文进度的合并器：后台一批一批往前推，通知合并成 400ms 一次刷新
   late final KakuTranslationThrottle _translationThrottle =
       KakuTranslationThrottle(() {
@@ -176,6 +182,8 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
       _error = null;
       _page = 1;
       _hasNextPage = true;
+      // 换了条件就是另一批作品，预翻译记录一并清掉
+      _primedWorkIds.clear();
     });
     if (saveState) await _saveSearchState();
     try {
@@ -195,8 +203,8 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
         _hasNextPage = feed.hasNextPage;
         _loading = false;
       });
-      // 整页预热：不用滚到底，这一页所有作品的标题与简介直接排进队列
-      primeKakuyomuTranslations(feed.works);
+      // 翻译不再整页入队：卡片真正被构建（滚进视口附近）时才预热，
+      // 免得一个榜单几十部作品一次性堆进队列，当前看到的内容排在后面
     } on KakuyomuException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -227,8 +235,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
         _hasNextPage = feed.hasNextPage;
         _loadingMore = false;
       });
-      // 新一页同样整页入队，不等滚动触发
-      primeKakuyomuTranslations(feed.works);
+      // 新一页也只登记数据，等卡片滚进视口再按条目预热
     } on KakuyomuException {
       if (!mounted) return;
       setState(() {
@@ -484,7 +491,13 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
       itemCount: _works.length + 1,
       itemBuilder: (BuildContext context, int index) {
         if (index >= _works.length) return _buildFooter(context);
-        return _buildWorkTile(context, _works[index]);
+        final KakuyomuWorkSummary work = _works[index];
+        // ListView 只构建视口与少量缓存范围内的条目，这里预热等于
+        // 「滚到哪里译到哪里」，滚动再快也只多预热眼前这屏
+        if (!_primedWorkIds.contains(work.id) && primeKakuyomuWork(work)) {
+          _primedWorkIds.add(work.id);
+        }
+        return _buildWorkTile(context, work);
       },
     );
   }
@@ -579,7 +592,8 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     final bool hasStatus = work.serialStatusLabel.isNotEmpty && work.serialStatusLabel != '状態不明';
     final bool isRead = _readWorkIds.contains(work.id);
     final List<String> metas = <String>[
-      kakuTranslate(work.authorName, priority: true),
+      // 作者名跨作品几乎不复用，只吃已有译文，不占列表页的额度
+      kakuCachedTranslation(work.authorName),
       if (work.genreLabel.isNotEmpty)
         kakuTranslate(work.genreLabel, priority: true),
       '共${work.episodeCount}话',
@@ -625,7 +639,9 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
               if (work.introduction.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 8),
                 Text(
-                  kakuTranslate(kakuIntroExcerpt(work.introduction), priority: true),
+                  // 简介不在列表页催翻译：详情页译过就复用中文，没点进去的
+                  // 先显示日文摘录，省下的额度留给标题这类每屏都要看的文本
+                  kakuIntroPreview(work.introduction),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: context.bodySmall,

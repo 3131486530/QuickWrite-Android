@@ -27,14 +27,14 @@ class AgnesTranslator {
 
   /// 单次请求原文上限（日文字符）
   ///
-  /// 请求按次占额度，字数少不省次数：一次尽量多送才划算，配 [maxOutputTokens]
-  /// 兜住输出长度，避免译文被截断反而多花次数。
-  static const int chunkLimit = 3000;
+  /// 按次占额度，但单批越大回包越慢，长批尾部也更容易被截断而走降级重发。
+  /// 2000 字是速度与额度的折中：一分钟 9 次请求，可见内容几批内就能出中文。
+  static const int chunkLimit = 2000;
 
-  /// 单次请求输出上限（token），必须与 [chunkLimit] 一起抬，否则译文被截断
+  /// 单次请求输出上限（token），与 [chunkLimit] 成对调整，否则译文被截断
   ///
-  /// 3000 日文字符译成中文约 3000 余字，加 JSON 包裹后仍在 6000 token 上下，
-  /// 给到 10000 留足余量，避免长批被服务端截断后走降级重发。
+  /// 2000 日文字符译成中文约 2000 余字，加 JSON 包裹后 5000 token 上下，
+  /// 给到 10000 余量充足，长批尾部不易被服务端截断。
   static const int maxOutputTokens = 10000;
 
   /// 一批最多拼多少段
@@ -172,7 +172,7 @@ class AgnesTranslator {
     final Dio dio = Dio(
       BaseOptions(
         connectTimeout: const Duration(seconds: 10),
-        // 非流式请求要等整段正文生成完才回包：单批 3000 字也常要一两分钟，
+        // 非流式请求要等整段正文生成完才回包：单批 2000 字也常要一两分钟，
         // 60 秒会把大请求全部判成失败，反而白烧额度
         receiveTimeout: const Duration(seconds: 180),
         sendTimeout: const Duration(seconds: 15),

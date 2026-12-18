@@ -34,23 +34,55 @@ String kakuIntroExcerpt(String text, {int maxChars = 120}) {
   return '${source.substring(0, end)}…';
 }
 
-/// 整页预热：拿到列表数据后一次把所有作品的骨架文本排进队列
+/// 列表页预翻译的队列门槛
 ///
-/// 以前只有滚到屏幕里的条目才会走到 [kakuTranslate]，从顶部滚到底等于把
-/// 整页几十部作品一条条塞进队列，队列越滚越长、翻得越来越慢。这里在数据
-/// 到手时就把标题、作者、标签、简介摘录全部入队，后台按每分钟 9 次的额度
-/// 连续发，用户不用滚到底也能等到中文。
-void primeKakuyomuTranslations(Iterable<KakuyomuWorkSummary> works) {
-  for (final KakuyomuWorkSummary work in works) {
-    kakuTranslate(work.title, priority: true);
-    kakuTranslate(work.authorName, priority: true);
-    if (work.genreLabel.isNotEmpty) {
-      kakuTranslate(work.genreLabel, priority: true);
-    }
-    if (work.introduction.isNotEmpty) {
-      kakuTranslate(kakuIntroExcerpt(work.introduction), priority: true);
-    }
+/// 榜单一次几十部作品，若数据到手就整页入队，队列会先堆几百段，用户当下看到
+/// 的那几条反而排在后面。这里给待译段数设上限：队列已经很长时不再为新条目
+/// 预热，等它被滚进视口再由卡片自己的 [kakuTranslate] 入队。
+const int kakuyomuPrimeQueueLimit = 40;
+
+/// 单部作品的骨架文本预热：作品标题 + 分类
+///
+/// 由列表卡片在被构建时调用，也就是只覆盖真正滚动到视口附近的条目。以前是
+/// 整页数据到手就把标题、作者、分类、简介全部入队，从顶部滚到底等于把整页
+/// 几十条内容一次性塞进去，队列越滚越长、当前看到的内容反而要等很久。
+///
+/// 列表页只翻标题与分类：标题决定列表能不能看懂，分类只有有限几种取值，
+/// 几十部作品共用同一批译文，命中缓存等于不再花额度。简介留到详情页再翻，
+/// 没点进去的作品不必先付这份额度。
+/// 队列已经积压超过 [kakuyomuPrimeQueueLimit] 时直接跳过，避免滚动过快把
+/// 队列继续拉长；跳过的条目返回 false，调用方不要记成已预热，等队列消化后再来。
+bool primeKakuyomuWork(KakuyomuWorkSummary work) {
+  if (TranslationService.instance.pendingCount >= kakuyomuPrimeQueueLimit) {
+    return false;
   }
+  kakuTranslate(work.title, priority: true);
+  if (work.genreLabel.isNotEmpty) {
+    kakuTranslate(work.genreLabel, priority: true);
+  }
+  return true;
+}
+
+/// 只取已有译文，没有就原样返回，不排队列
+///
+/// 作者名这类"每部作品各一份、跨作品几乎不复用"的短文本用它：详情页译过就
+/// 直接复用中文，没译过保持原文，把额度集中给标题。
+String kakuCachedTranslation(String text) {
+  final String source = text.trim();
+  if (source.isEmpty) return text;
+  return TranslationService.instance.peekTranslated(source) ?? text;
+}
+
+/// 列表卡片的简介预览：只用已译文，不在列表页催翻译
+///
+/// 详情页译的是完整简介，这里也拿完整简介去查缓存，键一致才谈得上复用：
+/// 点进去译过一次的作品，回到列表直接显示中文；没点进去的保持日文摘录。
+/// 命中后按中文字数截断，列表本来也只显示三行。
+String kakuIntroPreview(String introduction, {int maxChars = 120}) {
+  final String source = introduction.trim();
+  if (source.isEmpty) return source;
+  final String? cached = TranslationService.instance.peekTranslated(source);
+  return kakuIntroExcerpt(cached ?? source, maxChars: maxChars);
 }
 
 /// 译文进度的通知源

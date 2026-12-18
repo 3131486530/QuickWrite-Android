@@ -60,7 +60,7 @@ class TranslationService {
   /// 单次翻译请求的整体超时
   ///
   /// Dio 的 receiveTimeout 只约束"两次数据之间的间隔"，服务端不断连又不回正文时
-  /// 它永远不会触发；这里给整次调用兜一个上限。单批 3000 字生成时间仍比小批长，
+  /// 它永远不会触发；这里给整次调用兜一个上限。单批 2000 字生成时间仍比小批长，
   /// 超时留足 150 秒，比它短会把正常的大批请求判成失败。
   static const Duration _translateTimeout = Duration(seconds: 150);
   /// 用户点「立刻重试」时允许强制复位运行标记的阈值
@@ -334,6 +334,21 @@ class TranslationService {
     final String? stale = _cache.staleOf(hash);
     if (stale != null && !_looksUntranslated(source, stale)) return stale;
     return text;
+  }
+
+  /// 只查已有译文，不入队
+  ///
+  /// 列表页的简介这类"看得见但不急"的文本用它：详情页译过的完整简介在这里
+  /// 直接命中，回到列表就是中文；没译过的就保持原文，不占用翻译额度。
+  String? peekTranslated(String text) {
+    final String source = text.trim();
+    if (source.isEmpty) return null;
+    final String hash = _hashOf(source);
+    final String? cached = _cache.get('$_fingerprint:$hash');
+    if (cached != null && !_looksUntranslated(source, cached)) return cached;
+    final String? stale = _cache.staleOf(hash);
+    if (stale != null && !_looksUntranslated(source, stale)) return stale;
+    return null;
   }
 
   Future<void> flush() => _cache.flush();
