@@ -15,15 +15,6 @@ class PlatformCapabilities {
 
   // ================= 平台能力 =================
 
-  /// 是否支持枚举系统字体列表（安卓端无法枚举系统字体目录）
-  static bool get supportsSystemFontEnumeration => false;
-
-  /// 是否具备鼠标悬停交互（安卓端没有悬停状态）
-  static bool get supportsHover => false;
-
-  /// 是否具备键盘快捷键输入（安卓端默认只有软键盘）
-  static bool get supportsKeyboardShortcuts => false;
-
   /// 是否需要修正输入法候选框位置（安卓端不需要）
   static bool get needsImeCursorFix => false;
 

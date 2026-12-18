@@ -1,11 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/code_line_selection_utils.dart';
 import 'package:quick_write/core/utils/paragraph_formatter.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/pages/workspace/editor/utils/shortcut_catalog.dart';
 import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
 import 'package:quick_write/pages/workspace/toolbar/widgets/chapter_title_format_panel.dart';
@@ -33,23 +31,6 @@ class WorkspaceToolbar extends ConsumerStatefulWidget {
 class _WorkspaceToolbarState extends ConsumerState<WorkspaceToolbar> {
   /// 更多格式菜单的控制器
   final MenuController _formatMenuController = MenuController();
-
-  /// 获取字体列表（从全局 FontService 获取）
-  List<DropdownItem> get _fontList {
-    final fonts = FontService().systemFonts;
-    if (fonts.isEmpty) {
-      // 字体服务未加载时使用默认字体列表
-      return [
-        DropdownItem(displayText: '思源黑体', value: 'Source Han Sans SC'),
-        DropdownItem(displayText: '宋体', value: '宋体'),
-        DropdownItem(displayText: '黑体', value: '黑体'),
-        DropdownItem(displayText: '楷体', value: '楷体'),
-      ];
-    }
-
-    // 从 FontService 获取字体列表并转换为 DropdownItem
-    return fonts.map((font) => DropdownItem(displayText: font.displayName, value: font.fontFamily)).toList();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -122,10 +103,8 @@ class _WorkspaceToolbarState extends ConsumerState<WorkspaceToolbar> {
   /// 颜色、加粗、斜体、下划线、更多格式按钮锁定为不可用状态
   Widget _buildFontFormatSection(BuildContext context, {required bool isOutline}) {
     final colorScheme = Theme.of(context).colorScheme;
-    // 字体下拉框依赖系统字体枚举，移动端无法枚举字体，仅保留字号选择
-    final showFontDropdown = PlatformCapabilities.supportsSystemFontEnumeration;
-    // 两行统一宽度：字体下拉框(130) + 间距(8) + 字号下拉框(64) = 202，
-    // 该宽度同时用于容纳第二行的五个格式按钮；移动端隐藏字体下拉框后不再等于第一行内容宽度
+    // 安卓端无法枚举系统字体，只提供字号选择
+    // 两行统一宽度：第二行五个格式按钮在同一宽度内两端对齐
     const double firstRowWidth = 202.0;
 
     return Column(
@@ -136,11 +115,6 @@ class _WorkspaceToolbarState extends ConsumerState<WorkspaceToolbar> {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (showFontDropdown) ...[
-              // 字体选择下拉框
-              _buildFontDropdown(context, isOutline: isOutline),
-              const SizedBox(width: 8),
-            ],
             // 字号选择下拉框
             _buildFontSizeDropdown(context, isOutline: isOutline),
           ],
@@ -241,43 +215,6 @@ class _WorkspaceToolbarState extends ConsumerState<WorkspaceToolbar> {
     if (!disabled) return child;
     return IgnorePointer(
       child: Opacity(opacity: 0.38, child: child),
-    );
-  }
-
-  /// 构建字体选择下拉框
-  ///
-  /// [isOutline] 为 true 时读写大纲编辑器字体设置
-  /// 顶部置顶一个"默认"选项，选择后恢复为系统默认字体
-  Widget _buildFontDropdown(BuildContext context, {required bool isOutline}) {
-    // 在字体列表顶部插入"默认"选项，作为恢复默认字体的入口
-    final fontItems = <DropdownItem>[
-      DropdownItem(displayText: '默认', value: '__default_font__'),
-      ..._fontList,
-    ];
-
-    return CustomDropdown(
-      width: 130,
-      value: isOutline ? SettingsService.instance.outlineFontFamily : SettingsService.instance.fontFamily,
-      items: fontItems,
-      onChanged: (value) {
-        if (value == '__default_font__') {
-          // 选择"默认"项：重置为系统默认字体
-          final defaultFont = SettingsService.instance.defaultFontFamily;
-          if (isOutline) {
-            SettingsService.instance.updateOutlineFontFamily(defaultFont);
-          } else {
-            SettingsService.instance.updateFontFamily(defaultFont);
-          }
-        } else {
-          if (isOutline) {
-            SettingsService.instance.updateOutlineFontFamily(value);
-          } else {
-            SettingsService.instance.updateFontFamily(value);
-          }
-        }
-        // 触发重建，使下拉框显示实际默认字体的名称而非"默认"
-        setState(() {});
-      },
     );
   }
 

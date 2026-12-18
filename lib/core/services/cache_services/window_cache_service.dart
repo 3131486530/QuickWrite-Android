@@ -2,14 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/models/cache_models/window_settings.dart';
 import 'package:quick_write/core/services/cache_services/cache_service.dart';
 
-/// 窗体设置缓存服务
+/// 布局缓存服务
 ///
-/// 专门管理窗体相关的临时性数据，使用独立的缓存文件（window.cache）
-/// 
+/// 专门管理界面布局的临时性数据，使用独立的缓存文件（window.cache）
+///
 /// 缓存内容包括：
-/// - 主窗口：大小、位置、最大化状态
-/// - 工作台窗口：大小、位置、最大化状态
-/// - 侧边栏：主界面和工作台的展开状态
+/// - 侧边栏：主界面左侧栏与工作台左右侧边栏的展开状态、宽度与右侧面板类型
 ///
 /// 使用方式：
 /// ```dart
@@ -17,10 +15,10 @@ import 'package:quick_write/core/services/cache_services/cache_service.dart';
 /// await WindowCacheService.instance.initialize();
 ///
 /// // 读取数据（同步）
-/// final size = WindowCacheService.instance.data.mainWindowSize;
+/// final expanded = WindowCacheService.instance.homeSidebarExpanded;
 ///
 /// // 更新并保存（异步）
-/// await WindowCacheService.instance.updateMainWindow(width: 1200, height: 900);
+/// await WindowCacheService.instance.updateSidebarState(homeExpanded: true);
 /// ```
 class WindowCacheService extends CacheService<WindowSettingsData> {
   // ================= 单例模式 =================
@@ -32,40 +30,16 @@ class WindowCacheService extends CacheService<WindowSettingsData> {
 
   // ================= 状态属性 =================
 
-  /// 当前缓存的窗体设置数据（内存中的副本）
+  /// 当前缓存的布局数据（内存中的副本）
   WindowSettingsData _data = WindowSettingsData.defaults;
 
-  /// 获取当前窗体设置数据（只读访问）
+  /// 获取当前布局数据（只读访问）
   ///
   /// 注意：此方法返回的是内存中的数据，不会触发文件读取
   /// 如果需要从文件重新加载，请调用 load() 方法
   WindowSettingsData get data => _data;
 
   // ================= 快捷访问属性 =================
-
-  // ================= 主窗口相关 =================
-
-  /// 获取主窗口大小
-  Size get mainWindowSize => _data.mainWindowSize;
-
-  /// 获取主窗口位置
-  Offset get mainWindowPosition => _data.mainWindowPosition;
-
-  /// 获取主窗口是否最大化
-  bool get mainWindowIsMaximized => _data.mainWindowIsMaximized;
-
-  // ================= 工作台窗口相关 =================
-
-  /// 获取工作台窗口大小
-  Size get workspaceWindowSize => _data.workspaceWindowSize;
-
-  /// 获取工作台窗口位置
-  Offset get workspaceWindowPosition => _data.workspaceWindowPosition;
-
-  /// 获取工作台窗口是否最大化
-  bool get workspaceWindowIsMaximized => _data.workspaceWindowIsMaximized;
-
-  // ================= 侧边栏相关 =================
 
   /// 获取主界面左侧栏是否展开
   bool get homeSidebarExpanded => _data.homeSidebarExpanded;
@@ -84,7 +58,7 @@ class WindowCacheService extends CacheService<WindowSettingsData> {
 
   // ================= 初始化方法 =================
 
-  /// 初始化窗体缓存服务
+  /// 初始化布局缓存服务
   ///
   /// 该方法会：
   /// 1. 调用基类的 initialize() 创建缓存目录和文件路径
@@ -122,57 +96,7 @@ class WindowCacheService extends CacheService<WindowSettingsData> {
 
   // ================= 更新方法 =================
 
-  /// 更新主窗口设置并保存到缓存文件
-  ///
-  /// [width] 窗口宽度（可选）
-  /// [height] 窗口高度（可选）
-  /// [x] 窗口 X 坐标（可选）
-  /// [y] 窗口 Y 坐标（可选）
-  /// [isMaximized] 是否最大化（可选）
-  Future<bool> updateMainWindow({
-    double? width,
-    double? height,
-    double? x,
-    double? y,
-    bool? isMaximized,
-  }) async {
-    _data = _data.copyWith(
-      mainWindowWidth: width,
-      mainWindowHeight: height,
-      mainWindowX: x,
-      mainWindowY: y,
-      mainWindowIsMaximized: isMaximized,
-    );
-
-    return await save(_data);
-  }
-
-  /// 更新工作台窗口设置并保存到缓存文件
-  ///
-  /// [width] 窗口宽度（可选）
-  /// [height] 窗口高度（可选）
-  /// [x] 窗口 X 坐标（可选）
-  /// [y] 窗口 Y 坐标（可选）
-  /// [isMaximized] 是否最大化（可选）
-  Future<bool> updateWorkspaceWindow({
-    double? width,
-    double? height,
-    double? x,
-    double? y,
-    bool? isMaximized,
-  }) async {
-    _data = _data.copyWith(
-      workspaceWindowWidth: width,
-      workspaceWindowHeight: height,
-      workspaceWindowX: x,
-      workspaceWindowY: y,
-      workspaceWindowIsMaximized: isMaximized,
-    );
-
-    return await save(_data);
-  }
-
-  /// 更新侧边栏状态并保存到缓存文件
+  /// 更新侧边栏展开状态与右侧面板类型并保存到缓存文件
   ///
   /// [homeExpanded] 主界面侧边栏是否展开（可选）
   /// [workspaceExpanded] 工作台左侧栏是否展开（可选）

@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_tooltip.dart';
 
@@ -81,13 +80,10 @@ class _GroupHeaderState extends State<GroupHeader> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    // 无悬停能力的平台（移动端）无法通过悬停唤出按钮，改为常显
-    final alwaysShowActions = !PlatformCapabilities.supportsHover;
-    // 判断是否应该显示菜单按钮（悬停时、菜单打开时，或无悬停平台常显）
-    final showMenuButton =
-        widget.onMenuPressed != null && (alwaysShowActions || _isHovered || widget.isMenuOpen);
-    // 判断是否应该显示新建按钮（悬停时、菜单打开时，或无悬停平台常显）
-    final showAddButton = widget.onAddPressed != null && (alwaysShowActions || _isHovered || widget.isMenuOpen);
+    // 安卓端没有悬停状态，操作按钮直接常显
+    final showMenuButton = widget.onMenuPressed != null;
+    // 新建按钮同理常显
+    final showAddButton = widget.onAddPressed != null;
     // 是否显示悬停操作按钮区域
     final showHoverActions = showMenuButton || showAddButton;
 

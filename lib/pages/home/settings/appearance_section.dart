@@ -8,7 +8,6 @@ import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/bottom_overlay.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/home/settings/custom_theme_list.dart';
 import 'package:quick_write/pages/home/settings/setting_widgets.dart';
@@ -182,36 +181,12 @@ class AppearanceSection extends ConsumerWidget {
   /// 仅改变应用界面的文字字体，与编辑器正文字体相互独立。
   /// 移动端无法枚举系统字体，改为点击后弹窗从已导入的字体文件中选择
   Widget _buildAppFontTile(BuildContext context, ThemeHandle themeProvider) {
-    if (PlatformCapabilities.supportsSystemFontEnumeration) {
-      return SettingTile(
-        icon: Icons.text_fields,
-        title: '界面字体',
-        subtitle: '仅影响应用界面文字，编辑器字体可在工作台右侧设置面板调整',
-        trailing: _buildSystemFontDropdown(themeProvider),
-      );
-    }
-
     return SettingTile(
       icon: Icons.text_fields,
       title: '界面字体',
       subtitle: _currentAppFontLabel(themeProvider),
       trailing: const Icon(Icons.chevron_right, size: 20),
       onTap: () => _showFontDialog(context, themeProvider),
-    );
-  }
-
-  /// 构建字体选择项
-  ///
-  /// 字体列表顶部插入“默认”选项（空字符串），代表跟随系统默认字体
-  Widget _buildSystemFontDropdown(ThemeHandle themeProvider) {
-    return CustomDropdown(
-      width: 150,
-      value: themeProvider.appFontFamily ?? '',
-      items: [
-        const DropdownItem(displayText: '默认', value: ''),
-        ..._buildFontItems(),
-      ],
-      onChanged: (value) => themeProvider.setAppFontFamily(value.isEmpty ? null : value),
     );
   }
 
@@ -263,22 +238,6 @@ class AppearanceSection extends ConsumerWidget {
         },
       ),
     );
-  }
-
-  /// 构建可选字体列表
-  ///
-  /// 取自系统字体服务，字体服务尚未加载完成时回退到常见中文字体
-  List<DropdownItem> _buildFontItems() {
-    final fonts = FontService().systemFonts;
-    if (fonts.isEmpty) {
-      return const [
-        DropdownItem(displayText: '思源黑体', value: 'Source Han Sans SC'),
-        DropdownItem(displayText: '宋体', value: '宋体'),
-      ];
-    }
-    return fonts
-        .map((font) => DropdownItem(displayText: font.displayName, value: font.fontFamily))
-        .toList();
   }
 
   /// 取字体状态控制器

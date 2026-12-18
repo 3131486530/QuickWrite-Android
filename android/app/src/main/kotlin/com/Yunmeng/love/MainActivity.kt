@@ -26,10 +26,9 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
- * 应用入口 Activity，同时承载移动端所需的部分系统原生能力。
+ * 应用入口 Activity，同时承载安卓端所需的系统原生能力。
  *
- * 桌面端已有的 UrlOpener / FileExplorer 等工具依赖桌面系统的命令行程序，
- * 安卓端没有对应实现，因此这些能力改由本 Activity 通过 MethodChannel 提供。
+ * 打开链接、选择文件等能力依赖系统组件，统一由本 Activity 通过 MethodChannel 提供。
  */
 class MainActivity : FlutterActivity() {
 
@@ -418,7 +417,7 @@ class MainActivity : FlutterActivity() {
     /**
      * 列出授权目录下根级文件与一层子目录中的 txt/docx。
      *
-     * 与桌面端的目录规则保持一致：根级文件没有分卷，一层子目录名作为分卷名。
+     * 目录规则：根级文件没有分卷，一层子目录名作为分卷名。
      */
     private fun listChapterFiles(treeUri: String?, result: MethodChannel.Result) {
         if (treeUri.isNullOrEmpty()) {

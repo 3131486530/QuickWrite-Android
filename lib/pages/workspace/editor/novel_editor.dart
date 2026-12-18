@@ -12,7 +12,6 @@ import 'package:quick_write/core/providers/riverpod/custom_highlight_controller.
 import 'package:quick_write/core/providers/riverpod/outline_keyword_controller.dart';
 import 'package:quick_write/core/constants/constants.dart';
 import 'package:quick_write/core/models/outline_keyword.dart';
-import 'package:quick_write/core/providers/window_provider.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
@@ -376,9 +375,6 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
   ///
   /// 用于判断文本是否增长，进而在末行输入时维持底边距这一安全距离。
   int _previousTextLength = 0;
-
-  /// 缓存窗口最小化状态，用于检测从最小化恢复的情况
-  bool _wasMinimized = false;
 
   /// 输入法光标上报器的状态键
   ///
@@ -2044,20 +2040,6 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
       settingsProvider.select((state) => state.revision),
       (previous, next) => _onSettingsChanged(),
     );
-
-    // 检测窗口从最小化恢复的情况，请求编辑器焦点
-    final bool isMinimized = ref.watch(
-      windowProvider.select((p) => p.isMinimized),
-    );
-    if (_wasMinimized && !isMinimized && widget.isActive) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_focusNode.hasFocus) {
-          _scrollGuard.protect(const Duration(milliseconds: 150));
-          _focusEditor();
-        }
-      });
-    }
-    _wasMinimized = isMinimized;
 
     final WorkspaceProvider workspaceProvider = ref.read(workspaceStateProvider).instance;
     final int highlightHash = ref.watch(

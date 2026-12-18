@@ -32,7 +32,7 @@ final GoRouter appRouter = GoRouter(
         // 从路由状态(state)中把 bookId 提取出来
         final bookId = state.pathParameters['bookId']!;
 
-        // 在当前窗口中打开工作台
+        // 打开工作台
         // 设置保存回调：章节保存后自动刷新书架的最近编辑显示
         final page = WorkspacePage(
           bookId: bookId,
@@ -45,13 +45,11 @@ final GoRouter appRouter = GoRouter(
           },
         );
 
-        // 移动端：工作台无过渡动画，从书架点击小说直接切换到编辑界面
-        {
-          return NoTransitionPage(
-            key: state.pageKey,
-            child: page,
-          );
-        }
+        // 工作台无过渡动画，从书架点击作品直接切换到编辑界面
+        return NoTransitionPage(
+          key: state.pageKey,
+          child: page,
+        );
 
       },
     ),

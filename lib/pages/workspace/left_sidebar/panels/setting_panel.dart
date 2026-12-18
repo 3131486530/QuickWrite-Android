@@ -13,7 +13,6 @@ import 'package:quick_write/shared/dialogs/export_dialog.dart';
 import 'package:quick_write/core/utils/reorder_utils.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/utils/batch_selection_controller.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/widgets/mobile_contents_card_scope.dart';
 import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import '../widgets/contents_list_widgets.dart';
@@ -1065,8 +1064,6 @@ class _SettingPanelState extends ConsumerState<SettingPanel>
       isSelected: isSelected,
       onTap: () => _selectionController.onItemTap(id),
     );
-
-    if (PlatformCapabilities.supportsHover) return checkbox;
 
     return GestureDetector(
       onVerticalDragStart: (_) => _selectionController.onCheckboxDragStart(id),

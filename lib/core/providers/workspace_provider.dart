@@ -153,10 +153,8 @@ class WorkspaceProvider extends WorkspaceStateBase
 
   /// 初始化工作台
   /// [bookId] 书籍的 UUID
-  /// [mainWindowId] 主窗口ID（用于向主窗口发送消息）
   /// [onBookSaved] 同窗口模式下的书籍保存回调（保存章节后通知书架刷新）
-  Future<void> initialize(String bookId,
-      {String? mainWindowId, VoidCallback? onBookSaved}) async {
+  Future<void> initialize(String bookId, {VoidCallback? onBookSaved}) async {
     if (_isInitialized) return;
 
     // 保存书籍保存回调

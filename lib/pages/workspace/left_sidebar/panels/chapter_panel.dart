@@ -9,7 +9,6 @@ import 'package:quick_write/core/services/cache_services/misc_cache_service.dart
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/chapter_number_utils.dart';
 import 'package:quick_write/core/utils/clean_scroll.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/widgets/mobile_contents_card_scope.dart';
 import 'package:quick_write/core/utils/reorder_utils.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
@@ -1831,8 +1830,6 @@ class _ChapterPanelState extends ConsumerState<ChapterPanel>
       isSelected: isSelected,
       onTap: () => _selectionController.onItemTap(id),
     );
-
-    if (PlatformCapabilities.supportsHover) return checkbox;
 
     return GestureDetector(
       onVerticalDragStart: (_) => _selectionController.onCheckboxDragStart(id),

@@ -23,7 +23,6 @@ import 'package:quick_write/core/services/workspace/outline_keyword_service.dart
 import 'package:quick_write/core/services/workspace/outline_link_service.dart';
 import 'package:quick_write/core/services/workspace/outline_note_service.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/providers/window_provider.dart';
 import 'package:quick_write/core/utils/batch_selection_controller.dart';
 import 'package:quick_write/core/utils/clean_scroll.dart';
 import 'package:quick_write/core/utils/clipboard_state_cache.dart';
@@ -253,9 +252,6 @@ class OutlineEditorState extends ConsumerState<OutlineEditor>
   /// 在窗口恢复、标签页切换等场景下锁定滚动位置，防止 TextField 获取焦点时
   /// 触发 Scrollable.ensureVisible 自动滚动到光标位置导致视口跳动
   late final EditorScrollGuard _scrollGuard;
-
-  /// 缓存窗口最小化状态，用于检测从最小化恢复的情况
-  bool _wasMinimized = false;
 
   /// 待补偿的额外顶边距变化量
   double? _pendingExtraPaddingDelta;
@@ -8259,14 +8255,6 @@ _focusNodeWithSelection(targetId, moveCursorToEnd: true);
   /// 构建编辑器主体内容
   Widget _buildEditorBody(BuildContext context) {
     final colorScheme = widget.colorScheme;
-
-    // 检测窗口从最小化恢复的情况，开启滚动保护防止 TextField 自动滚动到光标位置
-    // 仅监听最小化状态，窗口其他状态变化时不重建大纲编辑器
-    final bool isMinimized = ref.watch(windowProvider.select((p) => p.isMinimized));
-    if (_wasMinimized && !isMinimized) {
-      _scrollGuard.protect(const Duration(milliseconds: 150));
-    }
-    _wasMinimized = isMinimized;
 
     // 同步查找匹配高亮：仅在匹配项或当前索引变化时执行
     _syncFindHighlightsIfNeeded(context);

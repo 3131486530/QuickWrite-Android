@@ -581,7 +581,7 @@ mixin OutlineEditorKeyboardMixin on ConsumerState<OutlineEditor> {
   KeyEventResult onEditorKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final isShift = HardwareKeyboard.instance.isShiftPressed;
-    // 主修饰键：Windows 使用 Ctrl，macOS 使用 Command，两者均视为快捷键前缀
+    // 主修饰键：外接键盘的 Ctrl 与 Command 均视为快捷键前缀
     final isCommand =
         HardwareKeyboard.instance.isControlPressed ||
         HardwareKeyboard.instance.isMetaPressed;

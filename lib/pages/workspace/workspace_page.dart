@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -8,7 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/providers/window_provider.dart';
-import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/tab_close_guard.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
@@ -33,18 +31,17 @@ class WorkspacePage extends StatelessWidget {
   final String bookId;
 
   // 主窗口ID（用于向主窗口发送消息）
-  final String? mainWindowId;
 
   // 同窗口模式下的书籍保存回调（保存章节后通知书架刷新）
   final VoidCallback? onBookSaved;
 
-  const WorkspacePage({super.key, required this.bookId, this.mainWindowId, this.onBookSaved});
+  const WorkspacePage({super.key, required this.bookId, this.onBookSaved});
 
   @override
   Widget build(BuildContext context) {
     // 工作区状态统一由 workspaceStateProvider 提供，
     // 实例的创建与释放在 _WorkspaceContentState 的 attach/detach 中完成
-    return _WorkspaceContent(bookId: bookId, mainWindowId: mainWindowId, onBookSaved: onBookSaved);
+    return _WorkspaceContent(bookId: bookId, onBookSaved: onBookSaved);
   }
 }
 
@@ -54,12 +51,11 @@ class _WorkspaceContent extends ConsumerStatefulWidget {
   final String bookId;
 
   // 主窗口ID（用于向主窗口发送消息）
-  final String? mainWindowId;
 
   // 同窗口模式下的书籍保存回调（保存章节后通知书架刷新）
   final VoidCallback? onBookSaved;
 
-  const _WorkspaceContent({required this.bookId, this.mainWindowId, this.onBookSaved});
+  const _WorkspaceContent({required this.bookId, this.onBookSaved});
 
   @override
   ConsumerState<_WorkspaceContent> createState() => _WorkspaceContentState();
@@ -76,14 +72,6 @@ class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> with Widge
   // 只记录显示状态而非键盘高度：键盘升降过程中内边距逐帧变化，
   // 若布局直接依赖内边距，整个工作台会在动画期间逐帧重建，导致掉帧且界面跟不上键盘
   bool _keyboardVisible = false;
-
-  // 保存 WindowProvider 引用，便于在 dispose 中安全清空回调
-  // dispose 阶段 widget 已从树中移除，不能再通过 context.read 获取 Provider
-  WindowProvider? _windowProvider;
-
-  // 关闭是否已确认并完成收尾
-  // 主窗口退出流程会先请求本窗口确认关闭，随后窗口自身关闭时不应再弹窗、再收尾
-  bool _closeConfirmed = false;
 
   // 移动端右抽屉的 Scaffold 控制器，用于将右侧面板状态同步到抽屉开合
   final GlobalKey<ScaffoldState> _mobileScaffoldKey = GlobalKey<ScaffoldState>();
@@ -146,87 +134,15 @@ class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> with Widge
       if (!mounted) return;
 
       final workspaceProvider = ref.read(workspaceStateProvider).instance;
-      _windowProvider = ref.read(windowProvider);
 
       unawaited(
-        workspaceProvider
-            .initialize(
-              widget.bookId,
-              mainWindowId: widget.mainWindowId,
-              onBookSaved: widget.onBookSaved,
-            )
-            .then((_) => _openSmokeTestChapterIfNeeded(workspaceProvider)),
+        workspaceProvider.initialize(
+          widget.bookId,
+          onBookSaved: widget.onBookSaved,
+        ),
       );
 
-      // 关闭前的确认与收尾：检查未保存内容，保存光标位置与标签页会话后清空标签页
-      // 已确认过时直接放行，避免主窗口退出流程与窗口自身关闭流程重复弹窗、重复收尾
-      Future<bool> confirmCloseAndCleanup() async {
-        if (_closeConfirmed) return true;
-
-        // 关闭窗口前检查未保存内容，让用户选择保存/不保存/取消
-        // 选择"保存"会保存所有未保存的标签页；选择"取消"则中止关闭流程
-        final shouldClose = await TabCloseGuard.confirmCloseWindow(
-          context: context,
-          provider: workspaceProvider,
-        );
-        if (!shouldClose) return false;
-
-        // 保存所有的光标位置
-        await workspaceProvider.saveAllCursorPositions();
-        // 保存标签页会话，供下次打开作品时恢复
-        await workspaceProvider.saveTabSession();
-        // 清空所有标签页
-        workspaceProvider.closeAllTabs();
-        _closeConfirmed = true;
-        return true; // 允许关闭
-      }
-
-      // 设置窗口关闭前的清理回调
-      _windowProvider!.onBeforeClose = confirmCloseAndCleanup;
-
-      // 设置从最大化恢复时的回调
-      // 在窗口恢复前将边栏宽度调整到恢复后窗口的安全范围内，避免溢出
-      _windowProvider!.onBeforeUnmaximize = () async {
-        final cache = WindowCacheService.instance;
-        final restoredWidth = _windowProvider!.windowType == WindowType.workspace
-            ? cache.workspaceWindowSize.width
-            : cache.mainWindowSize.width;
-        workspaceProvider.clampSidebarsToWidth(restoredWidth);
-      };
-
-      // 设置最大化完成后的回调
-      // 窗口最大化会使编辑区失去输入焦点，此处将焦点归还给当前标签页的正文编辑器
-      _windowProvider!.onAfterMaximize = () async {
-        workspaceProvider.requestEditorFocus();
-      };
-
-      // 设置从最大化恢复完成后的回调
-      // 恢复过程中编辑区同样会失去输入焦点，此处将焦点归还给当前标签页的正文编辑器
-      _windowProvider!.onAfterUnmaximize = () async {
-        workspaceProvider.requestEditorFocus();
-      };
     });
-  }
-
-  /// CI 冒烟测试：进入工作台后打开第一章
-  ///
-  /// 冒烟环境是全新数据库，没有可恢复的标签页会话，工作台会停在空态，
-  /// 截图里看不到编辑区与常驻工具条。仅当 QUICKWRITE_SMOKE_TEST=1 时
-  /// 新建并打开一个章节，让截图覆盖编辑态布局；正常启动不受影响。
-  Future<void> _openSmokeTestChapterIfNeeded(WorkspaceProvider provider) async {
-    if (Platform.environment['QUICKWRITE_SMOKE_TEST'] != '1') return;
-    if (!mounted || provider.currentTab != null) return;
-    final chapter = await provider.addChapter(title: '第一章 冒烟');
-    if (chapter == null || !mounted) return;
-    provider.openTab(
-      EditorTab(
-        id: chapter.uuid,
-        title: chapter.title,
-        type: EditorTabType.chapter,
-      ),
-    );
-    // 冒烟测试下展开右侧设置面板，便于截图核验设置项
-    return;
   }
 
   @override
@@ -268,13 +184,6 @@ class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> with Widge
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance.removeEarlyKeyEventHandler(_earlyKeyHandler);
-    // 使用 initState 中保存的引用清空回调，避免在 dispose 中使用已失效的 context
-    // 同窗口模式下从工作台返回书架时，WorkspacePage 会被卸载，
-    // 若不清空 onBeforeClose，下次关闭主窗口时会因使用失效的 context 而报错
-    _windowProvider?.onBeforeClose = null;
-    _windowProvider?.onBeforeUnmaximize = null;
-    _windowProvider?.onAfterMaximize = null;
-    _windowProvider?.onAfterUnmaximize = null;
     super.dispose();
     // 退出工作区：释放本次工作区实例（等价迁移前页面级 provider 的 dispose）
     _workspaceController?.detach();

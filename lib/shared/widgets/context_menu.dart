@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 
 /// 通用菜单的间距与尺寸基准，主菜单和子菜单共用。
 class ContextMenuMetrics {
@@ -1694,8 +1693,8 @@ class _MenuItemState extends State<_MenuItem> {
         onTap: !isEnabled
             ? null
             : (hasChildren
-                // 带子菜单的项：有悬停能力的平台由鼠标悬停唤起，无悬停能力的平台（移动端）改为点按唤起
-                ? (PlatformCapabilities.supportsHover ? null : _activateByTap)
+                // 带子菜单的项：安卓端点按唤起子菜单
+                ? _activateByTap
                 : () {
                     widget.onDismiss();
                     widget.item.onTap?.call();

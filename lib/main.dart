@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:quick_write/app.dart';
 import 'package:quick_write/core/data/drift_store.dart';
-import 'package:quick_write/core/models/book.dart';
 import 'package:quick_write/core/services/app_info_service.dart';
 import 'package:quick_write/core/services/backup_service.dart';
 import 'package:quick_write/core/services/database_service.dart';
@@ -84,8 +82,6 @@ void main(List<String> args) async {
   // 启动时按设置自动打开上一次编辑的作品（不阻塞首帧渲染）
   _autoOpenLastEditedWorkOnStartup();
 
-  // CI 冒烟测试：由环境变量触发，seed 测试书并进入工作台以便截图
-  _openWorkspaceForSmokeTest();
 }
 
 /// 预打开数据库并建表
@@ -181,35 +177,6 @@ Future<void> _scheduleBackupCleanup() async {
     await BackupService.instance.cleanupExpiredBackups();
   } catch (e) {
     debugPrint('过期备份清理失败（不影响启动）: $e');
-  }
-}
-
-/// CI 冒烟测试：仅 QUICKWRITE_SMOKE_TEST=1 时 seed 测试书并进入工作台
-Future<void> _openWorkspaceForSmokeTest() async {
-  if (Platform.environment['QUICKWRITE_SMOKE_TEST'] != '1') return;
-
-  const smokeBookUuid = 'smoke-test-book';
-  await WidgetsBinding.instance.endOfFrame;
-
-  // 冒烟测试直接路由进工作台，同样要等延迟启动的服务就绪
-  await deferredBootstrapReady;
-
-  try {
-    // 书籍域已切到 drift，冒烟书必须写新库，否则书架读不到
-    final existing = await DriftStore.instance.bookByUuid(smokeBookUuid);
-    if (existing == null) {
-      await DriftStore.instance.saveBook(
-        BookModel()
-          ..uuid = smokeBookUuid
-          ..title = '冒烟测试作品'
-          ..latestChapter = '第一章 序章'
-          ..wordCount = 1234,
-      );
-    }
-    // 安卓端为单窗口应用，直接跳转到工作台
-    appRouter.go('/workspace/$smokeBookUuid');
-  } catch (e) {
-    debugPrint('冒烟测试打开工作台失败: $e');
   }
 }
 

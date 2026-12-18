@@ -10,7 +10,6 @@ import 'package:quick_write/core/services/backup_service.dart';
 import 'package:quick_write/core/services/font_service.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/platform_capabilities.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/qw_dropdown.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
@@ -18,7 +17,6 @@ import 'package:quick_write/shared/widgets/segmented_control.dart';
 import '../widgets/right_sidebar_widgets.dart';
 import '../widgets/auto_replace_dialog.dart';
 import '../widgets/quick_input_symbols_dialog.dart';
-import '../widgets/shortcut_dialog.dart';
 
 /// 其他设置面板的区块范围
 ///
@@ -155,11 +153,6 @@ class _OtherPanelState extends ConsumerState<OtherPanel> {
                     ),
                   ],
 
-                  // 快捷键设置区块（移动端没有物理键盘，不适用）
-                  if (PlatformCapabilities.supportsKeyboardShortcuts) ...[
-                    const SizedBox(height: 20),
-                    _buildShortcutSection(context),
-                  ],
                 ],
               ),
             ),
@@ -1036,32 +1029,6 @@ class _OtherPanelState extends ConsumerState<OtherPanel> {
           ),
         );
       },
-    );
-  }
-
-
-  /// 构建快捷键设置区块
-  Widget _buildShortcutSection(BuildContext context) {
-    return SettingsSection(
-      title: '快捷键',
-      icon: Icons.keyboard_outlined,
-      children: [
-        // 查看快捷键入口（点击打开快捷键列表对话框）
-        _buildShortcutEntry(context),
-      ],
-    );
-  }
-
-  /// 构建查看快捷键入口项
-  Widget _buildShortcutEntry(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return InkWellSettingItem(
-      icon: Icons.info_outlined,
-      label: '查看快捷键',
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
-      trailing: Icon(Icons.chevron_right_rounded, size: 18, color: colorScheme.onSurfaceVariant),
-      onTap: () => showShortcutDialog(context: context),
     );
   }
 }
