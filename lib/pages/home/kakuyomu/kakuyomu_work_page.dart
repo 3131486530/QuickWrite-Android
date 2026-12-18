@@ -59,6 +59,9 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   /// 目录是否倒序（最新话在前）
   bool _descending = false;
 
+  /// 简介是否展开：站点简介常有上千字，全铺开会把章节目录挤出屏幕
+  bool _introExpanded = false;
+
   /// 目录筛选关键词，空串表示不筛选
   ///
   /// 长篇动辄上百话，靠滚动找某一话太费劲，直接在标题里筛更快。
@@ -620,6 +623,48 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     );
   }
 
+  /// 简介：超长时折成几行，点开再铺满
+  ///
+  /// 站点简介常有上千字，整段铺开会把章节目录推到屏幕外，而进详情页的多半
+  /// 是要点「继续阅读」或翻目录。阈值按译文长度算——译文通常比原文长，按
+  /// 原文判断会出现折叠后只剩两三行的情况。
+  List<Widget> _buildIntroduction(
+    BuildContext context,
+    KakuyomuWorkDetail detail,
+  ) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final String text = kakuTranslate(detail.introduction, priority: true);
+    final bool foldable = text.length > 240;
+    final bool folded = foldable && !_introExpanded;
+    return <Widget>[
+      Text(
+        text,
+        maxLines: folded ? 8 : null,
+        overflow: folded ? TextOverflow.ellipsis : TextOverflow.clip,
+        style: context.bodyMedium?.copyWith(height: 1.7),
+      ),
+      if (foldable)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: () => setState(() => _introExpanded = !_introExpanded),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              foregroundColor: colorScheme.primary,
+            ),
+            icon: Icon(
+              _introExpanded
+                  ? Icons.expand_less_rounded
+                  : Icons.expand_more_rounded,
+              size: 18,
+            ),
+            label: Text(_introExpanded ? '收起' : '展开全文'),
+          ),
+        ),
+    ];
+  }
+
   Widget _buildChapterHeader(BuildContext context, String title) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Padding(
@@ -738,8 +783,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
           ],
           if (detail.introduction.isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),
-            Text(kakuTranslate(detail.introduction, priority: true),
-                style: context.bodyMedium),
+            ..._buildIntroduction(context, detail),
           ],
           if (detail.tags.isNotEmpty) ...<Widget>[
             const SizedBox(height: 12),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
@@ -64,6 +65,13 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   /// 一页四十件，滚过去再想换分类要划很久，滚深了给个回顶按钮
   bool _showBackToTop = false;
 
+  /// 紧凑列表：网格按封面摆，一屏只放得下六七部，想看完整书名、作者和一句
+  /// 话简介时列表更省事。选择和筛选条件一样存起来，下次进来还是上次那种。
+  bool _compactView = false;
+
+  /// 展示方式的偏好键
+  static const String _prefViewMode = 'kakuyomu.publication.view';
+
   /// 译文是后台逐段回来的，合并成一次重建，避免整页反复刷
   Timer? _translationThrottle;
 
@@ -96,6 +104,9 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       kakuCachedTranslation(item.title),
       item.authorsText,
       kakuCachedTranslation(item.authorsText),
+      // 一句话简介也参与匹配：记得住那句宣传语却记不住书名的情形不少
+      item.catchphrase,
+      kakuCachedTranslation(item.catchphrase),
     ];
     for (final String field in fields) {
       if (field.toLowerCase().contains(lower)) return true;
@@ -114,6 +125,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     });
     kakuyomuTranslationRevision.addListener(_handleTranslationUpdated);
     _revealSelectedGenre();
+    _restoreViewMode();
     _loadFirstPage();
   }
 
@@ -158,6 +170,32 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       duration: const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,
     );
+  }
+
+  /// 读上次用的展示方式，读不出来就按封面墙
+  Future<void> _restoreViewMode() async {
+    bool compact;
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      compact = prefs.getBool(_prefViewMode) ?? false;
+    } catch (_) {
+      // 偏好读不出来不影响内容展示，用默认的封面墙
+      return;
+    }
+    if (!mounted || compact == _compactView) return;
+    setState(() => _compactView = compact);
+  }
+
+  /// 在封面墙与紧凑列表之间切换，顺手把选择存下来
+  Future<void> _toggleViewMode() async {
+    final bool next = !_compactView;
+    setState(() => _compactView = next);
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefViewMode, next);
+    } catch (_) {
+      // 存不下只是下次回到默认视图，当前这次切换照常生效
+    }
   }
 
   Future<void> _loadFirstPage({bool showLoading = true}) async {
@@ -566,6 +604,15 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
                   context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
             ),
           ),
+          IconButton(
+            onPressed: _toggleViewMode,
+            tooltip: _compactView ? '切换封面墙' : '切换紧凑列表',
+            visualDensity: VisualDensity.compact,
+            iconSize: 20,
+            icon: Icon(
+              _compactView ? Icons.grid_view_rounded : Icons.view_list_rounded,
+            ),
+          ),
           if (_loading)
             const SizedBox(
               width: 14,
@@ -654,23 +701,45 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
           return CustomScrollView(
             controller: _scrollController,
             slivers: <Widget>[
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: maxExtent,
-                    mainAxisSpacing: 14,
-                    crossAxisSpacing: spacing,
-                    // 封面按 0.703 占高，再留 72 给两行书名和一行作者
-                    mainAxisExtent: tileWidth / 0.703 + 72,
+              if (_compactView)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (BuildContext context, int index) {
+                        // 隔行插一条细分割线，行与行之间不用再靠留白区分
+                        if (index.isOdd) {
+                          return const Divider(height: 1, thickness: 0.6);
+                        }
+                        final int itemIndex = index ~/ 2;
+                        return _buildCompactTile(
+                          context,
+                          visible[itemIndex],
+                          itemIndex,
+                        );
+                      },
+                      childCount: visible.length * 2 - 1,
+                    ),
                   ),
-                  delegate: SliverChildBuilderDelegate(
-                    (BuildContext context, int index) =>
-                        _buildTile(context, visible[index], index),
-                    childCount: visible.length,
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  sliver: SliverGrid(
+                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: maxExtent,
+                      mainAxisSpacing: 14,
+                      crossAxisSpacing: spacing,
+                      // 封面按 0.703 占高，再留 72 给两行书名和一行作者
+                      mainAxisExtent: tileWidth / 0.703 + 72,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (BuildContext context, int index) =>
+                          _buildTile(context, visible[index], index),
+                      childCount: visible.length,
+                    ),
                   ),
                 ),
-              ),
               SliverToBoxAdapter(child: _buildFooter(context)),
             ],
           );
@@ -730,6 +799,98 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
                 context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
           ),
         ],
+      ),
+    );
+  }
+
+  /// 紧凑列表的一行：小封面 + 书名 + 作者 + 一句话简介
+  ///
+  /// 站点列表条目本来就带 catchphrase，网格里放不下，列表视图正好给它一行
+  /// 位置。简介只用已缓存的译文，几十行全去排队会把额度摊薄到译不出东西。
+  Widget _buildCompactTile(
+    BuildContext context,
+    KakuyomuPublicationSummary publication,
+    int index,
+  ) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final String catchphrase = kakuCachedTranslation(publication.catchphrase);
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => _openDetail(publication),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            SizedBox(
+              width: 52,
+              child: AspectRatio(
+                // 封面仍是 703x1000，缩小后版面与详情页一致
+                aspectRatio: 0.703,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      _buildCover(context, publication.coverUrl),
+                      Positioned(
+                        left: 3,
+                        top: 3,
+                        child: _buildKindBadge(context, publication.kind),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    kakuTranslate(publication.title, priority: index < 12),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    kakuCachedTranslation(publication.authorsText),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.bodySmall
+                        ?.copyWith(color: colorScheme.onSurfaceVariant),
+                  ),
+                  if (catchphrase.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 3),
+                    Text(
+                      catchphrase,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant
+                            .withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            Padding(
+              padding: const EdgeInsets.only(top: 18),
+              child: Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
