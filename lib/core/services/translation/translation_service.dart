@@ -991,7 +991,9 @@ class TranslationService with WidgetsBindingObserver {
         markFailed(key);
         continue;
       }
-      final String trimmed = value.trim();
+      // 落库前把日文专用字形归一：漏成「図書館」这种的旧译文，界面照样是
+      // 中文里夹日文字，写缓存前洗一遍，读的时候就不用再纠正。
+      final String trimmed = AgnesTranslator.normalizeGlyphs(value.trim());
       final String? copiedFrom = _seenOutputs[trimmed];
       // 两段原文都够长、译文也够长时才判重：短句（「……」、人名列表）本来就会
       // 撞在一起，长正文整段一模一样只可能是复制

@@ -402,29 +402,8 @@ class KakuyomuParser {
       bookFormat: _asString(work['bookFormat']) ?? '',
       isbn: _asString(work['isbn']) ?? '',
       priceTag: _asString(work['priceTag']) ?? '',
-      primaryRetailers: _publicationRetailersOf(work['primaryRetailers']),
-      secondaryRetailers: _publicationRetailersOf(work['secondaryRetailers']),
       relatedPublications: related,
     );
-  }
-
-  /// 购买渠道：主渠道与二手渠道共用一份解析，缺链接的条目直接跳过
-  static List<KakuyomuPublicationRetailer> _publicationRetailersOf(
-    Object? retailers,
-  ) {
-    final List<KakuyomuPublicationRetailer> result =
-        <KakuyomuPublicationRetailer>[];
-    if (retailers is! List) return result;
-    for (final Object? entry in retailers) {
-      if (entry is! Map<String, dynamic>) continue;
-      final KakuyomuPublicationRetailer retailer = KakuyomuPublicationRetailer(
-        label: _asString(entry['label']) ?? '',
-        url: _asString(entry['url']) ?? '',
-        logoUrl: _asString(entry['storeLogoUrl']) ?? '',
-      );
-      if (retailer.isValid) result.add(retailer);
-    }
-    return result;
   }
 
   /// 列表条目：slug 与标题缺一不可，封面缺了保留空串由界面兜底

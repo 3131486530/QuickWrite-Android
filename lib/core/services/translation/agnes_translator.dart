@@ -71,11 +71,21 @@ class AgnesTranslator {
   /// 劈成两半，前后两块各翻一遍，拼回正文就是断在词中间的半截话。
   static const String _softEnds = '、，,）」』】》〉"\' \u3000';
 
+  /// 三条提示词共用的一条硬要求
+  ///
+  /// 模型偶尔把「図書館」「広い」这类日文字原样留在中文里，也常在前后两段把
+  /// 同一个人名译成两种写法；这两类毛病肉眼最刺眼，又不会触发没译判定，
+  /// 只能在提示词里先说死。
+  static const String _glyphRule =
+      '译文只写简体中文，不要残留日文假名或日文专用字形（図、沢、広 这类）；'
+      '同一批里人名、地名与专有名词的译法必须前后一致。';
+
   /// 批量：要求返回 JSON 数组，元素个数与输入行数一致
   static const String _batchSystem =
       '你是日文到简体中文的翻译引擎。用户给出若干行日文，每行一段。'
       '把每一行独立译成简洁、忠实、通顺的简体中文，保持原意与语气，'
       '不要合并段落也不要拆开段落。'
+      '$_glyphRule'
       '只输出一个 JSON 字符串数组，元素个数必须与输入行数完全一致、顺序对应；'
       '不要输出解释、编号或任何多余文字。';
 
@@ -84,6 +94,7 @@ class AgnesTranslator {
     return '你是日文到简体中文的翻译引擎。用户给出 $count 条日文，'
         '每条前面带形如“1. ”的序号。序号只用于定位，不要译进正文。'
         '逐条独立译成简洁、忠实、通顺的简体中文，不要合并条目，不要漏条。'
+        '$_glyphRule'
         '只输出一个 JSON 字符串数组，数组长度必须正好是 $count，'
         '第 k 个元素是第 k 条日文的译文，顺序严格对应；'
         '不要输出解释、序号或任何多余文字。';
@@ -95,6 +106,7 @@ class AgnesTranslator {
   /// 单段：直接输出译文，省 token
   static const String _singleSystem =
       '你是日文到简体中文的翻译引擎。把用户给出的日文译成简洁、忠实、通顺的简体中文。'
+      '$_glyphRule'
       '只输出译文正文，不要解释、不要附原文、不要加引号。';
   /// 运行时配置，由设置页写入
   static String baseUrl = defaultBaseUrl;
@@ -599,8 +611,134 @@ class AgnesTranslator {
   );
 
   /// 供服务层清洗历史缓存复用：旧版本把前缀连同译文一起存过盘
-  static String stripMarker(String line) =>
-      line.replaceFirst(_lineMarkerPattern, '').trim();
+  ///
+  /// 顺手把日文字形归一：旧译文里偶尔混着「図」「沢」这类日文字，读缓存时
+  /// 一并洗掉，不用清空缓存重译一遍。
+  static String stripMarker(String line) => normalizeGlyphs(
+    line.replaceFirst(_lineMarkerPattern, '').trim(),
+  );
+
+  /// 日文专用字形 → 中文常用字形
+  ///
+  /// 只收中文里基本不用的字形，简繁共用的同形字一个都不动，避免把正常用词
+  /// 改坏；例如「残」「直」「勉」在日文里也是这些写法，收了反而会误改。
+  static const Map<String, String> _glyphs = <String, String>{
+    '図': '图',
+    '沢': '泽',
+    '広': '广',
+    '辺': '边',
+    '塩': '盐',
+    '様': '样',
+    '対': '对',
+    '経': '经',
+    '験': '验',
+    '戦': '战',
+    '単': '单',
+    '帰': '归',
+    '価': '价',
+    '売': '卖',
+    '読': '读',
+    '鉄': '铁',
+    '銭': '钱',
+    '関': '关',
+    '児': '儿',
+    '実': '实',
+    '発': '发',
+    '変': '变',
+    '気': '气',
+    '薬': '药',
+    '絵': '绘',
+    '団': '团',
+    '転': '转',
+    '応': '应',
+    '悪': '恶',
+    '検': '检',
+    '権': '权',
+    '観': '观',
+    '歓': '欢',
+    '歯': '齿',
+    '浜': '滨',
+    '姫': '姬',
+    '畳': '叠',
+    '歩': '步',
+    '産': '产',
+    '顔': '颜',
+    '駅': '驿',
+    '総': '总',
+    '増': '增',
+    '続': '续',
+    '頼': '赖',
+    '覚': '觉',
+    '覧': '览',
+    '闘': '斗',
+    '齢': '龄',
+    '戯': '戏',
+    '桜': '樱',
+    '涙': '泪',
+    '汚': '污',
+    '抜': '拔',
+    '択': '择',
+    '訳': '译',
+    '猟': '猎',
+    '獣': '兽',
+    '険': '险',
+    '雑': '杂',
+    '楽': '乐',
+    '亜': '亚',
+    '厳': '严',
+    '剣': '剑',
+    '恵': '惠',
+    '隠': '隐',
+    '焼': '烧',
+    '渋': '涩',
+    '竜': '龙',
+    '蛍': '萤',
+    '勧': '劝',
+    '拡': '扩',
+    '駆': '驱',
+    '鉱': '矿',
+    '徳': '德',
+    '稲': '稻',
+    '穏': '稳',
+    '専': '专',
+    '満': '满',
+    '酔': '醉',
+    '髪': '发',
+    '闇': '暗',
+    '亀': '龟',
+    '鶏': '鸡',
+    '顕': '显',
+    '渉': '涉',
+    '塁': '垒',
+  };
+
+  static final Set<int> _glyphCodes = _glyphs.keys
+      .map((String glyph) => glyph.codeUnitAt(0))
+      .toSet();
+
+  /// 把译文里残留的日文专用字形换成中文常用字形
+  ///
+  /// 模型偶尔把个别日文字原样留在中文里（「図書館」「広い」），这些字中文里
+  /// 根本不用，混在段落中间很扎眼，又不够格判成没译。先扫一遍码点，没命中就
+  /// 直接返回，正常段落不会因为这次清洗多出字符串拷贝。
+  static String normalizeGlyphs(String text) {
+    if (text.isEmpty) return text;
+    bool hit = false;
+    for (int i = 0; i < text.length; i++) {
+      if (_glyphCodes.contains(text.codeUnitAt(i))) {
+        hit = true;
+        break;
+      }
+    }
+    if (!hit) return text;
+    String out = text;
+    for (final MapEntry<String, String> entry in _glyphs.entries) {
+      if (out.contains(entry.key)) {
+        out = out.replaceAll(entry.key, entry.value);
+      }
+    }
+    return out;
+  }
 
   List<String> _parseLines(String content, int count, {List<String>? sources}) {
     final String text = content.trim();

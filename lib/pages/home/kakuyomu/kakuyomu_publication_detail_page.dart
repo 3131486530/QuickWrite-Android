@@ -1,13 +1,11 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_work_page.dart';
-import 'package:yunmeng/shared/widgets/qw_snackbar.dart';
 
 /// 书籍化作品详情
 ///
@@ -100,30 +98,6 @@ class _KakuyomuPublicationDetailPageState
     );
   }
 
-  /// 购买链接交给浏览器或店铺 App 打开，打不开时提示一下
-  Future<void> _openRetailer(KakuyomuPublicationRetailer retailer) async {
-    final Uri? uri = Uri.tryParse(retailer.url);
-    if (uri == null || !uri.hasScheme) {
-      _showHint('这家店没有给出可用链接');
-      return;
-    }
-    bool opened = false;
-    try {
-      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } on Object {
-      // 设备上既没有浏览器也没有对应店铺 App 时会抛，按没打开处理
-      opened = false;
-    }
-    if (!opened) {
-      _showHint('没有找到能打开 ${retailer.label} 的应用');
-    }
-  }
-
-  void _showHint(String message) {
-    if (!mounted) return;
-    SnackBarService.show(context, message);
-  }
-
   /// 站点给的是 #rrggbb，认不出就退回主题色
   Color? _parseHexColor(String value) {
     final String hex = value.trim().replaceFirst('#', '');
@@ -179,7 +153,10 @@ class _KakuyomuPublicationDetailPageState
                   ],
                   Expanded(
                     child: Text(
-                      kakuCachedTranslation(author.name),
+                      // 详情页只这一两位作者，按普通优先级排进队列就够：
+                      // 列表页几十部作品各带作者，那边继续只查缓存不入队，
+                      // 额度还是先给标题。译完由 revision 通知重建。
+                      kakuTranslate(author.name),
                       style: context.bodyMedium,
                     ),
                   ),
@@ -190,10 +167,6 @@ class _KakuyomuPublicationDetailPageState
         if (detail.hasProductInfo) ...<Widget>[
           const SizedBox(height: 14),
           _buildProductInfoCard(context, detail),
-        ],
-        if (detail.hasRetailers) ...<Widget>[
-          const SizedBox(height: 10),
-          _buildRetailerCard(context, detail),
         ],
         const SizedBox(height: 12),
         Divider(color: colorScheme.outline.withValues(alpha: 0.3)),
@@ -470,73 +443,6 @@ class _KakuyomuPublicationDetailPageState
     );
   }
 
-  Widget _buildRetailerCard(
-    BuildContext context,
-    KakuyomuPublicationDetail detail,
-  ) {
-    final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final List<KakuyomuPublicationRetailer> primary = detail.primaryRetailers
-        .where((KakuyomuPublicationRetailer retailer) => retailer.isValid)
-        .toList();
-    final List<KakuyomuPublicationRetailer> secondary = detail
-        .secondaryRetailers
-        .where((KakuyomuPublicationRetailer retailer) => retailer.isValid)
-        .toList();
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              '购买渠道',
-              style: context.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            if (primary.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: <Widget>[
-                  for (final KakuyomuPublicationRetailer retailer in primary)
-                    FilledButton(
-                      onPressed: () => _openRetailer(retailer),
-                      child: Text(retailer.label),
-                    ),
-                ],
-              ),
-            ],
-            if (secondary.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 4),
-              Wrap(
-                spacing: 4,
-                runSpacing: 0,
-                children: <Widget>[
-                  for (final KakuyomuPublicationRetailer retailer in secondary)
-                    TextButton(
-                      onPressed: () => _openRetailer(retailer),
-                      child: Text(retailer.label),
-                    ),
-                ],
-              ),
-            ],
-            const SizedBox(height: 2),
-            Text(
-              '链接与价格由站点提供',
-              style: context.labelSmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildRoleBadge(BuildContext context, String role) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Container(
@@ -546,7 +452,9 @@ class _KakuyomuPublicationDetailPageState
         border: Border.all(color: colorScheme.outline.withValues(alpha: 0.4)),
       ),
       child: Text(
-        role,
+        // 担当只有「著者」「イラスト」「原作」几种取值，几十部作品共用同一批
+        // 译文，命中缓存等于不花额度；不翻的话这一小格永远是日文。
+        kakuTranslate(role),
         style:
             context.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant),
       ),

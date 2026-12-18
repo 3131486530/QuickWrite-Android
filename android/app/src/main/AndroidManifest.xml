@@ -60,12 +60,5 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE"/>
         </intent>
-
-        <!-- 购买渠道要在浏览器或店铺 App 里打开，Android 11+ 需在这里声明 -->
-        <intent>
-            <action android:name="android.intent.action.VIEW"/>
-            <data android:scheme="https"/>
-            <data android:scheme="http"/>
-        </intent>
     </queries>
 </manifest>

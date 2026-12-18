@@ -367,25 +367,6 @@ class KakuyomuPublicationFeed {
   final bool hasNextPage;
 }
 
-/// 一个购买渠道
-///
-/// 站点给的 [label] 是店铺展示名，[url] 是带追踪参数的购买链接，[logoUrl] 是店铺
-/// 横幅图，个别店铺没有图。
-class KakuyomuPublicationRetailer {
-  const KakuyomuPublicationRetailer({
-    required this.label,
-    required this.url,
-    this.logoUrl = '',
-  });
-
-  final String label;
-  final String url;
-  final String logoUrl;
-
-  bool get isValid => label.isNotEmpty && url.isNotEmpty;
-  bool get hasLogo => logoUrl.isNotEmpty;
-}
-
 /// 站点给的出版社是代码（kadokawa），界面上按站点自己的写法展示
 String kakuyomuPublisherLabelOf(String code) {
   final String key = code.trim().toLowerCase();
@@ -419,8 +400,6 @@ class KakuyomuPublicationDetail {
     required this.bookFormat,
     required this.isbn,
     required this.priceTag,
-    required this.primaryRetailers,
-    required this.secondaryRetailers,
     this.relatedPublications = const <KakuyomuPublicationSummary>[],
   });
 
@@ -456,8 +435,6 @@ class KakuyomuPublicationDetail {
 
   /// 定价，站点原样给「本体1,850円＋税」
   final String priceTag;
-  final List<KakuyomuPublicationRetailer> primaryRetailers;
-  final List<KakuyomuPublicationRetailer> secondaryRetailers;
 
   /// 站点详情页给的相关书籍（同系列或同作者的其他卷），最多取前若干条
   final List<KakuyomuPublicationSummary> relatedPublications;
@@ -481,17 +458,6 @@ class KakuyomuPublicationDetail {
       bookFormat.trim().isNotEmpty ||
       isbn.trim().isNotEmpty ||
       priceTag.trim().isNotEmpty;
-
-  /// 主渠道在前，二手渠道在后，没链接的丢掉
-  List<KakuyomuPublicationRetailer> get retailers =>
-      <KakuyomuPublicationRetailer>[
-        for (final KakuyomuPublicationRetailer retailer in primaryRetailers)
-          if (retailer.isValid) retailer,
-        for (final KakuyomuPublicationRetailer retailer in secondaryRetailers)
-          if (retailer.isValid) retailer,
-      ];
-
-  bool get hasRetailers => retailers.isNotEmpty;
 
   bool get hasSourceWork => sourceWorkId.isNotEmpty;
 
