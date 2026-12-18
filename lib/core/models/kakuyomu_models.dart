@@ -367,6 +367,36 @@ class KakuyomuPublicationFeed {
   final bool hasNextPage;
 }
 
+/// 一个购买渠道
+///
+/// 站点给的 [label] 是店铺展示名，[url] 是带追踪参数的购买链接，[logoUrl] 是店铺
+/// 横幅图，个别店铺没有图。
+class KakuyomuPublicationRetailer {
+  const KakuyomuPublicationRetailer({
+    required this.label,
+    required this.url,
+    this.logoUrl = '',
+  });
+
+  final String label;
+  final String url;
+  final String logoUrl;
+
+  bool get isValid => label.isNotEmpty && url.isNotEmpty;
+  bool get hasLogo => logoUrl.isNotEmpty;
+}
+
+/// 站点给的出版社是代码（kadokawa），界面上按站点自己的写法展示
+String kakuyomuPublisherLabelOf(String code) {
+  final String key = code.trim().toLowerCase();
+  if (key.isEmpty) return '';
+  const Map<String, String> known = <String, String>{
+    'kadokawa': 'KADOKAWA',
+  };
+  final String? label = known[key];
+  return label ?? key.toUpperCase();
+}
+
 /// 书籍化作品详情
 class KakuyomuPublicationDetail {
   const KakuyomuPublicationDetail({
@@ -383,6 +413,14 @@ class KakuyomuPublicationDetail {
     required this.sourceWorkTitle,
     required this.sourceWorkAuthorName,
     required this.sourceWorkEpisodeCount,
+    required this.publisher,
+    required this.releasedAt,
+    required this.labelName,
+    required this.bookFormat,
+    required this.isbn,
+    required this.priceTag,
+    required this.primaryRetailers,
+    required this.secondaryRetailers,
   });
 
   final String id;
@@ -402,6 +440,54 @@ class KakuyomuPublicationDetail {
   final String sourceWorkTitle;
   final String sourceWorkAuthorName;
   final int sourceWorkEpisodeCount;
+
+  final String publisher;
+
+  /// 发售日，站点给的是 ISO 时间串，展示走 [releasedDateLabel]
+  final String releasedAt;
+
+  /// レーベル：単行本 / MFブックス 这类丛书名
+  final String labelName;
+
+  /// 判型，站点给 B6判 这类
+  final String bookFormat;
+  final String isbn;
+
+  /// 定价，站点原样给「本体1,850円＋税」
+  final String priceTag;
+  final List<KakuyomuPublicationRetailer> primaryRetailers;
+  final List<KakuyomuPublicationRetailer> secondaryRetailers;
+
+  String get publisherLabel => kakuyomuPublisherLabelOf(publisher);
+
+  /// 发售日按站点写法「2026年12月28日」；站点给的是 UTC 零点，日期直接取 UTC 那天，
+  /// 换算成本地时区会往前提一天
+  String get releasedDateLabel {
+    final DateTime? date = DateTime.tryParse(releasedAt);
+    if (date == null) return '';
+    final DateTime utc = date.toUtc();
+    return '${utc.year}年${utc.month}月${utc.day}日';
+  }
+
+  /// 书目信息里任意一项有值就展示这块
+  bool get hasProductInfo =>
+      publisherLabel.trim().isNotEmpty ||
+      releasedDateLabel.isNotEmpty ||
+      labelName.trim().isNotEmpty ||
+      bookFormat.trim().isNotEmpty ||
+      isbn.trim().isNotEmpty ||
+      priceTag.trim().isNotEmpty;
+
+  /// 主渠道在前，二手渠道在后，没链接的丢掉
+  List<KakuyomuPublicationRetailer> get retailers =>
+      <KakuyomuPublicationRetailer>[
+        for (final KakuyomuPublicationRetailer retailer in primaryRetailers)
+          if (retailer.isValid) retailer,
+        for (final KakuyomuPublicationRetailer retailer in secondaryRetailers)
+          if (retailer.isValid) retailer,
+      ];
+
+  bool get hasRetailers => retailers.isNotEmpty;
 
   bool get hasSourceWork => sourceWorkId.isNotEmpty;
 }

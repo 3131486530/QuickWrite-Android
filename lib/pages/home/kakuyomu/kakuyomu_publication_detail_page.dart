@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_work_page.dart';
+import 'package:yunmeng/shared/widgets/qw_snackbar.dart';
 
 /// 书籍化作品详情
 ///
@@ -98,6 +100,30 @@ class _KakuyomuPublicationDetailPageState
     );
   }
 
+  /// 购买链接交给浏览器或店铺 App 打开，打不开时提示一下
+  Future<void> _openRetailer(KakuyomuPublicationRetailer retailer) async {
+    final Uri? uri = Uri.tryParse(retailer.url);
+    if (uri == null || !uri.hasScheme) {
+      _showHint('这家店没有给出可用链接');
+      return;
+    }
+    bool opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } on Object {
+      // 设备上既没有浏览器也没有对应店铺 App 时会抛，按没打开处理
+      opened = false;
+    }
+    if (!opened) {
+      _showHint('没有找到能打开 ${retailer.label} 的应用');
+    }
+  }
+
+  void _showHint(String message) {
+    if (!mounted) return;
+    SnackBarService.show(context, message);
+  }
+
   /// 站点给的是 #rrggbb，认不出就退回主题色
   Color? _parseHexColor(String value) {
     final String hex = value.trim().replaceFirst('#', '');
@@ -160,6 +186,14 @@ class _KakuyomuPublicationDetailPageState
                 ],
               ),
             ),
+        ],
+        if (detail.hasProductInfo) ...<Widget>[
+          const SizedBox(height: 14),
+          _buildProductInfoCard(context, detail),
+        ],
+        if (detail.hasRetailers) ...<Widget>[
+          const SizedBox(height: 10),
+          _buildRetailerCard(context, detail),
         ],
         const SizedBox(height: 12),
         Divider(color: colorScheme.outline.withValues(alpha: 0.3)),
@@ -293,6 +327,131 @@ class _KakuyomuPublicationDetailPageState
         style: context.labelSmall?.copyWith(
           color: colorScheme.onSecondaryContainer,
           fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProductInfoCard(
+    BuildContext context,
+    KakuyomuPublicationDetail detail,
+  ) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final List<Widget> rows = <Widget>[];
+    void addRow(String label, String value) {
+      final String text = value.trim();
+      if (text.isEmpty) return;
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 6));
+      rows.add(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            SizedBox(
+              width: 64,
+              child: Text(
+                label,
+                style: context.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            Expanded(child: Text(text, style: context.bodyMedium)),
+          ],
+        ),
+      );
+    }
+
+    addRow('发售日', detail.releasedDateLabel);
+    addRow('出版社', detail.publisherLabel);
+    addRow('书系', detail.labelName);
+    addRow('判型', detail.bookFormat);
+    addRow('ISBN', detail.isbn);
+    addRow('定价', detail.priceTag);
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              '出版信息',
+              style: context.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ...rows,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRetailerCard(
+    BuildContext context,
+    KakuyomuPublicationDetail detail,
+  ) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final List<KakuyomuPublicationRetailer> primary = detail.primaryRetailers
+        .where((KakuyomuPublicationRetailer retailer) => retailer.isValid)
+        .toList();
+    final List<KakuyomuPublicationRetailer> secondary = detail
+        .secondaryRetailers
+        .where((KakuyomuPublicationRetailer retailer) => retailer.isValid)
+        .toList();
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              '购买渠道',
+              style: context.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (primary.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  for (final KakuyomuPublicationRetailer retailer in primary)
+                    FilledButton(
+                      onPressed: () => _openRetailer(retailer),
+                      child: Text(retailer.label),
+                    ),
+                ],
+              ),
+            ],
+            if (secondary.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 4,
+                runSpacing: 0,
+                children: <Widget>[
+                  for (final KakuyomuPublicationRetailer retailer in secondary)
+                    TextButton(
+                      onPressed: () => _openRetailer(retailer),
+                      child: Text(retailer.label),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 2),
+            Text(
+              '链接与价格由站点提供',
+              style: context.labelSmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
       ),
     );
