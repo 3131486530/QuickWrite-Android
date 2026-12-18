@@ -15,10 +15,10 @@ class ReaderTtsService {
   ReaderTtsService();
 
   /// 与 MainActivity 约定的原生通道（复用应用已有的通道）
-  static const MethodChannel _channel = MethodChannel('com.quickwrite.app/native');
+  static const MethodChannel _channel = MethodChannel('com.Yunmeng.love/native');
 
   /// 原生侧朗读事件通道：读完与出错由系统回传
-  static const MethodChannel _events = MethodChannel('com.quickwrite.app/native_tts');
+  static const MethodChannel _events = MethodChannel('com.Yunmeng.love/native_tts');
 
   /// 语速档位（Android 引擎 1.0 为最快，0.5 约等于正常语速）
   static const List<double> rateSteps = <double>[0.38, 0.5, 0.65];

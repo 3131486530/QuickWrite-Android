@@ -113,7 +113,7 @@ class UpdateService {
   static const String _owner = '3131486530';
 
   /// GitHub 仓库名称
-  static const String _githubRepo = 'QuickWrite-Android';
+  static const String _githubRepo = 'Yunmeng';
 
   /// 构建发布使用的 tag
   static const String _releaseTag = 'android-debug';

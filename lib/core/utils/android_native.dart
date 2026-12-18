@@ -10,7 +10,7 @@ class AndroidNative {
   AndroidNative._();
 
   /// 与原生端约定的通道名称
-  static const MethodChannel _channel = MethodChannel('com.quickwrite.app/native');
+  static const MethodChannel _channel = MethodChannel('com.Yunmeng.love/native');
 
   /// 在系统浏览器中打开链接，返回是否成功发起跳转
   static Future<bool> openUrl(String url) async {

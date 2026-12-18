@@ -1,6 +1,6 @@
 # re_editor fork 说明
 
-本目录是 `reqable/re-editor` 的 fork，作为 QuickWrite-Android 的 path 依赖使用。
+本目录是 `reqable/re-editor` 的 fork，作为 Yunmeng 的 path 依赖使用。
 本文件记录自研改动与上游修复回移情况，改动此处代码前请先读完。
 
 ## 一、与上游的关系

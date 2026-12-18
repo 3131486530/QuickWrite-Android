@@ -20,21 +20,21 @@ class AboutPage extends ConsumerWidget {
   static const String _licenseName = 'GPL-3.0';
 
   /// 源码仓库地址
-  static const String _githubUrl = 'https://github.com/3131486530/QuickWrite-Android';
+  static const String _githubUrl = 'https://github.com/3131486530/Yunmeng';
 
   /// 问题反馈地址（Issue）
-  static const String _issuesUrl = 'https://github.com/3131486530/QuickWrite-Android/issues';
+  static const String _issuesUrl = 'https://github.com/3131486530/Yunmeng/issues';
 
   /// 版本发布记录地址（Releases）
   static const String _releasesUrl =
-      'https://github.com/3131486530/QuickWrite-Android/releases/tag/android-debug';
+      'https://github.com/3131486530/Yunmeng/releases/tag/android-debug';
 
   /// 一句话简介
   static const String _tagline = '专注于小说创作的本地写作工具';
 
   /// 应用简介正文
   static const String _introduction =
-      '快码字是一款面向小说创作者的本地写作工具，'
+      '云云梦梦是一款面向小说创作者的本地写作工具，'
       '将作品、章节、大纲设定与码字工具集中在一处，帮助你专注地把故事写下去。\n'
       '所有创作数据均保存在本地，无需联网即可使用。同时提供云备份服务，可自选WebDAV平台，安全、自由、纯净，无泄露风险。';
 

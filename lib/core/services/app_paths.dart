@@ -134,7 +134,7 @@ class AppPaths {
 
   /// 移动端配置文件完整路径
   /// 
-  /// 例如：/data/user/0/com.quickwrite.app/files/QuickWrite/settings.mobile.json
+  /// 例如：/data/user/0/com.Yunmeng.love/files/QuickWrite/settings.mobile.json
   String get mobileConfigFilePath {
     _assertInitialized();
     return '$_appRootPath${Platform.pathSeparator}$mobileConfigFileName';

@@ -1,6 +1,6 @@
 class GlobalConstants {
   /// 应用标题（UI 显示用）
-  static const String appTitle = '快码字';
+  static const String appTitle = '云云梦梦';
 
   /// 章节文件扩展名
   static const String chapterFileExtension = '.txt';

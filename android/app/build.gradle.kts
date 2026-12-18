@@ -48,7 +48,7 @@ val excludedNativeLibs = targetAbis
     .orEmpty()
 
 android {
-    namespace = "com.quickwrite.app"
+    namespace = "com.Yunmeng.love"
     // Android 17（API 37）：AGP 9.5 支持的最高 API 级别
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
@@ -60,7 +60,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.quickwrite.app"
+        applicationId = "com.Yunmeng.love"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -122,7 +122,7 @@ kotlin {
 
 dependencies {
     // 安卓端拉起安装包需要借助 androidx 的 FileProvider 提供 content:// 形式的文件地址
-    implementation("androidx.core:core:1.20.0")
+    implementation("androidx.core:core:1.19.1")
 }
 
 flutter {

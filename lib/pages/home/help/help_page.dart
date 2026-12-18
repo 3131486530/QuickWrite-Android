@@ -49,7 +49,7 @@ class HelpPage extends ConsumerStatefulWidget {
 class _HelpPageState extends ConsumerState<HelpPage> {
   /// 问题反馈地址（Issue）
   static const String _issuesUrl =
-      'https://github.com/3131486530/QuickWrite-Android/issues';
+      'https://github.com/3131486530/Yunmeng/issues';
 
   /// 搜索输入控制器
   final TextEditingController _searchController = TextEditingController();

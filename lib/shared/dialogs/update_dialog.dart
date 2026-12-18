@@ -238,7 +238,7 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
       await AndroidNative.openInstallPermissionSettings();
       if (!mounted) return;
       setState(() => _installerLaunched = false);
-      SnackBarService.show(context, '请先允许「快码字」安装未知应用，返回后可再次点击「立即安装」');
+      SnackBarService.show(context, '请先允许「云云梦梦」安装未知应用，返回后可再次点击「立即安装」');
       return;
     }
 

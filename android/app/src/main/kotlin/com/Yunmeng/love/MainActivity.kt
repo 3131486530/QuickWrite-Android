@@ -1,4 +1,4 @@
-package com.quickwrite.app
+package com.Yunmeng.love
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -35,10 +35,10 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         /** 与 Dart 侧约定的通道名称 */
-        private const val CHANNEL_NAME = "com.quickwrite.app/native"
+        private const val CHANNEL_NAME = "com.Yunmeng.love/native"
 
         /** 朗读事件通道：原生侧向 Dart 回传「读完 / 出错」 */
-        private const val TTS_EVENT_CHANNEL_NAME = "com.quickwrite.app/native_tts"
+        private const val TTS_EVENT_CHANNEL_NAME = "com.Yunmeng.love/native_tts"
 
         /** 选择书籍文件夹的请求码 */
         private const val REQUEST_CODE_PICK_BOOK_FOLDER = 4101
