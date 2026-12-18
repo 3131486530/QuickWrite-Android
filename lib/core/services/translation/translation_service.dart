@@ -93,6 +93,12 @@ class TranslationService {
   /// 原样放回队列，不用等界面刷新重新喂一遍。
   final Map<String, String> _abandoned = <String, String>{};
 
+  /// 本轮排水里已经产出的译文（译文 → 原文），用来判模型复制上一段的结果
+  ///
+  /// 两批并行时每批各写各的判重表，对方那批的译文根本看不见，跨批复制就漏
+  /// 过去了；这张表挂在服务上按轮清空，并行的两批共用同一份。
+  final Map<String, String> _seenOutputs = <String, String>{};
+
   /// 界面骨架文本的优先键（书名、简介、标签、目录标题这类短文本）
   ///
   /// 每分钟只有 7 次请求，整页几十段一起排队要等好几分钟；这些短文本决定
@@ -665,6 +671,8 @@ class TranslationService {
     }
     _running = true;
     final int myRun = ++_runSeq;
+    // 判重表按轮清空：并行的两批共用同一份，跨批复制才拦得住
+    _seenOutputs.clear();
     _lastProgressAt = DateTime.now();
     _startWatchdog();
     try {
@@ -696,7 +704,9 @@ class TranslationService {
         // 两路并行：一次请求往返要十几秒，串行发等于把每分钟的额度白放着。
         // 只并行互不重叠的两批，队列里凑不出第二批就照旧单路发。
         final List<List<String>> batches = <List<String>>[keys];
-        if (_maxConcurrentBatches > 1) {
+        // 上一批刚失败过就退回单路：两路一起撞超时或限流会把两批段落一起丢掉，
+        // 等单路跑通、连续失败计数归零，再恢复并行
+        if (_maxConcurrentBatches > 1 && _consecutiveFailures == 0) {
           final Set<String> taken = keys.toSet();
           final List<String> rest = <String>[
             for (final String key in ordered)
@@ -761,7 +771,8 @@ class TranslationService {
   /// 永久显示日文，界面上看起来就是“这一段怎么都不更新”。这里按空串、
   /// 与原文相同、大段照抄原文、假名残留过多四种情况判掉，让它重新排队
   /// 而不是存成译文。假名占比阈值放宽到 0.3：人名、专有名词夹几个假名
-  /// 属正常，但一段中文里假名占到三成，读起来就是日文没译干净。
+  /// 属正常，但一段中文里假名占到三成，读起来就是日文没译干净。占比只对
+  /// 十二个汉字以上的译文生效，短对白按占比算误判太多。
   /// 另外还拦两种：一段里冒出十个以上连续假名（原文没译干净），
   /// 以及译文相对原文骤减（模型用一句「无法翻译」顶掉正文）。
   static bool _looksUntranslated(String source, String output) {
@@ -774,18 +785,23 @@ class TranslationService {
     // 字数骤减：模型把两百字正文换成一句“抱歉，我无法完成”也会通过假名检查，
     // 这种结果一旦进缓存就永久显示这句废话，必须在写缓存前拦掉。
     final String src = source.trim();
-    if (src.length >= 60) {
-      // 日译中通常还有原文六到九成长度，缩到四分之一基本是没译
-      if (out.length * 4 < src.length) return true;
-      if (out.length * 2 < src.length && _refusalPattern.hasMatch(out)) {
-        return true;
-      }
+    // 日译中通常还有原文六到九成长度，缩到四分之一基本是没译
+    if (src.length >= 60 && out.length * 4 < src.length) return true;
+    // 拒译措辞不看原文长度：模型对几十字的对白也可能只回一句「抱歉，我无法翻译」，
+    // 这种结果假名是零、字数也不算离谱，只靠「原文够长」的门槛永远拦不到，
+    // 一旦写进缓存那一段就永久显示这句废话。要求同时明显短于原文，避免误杀正文里
+    // 正常出现的「抱歉」。
+    if (out.length * 2 < src.length && _refusalPattern.hasMatch(out)) {
+      return true;
     }
     final int kana = _kanaPattern.allMatches(out).length;
     if (kana == 0) return false;
     final int cjk = _cjkPattern.allMatches(out).length;
     // 整段只有假名，肯定没译
     if (cjk == 0) return true;
+    // 短译文不按占比判：十几个字里夹一个「山田さん」就超过三成，按占比算会把
+    // 正常短对白反复判成未译，试满三次直接被丢掉，界面上那几行永远是日文。
+    if (cjk < 12) return false;
     return kana / cjk > 0.3;
   }
 
@@ -819,7 +835,7 @@ class TranslationService {
     // 同一批里把两段不同的原文译成一模一样的中文：模型为省事直接复制上一段的
     // 结果。这种译文长度、假名比例全都正常，前面的规则一条都拦不住，写进缓存后
     // 两段正文就永久变成同一句话，只能靠用户清缓存才能重译。
-    final Map<String, String> seen = <String, String>{};
+    // 判重表是服务级的 [_seenOutputs]，并行的另一批刚产出的译文也算在内。
     void markFailed(String key) {
       // 返回里缺这一段，或者模型把日文原样退了回来：算一次尝试，到顶就丢弃。
       // 不计数会让同一批在队列里反复重发，界面一直卡在“待译”。
@@ -842,7 +858,7 @@ class TranslationService {
         continue;
       }
       final String trimmed = value.trim();
-      final String? copiedFrom = seen[trimmed];
+      final String? copiedFrom = _seenOutputs[trimmed];
       // 两段原文都够长、译文也够长时才判重：短句（「……」、人名列表）本来就会
       // 撞在一起，长正文整段一模一样只可能是复制
       if (copiedFrom != null &&
@@ -850,11 +866,11 @@ class TranslationService {
           source.trim().length >= _duplicateMinSource &&
           copiedFrom.trim().length >= _duplicateMinSource &&
           copiedFrom.trim() != source.trim()) {
-        debugPrint('翻译结果与同批另一段完全相同，判为未译并重新排队');
+        debugPrint('翻译结果与另一段完全相同（可能来自并行的另一批），判为未译并重新排队');
         markFailed(key);
         continue;
       }
-      seen[trimmed] = source;
+      _seenOutputs[trimmed] = source;
       _pending.remove(key);
       _attempts.remove(key);
       _cache.put(key, value);
