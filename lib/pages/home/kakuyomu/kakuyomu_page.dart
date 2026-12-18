@@ -66,6 +66,10 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
   static const String _prefPeriod = 'kakuyomu.search.period';
   static const String _prefLength = 'kakuyomu.search.length';
   static const String _prefOrder = 'kakuyomu.search.order';
+  static const String _prefHistory = 'kakuyomu.search.history';
+
+  /// 搜过的关键词，最近的排前面，最多留 8 个
+  List<String> _history = <String>[];
 
   @override
   void initState() {
@@ -103,6 +107,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
       _keyword = keyword;
       _searchController.text = keyword;
     }
+    _history = prefs.getStringList(_prefHistory) ?? <String>[];
     _genre = _enumByName(
       KakuyomuRankingGenre.values,
       prefs.getString(_prefGenre),
@@ -146,6 +151,45 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     await prefs.setString(_prefPeriod, _period.name);
     await prefs.setString(_prefLength, _length.name);
     await prefs.setString(_prefOrder, _order.name);
+  }
+
+  /// 记住搜过的关键词：重复的提到最前，最多留 8 个
+  Future<void> _rememberKeyword(String keyword) async {
+    final String value = keyword.trim();
+    if (value.isEmpty) return;
+    final List<String> next = <String>[
+      value,
+      ..._history.where((String item) => item != value),
+    ].take(8).toList();
+    if (!mounted) return;
+    setState(() => _history = next);
+    await _saveHistory(next);
+  }
+
+  /// 从历史里删掉一条
+  Future<void> _forgetKeyword(String keyword) async {
+    final List<String> next =
+        _history.where((String item) => item != keyword).toList();
+    if (!mounted) return;
+    setState(() => _history = next);
+    await _saveHistory(next);
+  }
+
+  /// 清空历史
+  Future<void> _clearHistory() async {
+    if (!mounted) return;
+    setState(() => _history = <String>[]);
+    await _saveHistory(const <String>[]);
+  }
+
+  /// 历史只是便利功能，落盘失败不影响搜索，异常吞掉
+  Future<void> _saveHistory(List<String> value) async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_prefHistory, value);
+    } catch (_) {
+      // 存不下就算了，历史丢了不影响搜索
+    }
   }
 
   Future<void> _refreshReadIds() async {
@@ -252,6 +296,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
       _searchController.text = keyword;
     }
     _keyword = keyword;
+    _rememberKeyword(keyword);
     _loadFirstPage();
   }
 
@@ -301,6 +346,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     _searchController.text = picked;
     _keyword = picked;
     _order = KakuyomuSearchOrder.relevance;
+    await _rememberKeyword(picked);
     await _loadFirstPage();
   }
 
@@ -315,24 +361,102 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     );
   }
 
-  Widget _buildHeader(BuildContext context) {
+  /// 最近搜索：点关键词再搜一次，右侧清空整段历史
+  Widget _buildHistory(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Text(
+              '最近搜索',
+              style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+            ),
+            const Spacer(),
+            TextButton(
+              onPressed: _clearHistory,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+              child: const Text('清空'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: _history
+              .map((String keyword) => _buildHistoryChip(context, keyword))
+              .toList(),
+        ),
+      ],
+    );
+  }
+
+  /// 单条历史关键词：点主体再搜一次，点右侧叉号从历史里移掉
+  Widget _buildHistoryChip(BuildContext context, String keyword) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colorScheme.outline.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          InkWell(
+            borderRadius: const BorderRadius.horizontal(left: Radius.circular(16)),
+            onTap: () {
+              _searchController.text = keyword;
+              _submitSearch(keyword);
+            },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 160),
+                child: Text(
+                  keyword,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+                ),
+              ),
+            ),
+          ),
+          InkWell(
+            borderRadius: const BorderRadius.horizontal(right: Radius.circular(16)),
+            onTap: () => _forgetKeyword(keyword),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(2, 6, 10, 6),
+              child: Icon(
+                Icons.close_rounded,
+                size: 14,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          // 轻小说为底部导航根页面，不再需要返回入口
+          // 轻小说为底部导航根页面，不再需要返回入口；标题下不再放说明文案
           Text(
             '轻小说',
             style: context.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 4),
-          Text(
-            '搜索 kakuyomu.jp 的作品，直接用阅读模式打开章节',
-            style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           _buildPublicationEntry(context),
           const SizedBox(height: 12),
           TextField(
@@ -341,7 +465,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
             onSubmitted: _submitSearch,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              hintText: '输入作品名或作者，留空看周榜',
+              hintText: '输入作品名或作者，留空看榜单',
               isDense: true,
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: Row(
@@ -363,6 +487,13 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
+          // 榜单模式下把搜过的关键词摆出来，点一下再搜一次
+          if (_keyword.isEmpty &&
+              _searchController.text.trim().isEmpty &&
+              _history.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 8),
+            _buildHistory(context),
+          ],
           const SizedBox(height: 10),
           _buildFilterBar(context),
         ],
@@ -574,7 +705,11 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
       return _fillViewport(context, _buildMessage(context, error, retryable: true));
     }
     if (_works.isEmpty) {
-      return _fillViewport(context, _buildMessage(context, '没有找到作品，换个关键词试试', retryable: false));
+      // 空榜和搜索无结果不是一回事，文案分开说
+      final String emptyText = _keyword.isEmpty
+          ? '榜单暂时没有作品，下拉可以刷新'
+          : '没有找到作品，换个关键词试试';
+      return _fillViewport(context, _buildMessage(context, emptyText, retryable: false));
     }
     return ListView.builder(
       controller: _scrollController,
