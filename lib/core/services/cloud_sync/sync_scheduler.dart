@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
 
 /// 云同步调度器
 ///
@@ -30,7 +31,7 @@ class SyncScheduler {
   ];
 
   /// 触发同步的动作
-  final Future<void> Function() onTrigger;
+  final Future<void> Function(SyncTrigger trigger) onTrigger;
 
   /// 冷却状态变化时的通知
   ///
@@ -134,7 +135,7 @@ class SyncScheduler {
 
     final interval = _interval;
     if (interval != null && pausedFor >= interval) {
-      _trigger('回到前台补同步');
+      _trigger(SyncTrigger.foregroundResume);
     }
   }
 
@@ -266,7 +267,7 @@ class SyncScheduler {
 
     if (!_skippedDuringCooldown) return;
     _skippedDuringCooldown = false;
-    _trigger('限流冷却结束补同步');
+    _trigger(SyncTrigger.cooldownResume);
   }
 
   /// 按当前配置重启周期定时器
@@ -282,7 +283,10 @@ class SyncScheduler {
         !_realtime &&
         _cooldownUntil == null &&
         _pausedAt == null) {
-      _intervalTimer = Timer.periodic(interval, (_) => _trigger('到达同步间隔'));
+      _intervalTimer = Timer.periodic(
+        interval,
+        (_) => _trigger(SyncTrigger.scheduled),
+      );
       _nextRunAt = DateTime.now().add(interval);
     } else {
       _intervalTimer = null;
@@ -292,22 +296,23 @@ class SyncScheduler {
 
   /// 触发一次同步
   ///
-  /// [source] 触发本次同步的来源描述，便于区分不同的触发通路
+  /// [source] 触发本次同步的来源，随报告一起落盘，历史条目据此说明
+  /// 这一轮是定时器跑的、回前台补的还是冷却结束补的
   /// 触发动作由同步流程内部消化异常，这里仅做兜底，避免异常逃逸到定时器
-  void _trigger(String source) {
+  void _trigger(SyncTrigger source) {
     if (_isCoolingDown) {
       _skippedDuringCooldown = true;
-      debugPrint('自动同步处于限流冷却期，忽略触发（$source）');
+      debugPrint('自动同步处于限流冷却期，忽略触发（${source.label}）');
       return;
     }
-    debugPrint('自动同步触发（$source）');
+    debugPrint('自动同步触发（${source.label}）');
     // 周期定时器按固定步长继续跑，这里顺手把下次时间推进一格，
     // 界面上的倒计时才与真实触发时刻对得上
     final interval = _interval;
     if (interval != null && !_realtime) {
       _nextRunAt = DateTime.now().add(interval);
     }
-    onTrigger().catchError((Object error) {
+    onTrigger(source).catchError((Object error) {
       debugPrint('同步触发失败: $error');
     });
   }

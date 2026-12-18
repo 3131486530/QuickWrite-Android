@@ -344,6 +344,16 @@ class _SyncStatusSectionState extends ConsumerState<SyncStatusSection> {
                           ),
                         ),
                         const SizedBox(height: 4),
+                        // 只报时间与结论时，连着一整排「未完成」看不出
+                        // 是定时器在撞限流还是用户自己反复点，来源要先摆出来
+                        Text(
+                          _describeTrigger(report),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
                         Text(
                           report.message,
                           style: const TextStyle(fontSize: 12),
@@ -759,6 +769,28 @@ class _SyncStatusSectionState extends ConsumerState<SyncStatusSection> {
         '${time.hour.toString().padLeft(2, '0')}:'
         '${time.minute.toString().padLeft(2, '0')}:'
         '${time.second.toString().padLeft(2, '0')}';
+  }
+
+  /// 历史条目的来源与耗时说明
+  ///
+  /// 旧报告没有记这两项，此时只显示「未记录」，不要拿当前配置倒推：
+  /// 那几轮跑的时候间隔可能根本不是现在这个值
+  String _describeTrigger(SyncReport report) {
+    final elapsed = report.elapsed;
+    if (elapsed == null) return report.trigger.label;
+    return '${report.trigger.label} · 耗时 ${_formatElapsed(elapsed)}';
+  }
+
+  /// 格式化一次同步的耗时
+  ///
+  /// 没有改动时一轮同步常常不到一秒，显示「耗时 0 秒」会让人以为没真正跑
+  String _formatElapsed(Duration duration) {
+    if (duration.inMilliseconds < 1000) return '不足 1 秒';
+    final seconds = duration.inSeconds;
+    if (seconds < 60) return '$seconds 秒';
+    final minutes = seconds ~/ 60;
+    final rest = seconds % 60;
+    return rest == 0 ? '$minutes 分钟' : '$minutes 分 $rest 秒';
   }
 
   /// 格式化冷却剩余时长的显示文本

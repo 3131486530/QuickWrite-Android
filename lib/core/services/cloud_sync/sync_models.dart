@@ -614,12 +614,70 @@ class SyncProgress {
   const SyncProgress({required this.done, required this.total});
 }
 
+/// 一次同步的触发来源
+///
+/// 历史里只记时间、结论与计数时，用户看到连着一整排「未完成」会先怀疑
+/// 是不是自己反复点了同步；反过来，定时器跑出来的一轮慢同步也容易被
+/// 当成手动操作。来源与耗时都是「这一轮是怎么跑起来的」的一部分，
+/// 只有落盘之后，事后翻记录才分得清该查定时器还是查自己那次点击
+enum SyncTrigger {
+  /// 用户点「立即同步」
+  manual('手动'),
+
+  /// 完整性校验里选择从云端恢复，关闭对话框后补跑的一轮
+  afterRepair('手动（修复后重同步）'),
+
+  /// 周期定时器到点触发
+  scheduled('自动（到达同步间隔）'),
+
+  /// 后台停留超过间隔，回到前台补的一轮
+  foregroundResume('自动（回前台补同步）'),
+
+  /// 限流冷却结束，补跑冷却期被暂缓的那一轮
+  cooldownResume('自动（冷却结束补同步）'),
+
+  /// 应用启动后的补同步
+  startup('自动（启动补同步）'),
+
+  /// 自动同步失败后的短延时重试
+  autoRetry('自动（失败后重试）'),
+
+  /// 打开书籍前为了拿到云端最新内容而同步
+  beforeOpenBook('自动（打开书籍前）'),
+
+  /// 旧版本报告没有记录这一项
+  unknown('未记录');
+
+  const SyncTrigger(this.label);
+
+  /// 展示给用户的来源说明
+  final String label;
+
+  /// 是否由用户主动发起
+  ///
+  /// 自动与手动要分开看：自动轮次出现的失败更可能是网络或配额问题，
+  /// 手动轮次则要先排除用户当场点得太频繁
+  bool get isManual => this == manual || this == afterRepair;
+}
+
 /// 一次同步的结果报告
 ///
 /// 与 [SyncSummary] 不同，这里只保留跨重启仍有意义的聚合信息：逐文件的执行结果
 /// 会随同步次数不断增加，不适合长期留在配置里。报告落盘之后，设置页即便在应用
 /// 重启之后也能说清上次同步到底发生了什么，而不是只剩一个时间点
 class SyncReport {
+  /// 本次同步的触发来源
+  ///
+  /// 与时间、结论一起落盘：历史条目要说清这一轮是定时器跑的，
+  /// 还是用户自己点的
+  final SyncTrigger trigger;
+
+  /// 本次同步的实际耗时
+  ///
+  /// 从进入同步流程算到结果落地。为空表示旧版本报告没有记录这一项，
+  /// 界面按「耗时未知」处理，不要用 0 秒冒充
+  final Duration? elapsed;
+
   /// 同步结束时间
   final DateTime finishedAt;
 
@@ -687,6 +745,8 @@ class SyncReport {
     required this.finishedAt,
     required this.success,
     required this.message,
+    this.trigger = SyncTrigger.unknown,
+    this.elapsed,
     this.cancelled = false,
     this.rateLimited = false,
     this.uploadCount = 0,
@@ -708,10 +768,14 @@ class SyncReport {
     SyncSummary summary, {
     required String message,
     required bool rateLimited,
+    SyncTrigger trigger = SyncTrigger.unknown,
+    Duration? elapsed,
     DateTime? finishedAt,
   }) {
     return SyncReport(
       finishedAt: finishedAt ?? DateTime.now(),
+      trigger: trigger,
+      elapsed: elapsed,
       // 上传说成功但云端查不到文件时，内容其实并没有落地，
       // 这种完整性未确认同样不能算成功
       success:
@@ -763,10 +827,14 @@ class SyncReport {
   factory SyncReport.failure({
     required String message,
     bool rateLimited = false,
+    SyncTrigger trigger = SyncTrigger.unknown,
+    Duration? elapsed,
     DateTime? finishedAt,
   }) {
     return SyncReport(
       finishedAt: finishedAt ?? DateTime.now(),
+      trigger: trigger,
+      elapsed: elapsed,
       success: false,
       message: message,
       rateLimited: rateLimited,
@@ -802,6 +870,8 @@ class SyncReport {
       finishedAt: finishedAt,
       success: success,
       message: message,
+      trigger: trigger,
+      elapsed: elapsed,
       cancelled: cancelled,
       rateLimited: rateLimited,
       uploadCount: uploadCount,
@@ -1001,6 +1071,8 @@ class SyncReport {
       finishedAt: finishedAt,
       success: success,
       message: message,
+      trigger: trigger,
+      elapsed: elapsed,
       cancelled: cancelled,
       rateLimited: rateLimited,
       uploadCount: uploadCount,
@@ -1035,6 +1107,9 @@ class SyncReport {
 
   Map<String, dynamic> toJson() => {
     'finishedAt': finishedAt.toIso8601String(),
+    // 来源按枚举名落盘：文案改动不该让历史读不出旧记录
+    'trigger': trigger.name,
+    'elapsedMs': elapsed?.inMilliseconds,
     'success': success,
     'cancelled': cancelled,
     'rateLimited': rateLimited,
@@ -1073,6 +1148,8 @@ class SyncReport {
 
     return SyncReport(
       finishedAt: parsedFinishedAt ?? DateTime.now(),
+      trigger: _readSyncTrigger(json['trigger']),
+      elapsed: _readReportElapsed(json['elapsedMs']),
       success: json['success'] == true,
       cancelled: json['cancelled'] == true,
       rateLimited: json['rateLimited'] == true,
@@ -1108,6 +1185,29 @@ class SyncReport {
       message: json['message'] is String ? json['message'] as String : '',
     );
   }
+}
+
+/// 还原同步报告里的触发来源
+///
+/// 旧版本配置没有这个字段，未知取值也一并按「未记录」处理：
+/// 猜一个来源比留空更误导人
+SyncTrigger _readSyncTrigger(Object? value) {
+  if (value is String) {
+    for (final trigger in SyncTrigger.values) {
+      if (trigger.name == value) return trigger;
+    }
+  }
+  return SyncTrigger.unknown;
+}
+
+/// 还原同步报告里的耗时
+///
+/// 缺失或不是数字时返回 null，交给界面显示「耗时未知」；
+/// 0 是合法取值（一轮几乎没有改动），不能和缺失混为一谈
+Duration? _readReportElapsed(Object? value) {
+  if (value is int) return Duration(milliseconds: value);
+  if (value is num) return Duration(milliseconds: value.toInt());
+  return null;
 }
 
 /// 还原同步报告里的冲突副本

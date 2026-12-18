@@ -6,6 +6,7 @@ import 'package:yunmeng/core/utils/typography_extension.dart';
 import 'package:yunmeng/core/models/chapter.dart';
 import 'package:yunmeng/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:yunmeng/core/services/cloud_sync/cloud_sync_service.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
 import 'package:yunmeng/core/services/data_integrity_service.dart';
 import 'package:yunmeng/shared/widgets/widgets.dart';
 
@@ -166,7 +167,8 @@ class _IntegrityCheckDialogContentState
   /// 关闭对话框后触发一次同步，缺失的文件与记录会在同步过程中自动补齐
   void _restoreFromCloud() {
     Navigator.of(context).pop(true);
-    CloudSyncService.instance.syncNow();
+    // 这一轮是用户点了「从云端恢复」带出来的，同步历史里要能和自动轮次分开
+    CloudSyncService.instance.syncNow(trigger: SyncTrigger.afterRepair);
   }
 
   @override

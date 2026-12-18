@@ -118,6 +118,15 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
                   color: colorScheme.onSurfaceVariant,
                 ),
               ),
+              const SizedBox(height: 2),
+              // 来源与时间并列：同一条「未完成」，定时器跑的要多查网络与配额，
+              // 自己点的那次则要先看看是不是点得太频繁
+              Text(
+                _triggerLine,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
               const SizedBox(height: 12),
               ..._buildCountRows(theme),
               // 有明细时这段提示是多余的，明细段自己会说清是哪些文件
@@ -528,6 +537,29 @@ class _SyncReportDialogState extends State<SyncReportDialog> {
       text,
       style: theme.textTheme.bodySmall?.copyWith(color: color),
     );
+  }
+
+  /// 触发来源与耗时
+  ///
+  /// 旧报告没有记录耗时，此时只报来源，不写「耗时未知」占位
+  String get _triggerLine {
+    final source = '触发：${_report.trigger.label}';
+    final elapsed = _report.elapsed;
+    if (elapsed == null) return source;
+    return '$source · 耗时 ${_formatElapsed(elapsed)}';
+  }
+
+  /// 格式化一次同步的耗时
+  ///
+  /// 无改动的同步经常不足一秒，这里按「不足 1 秒」说明，
+  /// 避免「耗时 0 秒」被读成没有真正执行
+  String _formatElapsed(Duration duration) {
+    if (duration.inMilliseconds < 1000) return '不足 1 秒';
+    final seconds = duration.inSeconds;
+    if (seconds < 60) return '$seconds 秒';
+    final minutes = seconds ~/ 60;
+    final rest = seconds % 60;
+    return rest == 0 ? '$minutes 分钟' : '$minutes 分 $rest 秒';
   }
 
   /// 格式化时间

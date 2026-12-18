@@ -71,7 +71,9 @@ class CloudSyncService with WidgetsBindingObserver {
 
   /// 自动同步调度器
   late final SyncScheduler _scheduler = SyncScheduler(
-    onTrigger: _autoSync,
+    // 调度器只负责挑时机，具体是「到点」「回前台」还是「冷却结束」由它带回，
+    // 一路透传进报告，历史条目才说得出这一轮的来历
+    onTrigger: (trigger) => _autoSync(trigger: trigger),
     // 冷却状态变化时刷新界面提示
     onCooldownChanged: _notify,
   );
@@ -651,7 +653,12 @@ class CloudSyncService with WidgetsBindingObserver {
   /// 执行一次完整同步
   ///
   /// 同一时刻只允许一个同步任务，重复调用会复用正在执行的任务
-  Future<CloudSyncResult> syncNow() {
+  ///
+  /// [trigger] 本次同步的发起来源，随结果报告一起落盘；默认按用户手动触发，
+  /// 自动通路各自传入自己的来源
+  Future<CloudSyncResult> syncNow({
+    SyncTrigger trigger = SyncTrigger.manual,
+  }) {
     if (_engine == null) {
       return Future.value(const CloudSyncResult.failure('请先连接云服务'));
     }
@@ -681,7 +688,12 @@ class CloudSyncService with WidgetsBindingObserver {
     // 若等到首个进度再刷新，界面会在这段时间里一直显示成「没在同步」
     _isSyncing = true;
     _notify();
-    final future = _executeSync();
+    // 计时从进入同步流程开始：真正让用户等的是元数据合并与文件传输，
+    // 这段耗时写进报告，事后才看得出那次慢在哪儿
+    final future = _executeSync(
+      trigger: trigger,
+      startedAt: DateTime.now(),
+    );
     _runningSync = future;
     return future.whenComplete(() {
       _runningSync = null;
@@ -813,8 +825,18 @@ class CloudSyncService with WidgetsBindingObserver {
   }
 
   /// 执行同步并汇总结果
-  Future<CloudSyncResult> _executeSync() async {
+  ///
+  /// [trigger] 本次同步的发起来源，[startedAt] 进入同步流程的时刻，
+  /// 两者都要写进结果报告
+  Future<CloudSyncResult> _executeSync({
+    required SyncTrigger trigger,
+    required DateTime startedAt,
+  }) async {
     final engine = _engine!;
+
+    // 本轮到目前为止花了多久：正常结束与异常中断都要记下来，
+    // 异常往往恰恰是最需要知道耗时的那一次
+    Duration elapsedNow() => DateTime.now().difference(startedAt);
 
     // 是否改动了本地数据：实时同步会在每次保存后执行，
     // 若空转一轮也通知界面刷新，会让书架反复重载
@@ -843,6 +865,8 @@ class CloudSyncService with WidgetsBindingObserver {
             summary,
             message: cancelledMessage,
             rateLimited: false,
+            trigger: trigger,
+            elapsed: elapsedNow(),
           ),
           // 被风险确认拦下也是一次同步尝试，历史里要留痕
           asNewRun: true,
@@ -881,6 +905,8 @@ class CloudSyncService with WidgetsBindingObserver {
           summary,
           message: message,
           rateLimited: rateLimited,
+          trigger: trigger,
+          elapsed: elapsedNow(),
         ),
         asNewRun: true,
       );
@@ -905,7 +931,12 @@ class CloudSyncService with WidgetsBindingObserver {
       // 否则应用一重启，这次失败就从界面上彻底消失了
       final message = '同步失败：${describeRemoteError(e)}';
       await _persistSyncReport(
-        SyncReport.failure(message: message, rateLimited: throttled),
+        SyncReport.failure(
+          message: message,
+          rateLimited: throttled,
+          trigger: trigger,
+          elapsed: elapsedNow(),
+        ),
         asNewRun: true,
       );
       if (throttled) {
@@ -1039,7 +1070,10 @@ class CloudSyncService with WidgetsBindingObserver {
   ///
   /// 定时同步与启动补同步共用这一个入口，只看是否已连接云盘；
   /// 不满足条件或已有同步在执行时直接跳过，异常在内部消化，不会抛给调度器
-  Future<void> _autoSync({bool retry = false}) async {
+  Future<void> _autoSync({
+    bool retry = false,
+    SyncTrigger trigger = SyncTrigger.scheduled,
+  }) async {
     if (!_canSyncWithCloud) return;
 
     // 存在待确认的高风险同步时不再反复尝试，避免持续消耗服务端请求配额
@@ -1061,7 +1095,9 @@ class CloudSyncService with WidgetsBindingObserver {
       return;
     }
 
-    final result = await syncNow();
+    final result = await syncNow(
+      trigger: retry ? SyncTrigger.autoRetry : trigger,
+    );
     // 冷却节奏已由同步流程按结果统一记录，这里只把冷却状态变化推给界面，
     // 避免同一结果被重复计入阶梯（连续两次限流就会多跳一级）
     if (result.rateLimited) _notify();
@@ -1154,7 +1190,7 @@ class CloudSyncService with WidgetsBindingObserver {
 
     Timer(_startupSyncDelay, () async {
       try {
-        await _autoSync();
+        await _autoSync(trigger: SyncTrigger.startup);
       } finally {
         if (!signal.isCompleted) signal.complete();
       }
@@ -1195,7 +1231,8 @@ class CloudSyncService with WidgetsBindingObserver {
   Future<bool> syncBeforeOpeningBook() async {
     if (!willSyncBeforeOpeningBook) return true;
 
-    final sync = _runningSync ?? syncNow();
+    final sync =
+        _runningSync ?? syncNow(trigger: SyncTrigger.beforeOpenBook);
     try {
       final result = await Future.any([
         sync,
