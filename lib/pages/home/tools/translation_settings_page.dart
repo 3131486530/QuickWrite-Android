@@ -450,10 +450,10 @@ class _TranslationSettingsPageState
               context,
               colorScheme,
               '本地限速',
-              '每分钟 ${AgnesTranslator.localRequestsPerWindow} 次，'
-                  '间隔 '
-                  '${(AgnesTranslator.minRequestGap.inMilliseconds / 1000).toStringAsFixed(1)}'
-                  ' 秒',
+              '每分钟最多 ${AgnesTranslator.localRequestsPerWindow} 次，'
+                  '额度内不限间隔、连发即可；满 '
+                  '${AgnesTranslator.localRequestsPerWindow} 次后停发，'
+                  '等窗口重置（从窗口内第一条请求起算，满 60 秒整窗恢复）',
             ),
             _statRow(
               context,
@@ -657,7 +657,8 @@ class _TranslationSettingsPageState
             const SizedBox(height: 8),
             Text(
               '· 在线大模型单通道（OpenAI 兼容接口，默认接 Agnes），接口地址、访问串与模型名都可自行填写\n'
-              '· 免费额度每分钟约 10 次请求，所以按整块批量发送，撞上限自动退避重试\n'
+              '· 免费额度每分钟约 10 次请求，额度按分钟整窗重置（从第一条请求起算，'
+              '满 60 秒才复原），所以本地压到每分钟 7 次，按整块批量发送，撞上限自动退避重试\n'
               '· 模型返回条数和请求条数对不上时，会自动换成带编号的提示重发，'
               '再不行就拆小批、逐段发，不会整章卡住\n'
               '· 要译的日文会发送到第三方服务器，介意内容外发就把开关关掉\n'

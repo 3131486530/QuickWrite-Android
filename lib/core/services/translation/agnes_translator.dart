@@ -7,9 +7,10 @@ import 'package:quick_write/core/services/translation/translation_exception.dart
 /// Agnes AI 在线大模型翻译通道（OpenAI 兼容 /chat/completions）
 ///
 /// 免费账户（default）文本接口实际是每分钟 10 次请求，所以这里第一目标
-/// 不是快，而是省请求数：一次请求译一整批段落，本地滑窗限流
-/// （60 秒内最多 [localRequestsPerWindow] 次、两次至少隔 [minRequestGap]），
-/// 撞上 429 按 retry-after 退避，正文超长先按句切分再分组。
+/// 不是快，而是省请求数：一次请求译一整批段落，本地限流按固定窗口算
+/// （窗口从第一条请求起算，满 60 秒整窗重置；窗口内攒够
+/// [localRequestsPerWindow] 次就停发，等下个窗口）——额度内不等间隔，
+/// 能发就立刻发；撞上 429 按 retry-after 退避，正文超长先按句切分再分组。
 class AgnesTranslator {
   AgnesTranslator({Dio? dio}) : _dio = dio ?? _createDio();
 
@@ -28,7 +29,7 @@ class AgnesTranslator {
   /// 单次请求原文上限（日文字符）
   ///
   /// 按次占额度，但单批越大回包越慢，长批尾部也更容易被截断而走降级重发。
-  /// 2000 字是速度与额度的折中：一分钟 9 次请求，可见内容几批内就能出中文。
+  /// 2000 字是速度与额度的折中：一分钟 7 次请求，可见内容几批内就能出中文。
   static const int chunkLimit = 2000;
 
   /// 单次请求输出上限（token），与 [chunkLimit] 成对调整，否则译文被截断
@@ -46,13 +47,17 @@ class AgnesTranslator {
   /// 免费账户每分钟请求上限
   static const int maxRequestsPerWindow = 10;
 
-  /// 本地实际发出上限，比服务端少一次以避开边界
-  static const int localRequestsPerWindow = 9;
-
-  /// 两次请求的最小间隔
+  /// 本地实际发出上限：每分钟最多 7 次
   ///
-  /// 60 秒 ÷ 9 次 ≈ 6.67 秒，按 6 秒发会在窗口尾部空等，按 6.7 秒铺满窗口。
-  static const Duration minRequestGap = Duration(milliseconds: 6700);
+  /// 额度是**固定窗口**：从窗口内第一条请求开始计时，满 60 秒整窗重置，
+  /// 不是按秒匀速补回。少留几次余量，撞上服务端边界时也不会整分钟被拦。
+  static const int localRequestsPerWindow = 7;
+
+  /// 失败后的重试间隔
+  ///
+  /// 这不属于限速：额度只按"窗口内满 7 次就停"控制。这里的等待只用于
+  /// 请求失败或撞限后重发，免得连着空转把一秒内失败堆成雪崩。
+  static const Duration retryDelay = Duration(seconds: 3);
 
   static const Duration _window = Duration(minutes: 1);
 
@@ -111,8 +116,8 @@ class AgnesTranslator {
 
   final Dio _dio;
 
+  /// 当前窗口内每次请求的发送时间，第一条的时间点就是窗口起点
   final List<DateTime> _sentAt = <DateTime>[];
-  DateTime? _lastSentAt;
 
   int _successCount = 0;
   int _failureCount = 0;
@@ -123,34 +128,33 @@ class AgnesTranslator {
   int get failureCount => _failureCount;
   int get requestCount => _requestCount;
 
-  /// 当前滚动窗口内已用掉的请求次数
+  /// 额度窗口是固定窗口：以窗口内第一条请求为起点，满 60 秒整窗清零
+  ///
+  /// 不按“每一次请求各自 60 秒后释放”的滑动窗口算：服务端是按窗口重置的，
+  /// 滑着算只会把下一次请求推得更晚，白白少发几次。
+  void _rollWindow(DateTime now) {
+    if (_sentAt.isEmpty) return;
+    if (now.difference(_sentAt.first) >= _window) _sentAt.clear();
+  }
+
+  /// 当前窗口内已用掉的请求次数
   ///
   /// 设置页据此显示"本分钟还剩几次"，把看不见的限速变成看得见的额度。
   int get usedInWindow {
-    final DateTime now = DateTime.now();
-    _sentAt.removeWhere((DateTime at) => now.difference(at) > _window);
+    _rollWindow(DateTime.now());
     return _sentAt.length;
   }
 
-  /// 还要等几秒才有下一次请求额度，0 表示现在就能发
+  /// 还要等几秒才有额度，0 表示现在就能发
   ///
-  /// 取"最小间隔剩余"与"窗口腾位"两者较大值，与实际 `_acquireSlot` 的等待一致。
+  /// 只在窗口额度用满时才返回非 0：额度没满就立刻能发，不再按固定间隔空等。
   int get nextSlotSeconds {
     final DateTime now = DateTime.now();
-    _sentAt.removeWhere((DateTime at) => now.difference(at) > _window);
-    Duration wait = Duration.zero;
-    if (_sentAt.isNotEmpty) {
-      final DateTime last = _sentAt.last;
-      final Duration gap = now.difference(last);
-      if (gap < minRequestGap) wait = minRequestGap - gap;
-    }
-    if (_sentAt.length >= localRequestsPerWindow) {
-      final DateTime first = _sentAt.first;
-      final Duration roll = _window - now.difference(first);
-      if (roll > wait) wait = roll;
-    }
-    if (wait.inMilliseconds <= 0) return 0;
-    return (wait.inMilliseconds / 1000).ceil();
+    _rollWindow(now);
+    if (_sentAt.length < localRequestsPerWindow) return 0;
+    final Duration roll = _window - now.difference(_sentAt.first);
+    if (roll.inMilliseconds <= 0) return 0;
+    return (roll.inMilliseconds / 1000).ceil();
   }
   String? get lastError => _lastError;
 
@@ -429,7 +433,7 @@ class AgnesTranslator {
   Future<void> _acquireSlot() async {
     while (true) {
       final DateTime now = DateTime.now();
-      _sentAt.removeWhere((DateTime at) => now.difference(at) > _window);
+      _rollWindow(now);
       if (_sentAt.length >= localRequestsPerWindow) {
         final Duration used = now.difference(_sentAt.first);
         final Duration wait = _window - used + const Duration(milliseconds: 250);
@@ -438,16 +442,7 @@ class AgnesTranslator {
         );
         continue;
       }
-      final DateTime? last = _lastSentAt;
-      if (last != null) {
-        final Duration gap = now.difference(last);
-        if (gap < minRequestGap) {
-          await Future<void>.delayed(minRequestGap - gap);
-          continue;
-        }
-      }
       _sentAt.add(now);
-      _lastSentAt = now;
       return;
     }
   }
@@ -508,6 +503,10 @@ class AgnesTranslator {
       if (status == _codeThrottle) {
         _failureCount++;
         _lastError = '触发频率限制';
+        // 撞 429 说明服务端的分钟窗口和本地起点没对齐：把本地窗口清空，
+        // 让下一次请求重新当"窗口内第一条"，否则本地以为还有额度、
+        // 服务端还在窗口里，会连着撞墙把整分钟耗光。
+        _sentAt.clear();
         throw TranslationQuotaException(
           'Agnes 触发频率限制',
           retryAfter: _retryAfterOf(response.headers),

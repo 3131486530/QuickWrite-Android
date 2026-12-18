@@ -47,8 +47,8 @@ class TranslationService {
   static const int _promoteThreshold = 12;
   /// 入队后等一小会儿再开跑，让整页段落先攒齐再发
   static const Duration _drainDelay = Duration(milliseconds: 180);
-  /// 失败后下一次尝试的间隔：不得小于两次请求的最小间隔，否则等于空转
-  static const Duration _retryDelay = AgnesTranslator.minRequestGap;
+  /// 失败后下一次尝试的间隔：额度内不设限速，失败才退一步再试，避免空转
+  static const Duration _retryDelay = AgnesTranslator.retryDelay;
   static const Duration _failureCooldown = Duration(seconds: 60);
   /// 单次排水允许的最长静默时间
   ///
@@ -84,7 +84,7 @@ class TranslationService {
 
   /// 界面骨架文本的优先键（书名、简介、标签、目录标题这类短文本）
   ///
-  /// 每分钟只有 9 次请求，整页几十段一起排队要等好几分钟；这些短文本决定
+  /// 每分钟只有 7 次请求，整页几十段一起排队要等好几分钟；这些短文本决定
   /// 页面一眼看上去是不是中文，所以排在正文前面先翻。
   final Set<String> _priority = <String>{};
 
@@ -451,7 +451,7 @@ class TranslationService {
 
   /// 把已在队列里的段落提到队首
   ///
-  /// 每分钟只有 9 次机会，整章入队后默认按顺序翻，用户当前页要排到最后。
+  /// 每分钟只有 7 次机会，整章入队后默认按顺序翻，用户当前页要排到最后。
   /// 阅读页在译文变化时会重新加工当前页，命中的段落会再次走 [_enqueue]，
   /// 于是正在看的那一页自然被顶到队首，等的人不用等整章译完。
   /// 排在前面不足 [_promoteThreshold] 段时不动，避免同一页反复重排队列。
@@ -633,7 +633,7 @@ class TranslationService {
           _countAttempts(keys);
           _dropExhausted(keys);
           // 这一批没译成：剩下没被丢弃的先挪到队尾，让别的段落接着试。
-          // 否则队首那几段会连续重试、把每分钟 9 次的额度全吃掉，
+          // 否则队首那几段会连续重试、把每分钟 7 次的额度全吃掉，
           // 后面正常段落一段都译不出来。
           _rotateFailed(keys);
           if (_consecutiveFailures >= _maxConsecutiveFailures) {
@@ -669,6 +669,9 @@ class TranslationService {
   /// 平假名与片假名
   static final RegExp _kanaPattern = RegExp(r'[\u3040-\u309F\u30A0-\u30FF]');
 
+  /// 空白与全角空格，比对原样照抄时先去掉，避免换行差异影响命中
+  static final RegExp _spacePattern = RegExp(r'[\s\u3000]+');
+
   /// 汉字与假名，用来算假名在译文里的占比
   static final RegExp _cjkPattern =
       RegExp(r'[\u4e00-\u9fff\u3040-\u309F\u30A0-\u30FF]');
@@ -677,17 +680,45 @@ class TranslationService {
   ///
   /// 大模型偶尔把原文原样退回，或者只改了几个字；这种结果一旦写进缓存就会
   /// 永久显示日文，界面上看起来就是“这一段怎么都不更新”。这里按空串、
-  /// 与原文相同、假名残留过多三种情况判掉，让它重新排队而不是存成译文。
+  /// 与原文相同、大段照抄原文、假名残留过多四种情况判掉，让它重新排队
+  /// 而不是存成译文。假名占比阈值放宽到 0.3：人名、专有名词夹几个假名
+  /// 属正常，但一段中文里假名占到三成，读起来就是日文没译干净。
   static bool _looksUntranslated(String source, String output) {
     final String out = output.trim();
     if (out.isEmpty) return true;
     if (out == source.trim()) return true;
+    if (_copiesSource(source, out)) return true;
     final int kana = _kanaPattern.allMatches(out).length;
     if (kana == 0) return false;
     final int cjk = _cjkPattern.allMatches(out).length;
     // 整段只有假名，肯定没译
     if (cjk == 0) return true;
-    return kana / cjk > 0.35;
+    return kana / cjk > 0.3;
+  }
+
+  /// 判定“半截没译”：译文里整块搬了原文的一段
+  ///
+  /// 模型有时只把首尾改一改，中间大段日文原样留下；这时假名占比未必超标，
+  /// 前面的规则判不出来，但用户看到的就是“半截中文半截日文”。取原文的
+  /// 几个 20 字窗口去译文里找，命中就算没译——正常中文译文不会原样保留
+  /// 20 个连续日文字符。窗口取头、三分之一、中点、尾，覆盖常见的截断位置。
+  static bool _copiesSource(String source, String output) {
+    final String src = source.replaceAll(_spacePattern, '');
+    final String out = output.replaceAll(_spacePattern, '');
+    const int span = 20;
+    if (src.length < span || out.isEmpty) return false;
+    final List<int> starts = <int>[
+      0,
+      src.length ~/ 3,
+      src.length ~/ 2,
+      src.length - span,
+    ];
+    for (final int raw in starts) {
+      final int from = raw < 0 ? 0 : raw;
+      if (from + span > src.length) continue;
+      if (out.contains(src.substring(from, from + span))) return true;
+    }
+    return false;
   }
 
   void _applyResult(List<String> keys, List<String> outputs) {
