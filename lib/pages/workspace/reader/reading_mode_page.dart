@@ -77,6 +77,7 @@ Future<void> showReadingMode(
   OutlineKeywordService? outlineKeywordService,
   Listenable? contentRevision,
   String Function()? localizeBookTitle,
+  bool Function()? isTranslating,
   bool restoreProgress = false,
 }) {
   if (chapters.isEmpty) return Future<void>.value();
@@ -90,6 +91,7 @@ Future<void> showReadingMode(
         outlineKeywordService: outlineKeywordService,
         contentRevision: contentRevision,
         localizeBookTitle: localizeBookTitle,
+        isTranslating: isTranslating,
         restoreProgress: restoreProgress,
       ),
     ),
@@ -115,6 +117,7 @@ class ReadingModePage extends ConsumerStatefulWidget {
     this.outlineKeywordService,
     this.contentRevision,
     this.localizeBookTitle,
+    this.isTranslating,
     this.restoreProgress = false,
   });
 
@@ -127,6 +130,13 @@ class ReadingModePage extends ConsumerStatefulWidget {
   /// 顶部栏就会一直是日文。它只用于显示：位置键仍用原始 [bookTitle]，
   /// 否则译文一到键就变，上次读到的位置会丢。
   final String Function()? localizeBookTitle;
+
+  /// 后台是否还有译文在排队，可空
+  ///
+  /// 阅读页本身不认识翻译，这里只问一句"现在还在译吗"：在译时顶栏章名旁边
+  /// 挂一个小提示，读者知道日文不是翻不出来了，只是还没轮到，不会反复退出重进。
+  /// 必须可重复调用且无副作用。
+  final bool Function()? isTranslating;
 
   /// 章节列表
   final List<ReaderChapter> chapters;
@@ -225,6 +235,9 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
 
   /// 上一次重建时顶栏书名显示的文字，用来发现书名译文到位
   String _lastBookTitle = '';
+
+  /// 上一次重建时后台是否还在翻译，用来在译文排空后收起顶栏提示
+  bool _lastTranslating = false;
 
   int _pageIndex = 0;
 
@@ -437,6 +450,9 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
     }
   }
 
+  /// 后台是否还有译文在排队
+  bool get _translating => widget.isTranslating?.call() ?? false;
+
   @override
   Widget build(BuildContext context) {
     final Color background = ColorUtils.getEditorBackgroundColorForTheme(
@@ -648,7 +664,12 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
     final String bookTitle = _bookTitle;
     // 正文或章标题变了要重新分页（标题高度也占首屏）；书名只影响顶栏，重画即可
     final bool repaginate = display != _content || title != _lastPaginatedTitle;
-    if (!repaginate && bookTitle == _lastBookTitle) return;
+    final bool translating = _translating;
+    if (!repaginate &&
+        bookTitle == _lastBookTitle &&
+        translating == _lastTranslating) {
+      return;
+    }
     final int anchor = _pages.isEmpty ? 0 : _firstParagraphOfPage(_pageIndex);
     setState(() {
       if (repaginate) {
@@ -658,6 +679,7 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
         _pendingRevealParagraph = anchor;
       }
       _lastBookTitle = bookTitle;
+      _lastTranslating = translating;
     });
   }
 
@@ -1789,15 +1811,41 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
                               color: color,
                             ),
                           ),
-                          Text(
-                            _chapterTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: SettingsService.instance.fontFamily,
-                              fontSize: 13,
-                              color: color.withValues(alpha: 0.6),
-                            ),
+                          Row(
+                            children: <Widget>[
+                              Flexible(
+                                child: Text(
+                                  _chapterTitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily:
+                                        SettingsService.instance.fontFamily,
+                                    fontSize: 13,
+                                    color: color.withValues(alpha: 0.6),
+                                  ),
+                                ),
+                              ),
+                              // 后台还在译：挂一个小标，读者知道日文只是还没轮到
+                              if (_translating) ...<Widget>[
+                                const SizedBox(width: 6),
+                                Icon(
+                                  Icons.translate_rounded,
+                                  size: 12,
+                                  color: color.withValues(alpha: 0.45),
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '翻译中',
+                                  style: TextStyle(
+                                    fontFamily:
+                                        SettingsService.instance.fontFamily,
+                                    fontSize: 11,
+                                    color: color.withValues(alpha: 0.45),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ],
                       ),

@@ -76,8 +76,8 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   /// 上次读到那一话在目录里的锚点，估算偏移之后靠它精确对齐
   final GlobalKey _resumeTileKey = GlobalKey();
 
-  /// 已预取过的章节序号，避免同一章重复拉正文、重复入队
-  final Set<int> _prefetched = <int>{};
+  /// 正在预取的章节序号，避免同一章被并发拉两次正文
+  final Set<int> _prefetching = <int>{};
 
   /// 阅读模式里当前正在看的话下标，-1 表示还没进过阅读模式
   ///
@@ -85,11 +85,14 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   /// 远处标题走普通优先级。进阅读模式时按入口下标初始化，之后每加载一话都刷新。
   int _readerIndex = -1;
 
-  /// 预取到手的正文，只留最近一话
+  /// 预取到手的正文，按最近使用排序，只留最近 [_prefetchedTextLimit] 话
   ///
-  /// 翻到该话时直接拿来用，省掉一次站点请求；只留一话是为了不让整本正文
+  /// 翻到该话时直接拿来用，省掉一次站点请求；只留几话是为了不让整本正文
   /// 都堆在内存里。
   final Map<int, String> _prefetchedText = <int, String>{};
+
+  /// 正文缓存保留几话：当前话 + 前后各一话，回翻也命中
+  static const int _prefetchedTextLimit = 3;
 
   /// 预取门槛：队列里还压着这么多段就不再往队列里塞下一话
   ///
@@ -203,15 +206,20 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
             // 这里只取原始正文，逐段换译文交给 localize：
             // 阅读页在译文就绪时会对同一份原文重新加工，不必再联网取一次
             // 预取过就直接用，省掉一次站点请求
-            final String? prefetched = _prefetchedText.remove(episodeIndex);
+            final String? prefetched = _prefetchedText[episodeIndex];
+            // 当前话也留进缓存并挪到最新，翻回来时不用再请求一次
             final String raw = prefetched ??
                 await KakuyomuApi.instance.fetchEpisodeText(
                   workId: detail.id,
                   episodeId: episode.id,
                 );
-            // 当前话正文已到手，顺手把下一话拉下来预热：
-            // 翻过去时译文要么已经就绪，要么已排在队列里，不用盯着日文等
+            // 当前话正文已到手，顺手把前后几话拉下来预热：下一话连译文一起排，
+            // 再往后一话和前一话只缓存正文——正文请求几乎不花额度，
+            // 翻译额度留给正在读的这一话和下一话
             _prefetchEpisode(detail, episodeIndex + 1);
+            _prefetchEpisode(detail, episodeIndex + 2, translate: false);
+            _prefetchEpisode(detail, episodeIndex - 1, translate: false);
+            _rememberPrefetchedText(episodeIndex, raw);
             return raw;
           },
           // 正在读的这一话按优先翻：上一话没译完的尾巴不该挡在前面，
@@ -231,6 +239,8 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
       // 停在本页时译文陆续就绪：阅读页据此就地换成中文并重排，
       // 不用退出重进才看到翻译
       contentRevision: kakuyomuTranslationRevision,
+      // 顶栏据此显示「翻译中」：日文不是翻不出来，只是还没轮到
+      isTranslating: () => TranslationService.instance.pendingCount > 0,
     );
   }
 
@@ -256,9 +266,14 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   /// 正文无论队列多长都先缓存下来，翻过去时不必再等一次站点请求；
   /// 翻译则只在队列没有极端积压时追加——以前队列一超 40 段就整轮放弃，
   /// 长篇里几乎永远命中，结果翻到下一话标题和正文都还是日文。
-  void _prefetchEpisode(KakuyomuWorkDetail detail, int index) {
+  void _prefetchEpisode(
+    KakuyomuWorkDetail detail,
+    int index, {
+    bool translate = true,
+  }) {
     if (index < 0 || index >= detail.episodes.length) return;
-    if (!_prefetched.add(index)) return;
+    if (_prefetchedText.containsKey(index)) return;
+    if (!_prefetching.add(index)) return;
     final KakuyomuEpisode episode = detail.episodes[index];
     unawaited(() async {
       try {
@@ -266,14 +281,11 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
           workId: detail.id,
           episodeId: episode.id,
         );
-        // 只留最近一话正文，翻到该话时直接复用
-        _prefetchedText
-          ..clear()
-          ..[index] = raw;
+        _rememberPrefetchedText(index, raw);
+        if (!translate) return;
         if (TranslationService.instance.pendingCount > _prefetchPendingLimit) {
           return;
         }
-        // 标题一起预热：翻过去抬头就是中文，不用再等一轮翻译
         kakuTranslate(episode.title);
         for (final String line in raw.split(RegExp(r'\n+'))) {
           final String trimmed = line.trim();
@@ -281,10 +293,20 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
           kakuTranslate(trimmed);
         }
       } catch (_) {
-        // 预取失败不影响阅读：翻到该话时 loadContent 会再取一次正文
-        _prefetched.remove(index);
+        // 预取失败不影响正常阅读：翻过去时 loadContent 还会再取一次
+      } finally {
+        _prefetching.remove(index);
       }
     }());
+  }
+
+  /// 记下预取到手的正文，超出上限时淘汰最久没用到的那一话
+  void _rememberPrefetchedText(int index, String raw) {
+    _prefetchedText.remove(index);
+    _prefetchedText[index] = raw;
+    while (_prefetchedText.length > _prefetchedTextLimit) {
+      _prefetchedText.remove(_prefetchedText.keys.first);
+    }
   }
 
   /// 记一次阅读进度，失败只当没记
