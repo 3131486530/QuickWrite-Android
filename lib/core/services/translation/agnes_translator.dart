@@ -205,15 +205,46 @@ class AgnesTranslator {
       if (segments[i].trim().isNotEmpty) indexes.add(i);
     }
     if (indexes.isEmpty) return result;
+    // 每段会被切成几片：超过 [chunkLimit] 的长段按句切分，分片可能落进不同请求，
+    // 片数先记下来，最后用来判断有没有段只译了一半。
+    final Map<int, int> pieceTotal = <int, int>{};
+    for (final int index in indexes) {
+      final String text = segments[index];
+      pieceTotal[index] = text.length <= chunkLimit ? 1 : _splitLong(text).length;
+    }
+    final Map<int, int> pieceDone = <int, int>{};
     final List<List<_Batch>> groups = _groupBatches(segments, indexes);
+    TranslationException? failure;
     for (final List<_Batch> group in groups) {
-      final List<String> outputs = await _translateGroup(group);
+      final List<String> outputs;
+      try {
+        outputs = await _translateGroup(group);
+      } on TranslationQuotaException {
+        // 被频率或额度拦下：立刻停手，让上层进冷却，别把剩下的额度连着试光
+        rethrow;
+      } on TranslationException catch (e) {
+        // 这一组没回来，但不能连带把前面已经译好的组作废：
+        // 整体抛出去会让服务层把这批段落全部重发，等于白花一次额度。
+        failure ??= e;
+        continue;
+      }
       for (int k = 0; k < group.length; k++) {
         final int index = group[k].index;
         final String piece = outputs[k];
         if (piece.isEmpty) continue;
         result[index] = result[index].isEmpty ? piece : result[index] + piece;
+        pieceDone[index] = (pieceDone[index] ?? 0) + 1;
       }
+    }
+    // 长段缺片：拼出来是半截译文，一旦写进缓存就再也补不回来（界面上看起来译了，
+    // 其实中间少了一截），这种整段判为未完成，让服务层按失败重试。
+    for (final int index in indexes) {
+      if ((pieceDone[index] ?? 0) < (pieceTotal[index] ?? 1)) {
+        result[index] = '';
+      }
+    }
+    if (failure != null && indexes.every((int i) => result[i].isEmpty)) {
+      throw failure;
     }
     return result;
   }
@@ -271,12 +302,16 @@ class AgnesTranslator {
       // 全部回来了：直接用，一次补发就收工
       if (missing.isEmpty) return partial;
       if (missing.length * 2 > group.length) {
-        final int half = group.length ~/ 2;
-        final List<String> head =
-            await _translateGroup(group.sublist(0, half), depth: depth + 1);
-        final List<String> tail =
-            await _translateGroup(group.sublist(half), depth: depth + 1);
-        return <String>[...head, ...tail];
+        // 缺口过半：只把没回来的那几条重新组队继续降级，已经拿到的译文不再重发。
+        // 原来按位置拆两半整组重来，等于把已译好的段落又翻一遍，白烧一次额度，
+        // 而且拆出来的两半还可能再撞一次形状异常。
+        final List<_Batch> need = <_Batch>[for (final int i in missing) group[i]];
+        final List<String> filled =
+            await _translateGroup(need, depth: depth + 1);
+        for (int k = 0; k < need.length && k < filled.length; k++) {
+          if (filled[k].isNotEmpty) partial[missing[k]] = filled[k];
+        }
+        return partial;
       }
       // 只补没回来的那几条，已拿到的译文保留
       for (final int index in missing) {
@@ -323,7 +358,11 @@ class AgnesTranslator {
       buffer.write(text);
     }
     final String content = await _post(_body(_batchSystem, buffer.toString()));
-    return _parseLines(content, group.length);
+    return _parseLines(
+      content,
+      group.length,
+      sources: <String>[for (final _Batch batch in group) batch.text],
+    );
   }
 
   /// 编号模式补发：输入带序号、输出也带序号，按序号回填，缺的留空。
@@ -513,7 +552,7 @@ class AgnesTranslator {
     return lines;
   }
 
-  List<String> _parseLines(String content, int count) {
+  List<String> _parseLines(String content, int count, {List<String>? sources}) {
     final String text = content.trim();
     final int start = text.indexOf('[');
     final int end = text.lastIndexOf(']');
@@ -525,8 +564,12 @@ class AgnesTranslator {
           for (final Object? item in decoded) {
             lines.add(item is String ? item.trim() : '');
           }
-          if (lines.length >= count) {
-            return lines.sublist(0, count);
+          // 行数必须严格相等：多出来的行说明模型把某一段拆开或重复译了，
+          // 此时按下标截断会让后面每一段都错位（张冠李戴比漏翻更难看），
+          // 直接判成形状异常交给编号模式按序号重新定位。
+          if (lines.length == count) {
+            _rejectCopies(lines, sources);
+            return lines;
           }
           throw TranslationShapeException(
             'Agnes 返回 ${lines.length} 行，请求 $count 行',
@@ -541,10 +584,40 @@ class AgnesTranslator {
         .map((String line) => line.trim())
         .where((String line) => line.isNotEmpty)
         .toList();
-    if (fallback.length == count) return fallback;
+    if (fallback.length == count) {
+      _rejectCopies(fallback, sources);
+      return fallback;
+    }
     throw TranslationShapeException(
       'Agnes 返回 ${fallback.length} 行，请求 $count 行',
     );
+  }
+
+  /// 同一批里两条明显不同的原文却拿到一模一样的长译文，基本是模型把某一行
+  /// 复制了两遍、把另一行挤掉了。这种错位过不了行数校验，只能在这里判掉。
+  ///
+  /// 只抓长句（译文 6 字以上）且原文长度差 4 字以上的组合：短套话（はい / ええ）
+  /// 本来就会译成同一个词，全量比对会把正常结果误判成异常，白白多花一次请求。
+  void _rejectCopies(List<String> lines, List<String>? sources) {
+    if (sources == null || sources.length != lines.length) return;
+    final Map<String, List<int>> seen = <String, List<int>>{};
+    for (int i = 0; i < lines.length; i++) {
+      final String line = lines[i];
+      if (line.isEmpty || line.length < 6) continue;
+      final List<int>? same = seen[line];
+      if (same == null) {
+        seen[line] = <int>[i];
+        continue;
+      }
+      for (final int j in same) {
+        final int a = sources[i].trim().length;
+        final int b = sources[j].trim().length;
+        if ((a - b).abs() >= 4) {
+          throw TranslationShapeException('Agnes 有两条不同原文返回了相同译文');
+        }
+      }
+      same.add(i);
+    }
   }
 
   String _contentOf(String? raw) {
