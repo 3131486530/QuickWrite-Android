@@ -267,6 +267,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
           // 列表页已经把标题排进队列或译好了，详情页直接接过来显示，
           // 不用等详情接口回来再翻一次，也不会重复耗一次额度
           initialTranslatedTitle: kakuCachedTranslation(work.title),
+          initialRank: work.rank,
         ),
       ),
     );
@@ -581,6 +582,26 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     );
   }
 
+  /// 榜单名次徽标，前三名用强调色区分，其余用中性色
+  Widget _buildRankBadge(BuildContext context, int rank) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool top = rank <= 3;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        color: top ? colorScheme.tertiaryContainer : colorScheme.secondaryContainer,
+      ),
+      child: Text(
+        '第$rank名',
+        style: context.bodySmall?.copyWith(
+          color: top ? colorScheme.onTertiaryContainer : colorScheme.onSecondaryContainer,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
   Widget _buildWorkTile(BuildContext context, KakuyomuWorkSummary work) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     // 状态未知的条目不塞徽标，避免整列表都是灰标
@@ -608,6 +629,11 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
+                  // 榜单里名次是主要信息，放标题前面；搜索页没有名次就不占位
+                  if (work.rank != null) ...<Widget>[
+                    _buildRankBadge(context, work.rank!),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
                     child: Text(
                       kakuTranslate(work.title, priority: true),

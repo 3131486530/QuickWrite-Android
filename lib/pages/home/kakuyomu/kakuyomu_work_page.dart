@@ -19,6 +19,7 @@ class KakuyomuWorkPage extends StatefulWidget {
     required this.workId,
     this.initialTitle = '',
     this.initialTranslatedTitle = '',
+    this.initialRank,
   });
 
   /// 作品 ID，取自作品页地址
@@ -33,6 +34,9 @@ class KakuyomuWorkPage extends StatefulWidget {
   /// 略有差异，靠缓存键去撞不一定命中。把列表已经拿到的译文直接带进来，
   /// 进页面第一眼就是中文，也不必为同一个标题再排一次翻译。
   final String initialTranslatedTitle;
+
+  /// 列表页带过来的榜单名次，null 表示不是从榜单点进来的
+  final int? initialRank;
 
   @override
   State<KakuyomuWorkPage> createState() => _KakuyomuWorkPageState();
@@ -319,20 +323,101 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     if (detail == null) {
       return const SizedBox.shrink();
     }
-    final List<int> order = _orderedIndices(detail.episodes.length);
+    final List<_CatalogEntry> entries = _catalogEntries(detail);
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      itemCount: order.length + 1,
+      itemCount: entries.length + 1,
       itemBuilder: (BuildContext context, int index) {
         if (index == 0) return _buildIntro(context, detail);
-        return _buildEpisodeTile(context, detail, order[index - 1]);
+        final _CatalogEntry entry = entries[index - 1];
+        final String? chapterTitle = entry.chapterTitle;
+        if (chapterTitle != null) {
+          return _buildChapterHeader(context, chapterTitle);
+        }
+        return _buildEpisodeTile(context, detail, entry.episodeIndex ?? 0);
       },
+    );
+  }
+
+  /// 目录条目：把章节标题插到该章第一话前面
+  ///
+  /// [order] 已经是按展示方向排好的话序号，章节标题顺着它插入即可：
+  /// 正序时标题在该章第一话之前，倒序时标题出现在该章最后一话之前，
+  /// 两种情况读起来都是「章节标题 + 该章的话」。
+  List<_CatalogEntry> _catalogEntries(KakuyomuWorkDetail detail) {
+    final Map<int, String> chapterOf = <int, String>{};
+    int cursor = 0;
+    for (final KakuyomuChapterGroup group in detail.chapters) {
+      final String? title = group.title;
+      for (int i = 0; i < group.episodes.length; i++) {
+        if (title != null) {
+          final String resolved = title;
+          chapterOf.putIfAbsent(cursor, () => resolved);
+        }
+        cursor++;
+      }
+    }
+    final List<_CatalogEntry> entries = <_CatalogEntry>[];
+    String? lastTitle;
+    for (final int index in _orderedIndices(detail.episodes.length)) {
+      final String? title = chapterOf[index];
+      if (title != null && title != lastTitle) {
+        entries.add(_CatalogEntry.chapter(title));
+        lastTitle = title;
+      }
+      entries.add(_CatalogEntry.episode(index));
+    }
+    return entries;
+  }
+
+  /// 目录概览文案：分章的作品带上章数，不分章只写话数
+  String _catalogCountText(KakuyomuWorkDetail detail) {
+    final int chapterCount = detail.chapters
+        .where((KakuyomuChapterGroup group) => group.title != null)
+        .length;
+    if (chapterCount > 1) {
+      return '共$chapterCount章 · ${detail.episodes.length}话';
+    }
+    return '共${detail.episodes.length}话';
+  }
+
+  /// 目录里的章节标题行
+  Widget _buildChapterHeader(BuildContext context, String title) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 4, left: 2),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 3,
+            height: 14,
+            decoration: BoxDecoration(
+              color: colorScheme.primary,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              kakuTranslate(title, priority: true),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.titleMedium?.copyWith(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildIntro(BuildContext context, KakuyomuWorkDetail detail) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final List<String> metas = <String>[
+      // 从榜单点进来的带上名次，进详情页仍能看到这本书排在什么位置
+      if (widget.initialRank != null) '榜单第${widget.initialRank}名',
       kakuTranslate(detail.authorName, priority: true),
       kakuTranslate(detail.genreLabel, priority: true),
       '共${detail.episodeCount}话',
@@ -454,7 +539,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
               ),
               const SizedBox(width: 8),
               Text(
-                '共${detail.episodes.length}话',
+                _catalogCountText(detail),
                 style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
               const Spacer(),
@@ -531,4 +616,21 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
       ),
     );
   }
+}
+
+/// 目录里的一行：章节标题行，或一话的条目行
+///
+/// 目录改成按章节分组后行数不再等于话数，列表只能按这个条目渲染：
+/// 标题行只需要文案，话行需要话在扁平目录里的下标（阅读进度用它）。
+class _CatalogEntry {
+  const _CatalogEntry.chapter(String title)
+      : chapterTitle = title,
+        episodeIndex = null;
+
+  const _CatalogEntry.episode(int index)
+      : chapterTitle = null,
+        episodeIndex = index;
+
+  final String? chapterTitle;
+  final int? episodeIndex;
 }

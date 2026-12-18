@@ -39,21 +39,86 @@ class KakuyomuParser {
 
   /// 解析列表页（搜索结果、排行榜）里的作品条目
   ///
-  /// 按缓存里的实体顺序输出，与页面展示顺序一致；同一作品重复出现时只保留第一个。
-  static List<KakuyomuWorkSummary> parseWorkList(String html) {
+  /// 默认按缓存里的实体顺序输出，与页面展示顺序一致；同一作品重复出现时只保留第一个。
+  /// [ranked] 为真时按页面上的排名数字排序并只留下榜作品：榜单页的缓存里除了
+  /// 上榜作品，还夹着编辑推荐位等区块的作品，按缓存顺序输出会把没上榜的作品
+  /// 也混进榜单。
+  static List<KakuyomuWorkSummary> parseWorkList(String html, {bool ranked = false}) {
     final Map<String, dynamic>? state = apolloStateOf(html);
     if (state == null) return const <KakuyomuWorkSummary>[];
+    final Map<String, int> ranks = ranked ? parseRankingOrder(html) : const <String, int>{};
     final List<KakuyomuWorkSummary> works = <KakuyomuWorkSummary>[];
     final Set<String> seen = <String>{};
     for (final MapEntry<String, dynamic> entry in state.entries) {
       if (!entry.key.startsWith('Work:')) continue;
       final Object? value = entry.value;
       if (value is! Map<String, dynamic>) continue;
-      final KakuyomuWorkSummary? work = _toWorkSummary(state, value, entry.key);
+      final String keyId = entry.key.substring('Work:'.length);
+      final int? rank = ranks[keyId];
+      if (ranks.isNotEmpty && rank == null) continue;
+      final KakuyomuWorkSummary? work = _toWorkSummary(state, value, entry.key, rank: rank);
       if (work == null || !seen.add(work.id)) continue;
       works.add(work);
     }
+    if (ranks.isNotEmpty) {
+      works.sort((KakuyomuWorkSummary a, KakuyomuWorkSummary b) =>
+          (a.rank ?? 1 << 30).compareTo(b.rank ?? 1 << 30));
+    }
     return works;
+  }
+
+  /// 解析榜单页的名次：作品 ID → 名次
+  ///
+  /// 名次数字在每条榜单条目的 `RankingWorkBox_rank` 容器里，作品链接在同一
+  /// 条目的兄弟容器里。页面上的作品链接还有导航、推荐位等来源，只能按
+  /// 「名次容器 → 同条目内的作品链接」这样成对取，不能全局扫链接顺序。
+  static Map<String, int> parseRankingOrder(String html) {
+    final Map<String, int> ranks = <String, int>{};
+    if (html.isEmpty) return ranks;
+    final dom.Document document = html_parser.parse(html);
+    final List<dom.Element> marks =
+        document.querySelectorAll('[class*="RankingWorkBox_rank"]');
+    for (final dom.Element mark in marks) {
+      final int? rank = int.tryParse(mark.text.trim());
+      if (rank == null) continue;
+      final String? id = _rankedWorkIdOf(mark);
+      if (id == null || ranks.containsKey(id)) continue;
+      ranks[id] = rank;
+    }
+    return ranks;
+  }
+
+  /// 从名次容器往上找同一条榜单条目里的作品链接
+  ///
+  /// 条目内容容器开头是评论推荐位（`RankingWorkBox_reviews`），里面 EyeCatch
+  /// 的链接指向评论者自己的作品，条目真正的作品在后面的 `RankingWorkBox_workCard`
+  /// 里。取条目内第一个 /works/ 链接会把名次整体错配到推荐位上的那本书，
+  /// 所以只在作品卡片里取。
+  ///
+  /// 名次容器与作品卡片是兄弟节点，往上翻几层就能覆盖：
+  /// 名次与内容同层，或名次包在更内层的布局容器里。
+  static String? _rankedWorkIdOf(dom.Element mark) {
+    dom.Element? node = mark.parent;
+    for (int depth = 0; depth < 4 && node != null; depth++) {
+      // 只在「这一层恰好只有一张作品卡片」时取值：升到列表层会出现上百张，
+      // 那时取第一个必然错配到榜首那本，继续往上翻即可
+      final List<dom.Element> cards =
+          node.querySelectorAll('[class*="RankingWorkBox_workCard"]');
+      if (cards.length == 1) {
+        final String? id = _workIdOf(
+          cards.first.querySelector('a[href^="/works/"]')?.attributes['href'],
+        );
+        if (id != null) return id;
+      }
+      node = node.parent;
+    }
+    return null;
+  }
+
+  static String? _workIdOf(String? href) {
+    if (href == null) return null;
+    final RegExpMatch? match = RegExp(r'^/works/(\d+)').firstMatch(href);
+    return match?.group(1);
   }
 
   /// 解析章节正文
@@ -105,8 +170,9 @@ class KakuyomuParser {
   static KakuyomuWorkSummary? _toWorkSummary(
     Map<String, dynamic> state,
     Map<String, dynamic> work,
-    String key,
-  ) {
+    String key, {
+    int? rank,
+  }) {
     final String id = _asString(work['id']) ?? key.substring('Work:'.length);
     final String title = _asString(work['title']) ?? '';
     if (id.isEmpty || title.isEmpty) return null;
@@ -125,6 +191,7 @@ class KakuyomuParser {
       genreLabel: kakuyomuGenreLabel(_asString(work['genre'])),
       serialStatusLabel: kakuyomuSerialStatusLabel(_asString(work['serialStatus'])),
       updatedAt: _asDateTime(work['lastEpisodePublishedAt']),
+      rank: rank,
     );
   }
 

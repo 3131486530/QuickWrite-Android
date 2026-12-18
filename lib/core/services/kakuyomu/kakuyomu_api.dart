@@ -22,6 +22,9 @@ class KakuyomuApi {
   /// 列表页每页条数（站点固定 20 条，用于判断是否还有下一页）
   static const int pageSize = 20;
 
+  /// 排行榜每页条数（站点固定 100 个名次，第 2 页从 101 名接着排）
+  static const int rankingPageSize = 100;
+
   /// 站点对非常规 UA 会拦，这里伪装成移动端 Chrome
   static const String _userAgent =
       'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 '
@@ -74,14 +77,19 @@ class KakuyomuApi {
         }
       }
       final String html = await _getText(path, query: query);
-      final List<KakuyomuWorkSummary> works = KakuyomuParser.parseWorkList(html);
+      // 空关键词走的是排行榜：站点在榜单页里还夹着推荐位等区块，按名次过滤后才干净
+      final bool ranked = trimmed.isEmpty;
+      final List<KakuyomuWorkSummary> works =
+          KakuyomuParser.parseWorkList(html, ranked: ranked);
       if (works.isEmpty) {
         throw const KakuyomuException('没有取到作品列表，可能站点结构已调整');
       }
+      // 排行榜每页固定 100 个名次，搜索结果每页 20 条，页尾不足即到底
+      final int perPage = ranked ? rankingPageSize : pageSize;
       return KakuyomuFeedPage(
         works: works,
         page: page,
-        hasNextPage: works.length >= pageSize,
+        hasNextPage: works.length >= perPage,
       );
     });
   }
@@ -96,7 +104,7 @@ class KakuyomuApi {
       ' publicEpisodeCount totalCharacterCount lastEpisodePublishedAt'
       ' author { activityName name }'
       ' tagLabels'
-      ' tableOfContents { episodeUnions { __typename ... on Episode { id title publishedAt } } }'
+      ' tableOfContents { chapter { title } episodeUnions { __typename ... on Episode { id title publishedAt } } }'
       ' } }';
 
   /// 读取作品详情与完整章节目录
@@ -111,6 +119,7 @@ class KakuyomuApi {
 
       final Map<String, dynamic> author =
           work['author'] is Map<String, dynamic> ? work['author'] as Map<String, dynamic> : <String, dynamic>{};
+      final List<KakuyomuChapterGroup> chapters = _chaptersOf(work['tableOfContents']);
       return KakuyomuWorkDetail(
         id: _text(work['id']) ?? workId,
         title: _text(work['title']) ?? '無題',
@@ -122,7 +131,10 @@ class KakuyomuApi {
         episodeCount: _number(work['publicEpisodeCount']),
         characterCount: _number(work['totalCharacterCount']),
         updatedAt: _date(work['lastEpisodePublishedAt']),
-        episodes: _episodesOf(work['tableOfContents']),
+        episodes: <KakuyomuEpisode>[
+          for (final KakuyomuChapterGroup group in chapters) ...group.episodes,
+        ],
+        chapters: chapters,
         tags: _labelsOf(work['tagLabels']),
       );
     });
@@ -239,8 +251,13 @@ class KakuyomuApi {
     return result;
   }
 
-  List<KakuyomuEpisode> _episodesOf(Object? tableOfContents) {
-    final List<KakuyomuEpisode> episodes = <KakuyomuEpisode>[];
+  /// 目录按章节分组：章节标题来自同组 chapter 节点，组内只收 Episode
+  ///
+  /// 站点把目录分成若干组，一组挂一章；没有分章的作品只有一组、chapter 为 null，
+  /// 这时标题留空，目录按扁平列表展示。组内可能夹着其它联合类型，逐个按
+  /// __typename 过滤；同一话在多个组里重复出现时只保留第一次，避免目录串行。
+  List<KakuyomuChapterGroup> _chaptersOf(Object? tableOfContents) {
+    final List<KakuyomuChapterGroup> chapters = <KakuyomuChapterGroup>[];
     final List<Object?> groups = tableOfContents is List
         ? tableOfContents
         : <Object?>[tableOfContents];
@@ -249,34 +266,41 @@ class KakuyomuApi {
       if (group is! Map<String, dynamic>) {
         continue;
       }
+      final Object? chapter = group['chapter'];
+      final String? chapterTitle =
+          chapter is Map<String, dynamic> ? _text(chapter['title']) : null;
+      final List<KakuyomuEpisode> episodes = <KakuyomuEpisode>[];
       final Object? unions = group['episodeUnions'];
-      if (unions is! List) {
+      if (unions is List) {
+        for (final Object? entry in unions) {
+          if (entry is! Map<String, dynamic>) {
+            continue;
+          }
+          if (entry['__typename'] != 'Episode') {
+            continue;
+          }
+          final String? id = _text(entry['id']);
+          final String? title = _text(entry['title']);
+          if (id == null || title == null) {
+            continue;
+          }
+          if (!seen.add(id)) {
+            continue;
+          }
+          episodes.add(
+            KakuyomuEpisode(
+              id: id,
+              title: title,
+              publishedAt: _date(entry['publishedAt']),
+            ),
+          );
+        }
+      }
+      if (episodes.isEmpty) {
         continue;
       }
-      for (final Object? entry in unions) {
-        if (entry is! Map<String, dynamic>) {
-          continue;
-        }
-        if (entry['__typename'] != 'Episode') {
-          continue;
-        }
-        final String? id = _text(entry['id']);
-        final String? title = _text(entry['title']);
-        if (id == null || title == null) {
-          continue;
-        }
-        if (!seen.add(id)) {
-          continue;
-        }
-        episodes.add(
-          KakuyomuEpisode(
-            id: id,
-            title: title,
-            publishedAt: _date(entry['publishedAt']),
-          ),
-        );
-      }
+      chapters.add(KakuyomuChapterGroup(title: chapterTitle, episodes: episodes));
     }
-    return episodes;
+    return chapters;
   }
 }

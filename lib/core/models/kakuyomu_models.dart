@@ -70,6 +70,7 @@ class KakuyomuWorkSummary {
     required this.genreLabel,
     required this.serialStatusLabel,
     this.updatedAt,
+    this.rank,
   });
 
   final String id;
@@ -81,6 +82,11 @@ class KakuyomuWorkSummary {
   final String genreLabel;
   final String serialStatusLabel;
   final DateTime? updatedAt;
+
+  /// 榜单名次，来自榜单页条目上的排名数字
+  ///
+  /// 搜索结果没有名次，为 null；榜单第 2 页起名次接着往下排（101、102…）。
+  final int? rank;
 
   /// 简介压成单行，供列表展示
   String get briefIntroduction {
@@ -102,6 +108,19 @@ class KakuyomuEpisode {
   final DateTime? publishedAt;
 }
 
+/// 目录里的一章
+///
+/// 站点把目录分成若干组，每组挂一个 chapter；本作没有分章时只有一组、
+/// [title] 为 null，界面上不显示分组标题。
+class KakuyomuChapterGroup {
+  const KakuyomuChapterGroup({required this.title, required this.episodes});
+
+  final String? title;
+  final List<KakuyomuEpisode> episodes;
+
+  int get length => episodes.length;
+}
+
 /// 作品详情（含完整章节目录）
 class KakuyomuWorkDetail {
   const KakuyomuWorkDetail({
@@ -115,6 +134,7 @@ class KakuyomuWorkDetail {
     required this.episodeCount,
     required this.characterCount,
     required this.episodes,
+    required this.chapters,
     required this.tags,
     this.updatedAt,
   });
@@ -129,6 +149,12 @@ class KakuyomuWorkDetail {
   final int episodeCount;
   final int characterCount;
   final List<KakuyomuEpisode> episodes;
+
+  /// 目录的章节分组，顺序与站点一致；没分章时只有一组且标题为 null
+  ///
+  /// [episodes] 是各组按顺序摊平后的结果，阅读进度只用扁平下标，
+  /// 章节分组只用于目录展示。
+  final List<KakuyomuChapterGroup> chapters;
 
   /// 作品标签，站点给的原文标签（日文），数量不定，可能为空
   final List<String> tags;
