@@ -122,7 +122,7 @@ kotlin {
 
 dependencies {
     // 安卓端拉起安装包需要借助 androidx 的 FileProvider 提供 content:// 形式的文件地址
-    implementation("androidx.core:core:1.19.1")
+    implementation("androidx.core:core:1.20.0")
 }
 
 flutter {
