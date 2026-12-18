@@ -20,6 +20,15 @@ class TranslationQuotaException extends TranslationException {
   final Duration? retryAfter;
 }
 
+/// 请求在时限内没有返回
+///
+/// 单独成类是为了让上层区分"网络/额度问题"和"这一批太长译不完"：
+/// 超时说明这批对模型来说太重，重发同一批往往还是超时，
+/// 应当在重试前把批次改小，而不是原样再发三遍把整批段落丢掉。
+class TranslationTimeoutException extends TranslationException {
+  const TranslationTimeoutException(super.message);
+}
+
 /// 批量请求的返回行数和请求行数对不上
 ///
 /// 单独成类是为了让上层只在形状不符时做拆批降级；

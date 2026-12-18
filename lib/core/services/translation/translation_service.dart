@@ -32,6 +32,8 @@ class TranslationService {
   static const int _maxBatchSegments = AgnesTranslator.maxBatchSegments;
   /// 一次请求的原文字数预算，与 [AgnesTranslator.chunkLimit] 对齐
   static const int _maxBatchChars = AgnesTranslator.chunkLimit;
+  /// 超时降批的下限：再小就贴到凑料线，一批装不下几句，请求次数反而暴涨
+  static const int _minBatchCharBudget = 400;
   /// 一批低于这个字数就值得先等一等再发
   ///
   /// 请求按次占额度，几十字也吃掉一次完整额度；队列太瘦时先等新段落进队，
@@ -111,6 +113,11 @@ class TranslationService {
   String? _fpCache;
 
   int _requestCount = 0;
+  /// 当前单批字数预算，请求超时后减半，成功一批再放开
+  ///
+  /// 一整批两千字超时后原样重发，往往还是超时，试满三次就把整批段落丢掉；
+  /// 减半后再试更容易在时限内返回，代价只是多花一次请求。
+  int _batchCharBudget = _maxBatchChars;
   int _failureCount = 0;
   int _consecutiveFailures = 0;
   String? _lastError;
@@ -165,6 +172,11 @@ class TranslationService {
     final int wait = pausedSeconds;
     if (wait > 0) return '暂停 $wait 秒后自动重试';
     if (_running) {
+      // 额度用满时队列只是在等窗口重置，直接说出来，别让人以为翻译卡死
+      final int quotaWait = quotaWaitSeconds;
+      if (quotaWait > 0) {
+        return '本分钟额度已满，$quotaWait 秒后自动继续，队列还剩 ${_pending.length} 段';
+      }
       // 请求挂住时不能一直显示"正在翻译"，否则用户只看到队列不动
       final DateTime? lastAt = _lastProgressAt;
       if (lastAt != null &&
@@ -534,13 +546,16 @@ class TranslationService {
   /// 不能因为超长就永远留在队列里。
   List<String> _assembleKeys(List<String> ordered) {
     final List<String> keys = <String>[];
+    final int cap = _batchCharBudget < _maxBatchChars
+        ? _batchCharBudget
+        : _maxBatchChars;
     int chars = 0;
     for (final String key in ordered) {
       final String? value = _pending[key];
       if (value == null) continue;
       keys.add(key);
       chars += value.length;
-      if (chars >= _maxBatchChars) break;
+      if (chars >= cap) break;
       if (keys.length >= _maxBatchSegments) break;
     }
     return keys;
@@ -611,11 +626,16 @@ class TranslationService {
           for (final String key in keys) _pending[key] ?? '',
         ];
         _requestCount++;
+        // 额度用满时这批要先在窗口外等着排队，等待时间不算进请求超时，
+        // 否则等窗口的那一分钟会把真正发出去的请求挤成"没响应"。
+        // 再多留 5 秒给取槽轮询和建连，免得边界上被误判成超时
+        final Duration budget = _translateTimeout +
+            Duration(seconds: _translator.nextSlotSeconds + 5);
         try {
           final List<String> outputs =
               await _translator.translate(sources).timeout(
-            _translateTimeout,
-            onTimeout: () => throw TranslationException(
+            budget,
+            onTimeout: () => throw TranslationTimeoutException(
               '翻译请求超过 ' +
                   _translateTimeout.inSeconds.toString() +
                   ' 秒没有返回，已放弃这一批',
@@ -623,10 +643,24 @@ class TranslationService {
           );
           _consecutiveFailures = 0;
           _lastError = null;
+          _batchCharBudget = _maxBatchChars;
           _applyResult(keys, outputs);
         } on TranslationQuotaException catch (error) {
           _lastError = error.message;
           _pausedUntil = DateTime.now().add(error.retryAfter ?? _failureCooldown);
+        } on TranslationTimeoutException catch (error) {
+          // 这一批译不完就减半再试，别拿同一大体量重发三次把段落全丢掉
+          _lastError = error.message;
+          final int next = _batchCharBudget ~/ 2;
+          _batchCharBudget =
+              next > _minBatchCharBudget ? next : _minBatchCharBudget;
+          _consecutiveFailures++;
+          _countAttempts(keys);
+          _dropExhausted(keys);
+          _rotateFailed(keys);
+          if (_consecutiveFailures >= _maxConsecutiveFailures) {
+            _pausedUntil = DateTime.now().add(_failureCooldown);
+          }
         } on TranslationException catch (error) {
           _lastError = error.message;
           _consecutiveFailures++;
