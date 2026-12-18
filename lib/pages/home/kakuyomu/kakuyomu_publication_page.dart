@@ -590,8 +590,8 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
         ? '共 $_totalCount 件 · 已加载 ${_publications.length} 件'
         : '书籍化作品';
     final String count = _filtered
-        ? '$loaded · 筛出 ${_visiblePublications.length} 件'
-            '${_filterTag.isEmpty ? '' : '（$_filterTag）'}'
+        ? '筛出 ${_visiblePublications.length} 件'
+            '${_filterTag.isEmpty ? '' : '· $_filterTag'}'
         : loaded;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
@@ -604,6 +604,17 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
                   context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
             ),
           ),
+          // 筛选生效时给个一键复原：介质与关键词分别在两行，逐个点回去太绕
+          if (_filtered)
+            TextButton(
+              onPressed: _clearAllFilters,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 30),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Text('清除筛选', style: context.bodySmall),
+            ),
           IconButton(
             onPressed: _toggleViewMode,
             tooltip: _compactView ? '切换封面墙' : '切换紧凑列表',
