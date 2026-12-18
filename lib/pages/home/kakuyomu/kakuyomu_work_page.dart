@@ -18,6 +18,7 @@ class KakuyomuWorkPage extends StatefulWidget {
     super.key,
     required this.workId,
     this.initialTitle = '',
+    this.initialTranslatedTitle = '',
   });
 
   /// 作品 ID，取自作品页地址
@@ -25,6 +26,13 @@ class KakuyomuWorkPage extends StatefulWidget {
 
   /// 进入页面时先展示的标题，详情加载完成后替换为站点返回的标题
   final String initialTitle;
+
+  /// 列表页那份标题的译文（没译过就是原文）
+  ///
+  /// 详情接口的标题要等一次网络往返，站点返回的标题还可能和列表里的写法
+  /// 略有差异，靠缓存键去撞不一定命中。把列表已经拿到的译文直接带进来，
+  /// 进页面第一眼就是中文，也不必为同一个标题再排一次翻译。
+  final String initialTranslatedTitle;
 
   @override
   State<KakuyomuWorkPage> createState() => _KakuyomuWorkPageState();
@@ -130,9 +138,13 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     for (int i = 0; i < detail.episodes.length; i++) {
       final KakuyomuEpisode episode = detail.episodes[i];
       final int episodeIndex = i;
+      // 只有当前话和紧邻的两话按优先翻：一部长篇目录上百话，全按优先排
+      // 会把这上百个标题插到正文段落前面，进正文反而更慢。
+      // 远处标题走普通优先级，排在正文之后慢慢补；详情页目录翻过的不再排队。
+      final bool nearCurrent = (episodeIndex - index).abs() <= 2;
       chapters.add(
         ReaderChapter(
-          title: kakuTranslate(episode.title, priority: true),
+          title: kakuTranslate(episode.title, priority: nearCurrent),
           loadContent: () async {
             await _saveProgress(detail.id, episode, episodeIndex);
             // 先把本地译文缓存读出来：命中缓存的段落直接是中文，
@@ -157,7 +169,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     }
     return showReadingMode(
       context,
-      bookTitle: kakuTranslate(detail.title, priority: true),
+      bookTitle: _titleText(detail),
       chapters: chapters,
       initialChapterIndex: index,
       // 停在本页时译文陆续就绪：阅读页据此就地换成中文并重排，
@@ -248,17 +260,33 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     return '${local.year}/$month/$day';
   }
 
+  /// 详情页标题：优先站点标题的译文，还没有译文就先顶列表页那份
+  ///
+  /// 详情标题进队列翻译（命中缓存则不排队），译出来之前用列表页带过来的
+  /// 译文占位，避免同一部作品的标题在列表是中文、点进去变回日文。
+  String _titleText(KakuyomuWorkDetail? detail) {
+    if (detail == null) {
+      if (widget.initialTranslatedTitle.isNotEmpty) {
+        return widget.initialTranslatedTitle;
+      }
+      if (widget.initialTitle.isEmpty) return '作品详情';
+      return kakuTranslate(widget.initialTitle, priority: true);
+    }
+    final String translated = kakuTranslate(detail.title, priority: true);
+    if (translated != detail.title) return translated;
+    // 详情标题还没译出来（或本来就是纯中文不用译）：沿用列表页那份译文
+    return widget.initialTranslatedTitle.isNotEmpty
+        ? widget.initialTranslatedTitle
+        : translated;
+  }
+
   @override
   Widget build(BuildContext context) {
     final KakuyomuWorkDetail? detail = _detail;
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          kakuTranslate(
-            detail?.title ??
-                (widget.initialTitle.isEmpty ? '作品详情' : widget.initialTitle),
-            priority: true,
-          ),
+          _titleText(detail),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),

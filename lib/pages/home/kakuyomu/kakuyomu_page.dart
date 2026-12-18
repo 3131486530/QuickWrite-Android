@@ -262,8 +262,13 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
   Future<void> _openWork(KakuyomuWorkSummary work) async {
     final String? tag = await Navigator.of(context).push<String>(
       MaterialPageRoute<String>(
-        builder: (BuildContext context) =>
-            KakuyomuWorkPage(workId: work.id, initialTitle: work.title),
+        builder: (BuildContext context) => KakuyomuWorkPage(
+          workId: work.id,
+          initialTitle: work.title,
+          // 列表页已经把标题排进队列或译好了，详情页直接接过来显示，
+          // 不用等详情接口回来再翻一次，也不会重复耗一次额度
+          initialTranslatedTitle: kakuCachedTranslation(work.title),
+        ),
       ),
     );
     if (!mounted) return;
