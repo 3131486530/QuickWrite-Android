@@ -421,6 +421,7 @@ class KakuyomuPublicationDetail {
     required this.priceTag,
     required this.primaryRetailers,
     required this.secondaryRetailers,
+    this.relatedPublications = const <KakuyomuPublicationSummary>[],
   });
 
   final String id;
@@ -458,6 +459,9 @@ class KakuyomuPublicationDetail {
   final List<KakuyomuPublicationRetailer> primaryRetailers;
   final List<KakuyomuPublicationRetailer> secondaryRetailers;
 
+  /// 站点详情页给的相关书籍（同系列或同作者的其他卷），最多取前若干条
+  final List<KakuyomuPublicationSummary> relatedPublications;
+
   String get publisherLabel => kakuyomuPublisherLabelOf(publisher);
 
   /// 发售日按站点写法「2026年12月28日」；站点给的是 UTC 零点，日期直接取 UTC 那天，
@@ -490,4 +494,6 @@ class KakuyomuPublicationDetail {
   bool get hasRetailers => retailers.isNotEmpty;
 
   bool get hasSourceWork => sourceWorkId.isNotEmpty;
+
+  bool get hasRelated => relatedPublications.isNotEmpty;
 }

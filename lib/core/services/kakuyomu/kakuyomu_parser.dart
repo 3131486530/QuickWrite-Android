@@ -357,6 +357,24 @@ class KakuyomuParser {
       coverUrl = _asString(thumbnail['src']) ?? '';
     }
 
+    // 相关书籍：结构与列表条目一致，去掉自己和重复项后留前 12 条
+    final List<KakuyomuPublicationSummary> related =
+        <KakuyomuPublicationSummary>[];
+    final Object? relatedRaw = work['relatedMediaFranchisedWorksV2'];
+    if (relatedRaw is List) {
+      for (final Object? entry in relatedRaw) {
+        final KakuyomuPublicationSummary? item = _toPublication(entry);
+        if (item == null || item.slug == slug) continue;
+        if (related.any(
+          (KakuyomuPublicationSummary known) => known.slug == item.slug,
+        )) {
+          continue;
+        }
+        related.add(item);
+        if (related.length >= 12) break;
+      }
+    }
+
     // 书目信息：出版社只给代码，レーベル 在 label.name 里
     String labelName = '';
     final Object? label = work['label'];
@@ -386,6 +404,7 @@ class KakuyomuParser {
       priceTag: _asString(work['priceTag']) ?? '',
       primaryRetailers: _publicationRetailersOf(work['primaryRetailers']),
       secondaryRetailers: _publicationRetailersOf(work['secondaryRetailers']),
+      relatedPublications: related,
     );
   }
 

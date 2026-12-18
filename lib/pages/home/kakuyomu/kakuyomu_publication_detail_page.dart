@@ -218,6 +218,10 @@ class _KakuyomuPublicationDetailPageState
           const SizedBox(height: 20),
           _buildSourceWorkCard(context, detail),
         ],
+        if (detail.hasRelated) ...<Widget>[
+          const SizedBox(height: 20),
+          _buildRelatedSection(context, detail),
+        ],
       ],
     );
   }
@@ -286,6 +290,82 @@ class _KakuyomuPublicationDetailPageState
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// 相关书籍横排，封面沿用详情页的 703x1000 比例
+  Widget _buildRelatedSection(
+    BuildContext context,
+    KakuyomuPublicationDetail detail,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          '相关书籍',
+          style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 196,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: detail.relatedPublications.length,
+            separatorBuilder: (BuildContext context, int index) =>
+                const SizedBox(width: 10),
+            itemBuilder: (BuildContext context, int index) =>
+                _buildRelatedTile(
+              context,
+              detail.relatedPublications[index],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRelatedTile(
+    BuildContext context,
+    KakuyomuPublicationSummary publication,
+  ) {
+    return SizedBox(
+      width: 96,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => _openPublication(publication),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            AspectRatio(
+              aspectRatio: 0.703,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: _buildCover(context, publication.coverUrl),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              kakuTranslate(publication.title, priority: true),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.bodySmall?.copyWith(height: 1.3),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openPublication(KakuyomuPublicationSummary publication) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => KakuyomuPublicationDetailPage(
+          slug: publication.slug,
+          initialTitle: publication.title,
+          initialCoverUrl: publication.coverUrl,
+          initialKind: publication.kind,
+        ),
       ),
     );
   }
