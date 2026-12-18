@@ -141,65 +141,6 @@ class LargeToolbarButton extends StatelessWidget {
   }
 }
 
-/// 格式按钮
-///
-/// 适用于工具栏格式区（加粗、斜体、下划线等）
-/// 尺寸：32x32，只有图标，带背景色
-class FormatButton extends StatelessWidget {
-  /// 按钮图标
-  final IconData icon;
-
-  /// Tooltip 提示文本
-  final String tooltip;
-
-  /// 点击回调
-  final VoidCallback? onPressed;
-
-  /// 是否选中状态
-  final bool isSelected;
-
-  /// 图标大小，默认 18
-  final double iconSize;
-
-  /// 按钮尺寸，默认 32
-  final double size;
-
-  const FormatButton({
-    super.key,
-    required this.icon,
-    required this.tooltip,
-    this.onPressed,
-    this.isSelected = false,
-    this.iconSize = 18,
-    this.size = 32,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return CursorTooltipTarget(
-      tooltipContent: Text(tooltip),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(6),
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              color: isSelected ? colorScheme.primary.withValues(alpha: 0.12) : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Icon(icon, size: iconSize, color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// 开关式工具按钮
 ///
 /// 适用于需要切换状态的按钮（如加粗、斜体、下划线等）

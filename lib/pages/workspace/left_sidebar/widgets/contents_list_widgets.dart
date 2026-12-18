@@ -247,41 +247,6 @@ class _GroupHeaderState extends State<GroupHeader> {
   }
 }
 
-/// 吸顶分组标题的 SliverPersistentHeaderDelegate
-///
-/// 用于在滚动时将分组标题固定在视口顶部，使当前分组始终可见
-class StickyGroupHeaderDelegate extends SliverPersistentHeaderDelegate {
-  /// 子组件
-  final Widget child;
-
-  /// 标题高度
-  final double height;
-
-  StickyGroupHeaderDelegate({
-    required this.child,
-    required this.height,
-  });
-
-  @override
-  double get minExtent => height;
-
-  @override
-  double get maxExtent => height;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    final colorScheme = Theme.of(context).colorScheme;
-    // 使用不透明背景色，避免滚动内容从吸顶标题下方透出
-    return ColoredBox(
-      color: colorScheme.surface,
-      child: child,
-    );
-  }
-
-  @override
-  bool shouldRebuild(StickyGroupHeaderDelegate oldDelegate) => true;
-}
-
 /// 序号标签组件
 ///
 /// 用于显示章节序号等，框大小固定，数字自适应缩放

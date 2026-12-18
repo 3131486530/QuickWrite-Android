@@ -9,4 +9,3 @@ export 'floating_action_group.dart';
 export 'hero_cover_item.dart';
 export 'hover_book_item.dart';
 export 'info_row.dart';
-export 'recent_book_panel.dart';
