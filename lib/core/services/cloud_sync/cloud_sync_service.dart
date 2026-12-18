@@ -204,6 +204,13 @@ class CloudSyncService with WidgetsBindingObserver {
   /// 为真表示冷却结束后会自动补一次同步，界面需要把这件事说出来
   bool get hasDeferredAutoSync => _scheduler.hasDeferredSync;
 
+  /// 下次自动同步的计划时间点
+  ///
+  /// 返回 null 表示当前不会有自动触发：未连接云服务、处于限流冷却期，
+  /// 或应用在后台暂停了计时。界面用它与当前时刻相减展示倒计时，
+  /// 免得用户只知道「每 15 分钟一次」却不知道下一轮什么时候来
+  DateTime? get nextAutoSyncAt => _scheduler.nextRunAt;
+
   /// 自动同步当前是否生效
   ///
   /// 实时同步已下线，本地保存不再触发同步，因此这里只表示「已连接云服务」：

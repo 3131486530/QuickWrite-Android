@@ -33,6 +33,7 @@ class CloudSyncState {
     required this.syncCooldownRemaining,
     required this.syncThrottleCount,
     required this.hasDeferredAutoSync,
+    required this.nextAutoSyncAt,
     required this.storageKind,
     required this.serverUrl,
     required this.username,
@@ -67,6 +68,7 @@ class CloudSyncState {
       syncCooldownRemaining: service.syncCooldownRemaining,
       syncThrottleCount: service.syncThrottleCount,
       hasDeferredAutoSync: service.hasDeferredAutoSync,
+      nextAutoSyncAt: service.nextAutoSyncAt,
       storageKind: service.storageKind,
       serverUrl: service.serverUrl,
       username: service.username,
@@ -147,6 +149,12 @@ class CloudSyncState {
   /// 本轮冷却期内是否有同步请求被暂缓
   final bool hasDeferredAutoSync;
 
+  /// 下次自动同步的计划时间点（null 表示当前不会有自动触发）
+  ///
+  /// 未连接、限流冷却中、应用在后台时为空。界面用它与当前时刻相减
+  /// 展示倒计时，让「每 15 分钟一次」有一个看得见的落点
+  final DateTime? nextAutoSyncAt;
+
   // ================= 存储与账号配置 =================
 
   /// 存储平台类型
@@ -202,6 +210,7 @@ class CloudSyncState {
         other.syncCooldownRemaining == syncCooldownRemaining &&
         other.syncThrottleCount == syncThrottleCount &&
         other.hasDeferredAutoSync == hasDeferredAutoSync &&
+        other.nextAutoSyncAt == nextAutoSyncAt &&
         other.storageKind == storageKind &&
         other.serverUrl == serverUrl &&
         other.username == username &&
@@ -235,6 +244,7 @@ class CloudSyncState {
         syncCooldownRemaining,
         syncThrottleCount,
         hasDeferredAutoSync,
+        nextAutoSyncAt,
         storageKind,
         serverUrl,
         username,

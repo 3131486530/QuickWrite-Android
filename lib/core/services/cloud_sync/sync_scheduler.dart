@@ -63,6 +63,9 @@ class SyncScheduler {
   /// 冷却期内是否被丢弃过同步请求
   bool _skippedDuringCooldown = false;
 
+  /// 下次自动同步的计划时间点，为空表示当前没有在跑的周期计时
+  DateTime? _nextRunAt;
+
   /// 应用进入后台的时刻，为空表示当前处于前台、计时正常运行
   DateTime? _pausedAt;
 
@@ -79,6 +82,13 @@ class SyncScheduler {
 
   /// 当前连续限流次数
   int get throttleCount => _throttleCount;
+
+  /// 下次自动同步的计划时间点
+  ///
+  /// 返回 null 表示当前不会自动触发：未设置间隔、处于限流冷却期、
+  /// 应用在后台暂停计时，或已 [stop]。界面据此倒计时，避免用户只看到
+  /// 「每 15 分钟一次」却不知道下一轮离现在还有多久
+  DateTime? get nextRunAt => _nextRunAt;
 
   /// 本轮冷却期内是否有同步请求被暂缓
   ///
@@ -102,6 +112,8 @@ class SyncScheduler {
     _pausedAt = DateTime.now();
     _intervalTimer?.cancel();
     _intervalTimer = null;
+    // 后台期间不会按原计划触发，把下次时间一并清掉
+    _nextRunAt = null;
     _debounceTimer?.cancel();
     _debounceTimer = null;
     debugPrint('应用进入后台，自动同步计时暂停');
@@ -159,6 +171,8 @@ class SyncScheduler {
     // 冷却期内周期定时器停摆，避免空跑一轮就被服务端拒绝
     _intervalTimer?.cancel();
     _intervalTimer = null;
+    // 冷却期间没有可信的下次触发时间，交给冷却结束后的重启重新计算
+    _nextRunAt = null;
     _debounceTimer?.cancel();
     _debounceTimer = null;
 
@@ -221,6 +235,7 @@ class SyncScheduler {
     _cooldownTickTimer?.cancel();
     _cooldownTickTimer = null;
     _cooldownUntil = null;
+    _nextRunAt = null;
     _skippedDuringCooldown = false;
 
     // 调度整体停止后不再保留暂停标记，避免下次回到前台被误判为需要补同步
@@ -261,10 +276,18 @@ class SyncScheduler {
   void _restartInterval() {
     _intervalTimer?.cancel();
     final interval = _interval;
-    _intervalTimer =
-        (_realtime || interval == null || _cooldownUntil != null || _pausedAt != null)
-        ? null
-        : Timer.periodic(interval, (_) => _trigger('到达同步间隔'));
+    // 冷却与后台暂停期间不挂定时器，对应的「下次同步时间」也不对外露出，
+    // 否则界面会显示一个不会被兑现的时间点
+    if (interval != null &&
+        !_realtime &&
+        _cooldownUntil == null &&
+        _pausedAt == null) {
+      _intervalTimer = Timer.periodic(interval, (_) => _trigger('到达同步间隔'));
+      _nextRunAt = DateTime.now().add(interval);
+    } else {
+      _intervalTimer = null;
+      _nextRunAt = null;
+    }
   }
 
   /// 触发一次同步
@@ -278,6 +301,12 @@ class SyncScheduler {
       return;
     }
     debugPrint('自动同步触发（$source）');
+    // 周期定时器按固定步长继续跑，这里顺手把下次时间推进一格，
+    // 界面上的倒计时才与真实触发时刻对得上
+    final interval = _interval;
+    if (interval != null && !_realtime) {
+      _nextRunAt = DateTime.now().add(interval);
+    }
     onTrigger().catchError((Object error) {
       debugPrint('同步触发失败: $error');
     });
