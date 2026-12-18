@@ -98,8 +98,15 @@ class SyncTransfer {
     }
 
     final tempPath = '$remotePath$kSyncTempSuffix';
-    await storage.uploadFile(item.local!.localPath, tempPath);
-    await storage.moveFile(tempPath, remotePath);
+    try {
+      await storage.uploadFile(item.local!.localPath, tempPath);
+      await storage.moveFile(tempPath, remotePath);
+    } catch (e) {
+      // 中转临时名在上传或移动中断后不会再有人使用，远端列举也会跳过它，
+      // 残留在云端既占空间又不会被任何流程发现，只能在这里就地清掉
+      await _discardRemoteTemp(tempPath);
+      rethrow;
+    }
   }
 
   /// 下载远端文件覆盖本地
@@ -248,11 +255,16 @@ class SyncTransfer {
         return;
       }
 
-      await storage.uploadFile(
-        archiveFile.path,
-        '$remotePath$kSyncTempSuffix',
-      );
-      await storage.moveFile('$remotePath$kSyncTempSuffix', remotePath);
+      final tempPath = '$remotePath$kSyncTempSuffix';
+      try {
+        await storage.uploadFile(archiveFile.path, tempPath);
+        await storage.moveFile(tempPath, remotePath);
+      } catch (e) {
+        // 与普通文件上传一致：中转临时文件不在同步列举范围内，
+        // 中断后必须就地清掉，否则会永久占着云端空间
+        await _discardRemoteTemp(tempPath);
+        rethrow;
+      }
     } finally {
       try {
         if (await tempDir.exists()) {
@@ -313,6 +325,20 @@ class SyncTransfer {
       await storage.deleteFile(remotePath);
     } catch (e) {
       debugPrint('清理远端残缺文件失败: $remotePath $e');
+    }
+  }
+
+  /// 静默删除远端中转临时文件
+  ///
+  /// [kSyncTempSuffix] 结尾的文件只用于「先写临时名再移动」的中转：
+  /// 上传或移动中断后它既不会被续用，也不会出现在 [RemoteStorage.listFilesRecursive]
+  /// 的结果里，留着只会长期占用云端空间。删除失败不改变本轮同步的结果判定，
+  /// 因为真正决定成败的是正式路径上的文件
+  Future<void> _discardRemoteTemp(String remotePath) async {
+    try {
+      await storage.deleteFile(remotePath);
+    } catch (e) {
+      debugPrint('清理远端临时文件失败: $remotePath $e');
     }
   }
 
