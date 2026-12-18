@@ -25,8 +25,48 @@ class StartupSection extends StatelessWidget {
             _buildSummaryTile(settingsService),
             _buildAutoOpenTile(settingsService),
             _buildRestoreTabsTile(settingsService),
+            _buildResetTile(context, settingsService),
           ],
         );
+      },
+    );
+  }
+
+  /// 恢复默认启动设置
+  ///
+  /// 默认值为「启动进入工作台、打开作品时恢复章节与设定」；
+  /// 已经是默认值时禁用入口，避免点了没反应。
+  Widget _buildResetTile(BuildContext context, SettingsService settingsService) {
+    final bool isDefault = !settingsService.autoOpenLastWorkOnStartup &&
+        settingsService.restoreTabsOnOpenWork;
+
+    return SettingTile(
+      icon: Icons.settings_backup_restore,
+      title: '恢复默认启动设置',
+      subtitle: isDefault
+          ? '当前已是默认设置：启动进入工作台，打开作品时恢复章节与设定'
+          : '把启动落点与打开作品时的恢复行为一并还原为默认值',
+      enabled: !isDefault,
+      trailing: isDefault ? null : const Icon(Icons.chevron_right, size: 20),
+      onTap: isDefault ? null : () => _confirmReset(context, settingsService),
+    );
+  }
+
+  /// 显示恢复默认启动设置的确认对话框
+  void _confirmReset(BuildContext context, SettingsService settingsService) {
+    showConfirmDialog(
+      context: context,
+      title: '恢复默认启动设置',
+      description: '将把「启动时打开上次编辑的作品」关闭，'
+          '并重新开启「打开作品时恢复章节与设定」，不影响书籍内容与其他设置。',
+      type: ConfirmType.warning,
+      confirmText: '恢复',
+      cancelText: '取消',
+      onConfirm: () async {
+        await settingsService.updateAutoOpenLastWorkOnStartup(false);
+        await settingsService.updateRestoreTabsOnOpenWork(true);
+        if (!context.mounted) return;
+        SnackBarService.showSuccess(context, '启动与恢复设置已恢复默认');
       },
     );
   }

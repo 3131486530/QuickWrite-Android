@@ -855,7 +855,7 @@ class _RecycleBinPageState extends ConsumerState<RecycleBinPage> {
           ),
         ),
         onBack: () =>
-            ref.read(homeStateProvider.notifier).setPage(HomePageEnum.tools),
+            ref.read(homeStateProvider.notifier).setPage(HomePageEnum.settings),
       ),
     );
   }

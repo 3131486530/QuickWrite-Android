@@ -72,13 +72,13 @@ class CloudSyncPage extends ConsumerWidget {
       ),
     );
 
-    // 移动端：返回进入云同步前的「工具」页面
+    // 移动端：返回进入云同步前的「设置」页面
     {
       return MobilePageHeader(
         title: title,
         subtitle: subtitle,
         onBack: () =>
-            ref.read(homeStateProvider.notifier).setPage(HomePageEnum.tools),
+            ref.read(homeStateProvider.notifier).setPage(HomePageEnum.settings),
       );
     }
 

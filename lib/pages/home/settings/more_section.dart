@@ -7,7 +7,9 @@ import 'package:yunmeng/pages/home/settings/setting_widgets.dart';
 
 /// 更多入口分组（移动端）
 ///
-/// 移动端没有固定侧边栏：工具页收进本分组，与关于页一起提供入口
+/// 移动端没有固定侧边栏，工具类功能统一收在本分组内。
+/// 原「工具」中间页已撤并：云同步、回收站、在线翻译、帮助、关于五个入口
+/// 直接列在这里，点一次即可到达，不再经过多余的跳转层。
 class MoreSection extends ConsumerWidget {
   const MoreSection({super.key});
 
@@ -18,20 +20,35 @@ class MoreSection extends ConsumerWidget {
     return SettingSectionCard(
       title: '更多',
       children: [
-        // 工具页不再占用底部导航，统一从设置进入
         _buildEntry(
           context,
-          HomePageEnum.tools,
-          subtitle: '云同步、回收站与在线翻译等实用功能',
-          onTap: () =>
-              ref.read(homeStateProvider.notifier).setPage(HomePageEnum.tools),
+          ref,
+          HomePageEnum.cloudSync,
+          subtitle: '通过 WebDAV 备份与恢复创作数据',
         ),
         _buildEntry(
           context,
+          ref,
+          HomePageEnum.recycle,
+          subtitle: '查看并恢复已删除的作品与章节',
+        ),
+        _buildEntry(
+          context,
+          ref,
+          HomePageEnum.translation,
+          subtitle: 'Agnes 在线大模型翻译，译文缓存在本地',
+        ),
+        _buildEntry(
+          context,
+          ref,
+          HomePageEnum.help,
+          subtitle: '使用指南与常见问题解答',
+        ),
+        _buildEntry(
+          context,
+          ref,
           HomePageEnum.about,
           subtitle: _aboutSubtitle(updateState),
-          onTap: () =>
-              ref.read(homeStateProvider.notifier).setPage(HomePageEnum.about),
           // 启动检查发现有新版本时显示红点，提醒用户前往关于页查看
           showUpdateDot: updateState.hasUpdate,
         ),
@@ -56,12 +73,12 @@ class MoreSection extends ConsumerWidget {
 
   /// 构建单个入口项
   ///
-  /// 图标与名称直接取自页面枚举，保证与侧边栏中的展示保持一致。
+  /// 图标与名称直接取自页面枚举，保证与其他入口的展示保持一致。
   Widget _buildEntry(
     BuildContext context,
+    WidgetRef ref,
     HomePageEnum page, {
     required String subtitle,
-    required VoidCallback onTap,
     bool showUpdateDot = false,
   }) {
     return SettingTile(
@@ -79,7 +96,7 @@ class MoreSection extends ConsumerWidget {
           const Icon(Icons.chevron_right, size: 20),
         ],
       ),
-      onTap: onTap,
+      onTap: () => ref.read(homeStateProvider.notifier).setPage(page),
     );
   }
 

@@ -28,14 +28,59 @@ class AppearanceSection extends ConsumerWidget {
     return SettingSectionCard(
       title: '外观',
       children: [
+        _buildSummaryTile(context, themeProvider, settingsService),
         _buildThemeTile(context, themeProvider),
         // 界面字体：无法枚举系统字体，改为弹窗选择字体文件
         _buildAppFontTile(context, themeProvider),
-        _buildAppFontSizeTile(themeProvider),
+        _buildAppFontSizeTile(context, themeProvider),
         const _UiFontColorTile(),
         _buildDimCoverTile(context, settingsService),
         _buildResetAppearanceTile(context, ref),
       ],
+    );
+  }
+
+  /// 当前外观摘要
+  ///
+  /// 把主题模式、配色方案、界面字号、界面字体与封面变暗合成一句话，
+  /// 用户不逐项展开弹窗也能确认当前观感，也让「恢复默认外观」前有对照。
+  Widget _buildSummaryTile(
+    BuildContext context,
+    ThemeHandle themeProvider,
+    SettingsService settingsService,
+  ) {
+    return Consumer(
+      builder: (context, ref, _) {
+        ref.watch(settingsProvider.select((state) => state.revision));
+
+        String modeName;
+        switch (themeProvider.themeMode) {
+          case ThemeMode.light:
+            modeName = '浅色';
+            break;
+          case ThemeMode.dark:
+            modeName = '深色';
+            break;
+          case ThemeMode.system:
+            modeName = '跟随系统';
+            break;
+        }
+
+        final String? paletteName = themeProvider.activeCustomTheme?.name;
+        final int percent = (themeProvider.appFontScale * 100).round();
+        final List<String> parts = [
+          paletteName == null ? modeName : '$modeName · $paletteName',
+          '字号 $percent%',
+          '字体 ${_currentAppFontLabel(themeProvider)}',
+          if (settingsService.dimCoverInDarkMode) '封面变暗已开启',
+        ];
+
+        return SettingTile(
+          icon: Icons.palette_outlined,
+          title: '当前外观',
+          subtitle: parts.join(' · '),
+        );
+      },
     );
   }
 
@@ -213,10 +258,17 @@ class AppearanceSection extends ConsumerWidget {
     return '$closest';
   }
 
+  /// 界面字号的一键档位（百分比）
+  ///
+  /// 下拉框适合精确取值，但每次调字号都要展开菜单；这里给出四个常用档位，
+  /// 一键切换，常用场景下少两步操作。
+  static const List<int> _fontPresetPercents = [80, 100, 120, 150];
+
   /// 构建应用界面字号选择项
   ///
-  /// 以数字（百分比）形式提供字号选项，数字越大界面文字越大
-  Widget _buildAppFontSizeTile(ThemeHandle themeProvider) {
+  /// 以数字（百分比）形式提供字号选项，数字越大界面文字越大；
+  /// 标题下方给出常用档位的快捷按钮，与下拉框共用同一份配置。
+  Widget _buildAppFontSizeTile(BuildContext context, ThemeHandle themeProvider) {
     final items = _fontScalePercents
         .map((percent) => DropdownItem(displayText: '$percent%', value: '$percent'))
         .toList();
@@ -227,15 +279,59 @@ class AppearanceSection extends ConsumerWidget {
       icon: Icons.format_size,
       title: '界面字号',
       subtitle: '当前 $currentPercent%，编辑器字体不受影响',
-      trailing: CustomDropdown(
-        width: 90,
-        value: _fontScaleToOption(themeProvider.appFontScale),
-        items: items,
-        onChanged: (value) {
-          final int? percent = int.tryParse(value);
-          if (percent == null) return;
-          themeProvider.setAppFontScale(percent / 100);
-        },
+      trailingBelow: true,
+      trailing: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          CustomDropdown(
+            width: 90,
+            value: _fontScaleToOption(themeProvider.appFontScale),
+            items: items,
+            onChanged: (value) {
+              final int? percent = int.tryParse(value);
+              if (percent == null) return;
+              themeProvider.setAppFontScale(percent / 100);
+            },
+          ),
+          for (final int percent in _fontPresetPercents)
+            _buildScalePresetButton(context, themeProvider, percent, currentPercent),
+        ],
+      ),
+    );
+  }
+
+  /// 字号的快捷档位按钮
+  ///
+  /// 当前档位以主色高亮并禁用点击，避免重复写入同一配置。
+  Widget _buildScalePresetButton(
+    BuildContext context,
+    ThemeHandle themeProvider,
+    int percent,
+    int currentPercent,
+  ) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final bool selected = currentPercent == percent;
+
+    return Material(
+      color: selected
+          ? scheme.primary.withValues(alpha: 0.14)
+          : scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+      borderRadius: BorderRadius.circular(10),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: selected ? null : () => themeProvider.setAppFontScale(percent / 100),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Text(
+            '$percent%',
+            style: context.bodySmall?.copyWith(
+              color: selected ? scheme.primary : scheme.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
       ),
     );
   }

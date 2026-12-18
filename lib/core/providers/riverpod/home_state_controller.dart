@@ -10,10 +10,9 @@ enum HomePageEnum {
   cloudSync(3, '云同步', Icons.cloud_outlined),
   settings(4, '设置', Icons.settings_rounded),
   about(5, '关于', Icons.info_outline_rounded),
-  tools(6, '工具', Icons.grid_view_rounded),
-  help(7, '帮助', Icons.help_outline_rounded),
-  kakuyomu(8, '轻小说', Icons.menu_book_rounded),
-  translation(9, '在线翻译', Icons.translate);
+  help(6, '帮助', Icons.help_outline_rounded),
+  kakuyomu(7, '轻小说', Icons.menu_book_rounded),
+  translation(8, '在线翻译', Icons.translate);
 
   final int pageIndex; // 页面索引
   final String title; // 页面标题

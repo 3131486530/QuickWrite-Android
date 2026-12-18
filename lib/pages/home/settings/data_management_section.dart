@@ -1,12 +1,15 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yunmeng/core/providers/riverpod/chapter_word_count_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/settings_controller.dart';
 import 'package:yunmeng/core/providers/riverpod/writing_stats_controller.dart';
 import 'package:yunmeng/core/providers/writing_session_tracker.dart';
 import 'package:yunmeng/core/services/app_paths.dart';
 import 'package:yunmeng/core/services/backup_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
 import 'package:yunmeng/core/services/writing_stats_service.dart';
 import 'package:yunmeng/pages/home/settings/setting_widgets.dart';
 import 'package:yunmeng/shared/widgets/widgets.dart';
@@ -46,10 +49,10 @@ class _DirUsage {
 /// 数据管理设置分组
 ///
 /// 提供以下功能：
-/// - 展示各目录的占用体积，便于判断是否需要清理
-/// - 清除缓存文件（窗口状态、编辑位置等临时数据）
-/// - 重置码字统计数据
-/// - 清除所有备份文件
+/// - 汇总数据、缓存、备份三处占用，便于整体判断存储压力
+/// - 展示各目录的占用体积，支持手动重新统计与复制数据目录路径
+/// - 展示自动备份策略（开关、间隔、保留天数），改动仍在编辑器侧栏执行
+/// - 清除缓存文件、重置码字统计、清除所有备份文件
 class DataManagementSection extends ConsumerStatefulWidget {
   const DataManagementSection({super.key});
 
@@ -84,9 +87,19 @@ class _DataManagementSectionState
 
     final Map<String, _DirUsage> result = {};
     try {
-      result['data'] = await _measureDirectory(AppPaths.instance.appRootPath);
-      result['cache'] = await _measureDirectory(await AppPaths.instance.getCachePath());
-      result['backup'] = await _measureDirectory(await AppPaths.instance.getBackupPath());
+      // 备份与回收站都位于数据根目录内部：统计数据目录时排除它们，
+      // 否则同一批文件会在「数据目录」和「备份目录」里各算一次
+      final String appRoot = AppPaths.instance.appRootPath;
+      final String backupRoot = await AppPaths.instance.getBackupPath();
+      final String recycleRoot = await AppPaths.instance.getRecycleBinPath();
+      result['data'] = await _measureDirectory(
+        appRoot,
+        excludeRoots: [backupRoot, recycleRoot],
+      );
+      result['cache'] = await _measureDirectory(
+        await AppPaths.instance.getCachePath(),
+      );
+      result['backup'] = await _measureDirectory(backupRoot);
     } catch (_) {
       // 路径未初始化或目录不可读时保持空结果，不阻断整组设置渲染
     }
@@ -100,10 +113,25 @@ class _DataManagementSectionState
     });
   }
 
+  /// 路径是否落在被排除的目录内
+  bool _isExcluded(String path, List<String> excludeRoots) {
+    for (final String root in excludeRoots) {
+      if (root.isEmpty) continue;
+      if (path == root ||
+          path.startsWith('$root${Platform.pathSeparator}')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// 递归统计目录内的文件数量与总字节数
   ///
   /// 目录不存在时返回空结果；文件数量超过上限时提前结束并标记为下限。
-  Future<_DirUsage> _measureDirectory(String path) async {
+  Future<_DirUsage> _measureDirectory(
+    String path, {
+    List<String> excludeRoots = const [],
+  }) async {
     final Directory dir = Directory(path);
     if (!await dir.exists()) return const _DirUsage();
 
@@ -113,6 +141,7 @@ class _DataManagementSectionState
     try {
       await for (final FileSystemEntity entity in dir.list(recursive: true, followLinks: false)) {
         if (entity is! File) continue;
+        if (_isExcluded(entity.path, excludeRoots)) continue;
         files++;
         if (files > _maxScannedFiles) {
           truncated = true;
@@ -140,14 +169,34 @@ class _DataManagementSectionState
     return '${usage.sizeLabel} · ${usage.countLabel}';
   }
 
+  /// 三处目录的合计体积描述
+  String get _totalLabel {
+    if (_measuring) return '统计中…';
+    if (_usage.isEmpty) return '无法读取';
+    int bytes = 0;
+    bool truncated = false;
+    for (final _DirUsage usage in _usage.values) {
+      bytes += usage.bytes;
+      truncated = truncated || usage.truncated;
+    }
+    final String label = _DirUsage(bytes: bytes).sizeLabel;
+    return truncated ? '至少 $label' : label;
+  }
+
   @override
   Widget build(BuildContext context) {
+    // 自动备份策略来自设置服务，开关或间隔变化后摘要要跟着刷新
+    ref.watch(settingsProvider.select((state) => state.revision));
+
     return SettingSectionCard(
       title: '数据管理',
       children: [
+        _buildOverviewTile(),
+        _buildRefreshTile(),
         _buildDataDirTile(context),
-        _buildCacheDirTile(context),
-        _buildBackupDirTile(context),
+        _buildCacheDirTile(),
+        _buildBackupDirTile(),
+        _buildBackupPolicyTile(),
         _buildClearCacheTile(context),
         _buildResetStatsTile(context),
         _buildClearBackupsTile(context),
@@ -155,17 +204,58 @@ class _DataManagementSectionState
     );
   }
 
-  /// 数据目录：展示应用数据根目录占用
+  /// 存储概览：三处目录合计占用
+  Widget _buildOverviewTile() {
+    return SettingTile(
+      icon: Icons.pie_chart_outline,
+      title: '存储概览',
+      subtitle: '数据 ${_usageLabel('data')} · 缓存 ${_usageLabel('cache')} · '
+          '备份 ${_usageLabel('backup')}，合计 $_totalLabel',
+    );
+  }
+
+  /// 重新统计占用：目录内容变化后手动刷新
+  Widget _buildRefreshTile() {
+    return SettingTile(
+      icon: Icons.refresh,
+      title: '重新统计占用',
+      subtitle: _measuring
+          ? '正在统计各目录占用…'
+          : '目录内容变化后可手动刷新，单次最多统计 $_maxScannedFiles 个文件',
+      enabled: !_measuring,
+      trailing: const Icon(Icons.chevron_right, size: 20),
+      onTap: _measuring ? null : () => _refreshUsage(),
+    );
+  }
+
+  /// 数据目录：展示应用数据根目录占用，点击复制路径
   Widget _buildDataDirTile(BuildContext context) {
     return SettingTile(
       icon: Icons.folder_outlined,
       title: '数据目录',
-      subtitle: '书籍、配置与回收站所在目录，整体占用 ${_usageLabel('data')}',
+      subtitle: '书籍与配置所在目录（不含备份与回收站），占用 ${_usageLabel('data')}',
+      trailing: const Icon(Icons.copy_rounded, size: 18),
+      onTap: () => _copyPath(context, '数据目录'),
     );
   }
 
+  /// 复制数据目录的绝对路径
+  ///
+  /// 移动端没有文件管理器入口，复制路径后可在需要时用于排查或备份。
+  Future<void> _copyPath(BuildContext context, String label) async {
+    try {
+      final String path = AppPaths.instance.appRootPath;
+      await Clipboard.setData(ClipboardData(text: path));
+      if (!context.mounted) return;
+      SnackBarService.showSuccess(context, '$label路径已复制');
+    } catch (_) {
+      if (!context.mounted) return;
+      SnackBarService.show(context, '复制路径失败');
+    }
+  }
+
   /// 缓存目录：展示缓存占用
-  Widget _buildCacheDirTile(BuildContext context) {
+  Widget _buildCacheDirTile() {
     return SettingTile(
       icon: Icons.storage_outlined,
       title: '缓存目录',
@@ -174,11 +264,32 @@ class _DataManagementSectionState
   }
 
   /// 备份目录：展示备份占用
-  Widget _buildBackupDirTile(BuildContext context) {
+  Widget _buildBackupDirTile() {
     return SettingTile(
       icon: Icons.history_edu_outlined,
       title: '备份目录',
       subtitle: '章节与设定历史备份，占用 ${_usageLabel('backup')}',
+    );
+  }
+
+  /// 自动备份策略摘要
+  ///
+  /// 只读取设置并展示，具体调整入口仍在编辑器侧栏的备份面板，
+  /// 避免同一份配置在设置页与编辑器中各有一套写入逻辑。
+  Widget _buildBackupPolicyTile() {
+    final SettingsService settings = SettingsService.instance;
+    final bool autoBackup = settings.autoBackupEnabled;
+    final int interval = settings.backupInterval;
+    final int days = settings.historyRetentionDays;
+    final String retention = days == 0 ? '永久保留' : '保留 $days 天';
+
+    return SettingTile(
+      icon: Icons.settings_suggest_outlined,
+      title: '自动备份策略',
+      subtitle: autoBackup
+          ? '已开启：每 $interval 分钟备份一次，历史$retention；'
+              '可在编辑器侧栏的备份面板调整'
+          : '已关闭：不会自动生成备份，可在编辑器侧栏的备份面板开启',
     );
   }
 

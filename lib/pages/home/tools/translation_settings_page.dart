@@ -191,8 +191,9 @@ class _TranslationSettingsPageState
             IconButton(
               icon: const Icon(Icons.arrow_back_rounded),
               tooltip: '返回',
-              onPressed: () =>
-                  ref.read(homeStateProvider.notifier).backToRootPage(),
+              onPressed: () => ref
+                  .read(homeStateProvider.notifier)
+                  .setPage(HomePageEnum.settings),
             ),
             const SizedBox(width: 4),
             Text(

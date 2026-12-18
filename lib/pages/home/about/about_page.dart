@@ -179,7 +179,8 @@ class AboutPage extends ConsumerWidget {
         maximumSize: const Size(36, 36),
         padding: EdgeInsets.zero,
       ),
-      onPressed: () => ref.read(homeStateProvider.notifier).backToRootPage(),
+      onPressed: () =>
+          ref.read(homeStateProvider.notifier).setPage(HomePageEnum.settings),
     );
   }
 

@@ -386,7 +386,7 @@ class _HelpPageState extends ConsumerState<HelpPage> {
             Navigator.of(context).pop();
             return;
           }
-          ref.read(homeStateProvider.notifier).backToRootPage();
+          ref.read(homeStateProvider.notifier).setPage(HomePageEnum.settings);
         },
       ),
     );

@@ -12,7 +12,6 @@ import 'package:yunmeng/pages/home/recycle_bin/recycle_bin_page.dart';
 import 'package:yunmeng/pages/home/settings/settings_page.dart';
 import 'package:yunmeng/pages/home/statistics/stats_page.dart';
 import 'package:yunmeng/pages/home/tools/translation_settings_page.dart';
-import 'package:yunmeng/pages/home/tools/tools_page.dart';
 import 'package:yunmeng/shared/widgets/widgets.dart';
 
 /// 主页面
@@ -83,16 +82,13 @@ List<Widget> _buildHomePages() {
     // Index 5: 关于
     const AboutPage(),
 
-    // Index 6: 工具（仅移动端底部导航使用）
-    const ToolsPage(),
-
-    // Index 7: 帮助
+    // Index 6: 帮助
     const HelpPage(),
 
-    // Index 8: 轻小说（工具页入口进入）
+    // Index 7: 轻小说
     const KakuyomuPage(),
 
-    // Index 9: 在线翻译（工具页入口进入）
+    // Index 8: 在线翻译（设置「更多」分组入口进入）
     const TranslationSettingsPage(),
 
   ];
@@ -113,8 +109,8 @@ class _CompactHomeShell extends ConsumerStatefulWidget {
 class _CompactHomeShellState extends ConsumerState<_CompactHomeShell> {
   /// 子页面的索引集合
   ///
-  /// 不在底部导航中占位的页面（云同步、回收站、关于）作为子页面，
-  /// 进入与返回它们时播放滑动动效
+  /// 不在底部导航中占位的页面（回收站、云同步、关于、帮助、轻小说、在线翻译）
+  /// 作为子页面，进入与返回它们时播放滑动动效
   static final Set<int> _subPageIndices = HomePageEnum.values
       .where((page) => !HomeState.rootPages.contains(page))
       .map((page) => page.pageIndex)
