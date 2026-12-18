@@ -69,6 +69,11 @@ class TranslationService {
   static const Duration _retryResetThreshold = Duration(seconds: 20);
   /// 排水静默多久后，状态行改说"没有响应"
   static const Duration _stalledHintAfter = Duration(seconds: 30);
+  /// 排水时同时挂起的批次数
+  ///
+  /// 一次请求的往返要十几秒，串行发等于把每分钟的额度白放着；两批并行能把
+  /// 窗口额度吃满，又不至于撞穿服务端限流。队列凑不出第二批时仍按单路发。
+  static const int _maxConcurrentBatches = 2;
 
   final AgnesTranslator _translator = AgnesTranslator();
   final TranslationCache _cache = TranslationCache();
@@ -532,6 +537,65 @@ class TranslationService {
     });
   }
 
+  /// 发一批并落库。异常就地处理，让并行的两批互不牵连。
+  Future<void> _runBatch(List<String> keys) async {
+    final List<String> sources = <String>[
+      for (final String key in keys) _pending[key] ?? '',
+    ];
+    if (sources.every((String source) => source.trim().isEmpty)) return;
+    _requestCount++;
+    // 额度用满时这批要先在窗口外等着排队，等待时间不算进请求超时，
+    // 否则等窗口的那一分钟会把真正发出去的请求挤成"没响应"。
+    // 再多留 5 秒给取槽轮询和建连，免得边界上被误判成超时
+    final Duration budget =
+        _translateTimeout + Duration(seconds: _translator.nextSlotSeconds + 5);
+    try {
+      final List<String> outputs =
+          await _translator.translate(sources).timeout(
+        budget,
+        onTimeout: () => throw TranslationTimeoutException(
+          '翻译请求超过 ' +
+              _translateTimeout.inSeconds.toString() +
+              ' 秒没有返回，已放弃这一批',
+        ),
+      );
+      _consecutiveFailures = 0;
+      _lastError = null;
+      _batchCharBudget = _maxBatchChars;
+      _applyResult(keys, outputs);
+    } on TranslationQuotaException catch (error) {
+      _lastError = error.message;
+      _pausedUntil = DateTime.now().add(error.retryAfter ?? _failureCooldown);
+    } on TranslationTimeoutException catch (error) {
+      // 这一批译不完就减半再试，别拿同一大体量重发三次把段落全丢掉
+      _lastError = error.message;
+      final int next = _batchCharBudget ~/ 2;
+      _batchCharBudget =
+          next > _minBatchCharBudget ? next : _minBatchCharBudget;
+      _consecutiveFailures++;
+      _countAttempts(keys);
+      _dropExhausted(keys);
+      _rotateFailed(keys);
+      if (_consecutiveFailures >= _maxConsecutiveFailures) {
+        _pausedUntil = DateTime.now().add(_failureCooldown);
+      }
+    } on TranslationException catch (error) {
+      _lastError = error.message;
+      _consecutiveFailures++;
+      _countAttempts(keys);
+      _dropExhausted(keys);
+      // 这一批没译成：剩下没被丢弃的先挪到队尾，让别的段落接着试。
+      // 否则队首那几段会连续重试、把每分钟 7 次的额度全吃掉，
+      // 后面正常段落一段都译不出来。
+      _rotateFailed(keys);
+      if (_consecutiveFailures >= _maxConsecutiveFailures) {
+        _pausedUntil = DateTime.now().add(_failureCooldown);
+      }
+    } finally {
+      _failureCount = _translator.failureCount;
+    }
+  }
+
   /// 当前入队顺序：界面骨架短文本在前，其余按入队先后
   List<String> _orderedKeys() {
     return <String>[
@@ -622,60 +686,21 @@ class TranslationService {
           }
         }
         if (keys.isEmpty) continue;
-        final List<String> sources = <String>[
-          for (final String key in keys) _pending[key] ?? '',
-        ];
-        _requestCount++;
-        // 额度用满时这批要先在窗口外等着排队，等待时间不算进请求超时，
-        // 否则等窗口的那一分钟会把真正发出去的请求挤成"没响应"。
-        // 再多留 5 秒给取槽轮询和建连，免得边界上被误判成超时
-        final Duration budget = _translateTimeout +
-            Duration(seconds: _translator.nextSlotSeconds + 5);
-        try {
-          final List<String> outputs =
-              await _translator.translate(sources).timeout(
-            budget,
-            onTimeout: () => throw TranslationTimeoutException(
-              '翻译请求超过 ' +
-                  _translateTimeout.inSeconds.toString() +
-                  ' 秒没有返回，已放弃这一批',
-            ),
-          );
-          _consecutiveFailures = 0;
-          _lastError = null;
-          _batchCharBudget = _maxBatchChars;
-          _applyResult(keys, outputs);
-        } on TranslationQuotaException catch (error) {
-          _lastError = error.message;
-          _pausedUntil = DateTime.now().add(error.retryAfter ?? _failureCooldown);
-        } on TranslationTimeoutException catch (error) {
-          // 这一批译不完就减半再试，别拿同一大体量重发三次把段落全丢掉
-          _lastError = error.message;
-          final int next = _batchCharBudget ~/ 2;
-          _batchCharBudget =
-              next > _minBatchCharBudget ? next : _minBatchCharBudget;
-          _consecutiveFailures++;
-          _countAttempts(keys);
-          _dropExhausted(keys);
-          _rotateFailed(keys);
-          if (_consecutiveFailures >= _maxConsecutiveFailures) {
-            _pausedUntil = DateTime.now().add(_failureCooldown);
-          }
-        } on TranslationException catch (error) {
-          _lastError = error.message;
-          _consecutiveFailures++;
-          _countAttempts(keys);
-          _dropExhausted(keys);
-          // 这一批没译成：剩下没被丢弃的先挪到队尾，让别的段落接着试。
-          // 否则队首那几段会连续重试、把每分钟 7 次的额度全吃掉，
-          // 后面正常段落一段都译不出来。
-          _rotateFailed(keys);
-          if (_consecutiveFailures >= _maxConsecutiveFailures) {
-            _pausedUntil = DateTime.now().add(_failureCooldown);
-          }
-        } finally {
-          _failureCount = _translator.failureCount;
+        // 两路并行：一次请求往返要十几秒，串行发等于把每分钟的额度白放着。
+        // 只并行互不重叠的两批，队列里凑不出第二批就照旧单路发。
+        final List<List<String>> batches = <List<String>>[keys];
+        if (_maxConcurrentBatches > 1) {
+          final Set<String> taken = keys.toSet();
+          final List<String> rest = <String>[
+            for (final String key in ordered)
+              if (!taken.contains(key)) key,
+          ];
+          final List<String> second = _assembleKeys(rest);
+          if (_charsOf(second) >= _minBatchChars) batches.add(second);
         }
+        await Future.wait(<Future<void>>[
+          for (final List<String> batch in batches) _runBatch(batch),
+        ]);
         revision.value++;
         await _cache.flush();
         _maybeBackupCloud();
@@ -710,13 +735,6 @@ class TranslationService {
   static final RegExp _cjkPattern =
       RegExp(r'[\u4e00-\u9fff\u3040-\u309F\u30A0-\u30FF]');
 
-  /// 判断“译了等于没译”
-  ///
-  /// 大模型偶尔把原文原样退回，或者只改了几个字；这种结果一旦写进缓存就会
-  /// 永久显示日文，界面上看起来就是“这一段怎么都不更新”。这里按空串、
-  /// 与原文相同、大段照抄原文、假名残留过多四种情况判掉，让它重新排队
-  /// 而不是存成译文。假名占比阈值放宽到 0.3：人名、专有名词夹几个假名
-  /// 属正常，但一段中文里假名占到三成，读起来就是日文没译干净。
   /// 连续这么多个假名只可能是日文没译干净
   ///
   /// 中文译文里偶尔会保留人名、拟声词（ドキドキ这种四个假名），
@@ -730,6 +748,15 @@ class TranslationService {
     caseSensitive: false,
   );
 
+  /// 判断“译了等于没译”
+  ///
+  /// 大模型偶尔把原文原样退回，或者只改了几个字；这种结果一旦写进缓存就会
+  /// 永久显示日文，界面上看起来就是“这一段怎么都不更新”。这里按空串、
+  /// 与原文相同、大段照抄原文、假名残留过多四种情况判掉，让它重新排队
+  /// 而不是存成译文。假名占比阈值放宽到 0.3：人名、专有名词夹几个假名
+  /// 属正常，但一段中文里假名占到三成，读起来就是日文没译干净。
+  /// 另外还拦两种：一段里冒出十个以上连续假名（原文没译干净），
+  /// 以及译文相对原文骤减（模型用一句「无法翻译」顶掉正文）。
   static bool _looksUntranslated(String source, String output) {
     final String out = output.trim();
     if (out.isEmpty) return true;
