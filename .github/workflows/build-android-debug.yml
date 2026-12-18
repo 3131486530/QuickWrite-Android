@@ -405,7 +405,9 @@ jobs:
           APK="$(ls Yunmeng-*-android-arm64.apk | head -n 1)"
           test -f "$APK"
           APK_NAME="$(basename "$APK")"
-          echo "本次上传：${APK_NAME}"
+          APK_SIZE="$(stat -c%s "$APK")"
+          APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          echo "本次上传：${APK_NAME} ${APK_SIZE} 字节 sha256=${APK_SHA256}"
 
           EXISTING="$(gh release view "$TAG" --json assets --jq '.assets[].name' || true)"
           if printf '%s\n' "$EXISTING" | grep -Fxq "$APK_NAME"; then
@@ -415,6 +417,22 @@ jobs:
 
           gh release upload "$TAG" "$APK"
 
+          # 上传后核对远端资产：长度与摘要都要与本地一致。
+          # 客户端拿到摘要后会在下载完成后校验，发布端先把关一次，
+          # 免得把一个上传不完整的包推给所有用户
+          REMOTE_JSON="$(gh release view "$TAG" --json assets)"
+          REMOTE_SIZE="$(printf '%s' "$REMOTE_JSON" | jq -r --arg n "$APK_NAME" '.assets[] | select(.name==$n) | .size' | head -n 1)"
+          REMOTE_DIGEST="$(printf '%s' "$REMOTE_JSON" | jq -r --arg n "$APK_NAME" '.assets[] | select(.name==$n) | (.digest // "")' | head -n 1)"
+          echo "远端资产：size=${REMOTE_SIZE} digest=${REMOTE_DIGEST:-（接口未提供）}"
+          if [ "$REMOTE_SIZE" != "$APK_SIZE" ]; then
+            echo "::error::远端资产长度与本地不一致（${REMOTE_SIZE} != ${APK_SIZE}）"
+            exit 1
+          fi
+          if [ -n "$REMOTE_DIGEST" ] && [ "$REMOTE_DIGEST" != "sha256:${APK_SHA256}" ]; then
+            echo "::error::远端资产摘要与本地不一致（${REMOTE_DIGEST} != sha256:${APK_SHA256}）"
+            exit 1
+          fi
+
           # 上传成功后清理其余旧版本资产，保持 release 内只有一个 apk
           printf '%s\n' "$EXISTING" | while IFS= read -r name; do
             [ -z "$name" ] && continue
@@ -423,7 +441,10 @@ jobs:
             gh release delete-asset "$TAG" "$name" --yes || echo "::warning::删除资产 ${name} 失败，已跳过"
           done
 
-          gh release edit "$TAG" --notes "最近一次构建：$(date -u +%Y-%m-%dT%H:%M:%SZ)，commit ${GITHUB_SHA:0:7}"
+          # 说明里带上文件名、大小与 SHA-256：应用会用接口的 digest 校验，
+          # 用户在发布页手动下载时也能自己核对一遍
+          gh release edit "$TAG" --notes "$(printf '最近一次构建：%s，commit %s\n\n安装包：%s（%s 字节）\n\nSHA-256：%s\n' \
+            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${GITHUB_SHA:0:7}" "$APK_NAME" "$APK_SIZE" "$APK_SHA256")"
 # build trigger 5.3.44
 
 # retrigger 1796062903

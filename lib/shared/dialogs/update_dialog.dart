@@ -70,6 +70,15 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
   /// 当前下载任务的中止令牌
   UpdateCancelToken? _cancelToken;
 
+  /// 当前使用的下载通道（镜像域名 / GitHub 直连 / 本地缓存）
+  ///
+  /// 由下载服务在切换线路时回调，界面据此提示实际走的线路，
+  /// 下载变慢时用户能一眼看出是镜像本身慢还是自身网络问题
+  String _channel = '';
+
+  /// 本次失败是否发生在下载阶段（决定「重试」是重新检查还是直接重下）
+  bool _failedWhileDownloading = false;
+
   /// 安装程序是否已成功启动
   bool _installerLaunched = false;
 
@@ -86,6 +95,7 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
     setState(() {
       _stage = _UpdateStage.checking;
       _errorMessage = null;
+      _failedWhileDownloading = false;
     });
 
     // 版本号读不到时不能拿空串去比较：任何发布版本都会被判定为「有新版本」
@@ -126,12 +136,18 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
       _bytesPerSecond = 0;
       _lastProgressBytes = 0;
       _lastProgressAt = null;
+      _channel = '';
+      _failedWhileDownloading = false;
     });
 
     try {
       final path = await UpdateService.downloadAsset(
         asset,
         cancelToken: cancelToken,
+        onChannel: (channel) {
+          if (!mounted) return;
+          setState(() => _channel = channel);
+        },
         onProgress: (progress) {
           if (!mounted) return;
           setState(() {
@@ -149,12 +165,16 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
 
     } on UpdateCancelledException {
       if (!mounted) return;
-      setState(() => _stage = _UpdateStage.available);
+      setState(() {
+        _stage = _UpdateStage.available;
+        _channel = '';
+      });
     } on UpdateException catch (e) {
       if (!mounted) return;
       setState(() {
         _stage = _UpdateStage.failed;
         _errorMessage = e.message;
+        _failedWhileDownloading = true;
       });
     }
   }
@@ -218,6 +238,22 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
     if (speed.isNotEmpty) parts.add(speed);
     final eta = _formatEta(progress);
     if (eta.isNotEmpty) parts.add(eta);
+    return parts.join(' · ');
+  }
+
+  /// 完成页的补充说明：安装包来源与校验结果
+  ///
+  /// 走的是镜像还是复用本地文件、有没有通过摘要校验，都在这里交代清楚，
+  /// 免得用户不确定下到的包是否可信
+  String _completedHint() {
+    final parts = <String>[];
+    if (_channel == '本地缓存') {
+      parts.add('沿用上次已下载的安装包');
+    } else if (_channel.isNotEmpty) {
+      parts.add('下载通道：$_channel');
+    }
+    final asset = _result?.asset;
+    if (asset != null && asset.hasDigest) parts.add('SHA-256 校验通过');
     return parts.join(' · ');
   }
 
@@ -459,6 +495,19 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
             TextButton(onPressed: _cancelDownload, child: const Text('取消下载')),
           ],
         ),
+        // 显示当前实际使用的线路：慢的时候能立刻分辨是镜像问题还是本机网络
+        if (_channel.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              '下载通道：$_channel',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -492,6 +541,15 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
                   : '安装包已下载完成。',
           style: context.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
         ),
+        if (_completedHint().isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            _completedHint(),
+            style: context.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+            ),
+          ),
+        ],
         const SizedBox(height: 18),
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
@@ -512,6 +570,10 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
   /// 检查或下载失败
   Widget _buildFailed(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    // 下载失败时重试直接续传（.part 还在，能从断点接着下），
+    // 不必先重新走一遍检查更新
+    final bool retryDownload =
+        _failedWhileDownloading && _result?.asset != null;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -522,7 +584,7 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
             Icon(Icons.error_outline_rounded, size: 22, color: colorScheme.error),
             const SizedBox(width: 8),
             Text(
-              '检查更新失败',
+              retryDownload ? '下载安装包失败' : '检查更新失败',
               style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
           ],
@@ -538,7 +600,10 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
           children: [
             TextButton(onPressed: _openReleasePage, child: const Text('前往发布页')),
             const SizedBox(width: 8),
-            FilledButton(onPressed: _check, child: const Text('重试')),
+            FilledButton(
+              onPressed: retryDownload ? _download : _check,
+              child: Text(retryDownload ? '继续下载' : '重试'),
+            ),
           ],
         ),
       ],

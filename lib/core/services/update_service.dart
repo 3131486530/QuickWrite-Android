@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -12,6 +14,7 @@ class UpdateAsset {
     required this.downloadUrl,
     required this.size,
     required this.sourceName,
+    this.sha256 = '',
   });
 
   /// 文件名
@@ -25,6 +28,16 @@ class UpdateAsset {
 
   /// 资产所属更新源的名称，用于当前源下载失败时切换到其他源兜底
   final String sourceName;
+
+  /// 资产的 SHA-256 摘要（小写十六进制）
+  ///
+  /// 发布接口未提供摘要时为空串，此时只能按文件长度校验。
+  /// 加速镜像在通道异常时可能返回错误页或被中间层替换的内容，
+  /// 长度校验挡不住「长度恰好一致」的情况，摘要才是最终依据
+  final String sha256;
+
+  /// 是否具备可校验的摘要
+  bool get hasDigest => sha256.isNotEmpty;
 }
 
 /// 更新源描述
@@ -105,7 +118,9 @@ class UpdateCancelToken {
 /// 应用更新服务
 ///
 /// 通过发布仓库 API 检查最新版本，并支持下载当前平台对应的安装包。
-/// 优先使用 Gitee，国内访问更快更稳定，无法连接时自动切换到 GitHub 兜底。
+/// 检查走 GitHub 接口（失败时用代理镜像转发同一个地址），
+/// 下载默认套用加速镜像并按实测速率排序，直连仅作兜底；
+/// 成品安装包按发布资产的 SHA-256 校验后才交给安装流程。
 class UpdateService {
   UpdateService._();
 
@@ -128,11 +143,12 @@ class UpdateService {
   /// 是否可达，再按下面的优先级依次尝试，避免死等慢通道
   ///
   /// 顺序即实测优先级：gh-proxy.com 单连接可达 20MB/s 左右，
-  /// 其余镜像依次递减，直连放在最后兜底
+  /// hk.gh-proxy.com 峰值更高但对时段敏感，其余镜像依次递减，
+  /// 直连放在最后兜底。实际下载顺序还会按上次实测速率重新排
   static const List<String> _downloadMirrors = [
     'https://gh-proxy.com/',
     'https://hk.gh-proxy.com/',
-    'https://edgeone.gh-proxy.com/',
+    'https://gh-proxy.org/',
     'https://ghfast.top/',
   ];
 
@@ -152,8 +168,9 @@ class UpdateService {
 
   /// 多段并行下载的段数
   ///
-  /// 4 条连接足以绕开单连接限速，再多会加剧镜像侧的排队反而变慢
-  static const int _segmentCount = 4;
+  /// 只在全部单路通道都被判慢后才会用到。镜像侧对单来源常有限速与排队，
+  /// 段数开太多反而更容易触顶，取 2 段作为最后的补救手段
+  static const int _segmentCount = 2;
 
   /// 启用多段并行下载的最小包体（4MB）
   ///
@@ -281,25 +298,36 @@ class UpdateService {
   /// 下载指定资产到本地
   ///
   /// [asset] 待下载的发布资产；[onProgress] 为进度回调（0~1，总大小未知时传 null）；
+  /// [onChannel] 在切换到新的下载通道时回调，参数为通道展示名（镜像域名 / GitHub 直连）；
   /// [cancelToken] 可用于中止下载。返回下载完成后的本地文件路径；
+  /// 本地已有同名且校验通过的安装包时直接复用，不再重复下载；
   /// 当前源下载失败时自动改用其他源的同名资产重试；
   /// 失败抛出 [UpdateException]，被中止抛出 [UpdateCancelledException]
   static Future<String> downloadAsset(
     UpdateAsset asset, {
     void Function(double? progress)? onProgress,
+    void Function(String channel)? onChannel,
     UpdateCancelToken? cancelToken,
   }) async {
     try {
-      final String path =
-          await _downloadToFile(asset, onProgress: onProgress, cancelToken: cancelToken);
+      final String path = await _downloadToFile(
+        asset,
+        onProgress: onProgress,
+        onChannel: onChannel,
+        cancelToken: cancelToken,
+      );
       await _rememberPackage(path);
       return path;
     } on UpdateException {
       // 当前源不可用时，改用其他源的同名资产重试
       final fallback = await _resolveFallbackAsset(asset);
       if (fallback == null) rethrow;
-      final String path =
-          await _downloadToFile(fallback, onProgress: onProgress, cancelToken: cancelToken);
+      final String path = await _downloadToFile(
+        fallback,
+        onProgress: onProgress,
+        onChannel: onChannel,
+        cancelToken: cancelToken,
+      );
       await _rememberPackage(path);
       return path;
     }
@@ -394,15 +422,29 @@ class UpdateService {
 
   /// 将资产下载到本地并返回保存路径
   ///
-  /// 按历史实测速率排出通道顺序后直接开下，慢通道由限速判定淘汰；
+  /// 本地已有同名完整安装包时直接复用，省掉一次几十兆的重复下载；
+  /// 否则按历史实测速率排出通道顺序后直接开下，慢通道由限速判定淘汰；
   /// 下载过程写入 `.part` 临时文件，换通道或中断后可断点续传
   static Future<String> _downloadToFile(
     UpdateAsset asset, {
     void Function(double? progress)? onProgress,
+    void Function(String channel)? onChannel,
     UpdateCancelToken? cancelToken,
   }) async {
     final savePath = await _resolveSavePath(asset.name);
+
+    // 已经下过同一个包（上次没装成或重复点了下载），校验通过就不再重下一遍。
+    // 不带摘要时只能按长度判断，带摘要时必须过摘要校验，避免复用被替换的旧包
+    final cached = await _reusablePackage(savePath, asset);
+    if (cached) {
+      onChannel?.call('本地缓存');
+      onProgress?.call(1);
+      return savePath;
+    }
+
     final partPath = '$savePath.part';
+    // 先把上次成功通道的速率读回来，冷启动也能直接命中快通道
+    await _loadMeasuredSpeeds();
     final urls = _rankDownloadUrls(asset.downloadUrl);
     final dio = _downloadClientFor();
 
@@ -412,6 +454,7 @@ class UpdateService {
         throw const UpdateCancelledException();
       }
 
+      onChannel?.call(channelLabel(url));
       try {
         await _downloadWithResume(
           dio: dio,
@@ -441,10 +484,12 @@ class UpdateService {
         partPath: partPath,
         targetPath: savePath,
         onProgress: onProgress,
+        onChannel: onChannel,
         cancelToken: cancelToken,
       );
       if (segmentedSuccess) return savePath;
 
+      onChannel?.call(channelLabel(urls.first));
       try {
         await _downloadWithResume(
           dio: dio,
@@ -487,9 +532,14 @@ class UpdateService {
     var existing = initialLength;
 
     if (existing > 0 && asset.size > 0 && existing >= asset.size) {
-      onProgress?.call(1);
-      await partFile.rename(targetPath);
-      return;
+      // 半截文件已经攒满：摘要对不上说明这段数据不可信，清掉重下
+      if (await _digestMatches(partPath, asset)) {
+        onProgress?.call(1);
+        await partFile.rename(targetPath);
+        return;
+      }
+      await partFile.writeAsBytes(const <int>[], flush: true);
+      existing = 0;
     }
 
     RandomAccessFile? raf;
@@ -559,6 +609,13 @@ class UpdateService {
         throw UpdateException('安装包不完整（$length/${asset.size} 字节），请重试');
       }
 
+      // 长度对上不代表内容对：镜像偶尔会回一段等长的错误内容，
+      // 摘要不符就丢掉这个包，交给外层换通道重下
+      if (!await _digestMatches(partPath, asset)) {
+        await partFile.writeAsBytes(const <int>[], flush: true);
+        throw const UpdateException('安装包校验失败，正在切换通道重试');
+      }
+
       onProgress?.call(1);
       await partFile.rename(targetPath);
     } on DioException catch (e) {
@@ -584,6 +641,7 @@ class UpdateService {
     required String partPath,
     required String targetPath,
     void Function(double? progress)? onProgress,
+    void Function(String channel)? onChannel,
     UpdateCancelToken? cancelToken,
   }) async {
     final total = asset.size;
@@ -617,6 +675,7 @@ class UpdateService {
       final overall = Stopwatch()..start();
       var received = 0;
       var aborted = false;
+      onChannel?.call('多段并行 ${channelLabel(urls.first)}');
 
       Future<void> runSegment(int index, List<int> segment) async {
         final start = segment[0];
@@ -694,6 +753,11 @@ class UpdateService {
         return false;
       }
 
+      if (!await _digestMatches(partPath, asset)) {
+        await partFile.writeAsBytes(const <int>[], flush: true);
+        return false;
+      }
+
       onProgress?.call(1);
       await partFile.rename(targetPath);
       return true;
@@ -753,8 +817,8 @@ class UpdateService {
       for (var i = 0; i < mirrors.length; i++) mirrors[i]: i,
     };
     mirrors.sort((a, b) {
-      final speedA = _measuredSpeeds[a] ?? -1;
-      final speedB = _measuredSpeeds[b] ?? -1;
+      final speedA = _speedOf(a);
+      final speedB = _speedOf(b);
       if (speedA != speedB) return speedB.compareTo(speedA);
       return (configuredOrder[a] ?? 0).compareTo(configuredOrder[b] ?? 0);
     });
@@ -762,15 +826,133 @@ class UpdateService {
     return [...mirrors, ...direct];
   }
 
+  /// 取某个候选地址所属镜像的实测速率
+  ///
+  /// 速率按镜像前缀记账（同一个镜像要服务不同版本的安装包，按完整地址记
+  /// 下次换了文件名就查不到），这里把候选地址映射回它的镜像前缀；
+  /// 没有记录的返回 -1，排序时排在有记录的之后
+  static double _speedOf(String url) {
+    for (final mirror in _downloadMirrors) {
+      if (url.startsWith(mirror)) return _measuredSpeeds[mirror] ?? -1;
+    }
+    return -1;
+  }
+
   /// 记录镜像的真实下载速率，供下次排序参考
+  ///
+  /// 同时落盘保存：镜像快慢在数小时内相对稳定，进程重启后仍应沿用
+  /// 上次跑出来的结论，而不是每次都从配置里的第一个通道重新试
   static void _recordSpeed(String url, int bytes, int elapsedMs) {
     if (bytes <= 0 || elapsedMs < 1000) return;
 
     for (final mirror in _downloadMirrors) {
       if (url.startsWith(mirror)) {
         _measuredSpeeds[mirror] = bytes * 1000 / elapsedMs;
+        unawaited(_persistMeasuredSpeeds());
         return;
       }
+    }
+  }
+
+  /// 通道展示名：镜像取域名，GitHub 直连单独标注
+  ///
+  /// 供界面显示「正在走哪条线路」，方便用户判断下载变慢是网络问题还是镜像问题
+  static String channelLabel(String url) {
+    final Uri? uri = Uri.tryParse(url);
+    final String host = uri?.host ?? '';
+    if (host.isEmpty) return '未知通道';
+    if (host == 'github.com' || host.endsWith('githubusercontent.com')) {
+      return 'GitHub 直连';
+    }
+    return host;
+  }
+
+  /// 计算文件的 SHA-256 摘要（小写十六进制）
+  static Future<String> fileSha256(String path) async {
+    final crypto.Digest digest =
+        await crypto.sha256.bind(File(path).openRead()).first;
+    return digest.toString();
+  }
+
+  /// 校验文件摘要是否与资产声明一致
+  ///
+  /// 资产没有摘要时一律视为通过（此时只能依赖长度校验）；
+  /// 任何读取异常同样视为不通过，宁可重下也不要留下来路不明的安装包
+  static Future<bool> verifyDigest(String path, String expected) async {
+    final String want = expected.trim().toLowerCase();
+    if (want.isEmpty) return true;
+    try {
+      if (!await File(path).exists()) return false;
+      return await fileSha256(path) == want;
+    } catch (error) {
+      debugPrint('校验安装包摘要失败: $error');
+      return false;
+    }
+  }
+
+  /// 校验 `.part` 或成品文件是否满足资产声明的摘要
+  static Future<bool> _digestMatches(String path, UpdateAsset asset) {
+    if (!asset.hasDigest) return Future<bool>.value(true);
+    return verifyDigest(path, asset.sha256);
+  }
+
+  /// 判断本地已有安装包能否直接复用
+  ///
+  /// 长度必须与资产一致；有摘要时摘要也必须一致，否则删除该文件重下，
+  /// 避免把上次下载被污染或镜像替换过的包当成可用安装包
+  static Future<bool> _reusablePackage(String path, UpdateAsset asset) async {
+    try {
+      final File file = File(path);
+      if (!await file.exists()) return false;
+      final int length = await file.length();
+      if (asset.size > 0 && length != asset.size) return false;
+      if (!asset.hasDigest) return true;
+      if (await verifyDigest(path, asset.sha256)) return true;
+      try {
+        await file.delete();
+      } catch (error) {
+        debugPrint('删除校验失败的旧安装包失败: $error');
+      }
+      return false;
+    } catch (error) {
+      debugPrint('检查本地安装包失败: $error');
+      return false;
+    }
+  }
+
+  /// 实测速率的持久化键
+  static const String _mirrorSpeedKey = 'update.mirrorSpeeds';
+
+  /// 是否已经从本地读过一次速率记录
+  static bool _speedsLoaded = false;
+
+  /// 读取上次运行留下的通道速率
+  static Future<void> _loadMeasuredSpeeds() async {
+    if (_speedsLoaded) return;
+    _speedsLoaded = true;
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String raw = prefs.getString(_mirrorSpeedKey) ?? '';
+      if (raw.isEmpty) return;
+      final dynamic decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      decoded.forEach((dynamic key, dynamic value) {
+        if (key is String && value is num && value > 0) {
+          _measuredSpeeds[key] = value.toDouble();
+        }
+      });
+    } catch (error) {
+      debugPrint('读取通道速率记录失败: $error');
+    }
+  }
+
+  /// 保存通道速率，供下次启动直接挑快通道
+  static Future<void> _persistMeasuredSpeeds() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_mirrorSpeedKey, jsonEncode(_measuredSpeeds));
+    } catch (error) {
+      debugPrint('保存通道速率记录失败: $error');
     }
   }
 
@@ -860,9 +1042,22 @@ class UpdateService {
         downloadUrl: url,
         size: (item['size'] as num?)?.toInt() ?? 0,
         sourceName: sourceName,
+        sha256: _parseDigest(item['digest']),
       ));
     }
     return assets;
+  }
+
+  /// 从发布资产的 digest 字段解析 SHA-256
+  ///
+  /// 接口给的格式是 `sha256:xxxx`，历史版本或第三方镜像可能给纯十六进制、
+  /// 也可能完全没有该字段；只接受 64 位十六进制的值，其余一律按「无摘要」处理
+  static String _parseDigest(dynamic raw) {
+    if (raw is! String) return '';
+    final String value = raw.trim().toLowerCase();
+    final int index = value.indexOf('sha256:');
+    final String hex = index >= 0 ? value.substring(index + 7).trim() : value;
+    return RegExp(r'^[0-9a-f]{64}$').hasMatch(hex) ? hex : '';
   }
 
   /// 从发布资产中挑选适配当前平台的文件
