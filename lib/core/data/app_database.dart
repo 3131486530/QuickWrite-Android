@@ -537,7 +537,7 @@ int? _readDatabaseUserVersion(String path) {
   } catch (_) {
     return null;
   } finally {
-    rawDb?.dispose();
+    rawDb?.close();
   }
 }
 

@@ -99,6 +99,18 @@ class _StatsPageState extends ConsumerState<StatsPage>
           // 顶部标题栏：标题居左，统计设置图标靠右
         Row(
           children: [
+            // 统计页作为子页面从书架右上角进入，标题左侧提供返回入口
+            IconButton(
+              icon: const Icon(Icons.arrow_back_rounded),
+              tooltip: '返回书架',
+              iconSize: 20,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              onPressed: () =>
+                  ref.read(homeStateProvider.notifier).backToRootPage(),
+            ),
+            const SizedBox(width: 4),
             Text('码字统计', style: context.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
             const Spacer(),
             _buildStatsSettingsButton(

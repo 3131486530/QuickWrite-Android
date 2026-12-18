@@ -360,6 +360,8 @@ class _FontPickerContent extends StatelessWidget {
     final path =
         result?.path;
     if (path == null) return; // 用户取消了选择
+    // 文件选择器返回后再取 context，先确认组件仍在树上
+    if (!context.mounted) return;
 
     final info = await _fontController(context).importFontFile(path);
     if (!context.mounted) return;

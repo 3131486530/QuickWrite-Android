@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yunmeng/core/models/kakuyomu_models.dart';
-import 'package:yunmeng/core/providers/riverpod/home_state_controller.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_progress.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
@@ -301,19 +300,10 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              IconButton(
-                icon: const Icon(Icons.arrow_back_rounded),
-                tooltip: '返回',
-                onPressed: () => ref.read(homeStateProvider.notifier).backToRootPage(),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '轻小说',
-                style: context.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
-              ),
-            ],
+          // 轻小说为底部导航根页面，不再需要返回入口
+          Text(
+            '轻小说',
+            style: context.headlineMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 4),
           Text(

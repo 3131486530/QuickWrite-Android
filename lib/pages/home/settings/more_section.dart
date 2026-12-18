@@ -7,8 +7,7 @@ import 'package:yunmeng/pages/home/settings/setting_widgets.dart';
 
 /// 更多入口分组（移动端）
 ///
-/// 移动端没有固定侧边栏，关于页面在此提供入口，
-/// 云同步、回收站等工具类入口收纳在底部导航的「工具」页中。
+/// 移动端没有固定侧边栏：工具页收进本分组，与关于页一起提供入口
 class MoreSection extends ConsumerWidget {
   const MoreSection({super.key});
 
@@ -19,6 +18,14 @@ class MoreSection extends ConsumerWidget {
     return SettingSectionCard(
       title: '更多',
       children: [
+        // 工具页不再占用底部导航，统一从设置进入
+        _buildEntry(
+          context,
+          HomePageEnum.tools,
+          subtitle: '云同步、回收站与在线翻译等实用功能',
+          onTap: () =>
+              ref.read(homeStateProvider.notifier).setPage(HomePageEnum.tools),
+        ),
         _buildEntry(
           context,
           HomePageEnum.about,

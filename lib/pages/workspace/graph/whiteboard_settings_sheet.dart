@@ -91,6 +91,8 @@ class _WhiteboardSettingsSheetState extends State<WhiteboardSettingsSheet> {
     final String? path =
         result?.path;
     if (path == null) return; // 用户取消了选择
+    // 文件选择器返回后再取 context，先确认 State 仍在树上
+    if (!mounted) return;
 
     // 无 WidgetRef 的 State 内直接经 ProviderScope 取控制器，保证字体列表随之刷新
     final info = await ProviderScope.containerOf(

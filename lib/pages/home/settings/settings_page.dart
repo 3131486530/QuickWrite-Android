@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:yunmeng/core/providers/riverpod/home_state_controller.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
 import 'package:yunmeng/pages/home/settings/appearance_section.dart';
 import 'package:yunmeng/pages/home/settings/data_management_section.dart';
@@ -14,11 +16,11 @@ import 'package:yunmeng/pages/home/settings/update_section.dart';
 /// - 更新：启动时是否自动检查更新
 /// - 数据管理：数据目录、缓存目录、备份目录、重置统计、清除备份
 /// - 更多：关于入口（仅移动端显示）
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     // 左右边距：移动端屏幕较窄，收窄留白以提升内容占比
     final double horizontalPadding = 20;
@@ -28,7 +30,7 @@ class SettingsPage extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(horizontalPadding, topPadding, horizontalPadding, 40),
       children: [
         // 页面标题
-        _buildPageHeader(context, colorScheme),
+        _buildPageHeader(context, colorScheme, ref),
         const SizedBox(height: 28),
 
         // 外观设置分组
@@ -57,16 +59,38 @@ class SettingsPage extends StatelessWidget {
   }
 
   /// 构建页面顶部标题区域
-  Widget _buildPageHeader(BuildContext context, ColorScheme colorScheme) {
+  ///
+  /// 设置页作为子页面从书架右上角进入，标题左侧提供返回入口
+  Widget _buildPageHeader(
+    BuildContext context,
+    ColorScheme colorScheme,
+    WidgetRef ref,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '全局设置',
-          style: context.headlineMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.2,
-          ),
+        Row(
+          children: [
+            IconButton(
+              icon: const Icon(Icons.arrow_back_rounded),
+              tooltip: '返回书架',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              color: colorScheme.onSurfaceVariant,
+              onPressed: () =>
+                  ref.read(homeStateProvider.notifier).backToRootPage(),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '全局设置',
+                style: context.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.2,
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         Text(

@@ -5,7 +5,7 @@ import 'package:yunmeng/core/utils/typography_extension.dart';
 
 /// 工具页面（移动端）
 ///
-/// 作为底部导航的「工具」入口，集中收纳云同步、回收站等辅助功能，
+/// 从设置页「更多」分组进入的子页面，集中收纳云同步、回收站等辅助功能，
 /// 以及帮助、关于等说明类入口。
 class ToolsPage extends ConsumerWidget {
   const ToolsPage({super.key});
@@ -21,7 +21,7 @@ class ToolsPage extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
       children: [
         // 页面标题
-        _buildPageHeader(context, colorScheme),
+        _buildPageHeader(context, colorScheme, ref),
         const SizedBox(height: 24),
 
         // 工具入口竖排列表
@@ -40,15 +40,6 @@ class ToolsPage extends ConsumerWidget {
           subtitle: '查看并恢复已删除的作品与章节',
           onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.recycle),
         ),
-        const SizedBox(height: _itemSpacing),
-        _buildToolTile(
-          context,
-          icon: HomePageEnum.kakuyomu.icon,
-          title: HomePageEnum.kakuyomu.title,
-          subtitle: '搜索并阅读 kakuyomu.jp 上的作品',
-          onTap: () => ref.read(homeStateProvider.notifier).setPage(HomePageEnum.kakuyomu),
-        ),
-        const SizedBox(height: _itemSpacing),
         const SizedBox(height: _itemSpacing),
         _buildToolTile(
           context,
@@ -78,16 +69,36 @@ class ToolsPage extends ConsumerWidget {
   }
 
   /// 构建页面顶部标题区域
-  Widget _buildPageHeader(BuildContext context, ColorScheme colorScheme) {
+  Widget _buildPageHeader(
+    BuildContext context,
+    ColorScheme colorScheme,
+    WidgetRef ref,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '工具',
-          style: context.headlineMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.2,
-          ),
+        Row(
+          children: [
+            IconButton(
+              icon: const Icon(Icons.arrow_back_rounded),
+              tooltip: '返回设置',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              color: colorScheme.onSurfaceVariant,
+              onPressed: () =>
+                  ref.read(homeStateProvider.notifier).backToRootPage(),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '工具',
+                style: context.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.2,
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         Text(

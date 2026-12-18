@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yunmeng/core/providers/riverpod/home_state_controller.dart';
-import 'package:yunmeng/core/providers/riverpod/update_controller.dart';
 import 'package:yunmeng/core/services/home_navigation_service.dart';
 import 'package:yunmeng/pages/home/about/about_page.dart';
 import 'package:yunmeng/pages/home/bookshelf/bookshelf.dart';
@@ -220,7 +219,7 @@ class _CompactHomeShellState extends ConsumerState<_CompactHomeShell> {
 ///
 /// 与 Material 自带的 NavigationBar 不同，它不使用选中指示胶囊，
 /// 仅通过图标与文字的高亮表现当前页面。
-class _CompactBottomBar extends ConsumerWidget {
+class _CompactBottomBar extends StatelessWidget {
   const _CompactBottomBar({
     required this.pages,
     required this.selectedIndex,
@@ -237,10 +236,8 @@ class _CompactBottomBar extends ConsumerWidget {
   final ValueChanged<int> onSelected;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // 启动检查发现有新版本时，在设置项图标上叠加红点提示
-    final bool hasUpdate = ref.watch(updateProvider).hasUpdate;
 
     return Material(
       // 复用全局导航栏主题的背景色，保持与整体风格一致
@@ -255,14 +252,7 @@ class _CompactBottomBar extends ConsumerWidget {
           child: Row(
             children: [
               for (var i = 0; i < pages.length; i++)
-                Expanded(
-                  child: _buildItem(
-                    context,
-                    i,
-                    // 仅设置项需要承载「有更新」提示
-                    showBadge: hasUpdate && pages[i] == HomePageEnum.settings,
-                  ),
-                ),
+                Expanded(child: _buildItem(context, i)),
             ],
           ),
         ),
@@ -273,7 +263,7 @@ class _CompactBottomBar extends ConsumerWidget {
   /// 构建单个导航项
   ///
   /// 选中项以主题主色高亮图标与文字，未选中项使用次级文字色。
-  Widget _buildItem(BuildContext context, int index, {bool showBadge = false}) {
+  Widget _buildItem(BuildContext context, int index) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final bool isSelected = index == selectedIndex;
@@ -290,12 +280,7 @@ class _CompactBottomBar extends ConsumerWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // 角标仅在需要提示时显示，用于提醒用户存在可用更新
-          Badge(
-            isLabelVisible: showBadge,
-            smallSize: 8,
-            child: Icon(pages[index].icon, size: 24, color: color),
-          ),
+          Icon(pages[index].icon, size: 24, color: color),
           const SizedBox(height: 4),
           Text(
             // 统计等较长名称在底部导航栏使用简短标签

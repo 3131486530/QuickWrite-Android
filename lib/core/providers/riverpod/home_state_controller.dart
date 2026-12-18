@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yunmeng/core/constants/material_icons.dart';
@@ -45,12 +44,12 @@ class HomeState {
 
   /// 在移动端底部导航中直接占位的根页面
   ///
-  /// 其余页面（云同步、回收站、关于）作为子页面，只能从根页面进入
+  /// 底部导航只保留书架与轻小说两项：统计与设置在书架右上角进入，
+  /// 工具页收进设置的「更多」分组，它们与云同步、回收站、关于同为子页面，
+  /// 只能从根页面进入，返回时回到来源根页面
   static const List<HomePageEnum> rootPages = [
     HomePageEnum.bookshelf,
-    HomePageEnum.stats,
-    HomePageEnum.tools,
-    HomePageEnum.settings,
+    HomePageEnum.kakuyomu,
   ];
 
   /// 当前页面的索引
