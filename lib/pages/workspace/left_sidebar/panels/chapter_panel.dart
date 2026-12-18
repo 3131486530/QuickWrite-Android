@@ -9,6 +9,7 @@ import 'package:quick_write/core/services/cache_services/misc_cache_service.dart
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/chapter_number_utils.dart';
 import 'package:quick_write/core/utils/clean_scroll.dart';
+import 'package:quick_write/core/utils/soft_keyboard.dart';
 import 'package:quick_write/shared/widgets/mobile_contents_card_scope.dart';
 import 'package:quick_write/core/utils/reorder_utils.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
@@ -18,7 +19,6 @@ import 'package:quick_write/pages/workspace/reader/reading_mode_entry.dart';
 import 'package:quick_write/core/utils/batch_selection_controller.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:quick_write/shared/widgets/sortable/sliver_sortable_list.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import '../widgets/contents_list_widgets.dart';
 import '../widgets/contents_row_metrics.dart';
 import '../widgets/contents_top_bar.dart';

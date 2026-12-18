@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/constants/material_icons.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import '../utils/shortcut_catalog.dart';
@@ -358,10 +357,7 @@ class FindReplaceBarState extends State<FindReplaceBar> {
     ValueChanged<String>? onSubmitted,
     Widget? suffixWidget,
   }) {
-    return ImeCursorFixerWrapper(
-      controller: controller,
-      focusNode: focusNode,
-      child: QwTextField(
+    return QwTextField(
         controller: controller,
         focusNode: focusNode,
         style: context.bodySmall?.copyWith(color: colorScheme.onSurface),
@@ -391,8 +387,7 @@ class FindReplaceBarState extends State<FindReplaceBar> {
         ),
         onChanged: onChanged,
         onSubmitted: onSubmitted,
-      ),
-    );
+      );
   }
 
   /// 构建查找输入框（内嵌大小写按钮）

@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/constants/punctuation_symbols.dart';
 import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
@@ -87,10 +86,7 @@ class _QuickInputSymbolsContentState extends State<_QuickInputSymbolsContent> {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: _horizontalPadding),
-              child: ImeCursorFixerWrapper(
-                controller: _controller,
-                focusNode: _focusNode,
-                child: QwTextField(
+              child: QwTextField(
                   controller: _controller,
                   focusNode: _focusNode,
                   onTapOutside: (_) => _unfocus(),
@@ -113,7 +109,6 @@ class _QuickInputSymbolsContentState extends State<_QuickInputSymbolsContent> {
                     ),
                   ),
                 ),
-              ),
             ),
           ),
           // 底部按钮

@@ -25,13 +25,11 @@ import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/utils/find_match_highlighter.dart';
 import 'package:quick_write/core/utils/editor_scroll_helper.dart';
 import 'package:quick_write/core/utils/editor_focus_keep.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/persistent_selection.dart';
 import 'package:quick_write/core/utils/re_editor_span_builder.dart';
 import 'package:quick_write/pages/workspace/editor/utils/re_editor_indent_policy.dart';
 import 'package:quick_write/pages/workspace/editor/utils/text_replacement_policy.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/outline_keyword_hover_card.dart';
-import 'package:quick_write/pages/workspace/editor/widgets/re_editor_ime_reporter.dart';
 import 'package:re_editor/re_editor.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
 import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
@@ -377,12 +375,6 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
   int _previousTextLength = 0;
 
   /// 输入法光标上报器的状态键
-  ///
-  /// 布局阶段修正滚动位置后需要立即刷新输入法坐标，
-  /// 通过它直接触发上报，避免候选框停留在滚动前的位置。
-  final GlobalKey<ReEditorImeReporterState> _imeReporterKey =
-      GlobalKey<ReEditorImeReporterState>();
-
   /// 缓存软键盘高度，用于识别键盘新升起导致的视口压缩
   double _keyboardHeight = 0;
 
@@ -1424,13 +1416,11 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
     double minExt,
     double maxExt,
   ) {
-    bool corrected = false;
     if (_pendingExtraPaddingDelta != null) {
       final double targetOffset = (position.pixels + _pendingExtraPaddingDelta!)
           .clamp(minExt, maxExt);
       if ((position.pixels - targetOffset).abs() > 0.5) {
         position.correctPixels(targetOffset);
-        corrected = true;
       }
       _pendingExtraPaddingDelta = null;
     }
@@ -1451,23 +1441,14 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
           (previousHeight != null &&
               currentHeight != null &&
               currentHeight > previousHeight + 0.5);
-      if (shouldAlign &&
-          _alignLastLineWithBottomPadding(position, minExt, maxExt)) {
-        corrected = true;
+      if (shouldAlign) {
+        _alignLastLineWithBottomPadding(position, minExt, maxExt);
       }
     }
-    if (_pendingCursorReveal &&
-        _revealCursorInLayout(position, minExt, maxExt)) {
-      corrected = true;
+    if (_pendingCursorReveal) {
+      _revealCursorInLayout(position, minExt, maxExt);
     }
-    if (_alignCursorToResizeAnchor(position, minExt, maxExt)) {
-      corrected = true;
-    }
-    // 滚动位置改变后光标在屏幕上的位置随之变化，需要在当帧内刷新输入法坐标：
-    // 若等到下一帧，输入法会先按滚动前的位置显示候选框，再跳回正确位置
-    if (corrected) {
-      _imeReporterKey.currentState?.reportNow();
-    }
+    _alignCursorToResizeAnchor(position, minExt, maxExt);
   }
 
   /// 记录宽度变化前光标行相对视口顶部的位置
@@ -2332,12 +2313,9 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
       // 供测量标题区域高度使用
       key: _titleAreaKey,
       padding: EdgeInsets.only(top: settings.chapterTitleTopMargin + 16),
-      child: ImeCursorFixerWrapper(
-        controller: titleController,
-        focusNode: _titleFocusNode,
+      child: ListenableBuilder(
         // 焦点变化会切换标题的淡化状态，直接监听焦点节点重建标题区，
         // 只重绘标题这一小块，不触达正文的重绘链路
-        child: ListenableBuilder(
           listenable: _titleFocusNode,
           builder: (BuildContext context, Widget? child) {
             final Color baseTitleColor =
@@ -2394,7 +2372,6 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
             );
           },
         ),
-      ),
     );
   }
 
@@ -2501,12 +2478,7 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
 
     return Listener(
       onPointerDown: _onEditorPointerDown,
-      child: ReEditorImeReporter(
-        key: _imeReporterKey,
-        controller: widget.controller,
-        focusNode: _focusNode,
-        scrollController: _scrollController,
-        child: ListenableBuilder(
+      child: ListenableBuilder(
           listenable: _focusNode,
           builder: (context, child) {
             return CodeEditor(
@@ -2582,7 +2554,6 @@ class NovelEditorState extends ConsumerState<NovelEditor> with WidgetsBindingObs
             );
           },
         ),
-      ),
     );
   }
 }

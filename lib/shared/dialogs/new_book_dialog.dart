@@ -3,12 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:quick_write/core/models/book.dart';
+import 'package:quick_write/core/utils/soft_keyboard.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:quick_write/core/services/app_paths.dart';
 import 'package:quick_write/core/services/workspace/book_folder_service.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
 
 /// 移动端简介输入框的固定高度
@@ -603,11 +603,7 @@ class _NewBookDialogContentState extends ConsumerState<_NewBookDialogContent> {
 
   /// 构建书名输入框（必填）
   Widget _buildTitleField(ColorScheme colorScheme) {
-    // 用 ImeCursorFixerWrapper 包裹 TextField，修复中文输入法光标跟随问题
-    return ImeCursorFixerWrapper(
-      controller: _titleController,
-      focusNode: _titleFocusNode,
-      child: QwTextField(
+    return QwTextField(
         controller: _titleController,
         focusNode: _titleFocusNode,
         autofocus: true,
@@ -627,17 +623,12 @@ class _NewBookDialogContentState extends ConsumerState<_NewBookDialogContent> {
           }
         },
         onSubmitted: (_) => _handleSubmit(),
-      ),
-    );
+      );
   }
 
   /// 构建简介输入框（非必填，多行）
   Widget _buildSynopsisField() {
-    // 用 ImeCursorFixerWrapper 包裹 TextField，修复中文输入法光标跟随问题
-    return ImeCursorFixerWrapper(
-      controller: _synopsisController,
-      focusNode: _synopsisFocusNode,
-      child: QwTextField(
+    return QwTextField(
         controller: _synopsisController,
         focusNode: _synopsisFocusNode,
         maxLines: null,
@@ -648,8 +639,7 @@ class _NewBookDialogContentState extends ConsumerState<_NewBookDialogContent> {
           hintText: '请输入作品简介（选填）',
           alignLabelWithHint: true,
         ),
-      ),
-    );
+      );
   }
 
   /// 构建底部按钮行

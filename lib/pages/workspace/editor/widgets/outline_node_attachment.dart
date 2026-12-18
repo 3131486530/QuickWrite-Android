@@ -4,7 +4,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/models/outline_table.dart';
 import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/persistent_selection.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/outline_table_block.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
@@ -657,10 +656,7 @@ class OutlineNodeAttachmentState extends State<OutlineNodeAttachment> {
     if (widget.isEditingNote) {
       return SizedBox(
         width: double.infinity,
-        child: ImeCursorFixerWrapper(
-          controller: _noteController,
-          focusNode: _noteFocusNode,
-          child: QwTextField(
+        child: QwTextField(
             key: _noteFieldKey,
             controller: _noteController,
             focusNode: _noteFocusNode,
@@ -685,7 +681,6 @@ class OutlineNodeAttachmentState extends State<OutlineNodeAttachment> {
             ),
             onChanged: widget.onNoteChanged,
           ),
-        ),
       );
     }
 

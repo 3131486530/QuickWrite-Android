@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:quick_write/core/models/name_gen/name_dictionary.dart';
 import 'package:quick_write/core/models/name_gen/name_gen_options.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_dropdown.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
@@ -215,10 +214,7 @@ class NameOptionsPanel extends StatelessWidget {
         const SizedBox(width: 6),
         SizedBox(
           width: width ?? _fieldWidth,
-          child: ImeCursorFixerWrapper(
-            controller: controller,
-            focusNode: focusNode,
-            child: QwTextField(
+          child: QwTextField(
               controller: controller,
               focusNode: focusNode,
               keyboardType: keyboardType,
@@ -242,7 +238,6 @@ class NameOptionsPanel extends StatelessWidget {
                 ),
               ),
             ),
-          ),
         ),
       ],
     );

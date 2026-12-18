@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
 import 'package:quick_write/core/services/settings_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/persistent_selection.dart';
 import 'package:quick_write/core/models/outline_models.dart';
 import 'package:quick_write/core/models/outline_keyword.dart';
@@ -880,11 +879,8 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
   Widget _buildQwTextField(OutlineNode node, ColorScheme colorScheme) {
     return IgnorePointer(
       ignoring: widget.isBatchMode,
-      child: ImeCursorFixerWrapper(
-        controller: widget.controller,
-        focusNode: widget.focusNode,
+      child: DefaultSelectionStyle.merge(
         // 通过 DefaultSelectionStyle 注入选区底色，使节点文本选区与正文编辑器使用同一套配色
-        child: DefaultSelectionStyle.merge(
           selectionColor: computeFocusedSelectionColor(colorScheme),
           // 悬停关联文本时切换为手型光标，提示该段文字可点击跳转
           child: MouseRegion(
@@ -936,7 +932,6 @@ class _OutlineNodeTileState extends State<OutlineNodeTile> {
             ),
           ),
         ),
-      ),
     );
   }
 

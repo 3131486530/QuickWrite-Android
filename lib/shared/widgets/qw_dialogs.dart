@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/utils/bottom_overlay.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
+import 'package:quick_write/core/utils/soft_keyboard.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
 
@@ -503,11 +503,7 @@ class _InputDialogContentState extends State<_InputDialogContent> {
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
       child: Column(
         children: [
-          // 用 ImeCursorFixerWrapper 包裹 TextField，修复中文输入法光标跟随问题
-          ImeCursorFixerWrapper(
-            controller: _controller,
-            focusNode: _focusNode,
-            child: QwTextField(
+          QwTextField(
               style: widget.textStyle ?? context.bodyLarge,
               controller: _controller,
               focusNode: _focusNode,
@@ -529,7 +525,6 @@ class _InputDialogContentState extends State<_InputDialogContent> {
               },
               onSubmitted: (_) => _handleConfirm(),
             ),
-          ),
           // 副标题提示
           if (widget.subtitle != null)
             Align(

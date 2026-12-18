@@ -4,7 +4,7 @@ import 'package:quick_write/core/models/volume.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
 import 'package:quick_write/core/utils/chapter_number_utils.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
+import 'package:quick_write/core/utils/soft_keyboard.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
@@ -317,10 +317,7 @@ class _NewChapterDialogContentState extends State<_NewChapterDialogContent>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // 章节名称输入框
-        ImeCursorFixerWrapper(
-          controller: _chapterTitleController,
-          focusNode: _chapterTitleFocusNode,
-          child: QwTextField(
+        QwTextField(
             controller: _chapterTitleController,
             focusNode: _chapterTitleFocusNode,
             autofocus: true,
@@ -337,7 +334,6 @@ class _NewChapterDialogContentState extends State<_NewChapterDialogContent>
             },
             onSubmitted: (_) => _handleCreate(),
           ),
-        ),
         const SizedBox(height: 16),
         // 分卷选择下拉框
         _buildVolumeDropdown(),
@@ -394,10 +390,7 @@ class _NewChapterDialogContentState extends State<_NewChapterDialogContent>
 
   /// 构建新建分卷页面
   Widget _buildVolumePage() {
-    return ImeCursorFixerWrapper(
-      controller: _volumeNameController,
-      focusNode: _volumeNameFocusNode,
-      child: QwTextField(
+    return QwTextField(
         controller: _volumeNameController,
         focusNode: _volumeNameFocusNode,
         autofocus: false,
@@ -413,8 +406,7 @@ class _NewChapterDialogContentState extends State<_NewChapterDialogContent>
           }
         },
         onSubmitted: (_) => _handleCreate(),
-      ),
-    );
+      );
   }
 
   /// 构建底部按钮行

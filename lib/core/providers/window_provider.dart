@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// 窗口状态管理 Provider
 ///
 /// 安卓端为单窗口全屏应用，没有窗口位置、大小、最大化、最小化与关闭概念，
-/// 也不存在多窗口与托盘。本 Provider 只保留界面层需要的系统全屏（沉浸式）切换，
+/// 本 Provider 只保留界面层需要的系统全屏（沉浸式）切换，
 /// 用于编辑区进入全屏写作时隐藏状态栏与导航栏。
 class WindowProvider {
   // 是否处于系统全屏（沉浸式）

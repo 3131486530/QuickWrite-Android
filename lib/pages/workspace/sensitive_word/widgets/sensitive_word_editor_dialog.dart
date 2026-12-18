@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_snackbar.dart';
@@ -108,10 +107,7 @@ class _SensitiveWordEditorContentState
               padding: const EdgeInsets.symmetric(
                 horizontal: _horizontalPadding,
               ),
-              child: ImeCursorFixerWrapper(
-                controller: _controller,
-                focusNode: _focusNode,
-                child: QwTextField(
+              child: QwTextField(
                   controller: _controller,
                   focusNode: _focusNode,
                   onTapOutside: (_) => _unfocus(),
@@ -138,7 +134,6 @@ class _SensitiveWordEditorContentState
                     ),
                   ),
                 ),
-              ),
             ),
           ),
           // 底部按钮

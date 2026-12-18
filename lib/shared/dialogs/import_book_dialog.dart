@@ -7,7 +7,6 @@ import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/services/book_import_service.dart';
 import 'package:quick_write/core/services/book_import_source.dart';
 import 'package:quick_write/core/utils/android_native.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/word_count_utils.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
@@ -531,10 +530,7 @@ class _ImportBookDialogContentState extends ConsumerState<_ImportBookDialogConte
           ),
         ),
         const SizedBox(height: 8),
-        ImeCursorFixerWrapper(
-          controller: controller,
-          focusNode: focusNode,
-          child: QwTextField(
+        QwTextField(
             controller: controller,
             focusNode: focusNode,
             enabled: !_isImporting,
@@ -552,7 +548,6 @@ class _ImportBookDialogContentState extends ConsumerState<_ImportBookDialogConte
               }
             },
           ),
-        ),
       ],
     );
   }

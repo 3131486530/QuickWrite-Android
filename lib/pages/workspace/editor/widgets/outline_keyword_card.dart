@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/models/outline_keyword.dart';
 import 'package:quick_write/core/services/cache_services/custom_color_cache_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/outline_color_palette.dart';
 import 'package:quick_write/pages/workspace/editor/widgets/outline_color_swatch_menu.dart';
 import 'package:quick_write/shared/widgets/press_scale.dart';
@@ -241,10 +240,7 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
     return Row(
       children: [
         Expanded(
-          child: ImeCursorFixerWrapper(
-            controller: _inputController,
-            focusNode: _inputFocusNode,
-            child: QwTextField(
+          child: QwTextField(
               controller: _inputController,
               focusNode: _inputFocusNode,
               textInputAction: TextInputAction.done,
@@ -285,7 +281,6 @@ class _OutlineKeywordCardState extends State<OutlineKeywordCard> {
                 ),
               ),
             ),
-          ),
         ),
         const SizedBox(width: 10),
         SizedBox(

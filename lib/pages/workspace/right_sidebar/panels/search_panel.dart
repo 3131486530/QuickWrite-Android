@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/search_query_parser.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_tooltip.dart';
@@ -104,10 +103,7 @@ class _SearchPanelState extends ConsumerState<SearchPanel> {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           // 搜索输入框
-          ImeCursorFixerWrapper(
-            controller: _searchController,
-            focusNode: _searchFocusNode,
-            child: QwTextField(
+          QwTextField(
               controller: _searchController,
               focusNode: _searchFocusNode,
               onChanged: _onSearchChanged,
@@ -160,7 +156,6 @@ class _SearchPanelState extends ConsumerState<SearchPanel> {
                 ),
               ),
             ),
-          ),
           const SizedBox(height: 8),
           // 底部行：左侧为搜索范围复选开关，右侧为结果统计
           Row(

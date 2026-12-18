@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:quick_write/core/models/outline_table.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/rich_text_controller.dart';
 import 'package:quick_write/core/utils/text_style_range.dart';
 import 'package:quick_write/pages/workspace/editor/utils/outline_shortcut_keys.dart';
@@ -1860,10 +1859,7 @@ class _OutlineTableBlockState extends ConsumerState<OutlineTableBlock>
         child: Focus(
           onKeyEvent: (node, event) => _handleCellKey(row, col, event),
           // 包裹输入法修复，使中文候选框跟随光标所在单元格
-          child: ImeCursorFixerWrapper(
-            controller: controller,
-            focusNode: focusNode,
-            child: QwTextField(
+          child: QwTextField(
               controller: controller,
               focusNode: focusNode,
               readOnly: widget.readOnly,
@@ -1898,7 +1894,6 @@ class _OutlineTableBlockState extends ConsumerState<OutlineTableBlock>
                 widget.onChanged();
               },
             ),
-          ),
         ),
       ),
     );

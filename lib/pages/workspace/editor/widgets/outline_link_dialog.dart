@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/models/chapter.dart';
 import 'package:quick_write/core/models/outline_link.dart';
 import 'package:quick_write/core/models/setting_item.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 // 仅为 _maxDepth 使用的 kOutlineMaxDepth，勿删
 import 'package:quick_write/core/utils/outline_html_codec.dart';
 import 'package:quick_write/core/utils/outline_markdown_codec.dart';
@@ -265,10 +264,7 @@ class _OutlineLinkDialogState extends State<OutlineLinkDialog> {
     required ValueChanged<String> onChanged,
     required ColorScheme colorScheme,
   }) {
-    return ImeCursorFixerWrapper(
-      controller: controller,
-      focusNode: focusNode,
-      child: QwTextField(
+    return QwTextField(
         controller: controller,
         focusNode: focusNode,
         onChanged: onChanged,
@@ -290,8 +286,7 @@ class _OutlineLinkDialogState extends State<OutlineLinkDialog> {
           ),
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         ),
-      ),
-    );
+      );
   }
 
   /// 构建文件类型筛选标签

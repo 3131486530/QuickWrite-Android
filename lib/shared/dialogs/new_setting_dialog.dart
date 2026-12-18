@@ -3,7 +3,7 @@ import 'package:quick_write/core/models/setting_item.dart';
 import 'package:quick_write/core/models/setting_group.dart';
 import 'package:quick_write/core/providers/workspace_provider.dart';
 import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
+import 'package:quick_write/core/utils/soft_keyboard.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/widgets.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
@@ -299,10 +299,7 @@ class _NewSettingDialogContentState extends State<_NewSettingDialogContent>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // 设定名称输入框
-        ImeCursorFixerWrapper(
-          controller: _settingTitleController,
-          focusNode: _settingTitleFocusNode,
-          child: QwTextField(
+        QwTextField(
             controller: _settingTitleController,
             focusNode: _settingTitleFocusNode,
             autofocus: true,
@@ -319,7 +316,6 @@ class _NewSettingDialogContentState extends State<_NewSettingDialogContent>
             },
             onSubmitted: (_) => _handleCreate(),
           ),
-        ),
         const SizedBox(height: 16),
         // 分组选择下拉框
         _buildGroupDropdown(),
@@ -374,10 +370,7 @@ class _NewSettingDialogContentState extends State<_NewSettingDialogContent>
 
   /// 构建新建分组页面
   Widget _buildGroupPage() {
-    return ImeCursorFixerWrapper(
-      controller: _groupNameController,
-      focusNode: _groupNameFocusNode,
-      child: QwTextField(
+    return QwTextField(
         controller: _groupNameController,
         focusNode: _groupNameFocusNode,
         autofocus: false,
@@ -393,8 +386,7 @@ class _NewSettingDialogContentState extends State<_NewSettingDialogContent>
           }
         },
         onSubmitted: (_) => _handleCreate(),
-      ),
-    );
+      );
   }
 
   /// 构建底部按钮行

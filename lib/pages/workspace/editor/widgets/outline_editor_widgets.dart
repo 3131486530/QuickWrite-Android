@@ -7,7 +7,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:quick_write/core/constants/material_icons.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
 import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/rich_text_controller.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/core/models/outline_models.dart';
@@ -520,31 +519,27 @@ class OutlineTitleField extends ConsumerWidget {
           child: readOnly
               // 只读时以静态文本展示，不提供编辑光标与选区交互
               ? Text(controller.text, style: style, textAlign: titleAlign, maxLines: null)
-              : ImeCursorFixerWrapper(
+              : QwTextField(
                   controller: controller,
                   focusNode: focusNode,
-                  child: QwTextField(
-                    controller: controller,
-                    focusNode: focusNode,
-                    // 标题不限单行：超出宽度自动折行，不再截断
-                    maxLines: null,
-                    minLines: 1,
-                    // 允许自动折行但不接受手动换行
-                    inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\n\r]'))],
-                    style: style,
-                    textAlign: titleAlign,
-                    decoration: const InputDecoration(
-                      border: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      filled: false,
-                      isCollapsed: true,
-                      isDense: true,
-                      // 清除主题输入框默认的水平内边距，使标题文字左边缘与一级节点圆点对齐
-                      contentPadding: EdgeInsets.zero,
-                    ),
-                    onChanged: onChanged,
+                  // 标题不限单行：超出宽度自动折行，不再截断
+                  maxLines: null,
+                  minLines: 1,
+                  // 允许自动折行但不接受手动换行
+                  inputFormatters: [FilteringTextInputFormatter.deny(RegExp(r'[\n\r]'))],
+                  style: style,
+                  textAlign: titleAlign,
+                  decoration: const InputDecoration(
+                    border: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    filled: false,
+                    isCollapsed: true,
+                    isDense: true,
+                    // 清除主题输入框默认的水平内边距，使标题文字左边缘与一级节点圆点对齐
+                    contentPadding: EdgeInsets.zero,
                   ),
+                  onChanged: onChanged,
                 ),
         );
       },

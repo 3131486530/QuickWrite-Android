@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/models/quick_phrase.dart';
 import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
 import 'package:quick_write/shared/widgets/qw_text_field.dart';
@@ -440,10 +439,7 @@ class _QuickPhraseEditContentState extends State<_QuickPhraseEditContent> {
   Widget _buildDisplayField(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return ImeCursorFixerWrapper(
-      controller: _displayController,
-      focusNode: _displayFocusNode,
-      child: QwTextField(
+    return QwTextField(
         controller: _displayController,
         focusNode: _displayFocusNode,
         autofocus: true,
@@ -459,18 +455,14 @@ class _QuickPhraseEditContentState extends State<_QuickPhraseEditContent> {
           hintText: '列表中显示的简短名称',
           colorScheme: colorScheme,
         ),
-      ),
-    );
+      );
   }
 
   /// 短语内容输入框（多行）
   Widget _buildContentField(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return ImeCursorFixerWrapper(
-      controller: _contentController,
-      focusNode: _contentFocusNode,
-      child: QwTextField(
+    return QwTextField(
         controller: _contentController,
         focusNode: _contentFocusNode,
         onTapOutside: (_) => _unfocus(),
@@ -486,8 +478,7 @@ class _QuickPhraseEditContentState extends State<_QuickPhraseEditContent> {
           hintText: '点击短语后键入编辑器的完整内容',
           colorScheme: colorScheme,
         ),
-      ),
-    );
+      );
   }
 
   /// 输入框统一样式

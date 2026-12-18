@@ -4,7 +4,6 @@ import 'package:quick_write/core/models/custom_highlight.dart';
 import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
 import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
 import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/ime_cursor_fixer.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
 import 'package:quick_write/shared/widgets/qw_dialogs.dart';
@@ -401,10 +400,7 @@ class _CustomHighlightGroupContentState
 
   /// 词库输入框
   Widget _buildWordsField(ColorScheme colorScheme) {
-    return ImeCursorFixerWrapper(
-      controller: _wordsController,
-      focusNode: _wordsFocusNode,
-      child: QwTextField(
+    return QwTextField(
         controller: _wordsController,
         focusNode: _wordsFocusNode,
         onChanged: (_) => setState(() {}),
@@ -425,8 +421,7 @@ class _CustomHighlightGroupContentState
             borderSide: BorderSide.none,
           ),
         ),
-      ),
-    );
+      );
   }
 
   /// 底部操作区
