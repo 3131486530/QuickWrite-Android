@@ -61,6 +61,9 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   bool _loadingMore = false;
   String? _error;
 
+  /// 一页四十件，滚过去再想换分类要划很久，滚深了给个回顶按钮
+  bool _showBackToTop = false;
+
   /// 译文是后台逐段回来的，合并成一次重建，避免整页反复刷
   Timer? _translationThrottle;
 
@@ -135,11 +138,26 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   /// 离底部不足一屏时预取下一页，滚到底不用等
   void _handleScroll() {
     if (!_scrollController.hasClients) return;
+    final double offset = _scrollController.offset;
+    final bool shouldShow = offset > 900;
+    if (shouldShow != _showBackToTop) {
+      setState(() => _showBackToTop = shouldShow);
+    }
     final double remaining =
-        _scrollController.position.maxScrollExtent - _scrollController.offset;
+        _scrollController.position.maxScrollExtent - offset;
     if (remaining < 600) {
       _loadNextPage();
     }
+  }
+
+  /// 回顶：切分类、改筛选之后都要从顶上重新看，滚动一步到位更省事
+  void _scrollToTop() {
+    if (!_scrollController.hasClients) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   Future<void> _loadFirstPage({bool showLoading = true}) async {
@@ -374,6 +392,13 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('书籍化作品')),
+      floatingActionButton: _showBackToTop
+          ? FloatingActionButton.small(
+              onPressed: _scrollToTop,
+              tooltip: '回到顶部',
+              child: const Icon(Icons.vertical_align_top_rounded),
+            )
+          : null,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

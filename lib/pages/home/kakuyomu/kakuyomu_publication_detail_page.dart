@@ -47,6 +47,9 @@ class _KakuyomuPublicationDetailPageState
   String? _error;
   Timer? _translationThrottle;
 
+  /// 简介超长时默认折起来，避免书目信息之后要滑很久才看到原作卡片
+  bool _introExpanded = false;
+
   @override
   void initState() {
     super.initState();
@@ -131,9 +134,22 @@ class _KakuyomuPublicationDetailPageState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('书籍化作品')),
+      // 顶上直接挂书名，滚下去也知道自己在看哪本
+      appBar: AppBar(
+        title: Text(
+          _appBarTitle(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
       body: _buildBody(context),
     );
+  }
+
+  String _appBarTitle() {
+    final String raw = _detail?.title ?? widget.initialTitle;
+    if (raw.trim().isEmpty) return '书籍化作品';
+    return kakuTranslate(raw, priority: true);
   }
 
   Widget _buildBody(BuildContext context) {
@@ -157,6 +173,11 @@ class _KakuyomuPublicationDetailPageState
       );
     }
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    // 简介按译文长度判断是否折起来：站点简介常常几百字，全展开会把原作卡片顶下去
+    final String introduction = detail.introduction.isEmpty
+        ? ''
+        : kakuTranslate(detail.introduction, priority: true);
+    final bool introCollapsible = introduction.length > 240;
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
@@ -201,17 +222,28 @@ class _KakuyomuPublicationDetailPageState
           style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 8),
-        if (detail.introduction.isEmpty)
+        if (introduction.isEmpty)
           Text(
             '站点没有提供简介',
             style:
                 context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
           )
-        else
+        else ...<Widget>[
           SelectableText(
-            kakuTranslate(detail.introduction, priority: true),
+            introduction,
+            maxLines: introCollapsible && !_introExpanded ? 9 : null,
             style: context.bodyMedium?.copyWith(height: 1.7),
           ),
+          if (introCollapsible)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () =>
+                    setState(() => _introExpanded = !_introExpanded),
+                child: Text(_introExpanded ? '收起' : '展开全文'),
+              ),
+            ),
+        ],
         if (detail.hasSourceWork) ...<Widget>[
           const SizedBox(height: 20),
           _buildSourceWorkCard(context, detail),
@@ -377,9 +409,23 @@ class _KakuyomuPublicationDetailPageState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(
-          '相关书籍',
-          style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: <Widget>[
+            Text(
+              '相关书籍',
+              style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(width: 8),
+            // 横排会挡住部分条目，先把总数摆出来，免得以为只有眼前这几本
+            Text(
+              '共 ${detail.relatedPublications.length} 本',
+              style: context.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
         SizedBox(
@@ -414,9 +460,20 @@ class _KakuyomuPublicationDetailPageState
           children: <Widget>[
             AspectRatio(
               aspectRatio: 0.703,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: _buildCover(context, publication.coverUrl),
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: _buildCover(context, publication.coverUrl),
+                  ),
+                  // 相关书籍里小说和漫画混排，封面上标出介质省得点进去才知道
+                  Positioned(
+                    left: 4,
+                    top: 4,
+                    child: _buildKindBadge(context, publication.kind),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 6),
