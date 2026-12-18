@@ -868,6 +868,9 @@ class SettingsService {
   /// 获取正文默认字号（像素）
   double get defaultFontSize => AppSettings.defaults.fontSize;
 
+  /// 默认行间距倍数（恢复默认时用）
+  double get defaultLineHeight => AppSettings.defaults.lineHeight;
+
   /// 获取是否加粗
   bool get isBold => _settings.isBold;
 

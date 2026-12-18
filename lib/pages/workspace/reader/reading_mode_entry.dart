@@ -55,6 +55,8 @@ Future<void> openReadingModeForChapter(
     bookTitle: provider.bookTitle,
     chapters: readerChapters,
     initialChapterIndex: initialIndex,
+    // 没指定章节、当前标签也不是章节时，从上次读到的位置续读
+    restoreProgress: targetUuid == null,
     customHighlightService: provider.customHighlightService,
     outlineKeywordService: provider.outlineKeywordService,
   );

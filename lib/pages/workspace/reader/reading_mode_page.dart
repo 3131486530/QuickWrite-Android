@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yunmeng/core/providers/riverpod/custom_highlight_controller.dart';
 import 'package:yunmeng/core/providers/riverpod/outline_keyword_controller.dart';
@@ -14,6 +15,7 @@ import 'package:yunmeng/core/services/settings_service.dart';
 import 'package:yunmeng/core/models/outline_keyword.dart';
 import 'package:yunmeng/core/services/workspace/custom_highlight_service.dart';
 import 'package:yunmeng/core/services/workspace/outline_keyword_service.dart';
+import 'package:yunmeng/core/utils/clipboard_state_cache.dart';
 import 'package:yunmeng/core/utils/color_utils.dart';
 import 'package:yunmeng/core/utils/custom_highlight_regex.dart';
 import 'package:yunmeng/core/utils/highlight_range_resolver.dart';
@@ -65,6 +67,7 @@ Future<void> showReadingMode(
   CustomHighlightService? customHighlightService,
   OutlineKeywordService? outlineKeywordService,
   Listenable? contentRevision,
+  bool restoreProgress = false,
 }) {
   if (chapters.isEmpty) return Future<void>.value();
   return Navigator.of(context).push(
@@ -76,6 +79,7 @@ Future<void> showReadingMode(
         customHighlightService: customHighlightService,
         outlineKeywordService: outlineKeywordService,
         contentRevision: contentRevision,
+        restoreProgress: restoreProgress,
       ),
     ),
   );
@@ -99,6 +103,7 @@ class ReadingModePage extends ConsumerStatefulWidget {
     this.customHighlightService,
     this.outlineKeywordService,
     this.contentRevision,
+    this.restoreProgress = false,
   });
 
   /// 书名
@@ -124,6 +129,12 @@ class ReadingModePage extends ConsumerStatefulWidget {
   /// 通知到来时就地重跑当前章的 [ReaderChapter.localize] 并重新分页，
   /// 不必退出重进阅读模式；为空表示正文不会变，不订阅。
   final Listenable? contentRevision;
+
+  /// 是否续读上次位置
+  ///
+  /// 为真时进入即落回上次读到的章节与段落，并在翻页/退出时记录位置；
+  /// 作品页之类的只读预览不参与，避免与工作区里的阅读进度互相覆盖。
+  final bool restoreProgress;
 
   @override
   ConsumerState<ReadingModePage> createState() => _ReadingModePageState();
@@ -188,6 +199,12 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
   String _paginationSignature = '';
 
   int _pageIndex = 0;
+
+  /// 阅读位置持久化实例（仅在开启续读时读写）
+  SharedPreferences? _prefs;
+
+  /// 分页完成后待落位的段落序号（null 表示无需恢复）
+  int? _restoreParagraph;
 
   bool _loading = true;
 
@@ -278,6 +295,8 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
     _tts.loadPreferences().then((_) {
       if (mounted) setState(() {});
     });
+    // 续读：按上次位置切章，分页完成后由 [_ensurePaginated] 落到对应页
+    if (widget.restoreProgress) _loadSavedPosition();
     _loadChapter(_chapterIndex);
   }
 
@@ -330,6 +349,7 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
 
   @override
   void dispose() {
+    _savePosition();
     _rootFocusNode.dispose();
     // 先摘掉内容版本监听与合并定时器，避免销毁后回调继续 setState
     widget.contentRevision?.removeListener(_onContentRevision);
@@ -408,7 +428,7 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
                             right: _horizontalPadding,
                             child: IgnorePointer(
                               child: Text(
-                                '${_pageIndex + 1}/${_pages.isEmpty ? 1 : _pages.length}',
+                                _progressLabel,
                                 style: TextStyle(
                                   fontFamily:
                                       SettingsService.instance.fontFamily,
@@ -818,6 +838,76 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
     });
   }
 
+  /// 阅读位置在本地偏好中的键：按书名区分，同一本书下次进入可续读
+  String get _positionKey => 'reading_mode_position_${widget.bookTitle}';
+
+  /// 读取上次阅读位置
+  ///
+  /// 章节与本轮进入的章节一致时只等分页落位；不一致则切到该章再落位。
+  /// 位置只是便利信息，读写异常时按原本的章首页开始，不影响阅读。
+  Future<void> _loadSavedPosition() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      _prefs = prefs;
+      final String? raw = prefs.getString(_positionKey);
+      if (raw == null || raw.isEmpty) return;
+      final List<String> parts = raw.split('|');
+      if (parts.length != 2) return;
+      final int? chapter = int.tryParse(parts[0]);
+      final int? paragraph = int.tryParse(parts[1]);
+      if (chapter == null || paragraph == null) return;
+      if (chapter < 0 || chapter >= widget.chapters.length) return;
+      if (!mounted) return;
+      if (chapter != _chapterIndex) {
+        _restoreParagraph = paragraph;
+        await _loadChapter(chapter);
+        return;
+      }
+      setState(() => _restoreParagraph = paragraph);
+      _applyPendingRestore();
+    } catch (_) {
+      // 偏好读不出来就从章首开始
+    }
+  }
+
+  /// 已分页完成时立即把阅读位置落到目标页
+  ///
+  /// 首帧分页通常早于偏好读取返回，此时 [_ensurePaginated] 因指纹未变不会重排，
+  /// 需要在这里主动跳一次；分页还没完成就留着，等重排时再落位。
+  void _applyPendingRestore() {
+    final int? restore = _restoreParagraph;
+    if (restore == null || _pages.isEmpty) return;
+    final int page = _pageIndexForParagraphOrNearest(restore);
+    _restoreParagraph = null;
+    if (page < 0 || page == _pageIndex) return;
+    setState(() => _pageIndex = page);
+    if (_pageController.hasClients) _pageController.jumpToPage(page);
+  }
+
+  /// 记住当前阅读位置：章节序号 + 当前页首段落在整章中的序号
+  ///
+  /// 记段落而不是页码，改字号或换行高重新分页后仍能落回同一段。
+  void _savePosition() {
+    if (!widget.restoreProgress) return;
+    final SharedPreferences? prefs = _prefs;
+    if (prefs == null || _pages.isEmpty) return;
+    final int paragraph = _firstParagraphOfPage(_pageIndex);
+    prefs.setString(_positionKey, '$_chapterIndex|$paragraph');
+  }
+
+  /// 页码与全书进度：本章页序 + 按章节等权估算的全书百分比
+  ///
+  /// 其他章节尚未加载，拿不到真实总页数；用「已读章节数 + 本章页内比例」
+  /// 除以总章数给出近似值，读得越靠后越接近真实进度。
+  String get _progressLabel {
+    final int total = _pages.isEmpty ? 1 : _pages.length;
+    final int chapterCount = math.max(1, widget.chapters.length);
+    final double inChapter = (_pageIndex + 1) / total;
+    final double overall = ((_chapterIndex + inChapter) / chapterCount)
+        .clamp(0.0, 1.0);
+    return '${_pageIndex + 1}/$total · ${(overall * 100).round()}%';
+  }
+
   /// 重新分页（仅在章节、尺寸或排版设置变化时执行）
   ///
   /// 分页为纯计算，在 build 阶段同步完成，保证第一帧就能拿到正确的页数；
@@ -888,6 +978,14 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
       _pageIndex = math.max(0, _pages.length - 1);
     }
     _pageIndex = _pageIndex.clamp(0, _pages.length - 1);
+
+    // 续读落位：同一段落在重新分页后可能换了页码，按段落找回
+    final int? restore = _restoreParagraph;
+    if (restore != null) {
+      final int restoredPage = _pageIndexForParagraphOrNearest(restore);
+      if (restoredPage >= 0) _pageIndex = restoredPage;
+      _restoreParagraph = null;
+    }
 
     // 听书切章、段落编辑保存后重排：把等待落位的段落所在页翻出来。
     // 段落可能因编辑被清空而查不到，这时退到序号最近的段落，避免停在旧页码上。
@@ -1098,13 +1196,16 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
         // 翻页只靠点击/按键触发，禁用拖动抢占
         physics: const NeverScrollableScrollPhysics(),
         itemCount: _pages.length,
-        onPageChanged: (int index) => setState(() {
-          _pageIndex = index;
-          // 翻页时若已停止朗读，把待读游标交还给新的可见页：
-          // 否则暂停后点「上一段/下一段」会以旧区域的段落为基准跳转，
-          // 把页面翻回用户已经离开的位置
-          if (!_ttsPlaying) _ttsCursor = _firstParagraphOfPage(index);
-        }),
+        onPageChanged: (int index) {
+          setState(() {
+            _pageIndex = index;
+            // 翻页时若已停止朗读，把待读游标交还给新的可见页：
+            // 否则暂停后点「上一段/下一段」会以旧区域的段落为基准跳转，
+            // 把页面翻回用户已经离开的位置
+            if (!_ttsPlaying) _ttsCursor = _firstParagraphOfPage(index);
+          });
+          _savePosition();
+        },
         itemBuilder: (BuildContext context, int index) =>
             _buildPage(context, index),
       ),
@@ -1265,7 +1366,7 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
   /// 以浮层贴在长按位置上方（上方空间不足时贴到下方），不参与正文排版。
   Widget _buildSelectionBar(BuildContext context, Color background) {
     if (!_selectionBarVisible) return const SizedBox.shrink();
-    const double barWidth = 200;
+    const double barWidth = 300;
     const double barHeight = 48;
     final Size size = MediaQuery.sizeOf(context);
     final double left = (_selectionAnchor.dx - barWidth / 2).clamp(
@@ -1329,6 +1430,16 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
                 child: ColoredBox(color: color.withValues(alpha: 0.2)),
               ),
               action(
+                icon: Icons.copy_rounded,
+                label: '复制',
+                onTap: _copySelectedParagraph,
+              ),
+              SizedBox(
+                width: 0.5,
+                height: 22,
+                child: ColoredBox(color: color.withValues(alpha: 0.2)),
+              ),
+              action(
                 icon: Icons.volume_up_rounded,
                 label: '从此处读',
                 onTap: _readFromSelectedParagraph,
@@ -1338,6 +1449,20 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
         ),
       ),
     );
+  }
+
+  /// 复制选中的段落：复制屏幕上看到的那一段（译文就绪时复制的是译文）
+  Future<void> _copySelectedParagraph() async {
+    final int? index = _selectedParagraph;
+    if (index == null || index < 0 || index >= _paragraphs.length) {
+      _hideSelectionBar();
+      return;
+    }
+    final String text = _paragraphs[index];
+    await Clipboard.setData(ClipboardData(text: text));
+    ClipboardStateCache.markHasContent();
+    _hideSelectionBar();
+    if (mounted) SnackBarService.show(context, '已复制该段');
   }
 
   /// 编辑选中的段落：面板改完写回正文与章节文件
@@ -1612,6 +1737,13 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
                     ),
                     IconButton(
                       iconSize: 28,
+                      onPressed: _openTypographySheet,
+                      icon: const Icon(Icons.text_fields_rounded),
+                      color: color,
+                      tooltip: '排版',
+                    ),
+                    IconButton(
+                      iconSize: 28,
                       onPressed: _toggleTts,
                       icon: Icon(
                         _ttsEnabled
@@ -1636,6 +1768,28 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// 阅读排版：字号与行距就地可调，与编辑器正文共用同一份设置
+  ///
+  /// 改完立刻重新分页（分页指纹含字号与行高），并按段落找回当前阅读位置，
+  /// 不必退出阅读模式去设置页里调。
+  Future<void> _openTypographySheet() async {
+    _hideSelectionBar();
+    final Color background = ColorUtils.getEditorBackgroundColorForTheme(
+      context,
+    );
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: background,
+      sheetAnimationStyle: AnimationStyle.noAnimation,
+      builder: (BuildContext sheetContext) => _ReaderTypographySheet(
+        onChanged: () {
+          // 阅读页重新分页由排版指纹变化触发，这里只负责让它重建一次
+          if (mounted) setState(() {});
+        },
       ),
     );
   }
@@ -1785,6 +1939,191 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
       // 否则之后任何一次重新分页都会把页码错误地落到最后一页
       _pendingChapterEnd = false;
     }
+  }
+}
+
+/// 阅读排版面板：字号与行距的就地调节
+///
+/// 读写都落在 [SettingsService]，与编辑器正文、设置页外观分组共用同一份配置；
+/// 每改一次都回调 [onChanged]，让阅读页立即按新排版重新分页。
+class _ReaderTypographySheet extends StatefulWidget {
+  const _ReaderTypographySheet({required this.onChanged});
+
+  /// 排版变更回调（阅读页据此重建并重新分页）
+  final VoidCallback onChanged;
+
+  @override
+  State<_ReaderTypographySheet> createState() => _ReaderTypographySheetState();
+}
+
+class _ReaderTypographySheetState extends State<_ReaderTypographySheet> {
+  /// 字号可调范围（与编辑器字号下拉档位一致）
+  static const double _minFontSize = 12;
+  static const double _maxFontSize = 48;
+
+  /// 行距可调范围（倍数）
+  static const double _minLineHeight = 1.0;
+  static const double _maxLineHeight = 3.0;
+
+  /// 行距步长
+  static const double _lineHeightStep = 0.1;
+
+  SettingsService get _settings => SettingsService.instance;
+
+  void _apply(VoidCallback change) {
+    change();
+    setState(() {});
+    widget.onChanged();
+  }
+
+  void _changeFontSize(double delta) {
+    final double next = (_settings.fontSize + delta)
+        .clamp(_minFontSize, _maxFontSize)
+        .toDouble();
+    if (next == _settings.fontSize) return;
+    _apply(() {
+      unawaited(_settings.updateFontSize(next));
+    });
+  }
+
+  void _changeLineHeight(double delta) {
+    // 先按步长取一位小数，避免 1.8000000000000003 这类浮点尾巴越调越偏
+    final double next = double.parse(
+      (_settings.lineHeight + delta).toStringAsFixed(1),
+    );
+    if (next < _minLineHeight || next > _maxLineHeight) return;
+    if (next == _settings.lineHeight) return;
+    _apply(() {
+      unawaited(_settings.updateLineHeight(next, debounce: true));
+    });
+  }
+
+  void _restoreDefaults() {
+    _apply(() {
+      unawaited(_settings.updateFontSize(_settings.defaultFontSize));
+      unawaited(_settings.updateLineHeight(_settings.defaultLineHeight));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final SettingsService settings = _settings;
+    final Color color = ColorUtils.getFontColorForTheme(context);
+    final Color accent = Theme.of(context).colorScheme.primary;
+    final double fontSize = settings.fontSize;
+    final double lineHeight = settings.lineHeight;
+    final bool isDefault =
+        fontSize == settings.defaultFontSize &&
+        lineHeight == settings.defaultLineHeight;
+
+    Widget stepper({
+      required String label,
+      required String value,
+      required VoidCallback? onMinus,
+      required VoidCallback? onPlus,
+    }) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          children: <Widget>[
+            SizedBox(
+              width: 56,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontFamily: settings.fontFamily,
+                  fontSize: 14,
+                  color: color,
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: onMinus,
+              icon: const Icon(Icons.remove_rounded),
+              color: color,
+              tooltip: '减小$label',
+            ),
+            Expanded(
+              child: Text(
+                value,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: settings.fontFamily,
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w600,
+                  color: accent,
+                ),
+              ),
+            ),
+            IconButton(
+              onPressed: onPlus,
+              icon: const Icon(Icons.add_rounded),
+              color: color,
+              tooltip: '增大$label',
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Text(
+              '阅读排版',
+              style: TextStyle(
+                fontFamily: settings.fontFamily,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+          ),
+          stepper(
+            label: '字号',
+            value: '${fontSize.round()}',
+            onMinus: fontSize <= _minFontSize ? null : () => _changeFontSize(-1),
+            onPlus: fontSize >= _maxFontSize ? null : () => _changeFontSize(1),
+          ),
+          stepper(
+            label: '行距',
+            value: lineHeight.toStringAsFixed(1),
+            onMinus: lineHeight <= _minLineHeight
+                ? null
+                : () => _changeLineHeight(-_lineHeightStep),
+            onPlus: lineHeight >= _maxLineHeight
+                ? null
+                : () => _changeLineHeight(_lineHeightStep),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 12, 8),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    '与编辑器正文设置共用，改完立即重排',
+                    style: TextStyle(
+                      fontFamily: settings.fontFamily,
+                      fontSize: 12,
+                      color: color.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: isDefault ? null : _restoreDefaults,
+                  child: const Text('恢复默认'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
