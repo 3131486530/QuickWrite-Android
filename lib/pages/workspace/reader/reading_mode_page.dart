@@ -35,10 +35,19 @@ class ReaderChapter {
     required this.loadContent,
     this.saveContent,
     this.localize,
+    this.localizeTitle,
   });
 
-  /// 章节标题
+  /// 章节标题（[localizeTitle] 还没给出译文时的兜底）
   final String title;
+
+  /// 章节标题的动态译文，可空
+  ///
+  /// 在线翻译的章标题在打开阅读模式时往往还没译出来，[title] 只是那一刻的快照，
+  /// 之后译文到齐也不会回填到这里，标题就一直停在日文。阅读页每次重建都重新问
+  /// 一次它，译文就绪的通知一到，标题跟着换中文。
+  /// 与 [localize] 一样必须可重复调用且无副作用（只读缓存、顺带入队）。
+  final String Function()? localizeTitle;
 
   /// 读取章节正文
   ///
@@ -67,6 +76,7 @@ Future<void> showReadingMode(
   CustomHighlightService? customHighlightService,
   OutlineKeywordService? outlineKeywordService,
   Listenable? contentRevision,
+  String Function()? localizeBookTitle,
   bool restoreProgress = false,
 }) {
   if (chapters.isEmpty) return Future<void>.value();
@@ -79,6 +89,7 @@ Future<void> showReadingMode(
         customHighlightService: customHighlightService,
         outlineKeywordService: outlineKeywordService,
         contentRevision: contentRevision,
+        localizeBookTitle: localizeBookTitle,
         restoreProgress: restoreProgress,
       ),
     ),
@@ -103,11 +114,19 @@ class ReadingModePage extends ConsumerStatefulWidget {
     this.customHighlightService,
     this.outlineKeywordService,
     this.contentRevision,
+    this.localizeBookTitle,
     this.restoreProgress = false,
   });
 
-  /// 书名
+  /// 书名（[localizeBookTitle] 还没给出译文时的兜底，同时用作本地位置键）
   final String bookTitle;
+
+  /// 书名的动态译文，可空
+  ///
+  /// 作品标题同样可能在进入阅读模式之后才译出来，[bookTitle] 只是当时的快照，
+  /// 顶部栏就会一直是日文。它只用于显示：位置键仍用原始 [bookTitle]，
+  /// 否则译文一到键就变，上次读到的位置会丢。
+  final String Function()? localizeBookTitle;
 
   /// 章节列表
   final List<ReaderChapter> chapters;
@@ -197,6 +216,15 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
 
   /// 上一次分页所依据的参数指纹，变化时重新分页
   String _paginationSignature = '';
+
+  /// 上一次分页时用的章标题
+  ///
+  /// 章标题占首屏高度，原文与译文字数不同、换行不同，排版会跟着变；
+  /// 译文到位后标题变了就必须重新分页，这里记着当前已排版的标题。
+  String _lastPaginatedTitle = '';
+
+  /// 上一次重建时顶栏书名显示的文字，用来发现书名译文到位
+  String _lastBookTitle = '';
 
   int _pageIndex = 0;
 
@@ -376,8 +404,38 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
     setState(() => _ttsPlaying = false);
   }
 
-  /// 章名
-  String get _chapterTitle => widget.chapters[_chapterIndex].title;
+  /// 章名：优先取动态译文，没有译文才用构造时传入的标题
+  String get _chapterTitle => _resolveChapterTitle(_chapterIndex);
+
+  /// 取某章的章名
+  ///
+  /// 在线翻译的章标题在打开阅读模式时多半还没译出来，[ReaderChapter.title] 只是
+  /// 那一刻的快照；这里每次重建都重新问一次，译文就绪后标题才会跟着变。
+  /// 解析器由调用方提供，异常一律退回快照标题，别让标题把整页搞崩。
+  String _resolveChapterTitle(int index) {
+    if (index < 0 || index >= widget.chapters.length) return '';
+    final ReaderChapter chapter = widget.chapters[index];
+    final String Function()? resolve = chapter.localizeTitle;
+    if (resolve == null) return chapter.title;
+    try {
+      final String title = resolve();
+      return title.isEmpty ? chapter.title : title;
+    } catch (_) {
+      return chapter.title;
+    }
+  }
+
+  /// 顶栏书名：优先动态译文，位置键仍用原始书名
+  String get _bookTitle {
+    final String Function()? resolve = widget.localizeBookTitle;
+    if (resolve == null) return widget.bookTitle;
+    try {
+      final String title = resolve();
+      return title.isEmpty ? widget.bookTitle : title;
+    } catch (_) {
+      return widget.bookTitle;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -574,27 +632,32 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
     });
   }
 
-  /// 用原始正文重新加工当前章：文本真有变化才重排，并停回原来看的那一段
+  /// 用原始正文重新加工当前章：正文或标题真有变化才重排，并停回原来看的那一段
   ///
-  /// 这是「原文时等译文、译好后不用重进」的关键路径：`_content` 一换，
-  /// 分页指纹随之变化，[_ensurePaginated] 会在这一帧重排，译文立刻可见。
+  /// 章标题与书名同样跟着译文刷新：在线翻译的标题往往比正文晚到，只更新正文的话
+  /// 标题会一直停在进入阅读模式那一刻的日文快照上。
   void _refreshCurrentChapterContent() {
     if (!mounted || _loading) return;
     if (_chapterIndex < 0 || _chapterIndex >= widget.chapters.length) return;
     final String? raw = _rawContentCache[_chapterIndex];
     if (raw == null) return;
-    if (widget.chapters[_chapterIndex].localize == null) return;
+    final ReaderChapter chapter = widget.chapters[_chapterIndex];
+    if (chapter.localize == null && chapter.localizeTitle == null) return;
     final String display = _localizeContent(_chapterIndex, raw);
-    // 这一段还没译出来（或刚好与当前展示一致）：不折腾分页，等下一次通知
-    if (display == _content) return;
-    // 译文通常比原文长，重排后页数会变；按当前页首段重新落位，
-    // 读者还停留在原来读到的那一段，不会被甩到别的页
+    final String title = _resolveChapterTitle(_chapterIndex);
+    final String bookTitle = _bookTitle;
+    // 正文或章标题变了要重新分页（标题高度也占首屏）；书名只影响顶栏，重画即可
+    final bool repaginate = display != _content || title != _lastPaginatedTitle;
+    if (!repaginate && bookTitle == _lastBookTitle) return;
     final int anchor = _pages.isEmpty ? 0 : _firstParagraphOfPage(_pageIndex);
     setState(() {
-      _content = display;
-      _pages = const <ReaderPageSlice>[];
-      _paginationSignature = '';
-      _pendingRevealParagraph = anchor;
+      if (repaginate) {
+        _content = display;
+        _pages = const <ReaderPageSlice>[];
+        _paginationSignature = '';
+        _pendingRevealParagraph = anchor;
+      }
+      _lastBookTitle = bookTitle;
     });
   }
 
@@ -923,8 +986,11 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
     final SettingsService settings = SettingsService.instance;
     final TextStyle bodyStyle = _bodyStyle(context);
     final TextStyle titleStyle = _titleStyle(context);
+    final String title = _chapterTitle;
     final String signature = <String>[
       '$_chapterIndex',
+      // 章标题参与首屏排版：原文与译文字数不同，标题换了必须重排
+      title,
       '${content.length}',
       '${content.hashCode}',
       '${contentWidth.round()}',
@@ -943,10 +1009,11 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
     ].join('#');
     if (signature == _paginationSignature) return;
     _paginationSignature = signature;
+    _lastPaginatedTitle = title;
 
     _ranges = _resolveRanges(context, content);
     final List<ReaderPageSlice> pages = ReaderPaginator.paginate(
-      chapterTitle: _chapterTitle,
+      chapterTitle: title,
       content: content,
       ranges: _ranges,
       bodyStyle: bodyStyle,
@@ -1712,7 +1779,7 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           Text(
-                            widget.bookTitle,
+                            _bookTitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -1858,7 +1925,7 @@ class _ReadingModePageState extends ConsumerState<ReadingModePage>
                             vertical: 14,
                           ),
                           child: Text(
-                            widget.chapters[index].title,
+                            _resolveChapterTitle(index),
                             softWrap: true,
                             style: TextStyle(
                               height: 1.4,

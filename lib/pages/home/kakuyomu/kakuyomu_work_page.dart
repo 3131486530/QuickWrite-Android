@@ -79,18 +79,26 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   /// 已预取过的章节序号，避免同一章重复拉正文、重复入队
   final Set<int> _prefetched = <int>{};
 
+  /// 阅读模式里当前正在看的话下标，-1 表示还没进过阅读模式
+  ///
+  /// 章标题按"用户现在看哪一话"决定优先级：当前话与前后各一话按优先翻，
+  /// 远处标题走普通优先级。进阅读模式时按入口下标初始化，之后每加载一话都刷新。
+  int _readerIndex = -1;
+
   /// 预取到手的正文，只留最近一话
   ///
   /// 翻到该话时直接拿来用，省掉一次站点请求；只留一话是为了不让整本正文
   /// 都堆在内存里。
   final Map<int, String> _prefetchedText = <int, String>{};
 
-  /// 预取门槛：队列里还压着这么多段就先不预取
+  /// 预取门槛：队列里还压着这么多段就不再往队列里塞下一话
   ///
-  /// 预取的段落与当前章同为普通优先级，当前章没消化完就塞下一章，
-  /// 只会把当前章尾部的译文顶到后面，反而更难读。所以宁可少预取一次，
-  /// 翻到该章时再按需取正文即可。
-  static const int _prefetchPendingLimit = 40;
+  /// 预取的段落与当前章同为普通优先级，只会追加到队尾，不会插当前章的队；
+  /// 这个门槛挡的是极端积压（当前话很长、又赶上降级重发）——那种情况下再塞
+  /// 一整话只会把额度摊薄。档位从 40 提到 200：一话正文通常三五十段，40 段
+  /// 几乎等于"当前话没翻完就不许预取"，长篇里等于永远不预取，翻到下一话
+  /// 标题和正文都还是日文。
+  static const int _prefetchPendingLimit = 200;
 
   /// 目录滚动估算用的行高：只用来跳第一屏，误差由后续对齐修正
   static const double _introHeightEstimate = 320;
@@ -160,20 +168,34 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     // 点进去先记一次，保证即使正文取回失败也能从这一话接着读
     await _saveProgress(detail.id, detail.episodes[index], index);
     if (!mounted) return Future<void>.value();
+    _readerIndex = index;
+    // 入口这一话和前后各一话的标题先按优先翻：读者一进来抬头看到的就是它们
+    for (int offset = -1; offset <= 1; offset++) {
+      final int near = index + offset;
+      if (near < 0 || near >= detail.episodes.length) continue;
+      kakuTranslate(detail.episodes[near].title, priority: true);
+    }
     // 正文按话懒加载，loadContent 被调用时就落一次进度，
     // 这样在阅读模式里往后翻也能被记住，退出后详情页直接续读最新那一话
     final List<ReaderChapter> chapters = <ReaderChapter>[];
     for (int i = 0; i < detail.episodes.length; i++) {
       final KakuyomuEpisode episode = detail.episodes[i];
       final int episodeIndex = i;
-      // 只有当前话和紧邻的两话按优先翻：一部长篇目录上百话，全按优先排
-      // 会把这上百个标题插到正文段落前面，进正文反而更慢。
-      // 远处标题走普通优先级，排在正文之后慢慢补；详情页目录翻过的不再排队。
-      final bool nearCurrent = (episodeIndex - index).abs() <= 2;
       chapters.add(
         ReaderChapter(
-          title: kakuTranslate(episode.title, priority: nearCurrent),
+          // 原文只作兜底，真正的标题由 localizeTitle 每次重建时现取译文。
+          // 以前在这里一次性 kakuTranslate 出结果：整本上百话的标题当场全部
+          // 入队，既白花额度，又把标题锁成打开那一刻的快照，译文到了也不回填。
+          title: episode.title,
+          localizeTitle: () => kakuTranslate(
+            episode.title,
+            // 当前话与前后各一话按优先翻，远处标题排在正文之后慢慢补
+            priority: _readerIndex >= 0 &&
+                (episodeIndex - _readerIndex).abs() <= 1,
+          ),
           loadContent: () async {
+            // 翻到这一话就把它记成当前话，标题优先级跟着换到这一话
+            _readerIndex = episodeIndex;
             await _saveProgress(detail.id, episode, episodeIndex);
             // 先把本地译文缓存读出来：命中缓存的段落直接是中文，
             // 没命中的先显示原文，再交给后台按段翻译
@@ -182,22 +204,28 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
             // 阅读页在译文就绪时会对同一份原文重新加工，不必再联网取一次
             // 预取过就直接用，省掉一次站点请求
             final String? prefetched = _prefetchedText.remove(episodeIndex);
-            final String raw = prefetched ?? await KakuyomuApi.instance.fetchEpisodeText(
-              workId: detail.id,
-              episodeId: episode.id,
-            );
+            final String raw = prefetched ??
+                await KakuyomuApi.instance.fetchEpisodeText(
+                  workId: detail.id,
+                  episodeId: episode.id,
+                );
             // 当前话正文已到手，顺手把下一话拉下来预热：
             // 翻过去时译文要么已经就绪，要么已排在队列里，不用盯着日文等
             _prefetchEpisode(detail, episodeIndex + 1);
             return raw;
           },
-          localize: _translateBody,
+          // 正在读的这一话按优先翻：上一话没译完的尾巴不该挡在前面，
+          // 翻页后整章正文直接插到队列头部，不用等前面的积压
+          localize: (String text) =>
+              _translateBody(text, priority: episodeIndex == _readerIndex),
         ),
       );
     }
     return showReadingMode(
       context,
       bookTitle: _titleText(detail),
+      // 顶栏书名同样按译文刷新：作品标题也可能进阅读模式之后才译出来
+      localizeBookTitle: () => _titleText(detail),
       chapters: chapters,
       initialChapterIndex: index,
       // 停在本页时译文陆续就绪：阅读页据此就地换成中文并重排，
@@ -210,22 +238,24 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   ///
   /// 每段先查本地译文缓存，命中就直接是中文；
   /// 没命中的先返回日文原文并排进后台队列，译完由监听重建换成中文。
-  String _translateBody(String text) {
+  String _translateBody(String text, {bool priority = false}) {
     final List<String> lines = text.split(RegExp(r'\n+'));
     final List<String> translated = <String>[];
     for (final String line in lines) {
       final String trimmed = line.trim();
       if (trimmed.isEmpty) continue;
-      translated.add(kakuTranslate(trimmed));
+      translated.add(kakuTranslate(trimmed, priority: priority));
     }
     return translated.join('\n\n');
   }
 
-  /// 预取下一话：取正文并把每段排进翻译队列
+  /// 预取下一话：取正文，并把标题与每段排进翻译队列
   ///
   /// 只在当前话正文到手后触发一次，且只预取紧邻的一话，不递归、不预排整本：
-  /// 一次点开就把整本的额度占掉，当前话反而翻得慢。队列里还压着当前话的
-  /// 段落时本轮直接放弃，翻到该话时按需取正文即可。
+  /// 一次点开就把整本的额度占掉，当前话反而翻得慢。
+  /// 正文无论队列多长都先缓存下来，翻过去时不必再等一次站点请求；
+  /// 翻译则只在队列没有极端积压时追加——以前队列一超 40 段就整轮放弃，
+  /// 长篇里几乎永远命中，结果翻到下一话标题和正文都还是日文。
   void _prefetchEpisode(KakuyomuWorkDetail detail, int index) {
     if (index < 0 || index >= detail.episodes.length) return;
     if (!_prefetched.add(index)) return;
@@ -236,15 +266,15 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
           workId: detail.id,
           episodeId: episode.id,
         );
-        // 当前话还没翻完就不插队，免得把它尾部的译文顶到后面
-        if (TranslationService.instance.pendingCount > _prefetchPendingLimit) {
-          _prefetched.remove(index);
-          return;
-        }
         // 只留最近一话正文，翻到该话时直接复用
         _prefetchedText
           ..clear()
           ..[index] = raw;
+        if (TranslationService.instance.pendingCount > _prefetchPendingLimit) {
+          return;
+        }
+        // 标题一起预热：翻过去抬头就是中文，不用再等一轮翻译
+        kakuTranslate(episode.title);
         for (final String line in raw.split(RegExp(r'\n+'))) {
           final String trimmed = line.trim();
           if (trimmed.isEmpty) continue;
@@ -252,6 +282,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
         }
       } catch (_) {
         // 预取失败不影响阅读：翻到该话时 loadContent 会再取一次正文
+        _prefetched.remove(index);
       }
     }());
   }
