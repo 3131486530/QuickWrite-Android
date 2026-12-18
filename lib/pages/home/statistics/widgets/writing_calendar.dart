@@ -30,6 +30,9 @@ class WritingCalendar extends StatelessWidget {
   /// 回到今天（选中今天并复位到当前月份），为空时不展示入口
   final VoidCallback? onBackToToday;
 
+  /// 每日字数目标（字），0 表示不设目标；达标日期在号数后显示勾选标记
+  final int dailyWordGoal;
+
   const WritingCalendar({
     required this.month,
     required this.calendarStats,
@@ -38,6 +41,7 @@ class WritingCalendar extends StatelessWidget {
     required this.onPreviousMonth,
     required this.onNextMonth,
     this.onBackToToday,
+    this.dailyWordGoal = 0,
     super.key,
   });
 
@@ -64,6 +68,17 @@ class WritingCalendar extends StatelessWidget {
         monthWords += stat.wordsAdded;
         activeDays += 1;
         if (stat.wordsAdded > monthMaxWords) monthMaxWords = stat.wordsAdded;
+      }
+    }
+
+    // 达标天数：仅在设定目标后统计，与汇总行其它指标保持同一口径（只算有码字的天）
+    final bool hasGoal = dailyWordGoal > 0;
+    int goalReachedDays = 0;
+    if (hasGoal) {
+      for (final stat in calendarStats) {
+        if (stat.wordsAdded > 0 && stat.wordsAdded >= dailyWordGoal) {
+          goalReachedDays += 1;
+        }
       }
     }
 
@@ -155,7 +170,8 @@ class WritingCalendar extends StatelessWidget {
                 Expanded(
                   child: Text(
                     '本月 ${WordCountUtils.formatWordCountShort(monthWords, wanThreshold: 100000)} 字'
-                    ' · $activeDays 天有记录',
+                    ' · $activeDays 天有记录'
+                    '${hasGoal ? ' · 达标 $goalReachedDays 天' : ''}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant),
@@ -250,6 +266,12 @@ class WritingCalendar extends StatelessWidget {
     final isToday = today == date;
     final isFuture = date.isAfter(today);
     final hasData = wordCount > 0;
+    // 达标：设定目标后，当日字数不低于目标即视为达标
+    final bool goalReached = dailyWordGoal > 0 && wordCount >= dailyWordGoal;
+
+    // 达标日的号数颜色单独提亮，与热力深浅形成区分
+    final Color goalColor =
+        isSelected ? colorScheme.onPrimary : colorScheme.primary;
 
     // 号数颜色
     Color dayColor;
@@ -297,13 +319,29 @@ class WritingCalendar extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(
-              '${date.day}',
-              style: context.bodyMedium?.copyWith(
-                fontSize: 13,
-                fontWeight: isSelected || isToday ? FontWeight.bold : FontWeight.normal,
-                color: dayColor,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '${date.day}',
+                  style: context.bodyMedium?.copyWith(
+                    fontSize: 13,
+                    fontWeight: isSelected || isToday ? FontWeight.bold : FontWeight.normal,
+                    color: dayColor,
+                  ),
+                ),
+                // 达标标记跟在号数后面，宽度不足时不影响号数显示
+                if (goalReached)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 1),
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: 10,
+                      color: goalColor,
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 2),
             // 今天和过去都显示字数（哪怕为0）；未来留出等高占位，保证各行号数纵向对齐

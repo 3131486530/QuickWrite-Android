@@ -30,6 +30,12 @@ class StatsChartCard extends StatelessWidget {
   /// 区间汇总文案（合计/日均/峰值），为空时不展示
   final String? summaryText;
 
+  /// 参考线数值（如每日字数目标），为空时不绘制
+  final int? referenceValue;
+
+  /// 参考线文案，为空时不显示文字
+  final String? referenceLabel;
+
   const StatsChartCard({
     required this.title,
     required this.icon,
@@ -39,6 +45,8 @@ class StatsChartCard extends StatelessWidget {
     required this.valueFormatter,
     this.tooltipValueFormatter,
     this.summaryText,
+    this.referenceValue,
+    this.referenceLabel,
     super.key,
   });
 
@@ -77,6 +85,8 @@ class StatsChartCard extends StatelessWidget {
                 valueLabel: valueLabel,
                 valueFormatter: valueFormatter,
                 tooltipValueFormatter: tooltipValueFormatter,
+                referenceValue: referenceValue,
+                referenceLabel: referenceLabel,
               )
             else
               _buildEmptyState(context),

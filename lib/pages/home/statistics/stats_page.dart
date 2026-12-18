@@ -144,6 +144,7 @@ class _StatsPageState extends ConsumerState<StatsPage>
           stat: stats.selectedDateStat,
           consecutiveDays: stats.consecutiveDays,
           includePasteWords: stats.includePasteWords,
+          dailyWordGoal: stats.dailyWordGoal,
         ),
         // 今日章节字数（仅开关开启时展示）
         if (stats.chapterWordCountEnabled) ...[
@@ -161,6 +162,7 @@ class _StatsPageState extends ConsumerState<StatsPage>
           onPreviousMonth: () => ref.read(writingStatsProvider.notifier).changeCalendarMonth(-1),
           onNextMonth: () => ref.read(writingStatsProvider.notifier).changeCalendarMonth(1),
           onBackToToday: () => ref.read(writingStatsProvider.notifier).backToToday(),
+          dailyWordGoal: stats.dailyWordGoal,
         ),
         const SizedBox(height: 20),
 
@@ -260,11 +262,14 @@ class _StatsPageState extends ConsumerState<StatsPage>
       title: '创作字数统计',
       icon: Icons.show_chart_rounded,
       points: _toWordCountPoints(stats.wordCountChartStats),
-      summaryText: _buildWordSummary(stats.wordCountChartStats),
+      summaryText: _buildWordSummary(stats.wordCountChartStats, stats.dailyWordGoal),
       lineColor: colorScheme.primary,
       valueLabel: '字数',
       valueFormatter: _formatWordCountAxis,
       tooltipValueFormatter: (v) => WordCountUtils.formatWordCountShort(v, wanThreshold: 100000),
+      // 设定每日目标后，在字数图上画出达标线，直观看出哪几天没写到
+      referenceValue: stats.hasDailyWordGoal ? stats.dailyWordGoal : null,
+      referenceLabel: '目标',
     );
   }
 
@@ -310,26 +315,29 @@ class _StatsPageState extends ConsumerState<StatsPage>
     }).toList();
   }
 
-  /// 区间字数汇总：合计、日均、峰值、有效天数
+  /// 区间字数汇总：合计、日均、峰值、有效天数，设定目标后追加达标天数
   ///
   /// 折线只能看出形状，把结论直接写出来，避免每次都要靠肉眼估算
-  String _buildWordSummary(List<DailyStat> stats) {
+  String _buildWordSummary(List<DailyStat> stats, int dailyWordGoal) {
     if (stats.isEmpty) return '';
     var total = 0;
     var peak = 0;
     var activeDays = 0;
+    var goalReachedDays = 0;
     for (final stat in stats) {
       total += stat.wordsAdded;
       if (stat.wordsAdded > 0) activeDays++;
       if (stat.wordsAdded > peak) peak = stat.wordsAdded;
+      if (dailyWordGoal > 0 && stat.wordsAdded >= dailyWordGoal) goalReachedDays++;
     }
     // 图表自身有空态提示，这里再写一遍会重复
     if (total == 0) return '';
     final average = total ~/ stats.length;
+    final goalText = dailyWordGoal > 0 ? ' · 达标 $goalReachedDays 天' : '';
     return '合计 ${WordCountUtils.formatWordCountShort(total, wanThreshold: 100000)} 字'
         ' · 日均 ${WordCountUtils.formatWordCountShort(average, wanThreshold: 100000)} 字'
         ' · 最高 ${WordCountUtils.formatWordCountShort(peak, wanThreshold: 100000)} 字'
-        ' · 有效 $activeDays 天';
+        ' · 有效 $activeDays 天$goalText';
   }
 
   /// 区间时长汇总：合计、日均、最长单日

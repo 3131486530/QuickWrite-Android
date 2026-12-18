@@ -464,6 +464,11 @@ class AppSettings {
   /// 超过该时间无编辑活动即视为空闲，停止累计码字时长
   final int statsIdleThresholdSeconds;
 
+  /// 每日码字目标（字）
+  ///
+  /// 0 表示不设目标；设置后今日数据卡片、码字日历与总览按目标显示达成情况
+  final int statsDailyWordGoal;
+
   // ================= 默认配置常量 =================
 
   /// 章节标题对齐方式：居中
@@ -635,6 +640,7 @@ class AppSettings {
     this.statsIncludeSettingWords = false, // 码字统计是否包含设定字数
     this.statsChapterWordCountEnabled = false, // 码字统计是否按章节记录今日字数
     this.statsIdleThresholdSeconds = 15, // 空闲判定阈值（单位：秒）
+    this.statsDailyWordGoal = 0, // 每日码字目标（0 表示不设目标）
   });
 
   // ================= JSON 序列化 =================
@@ -1022,6 +1028,9 @@ class AppSettings {
       statsIdleThresholdSeconds:
           writingStatsJson['idleThresholdSeconds'] as int? ??
           defaults.statsIdleThresholdSeconds,
+      statsDailyWordGoal:
+          writingStatsJson['dailyWordGoal'] as int? ??
+          defaults.statsDailyWordGoal,
     );
   }
 
@@ -1222,6 +1231,7 @@ class AppSettings {
           'includeSettingWords': statsIncludeSettingWords,
           'chapterWordCountEnabled': statsChapterWordCountEnabled,
           'idleThresholdSeconds': statsIdleThresholdSeconds,
+          'dailyWordGoal': statsDailyWordGoal,
         },
       },
     };
@@ -1372,6 +1382,7 @@ class AppSettings {
     bool? statsIncludeSettingWords,
     bool? statsChapterWordCountEnabled,
     int? statsIdleThresholdSeconds,
+    int? statsDailyWordGoal,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -1618,6 +1629,7 @@ class AppSettings {
           statsChapterWordCountEnabled ?? this.statsChapterWordCountEnabled,
       statsIdleThresholdSeconds:
           statsIdleThresholdSeconds ?? this.statsIdleThresholdSeconds,
+      statsDailyWordGoal: statsDailyWordGoal ?? this.statsDailyWordGoal,
     );
   }
 
@@ -1796,7 +1808,8 @@ class AppSettings {
         other.statsIncludePasteWords == statsIncludePasteWords &&
         other.statsIncludeSettingWords == statsIncludeSettingWords &&
         other.statsChapterWordCountEnabled == statsChapterWordCountEnabled &&
-        other.statsIdleThresholdSeconds == statsIdleThresholdSeconds;
+        other.statsIdleThresholdSeconds == statsIdleThresholdSeconds &&
+        other.statsDailyWordGoal == statsDailyWordGoal;
   }
 
   @override
@@ -1957,6 +1970,7 @@ class AppSettings {
         statsIncludeSettingWords,
         statsChapterWordCountEnabled,
         statsIdleThresholdSeconds,
+        statsDailyWordGoal,
       ),
     );
   }

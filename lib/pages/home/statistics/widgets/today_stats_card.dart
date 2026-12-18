@@ -17,10 +17,14 @@ class TodayStatsCard extends StatelessWidget {
   /// 统计是否包含粘贴字数（与统计设置保持一致，用于解释字数构成）
   final bool includePasteWords;
 
+  /// 每日字数目标（字），0 表示不设目标
+  final int dailyWordGoal;
+
   const TodayStatsCard({
     required this.stat,
     required this.consecutiveDays,
     this.includePasteWords = true,
+    this.dailyWordGoal = 0,
     super.key,
   });
 
@@ -53,6 +57,7 @@ class TodayStatsCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                if (dailyWordGoal > 0) _buildGoalBadge(context),
               ],
             ),
             const SizedBox(height: 12),
@@ -68,6 +73,7 @@ class TodayStatsCard extends StatelessWidget {
                 note: _buildWordCountNote(isTodaySelected),
               ),
             ),
+            ..._buildGoalProgress(context, isTodaySelected),
             const Divider(height: 24),
             // 次要指标：每项独占一行
             ..._buildMobileMetrics(context, speed: speed, isTodaySelected: isTodaySelected),
@@ -75,6 +81,101 @@ class TodayStatsCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// 目标达成徽标：标题右侧的状态提示，一眼区分是否达标
+  Widget _buildGoalBadge(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final bool reached = stat.wordsAdded >= dailyWordGoal;
+    final Color color =
+        reached ? colorScheme.primary : colorScheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 达标才显示勾选图标，未达标只留文字，避免占用横向空间
+          if (reached) ...[
+            Icon(Icons.check_circle_rounded, size: 13, color: color),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            reached
+                ? '已达标'
+                : '目标 ${WordCountUtils.formatWordCountShort(dailyWordGoal, wanThreshold: 100000)} 字',
+            style: context.labelSmall?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 目标进度条与达成说明
+  ///
+  /// 未设目标时不占位；字数可能为负（删减多于新增），负数按 0% 处理
+  List<Widget> _buildGoalProgress(BuildContext context, bool isTodaySelected) {
+    final int goal = dailyWordGoal;
+    if (goal <= 0) return const <Widget>[];
+    final colorScheme = Theme.of(context).colorScheme;
+    final int words = stat.wordsAdded;
+    final double ratio = words <= 0 ? 0 : (words / goal).clamp(0.0, 1.0);
+    final bool reached = words >= goal;
+    final Color barColor = reached
+        ? colorScheme.primary
+        : colorScheme.primary.withValues(alpha: 0.55);
+
+    final String text;
+    if (reached) {
+      final int extra = words - goal;
+      text = extra > 0
+          ? '已达成目标 · 超出 ${WordCountUtils.formatWordCountShort(extra, wanThreshold: 100000)} 字'
+          : '刚好达成目标';
+    } else if (words <= 0) {
+      text = isTodaySelected
+          ? '今日尚未码字 · 目标 ${WordCountUtils.formatWordCountShort(goal, wanThreshold: 100000)} 字'
+          : '当日未码字';
+    } else {
+      text = '已完成 ${(ratio * 100).round()}% · 还差 ${WordCountUtils.formatWordCountShort(goal - words, wanThreshold: 100000)} 字';
+    }
+
+    return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: ratio,
+                minHeight: 6,
+                backgroundColor: colorScheme.primary.withValues(alpha: 0.10),
+                valueColor: AlwaysStoppedAnimation<Color>(barColor),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              text,
+              style: context.labelSmall?.copyWith(
+                color: reached
+                    ? colorScheme.primary
+                    : colorScheme.onSurfaceVariant,
+                fontWeight: reached ? FontWeight.w600 : FontWeight.normal,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    ];
   }
 
   /// 字数构成说明：区分键盘输入与粘贴，并解释为空或已排除粘贴的情况

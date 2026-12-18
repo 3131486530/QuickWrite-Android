@@ -1728,6 +1728,15 @@ class SettingsService {
     return updateSettings(newSettings);
   }
 
+  /// 每日码字目标（字），0 表示不设目标
+  int get statsDailyWordGoal => _settings.statsDailyWordGoal;
+
+  /// 更新每日码字目标（字），传入 0 表示取消目标
+  Future<bool> updateStatsDailyWordGoal(int value) async {
+    final newSettings = _settings.copyWith(statsDailyWordGoal: value);
+    return updateSettings(newSettings);
+  }
+
   // ================= 重置布局和排版设置 =================
 
   /// 重置章节标题格式设置为默认值

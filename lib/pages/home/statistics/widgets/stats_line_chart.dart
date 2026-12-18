@@ -37,6 +37,14 @@ class StatsLineChart extends StatefulWidget {
   /// tooltip 数值格式化函数，为 null 时与 [valueFormatter] 一致
   final String Function(int value)? tooltipValueFormatter;
 
+  /// 参考线数值（如每日字数目标），为空时不绘制
+  ///
+  /// 参考线会参与 Y 轴上限计算，避免目标高于当日最高值时被画到图外
+  final int? referenceValue;
+
+  /// 参考线文案（如"目标"），为空时不显示文字
+  final String? referenceLabel;
+
   const StatsLineChart({
     required this.points,
     required this.lineColor,
@@ -44,6 +52,8 @@ class StatsLineChart extends StatefulWidget {
     required this.valueLabel,
     required this.valueFormatter,
     this.tooltipValueFormatter,
+    this.referenceValue,
+    this.referenceLabel,
     super.key,
   });
 
@@ -217,6 +227,8 @@ class _StatsLineChartState extends State<StatsLineChart> {
                   ),
               gridColor: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.4),
               hoveredIndex: _hoveredIndex,
+              referenceValue: widget.referenceValue,
+              referenceLabel: widget.referenceLabel,
             ),
           ),
         );
@@ -321,6 +333,8 @@ class _LineChartPainter extends CustomPainter {
   final TextStyle labelStyle;
   final Color gridColor;
   final int hoveredIndex;
+  final int? referenceValue;
+  final String? referenceLabel;
 
   _LineChartPainter({
     required this.points,
@@ -329,7 +343,16 @@ class _LineChartPainter extends CustomPainter {
     required this.labelStyle,
     required this.gridColor,
     required this.hoveredIndex,
+    this.referenceValue,
+    this.referenceLabel,
   });
+
+  /// 参考线数值，未设置或非正数时不绘制
+  int? get _referenceValue {
+    final int? value = referenceValue;
+    if (value == null || value <= 0) return null;
+    return value;
+  }
 
   // 绘图区域内边距：与命中检测共用顶层常量，避免两侧数值漂移
   static const double _topPadding = 16;
@@ -348,8 +371,12 @@ class _LineChartPainter extends CustomPainter {
     final maxValue = points.isEmpty
         ? 0
         : points.fold(0, (max, p) => p.value > max ? p.value : max);
+    // 参考线数值参与上限计算，保证目标高于实际峰值时仍完整可见
+    final int? refTarget = _referenceValue;
+    final int scaledMax =
+        (refTarget != null && refTarget > maxValue) ? refTarget : maxValue;
     // Y 轴上限取整到 4 等分时为整数，最小为 1 避免除零
-    final int yMax = _niceMax(maxValue);
+    final int yMax = _niceMax(scaledMax);
     final yStep = yMax / 4;
 
     // 绘制水平网格线与 Y 轴标签
@@ -365,6 +392,39 @@ class _LineChartPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, Offset(plotLeft - tp.width - 6, y - tp.height / 2));
+    }
+
+    // 绘制目标参考线：虚线横向贯穿绘图区，右侧标注目标值
+    if (refTarget != null && yMax > 0 && plotHeight > 0) {
+      final double refY = plotBottom - plotHeight * (refTarget / yMax);
+      final refPaint = Paint()
+        ..color = lineColor.withValues(alpha: 0.55)
+        ..strokeWidth = 1.2;
+      const double dashWidth = 4;
+      const double dashGap = 4;
+      double dashX = plotLeft;
+      while (dashX < plotRight) {
+        final double dashEnd =
+            (dashX + dashWidth) > plotRight ? plotRight : dashX + dashWidth;
+        canvas.drawLine(Offset(dashX, refY), Offset(dashEnd, refY), refPaint);
+        dashX += dashWidth + dashGap;
+      }
+
+      final String? label = referenceLabel;
+      if (label != null && label.isNotEmpty) {
+        final tp = TextPainter(
+          text: TextSpan(
+            text: '$label ${valueFormatter(refTarget)}',
+            style: labelStyle.copyWith(color: lineColor),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        // 文案贴近参考线上方，靠近顶部时下移，避免超出绘图区
+        final double labelY = (refY - tp.height - 2)
+            .clamp(plotTop - 8, plotBottom - tp.height)
+            .toDouble();
+        tp.paint(canvas, Offset(plotRight - tp.width, labelY));
+      }
     }
 
     if (points.isEmpty || plotWidth <= 0) return;
@@ -561,6 +621,8 @@ class _LineChartPainter extends CustomPainter {
         oldDelegate.lineColor != lineColor ||
         oldDelegate.labelStyle != labelStyle ||
         oldDelegate.gridColor != gridColor ||
-        oldDelegate.hoveredIndex != hoveredIndex;
+        oldDelegate.hoveredIndex != hoveredIndex ||
+        oldDelegate.referenceValue != referenceValue ||
+        oldDelegate.referenceLabel != referenceLabel;
   }
 }

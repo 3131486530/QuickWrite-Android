@@ -27,6 +27,7 @@ class WritingStatsState {
     this.includeSettingWords = true,
     this.chapterWordCountEnabled = false,
     this.idleThresholdSeconds = 30,
+    this.dailyWordGoal = 0,
     DailyStat? rawSelectedDateStat,
     List<DailyStat> rawCalendarStats = const <DailyStat>[],
     List<DailyStat> rawChartStats = const <DailyStat>[],
@@ -72,6 +73,12 @@ class WritingStatsState {
   /// 空闲判定阈值（秒）
   final int idleThresholdSeconds;
 
+  /// 每日码字目标（字），0 表示不设目标
+  final int dailyWordGoal;
+
+  /// 是否已设定每日码字目标
+  bool get hasDailyWordGoal => dailyWordGoal > 0;
+
   // ================= 加载的数据（原始） =================
 
   /// 选中日期的统计数据（原始，含粘贴字数）
@@ -107,6 +114,18 @@ class WritingStatsState {
 
   /// 时长图表数据（时长不受粘贴字数开关影响，直接返回原始数据）
   List<DailyStat> get durationChartStats => rawChartStats;
+
+  /// 选中日期是否已达成每日目标
+  bool get selectedDateGoalReached =>
+      hasDailyWordGoal && selectedDateStat.wordsAdded >= dailyWordGoal;
+
+  /// 日历当月达成每日目标的天数（未设目标时为 0）
+  int get calendarGoalReachedDays {
+    if (!hasDailyWordGoal) return 0;
+    return calendarStats
+        .where((stat) => stat.wordsAdded >= dailyWordGoal)
+        .length;
+  }
 
   /// 数据总览（根据 [includePasteWords] 决定是否包含粘贴字数）
   OverviewStats get overviewStats => _filterOverview(rawOverviewStats);
@@ -151,6 +170,7 @@ class WritingStatsState {
     bool? includeSettingWords,
     bool? chapterWordCountEnabled,
     int? idleThresholdSeconds,
+    int? dailyWordGoal,
     DailyStat? rawSelectedDateStat,
     List<DailyStat>? rawCalendarStats,
     List<DailyStat>? rawChartStats,
@@ -169,6 +189,7 @@ class WritingStatsState {
           chapterWordCountEnabled ?? this.chapterWordCountEnabled,
       idleThresholdSeconds:
           idleThresholdSeconds ?? this.idleThresholdSeconds,
+      dailyWordGoal: dailyWordGoal ?? this.dailyWordGoal,
       rawSelectedDateStat: rawSelectedDateStat ?? this.rawSelectedDateStat,
       rawCalendarStats: rawCalendarStats ?? this.rawCalendarStats,
       rawChartStats: rawChartStats ?? this.rawChartStats,
@@ -190,6 +211,7 @@ class WritingStatsState {
           other.includeSettingWords == includeSettingWords &&
           other.chapterWordCountEnabled == chapterWordCountEnabled &&
           other.idleThresholdSeconds == idleThresholdSeconds &&
+          other.dailyWordGoal == dailyWordGoal &&
           other.rawSelectedDateStat == rawSelectedDateStat &&
           listEquals(other.rawCalendarStats, rawCalendarStats) &&
           listEquals(other.rawChartStats, rawChartStats) &&
@@ -207,6 +229,7 @@ class WritingStatsState {
         includeSettingWords,
         chapterWordCountEnabled,
         idleThresholdSeconds,
+        dailyWordGoal,
         rawSelectedDateStat,
         Object.hashAll(rawCalendarStats),
         Object.hashAll(rawChartStats),
@@ -244,6 +267,7 @@ class WritingStatsController extends Notifier<WritingStatsState> {
       includeSettingWords: settings.statsIncludeSettingWords,
       chapterWordCountEnabled: settings.statsChapterWordCountEnabled,
       idleThresholdSeconds: settings.statsIdleThresholdSeconds,
+      dailyWordGoal: settings.statsDailyWordGoal,
     );
   }
 
@@ -339,6 +363,16 @@ class WritingStatsController extends Notifier<WritingStatsState> {
     if (seconds <= 0 || state.idleThresholdSeconds == seconds) return;
     state = state.copyWith(idleThresholdSeconds: seconds);
     SettingsService.instance.updateStatsIdleThresholdSeconds(seconds);
+  }
+
+  /// 设置每日码字目标（字）
+  ///
+  /// 传 0 表示取消目标；负数按 0 处理，避免出现无意义的负目标
+  void setDailyWordGoal(int goal) {
+    final int next = goal < 0 ? 0 : goal;
+    if (state.dailyWordGoal == next) return;
+    state = state.copyWith(dailyWordGoal: next);
+    SettingsService.instance.updateStatsDailyWordGoal(next);
   }
 
   /// 刷新全部数据

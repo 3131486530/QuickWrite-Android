@@ -8,7 +8,7 @@ import 'package:yunmeng/shared/widgets/qw_text_field.dart';
 
 /// 显示码字统计设置弹窗
 ///
-/// 集中管理码字统计的设置：是否包含粘贴字数、是否包含设定字数、
+/// 集中管理码字统计的设置：每日字数目标、是否包含粘贴字数、是否包含设定字数、
 /// 是否记录今日章节字数，以及空闲判定时间。
 Future<void> showWritingStatsSettingsDialog({
   required BuildContext context,
@@ -17,7 +17,7 @@ Future<void> showWritingStatsSettingsDialog({
     context: context,
     title: '统计设置',
     width: 380,
-    height: 340,
+    height: 400,
     adaptiveHeight: true,
     content: const _WritingStatsSettingsContent(),
   );
@@ -25,7 +25,7 @@ Future<void> showWritingStatsSettingsDialog({
 
 /// 统计设置弹窗内容
 ///
-/// 四项设置直接读写全局码字统计状态，弹窗本身不持有状态实例
+/// 各项设置直接读写全局码字统计状态，弹窗本身不持有状态实例
 class _WritingStatsSettingsContent extends ConsumerStatefulWidget {
   const _WritingStatsSettingsContent();
 
@@ -42,11 +42,20 @@ class _WritingStatsSettingsContentState
   /// 空闲判定时间的最大值（秒）
   static const int _maxIdleSeconds = 3600;
 
+  /// 每日字数目标的上限（字）
+  static const int _maxDailyGoal = 1000000;
+
   /// 空闲判定时间输入框控制器
   late final TextEditingController _idleController;
 
   /// 空闲判定时间输入框焦点节点（失焦时校正数值）
   late final FocusNode _idleFocusNode;
+
+  /// 每日字数目标输入框控制器
+  late final TextEditingController _goalController;
+
+  /// 每日字数目标输入框焦点节点（失焦时校正数值）
+  late final FocusNode _goalFocusNode;
 
   @override
   void initState() {
@@ -55,6 +64,10 @@ class _WritingStatsSettingsContentState
       text: ref.read(writingStatsProvider).idleThresholdSeconds.toString(),
     );
     _idleFocusNode = FocusNode()..addListener(_handleIdleFocusChanged);
+    _goalController = TextEditingController(
+      text: ref.read(writingStatsProvider).dailyWordGoal.toString(),
+    );
+    _goalFocusNode = FocusNode()..addListener(_handleGoalFocusChanged);
   }
 
   @override
@@ -63,6 +76,9 @@ class _WritingStatsSettingsContentState
     _idleFocusNode.removeListener(_handleIdleFocusChanged);
     _idleFocusNode.dispose();
     _idleController.dispose();
+    _goalFocusNode.removeListener(_handleGoalFocusChanged);
+    _goalFocusNode.dispose();
+    _goalController.dispose();
     super.dispose();
   }
 
@@ -93,6 +109,33 @@ class _WritingStatsSettingsContentState
     ref.read(writingStatsProvider.notifier).setIdleThresholdSeconds(clamped);
   }
 
+  /// 每日字数目标输入变化
+  ///
+  /// 允许输入 0（表示取消目标），超过上限时等待失焦统一校正
+  void _handleGoalChanged(String text) {
+    final int? goal = int.tryParse(text);
+    if (goal == null) return;
+    if (goal > _maxDailyGoal) return;
+    ref.read(writingStatsProvider.notifier).setDailyWordGoal(goal);
+  }
+
+  /// 每日字数目标输入框失焦时校正数值
+  void _handleGoalFocusChanged() {
+    if (_goalFocusNode.hasFocus) return;
+
+    final int? goal = int.tryParse(_goalController.text);
+    // 输入为空或非法时恢复为已保存的值
+    if (goal == null) {
+      _goalController.text =
+          ref.read(writingStatsProvider).dailyWordGoal.toString();
+      return;
+    }
+    // 超出范围时收敛到允许区间并写回输入框
+    final int clamped = goal.clamp(0, _maxDailyGoal).toInt();
+    _goalController.text = clamped.toString();
+    ref.read(writingStatsProvider.notifier).setDailyWordGoal(clamped);
+  }
+
   @override
   Widget build(BuildContext context) {
     final stats = ref.watch(writingStatsProvider);
@@ -104,6 +147,15 @@ class _WritingStatsSettingsContentState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _SettingTile(
+            icon: Icons.insights_rounded,
+            title: '每日字数目标',
+            subtitle: stats.hasDailyWordGoal
+                ? '今日数据与日历按该目标显示达成情况，填 0 取消目标'
+                : '设定每日目标后可查看达成进度，填 0 表示不设目标',
+            trailing: _buildGoalInput(context),
+          ),
+          const _SettingDivider(),
           _SettingTile(
             icon: Icons.content_paste_rounded,
             title: '包含粘贴字数',
@@ -145,8 +197,40 @@ class _WritingStatsSettingsContentState
     );
   }
 
+  /// 构建每日字数目标输入框
+  Widget _buildGoalInput(BuildContext context) {
+    return _buildNumberInput(
+      context,
+      controller: _goalController,
+      focusNode: _goalFocusNode,
+      suffix: '字',
+      hintText: '目标',
+      onChanged: _handleGoalChanged,
+    );
+  }
+
   /// 构建空闲判定时间输入框
   Widget _buildIdleInput(BuildContext context) {
+    return _buildNumberInput(
+      context,
+      controller: _idleController,
+      focusNode: _idleFocusNode,
+      suffix: '秒',
+      onChanged: _handleIdleChanged,
+    );
+  }
+
+  /// 构建窄幅数字输入框
+  ///
+  /// 两处输入项的边框、内边距与字号保持一致，仅后缀与回调不同
+  Widget _buildNumberInput(
+    BuildContext context, {
+    required TextEditingController controller,
+    required FocusNode focusNode,
+    required String suffix,
+    required ValueChanged<String> onChanged,
+    String? hintText,
+  }) {
     final colorScheme = Theme.of(context).colorScheme;
     final inputTheme = Theme.of(context).inputDecorationTheme;
 
@@ -161,21 +245,22 @@ class _WritingStatsSettingsContentState
     return SizedBox(
       width: 92,
       child: QwTextField(
-        controller: _idleController,
-        focusNode: _idleFocusNode,
+        controller: controller,
+        focusNode: focusNode,
         keyboardType: TextInputType.number,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
         textAlign: TextAlign.center,
-        onChanged: _handleIdleChanged,
-        onSubmitted: (_) => _idleFocusNode.unfocus(),
+        onChanged: onChanged,
+        onSubmitted: (_) => focusNode.unfocus(),
         style: context.bodyMedium,
         decoration: InputDecoration(
           isDense: true,
+          hintText: hintText,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 10,
             vertical: 8,
           ),
-          suffixText: '秒',
+          suffixText: suffix,
           suffixStyle: context.bodySmall?.copyWith(
             color: colorScheme.onSurfaceVariant,
           ),
