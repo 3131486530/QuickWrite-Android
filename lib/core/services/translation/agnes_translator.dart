@@ -243,8 +243,10 @@ class AgnesTranslator {
         result[index] = '';
       }
     }
-    if (failure != null && indexes.every((int i) => result[i].isEmpty)) {
-      throw failure;
+    if (indexes.isNotEmpty && indexes.every((int i) => result[i].isEmpty)) {
+      // 一条都没译出来：把原因抛上去，界面才能显示为什么一直没动静；
+      // 逐条兜底时异常已被吞掉，这里补一个通用原因，别让失败变成静默。
+      throw failure ?? TranslationException('Agnes 这一批一条都没有译出来');
     }
     return result;
   }
@@ -315,7 +317,14 @@ class AgnesTranslator {
       }
       // 只补没回来的那几条，已拿到的译文保留
       for (final int index in missing) {
-        partial[index] = await _requestSingle(group[index].text);
+        try {
+          partial[index] = await _requestSingle(group[index].text);
+        } on TranslationQuotaException {
+          rethrow;
+        } on TranslationException {
+          // 这一条就是译不出来：留空让上层重试，别把同组已经拿到的译文一起作废，
+          // 否则下一轮这一组又得整组重翻一次
+        }
       }
       return partial;
     }
@@ -325,7 +334,14 @@ class AgnesTranslator {
   Future<List<String>> _translateEach(List<_Batch> group) async {
     final List<String> outputs = <String>[];
     for (final _Batch batch in group) {
-      outputs.add(await _requestSingle(batch.text));
+      try {
+        outputs.add(await _requestSingle(batch.text));
+      } on TranslationQuotaException {
+        rethrow;
+      } on TranslationException {
+        // 单条失败就留空给上层重试，不能让一个坏段把整组已译好的结果一起带走
+        outputs.add('');
+      }
     }
     return outputs;
   }
