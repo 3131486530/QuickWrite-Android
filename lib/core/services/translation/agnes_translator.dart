@@ -562,7 +562,7 @@ class AgnesTranslator {
       if (index < 1 || index > count) continue;
       final String text = (match.group(2) ?? '').trim();
       if (text.isEmpty) continue;
-      lines[index - 1] = _stripMarker(text);
+      lines[index - 1] = stripMarker(text);
     }
     return lines;
   }
@@ -575,7 +575,8 @@ class AgnesTranslator {
     r'^[\s\u3000]*(?:\d{1,4}\s*[.、．)）\]】:：]|[-*•·—–]\s+)[\s\u3000]*',
   );
 
-  static String _stripMarker(String line) =>
+  /// 供服务层清洗历史缓存复用：旧版本把前缀连同译文一起存过盘
+  static String stripMarker(String line) =>
       line.replaceFirst(_lineMarkerPattern, '').trim();
 
   List<String> _parseLines(String content, int count, {List<String>? sources}) {
@@ -588,7 +589,7 @@ class AgnesTranslator {
         if (decoded is List) {
           final List<String> lines = <String>[];
           for (final Object? item in decoded) {
-            lines.add(item is String ? _stripMarker(item) : '');
+            lines.add(item is String ? stripMarker(item) : '');
           }
           // 行数必须严格相等：多出来的行说明模型把某一段拆开或重复译了，
           // 此时按下标截断会让后面每一段都错位（张冠李戴比漏翻更难看），
@@ -607,7 +608,7 @@ class AgnesTranslator {
     }
     final List<String> fallback = text
         .split('\n')
-        .map(_stripMarker)
+        .map(stripMarker)
         .where((String line) => line.isNotEmpty)
         .toList();
     if (fallback.length == count) {
@@ -666,6 +667,14 @@ class AgnesTranslator {
     final Object? first = choices.first;
     if (first is! Map) {
       throw TranslationException('Agnes 返回缺少 choices');
+    }
+    // 被 max_tokens 截断时正文是半截的，但行数可能刚好对上请求数，
+    // 半截译文一旦落库就再也补不回来，这里先判掉交给拆批降级重发。
+    final Object? reason = first['finish_reason'];
+    if (reason == 'length' ||
+        reason == 'max_tokens' ||
+        reason == 'max_output_tokens') {
+      throw TranslationTruncatedException('Agnes 输出被长度上限截断');
     }
     final Object? message = first['message'];
     if (message is! Map) {

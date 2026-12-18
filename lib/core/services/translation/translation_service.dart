@@ -351,10 +351,15 @@ class TranslationService {
     if (!_needsTranslation(source)) return text;
     final String hash = _hashOf(source);
     final String key = '$_fingerprint:$hash';
-    final String? cached = _cache.get(key);
-    // 旧版本可能把“原样退回”的结果当成译文存了下来，这种命中等于没译，
-    // 判出来当未译重新排队，否则那一段会永久停在日文
-    if (cached != null && !_looksUntranslated(source, cached)) return cached;
+    // 读出来的译文先就地清洗（剥行首序号与列表符号、去首尾空白）：
+    // 旧版本把这些前缀连同译文一起存过盘，命中就直接显示，正文每段前面
+    // 会多一个数字或横杠。清洗结果顺手写回，旧缓存不用清也是干净的。
+    final String? rawCached = _cache.get(key);
+    final String? cached = _cleanCached(source, rawCached);
+    if (cached != null) {
+      if (rawCached != cached) _cache.put(key, cached);
+      return cached;
+    }
     // 已经试满次数被放弃的段落不再重复排队，避免刷新一次就重新排队一次
     if (!_abandoned.containsKey(key)) {
       _enqueue(key, source, priority: priority);
@@ -362,8 +367,8 @@ class TranslationService {
     // 精确键没命中，但这段以前（换模型或改提示词之前）译过：先拿旧译文顶着，
     // 上面已经把它排进队列按当前配置重译。否则旧书重看一遍全是日文，
     // 等于把已经花掉的额度再花一次。
-    final String? stale = _cache.staleOf(hash);
-    if (stale != null && !_looksUntranslated(source, stale)) return stale;
+    final String? stale = _cleanCached(source, _cache.staleOf(hash));
+    if (stale != null) return stale;
     return text;
   }
 
@@ -376,11 +381,27 @@ class TranslationService {
     if (source.isEmpty) return null;
     if (!_needsTranslation(source)) return null;
     final String hash = _hashOf(source);
-    final String? cached = _cache.get('$_fingerprint:$hash');
-    if (cached != null && !_looksUntranslated(source, cached)) return cached;
-    final String? stale = _cache.staleOf(hash);
-    if (stale != null && !_looksUntranslated(source, stale)) return stale;
-    return null;
+    final String key = '$_fingerprint:$hash';
+    final String? rawCached = _cache.get(key);
+    final String? cached = _cleanCached(source, rawCached);
+    if (cached != null) {
+      if (rawCached != cached) _cache.put(key, cached);
+      return cached;
+    }
+    return _cleanCached(source, _cache.staleOf(hash));
+  }
+
+  /// 缓存读取时的就地清洗
+  ///
+  /// 只剥行首的序号与列表符号、去掉首尾空白，不动正文里的数字与破折号：
+  /// 旧版本把模型自加的「1. 」「- 」前缀连同译文一起写进了缓存，界面每段
+  /// 前面就多一个数字或横杠，以前只能清空缓存重译一遍。
+  String? _cleanCached(String source, String? value) {
+    if (value == null) return null;
+    final String cleaned = AgnesTranslator.stripMarker(value);
+    if (cleaned.isEmpty || cleaned == source) return null;
+    if (_looksUntranslated(source, cleaned)) return null;
+    return cleaned;
   }
 
   Future<void> flush() => _cache.flush();
@@ -583,6 +604,20 @@ class TranslationService {
       _pausedUntil = DateTime.now().add(error.retryAfter ?? _failureCooldown);
     } on TranslationTimeoutException catch (error) {
       // 这一批译不完就减半再试，别拿同一大体量重发三次把段落全丢掉
+      _lastError = error.message;
+      final int next = _batchCharBudget ~/ 2;
+      _batchCharBudget =
+          next > _minBatchCharBudget ? next : _minBatchCharBudget;
+      _consecutiveFailures++;
+      _countAttempts(keys);
+      _dropExhausted(keys);
+      _rotateFailed(keys);
+      if (_consecutiveFailures >= _maxConsecutiveFailures) {
+        _pausedUntil = DateTime.now().add(_failureCooldown);
+      }
+    } on TranslationTruncatedException catch (error) {
+      // 被长度上限截断说明这批给模型的回旋余地太小：预算减半再发，否则同一
+      // 体量会一轮轮被截断，最后整批段落都被判失败、正文一直停在原文。
       _lastError = error.message;
       final int next = _batchCharBudget ~/ 2;
       _batchCharBudget =

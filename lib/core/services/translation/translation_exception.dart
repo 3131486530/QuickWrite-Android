@@ -36,3 +36,12 @@ class TranslationTimeoutException extends TranslationException {
 class TranslationShapeException extends TranslationException {
   const TranslationShapeException(super.message);
 }
+
+/// 输出被模型的长度上限截断
+///
+/// 截断时返回的行数常常刚好和请求行数对得上，但最后一段只剩半句：
+/// 直接落库等于把半截译文写进缓存，界面看着像译好了、正文却少一截，
+/// 而且以后再也不会重译。继承形状异常是为了复用现成的编号重发与拆批降级。
+class TranslationTruncatedException extends TranslationShapeException {
+  const TranslationTruncatedException(super.message);
+}
