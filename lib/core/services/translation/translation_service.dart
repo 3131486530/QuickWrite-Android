@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
 import 'package:quick_write/core/services/translation/agnes_config_store.dart';
 import 'package:quick_write/core/services/translation/agnes_translator.dart';
@@ -15,7 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///
 /// 免费额度每分钟约 10 次请求，所以这里是"整块批量 + 队列串行"：
 /// 未命中的段落进待译队列，一次请求译一批，译文写缓存后刷新 [revision]。
-class TranslationService {
+class TranslationService with WidgetsBindingObserver {
   TranslationService._();
 
   static final TranslationService instance = TranslationService._();
@@ -78,6 +79,12 @@ class TranslationService {
   static const Duration _retryResetThreshold = Duration(seconds: 20);
   /// 排水静默多久后，状态行改说"没有响应"
   static const Duration _stalledHintAfter = Duration(seconds: 30);
+  /// 回到前台后最多再等多久就重新开跑
+  ///
+  /// 安卓切到后台会冻结 Dart 定时器，冷却、重试、看门狗三个定时器在后台
+  /// 都是"到点不响"；用户切回来时冷却可能还挂着几十秒，看门狗也要四分钟
+  /// 才复位。既然人已经回到界面上，就别再让他干等，把冷却压到几秒内重排。
+  static const Duration _foregroundResumeGrace = Duration(seconds: 3);
   /// 排水时同时挂起的批次数
   ///
   /// 一次请求的往返要十几秒，串行发等于把每分钟的额度白放着；两批并行能把
@@ -94,6 +101,12 @@ class TranslationService {
 
   final Map<String, String> _pending = <String, String>{};
   final Map<String, int> _attempts = <String, int>{};
+  /// 进过后台的次数
+  ///
+  /// 安卓切后台会把在途请求掐断，回来时通常收到一条"超时"，段落因此被记一次
+  /// 失败；来回切几次后台就能把正常段落按"试满三次"放弃掉。批次发起时记下当时
+  /// 的计数，失败时若已经变了，说明这次是被系统掐断的，不该算段落的失败。
+  int _backgroundSeq = 0;
   /// 连续传输失败次数：只用来算退避时长，不参与段落放弃判定
   ///
   /// 段落级计数会随着切网累计，几次抖动就能把一批正常段落判成"译不出来"
@@ -121,6 +134,8 @@ class TranslationService {
 
   bool _enabled = true;
   bool _ready = false;
+  /// 是否已挂上前后台监听（[warmUp] 里挂一次，重复调用不再重复注册）
+  bool _lifecycleBound = false;
   bool _running = false;
   /// 排水轮次号：每起一轮递增，被强制复位的旧轮次凭它判断自己已过期
   int _runSeq = 0;
@@ -253,6 +268,7 @@ class TranslationService {
   Future<void> warmUp() async {
     if (_ready) return;
     _ready = true;
+    _bindLifecycle();
     _configError = null;
     try {
       await _cache.load();
@@ -641,6 +657,7 @@ class TranslationService {
     // 再多留 5 秒给取槽轮询和建连，免得边界上被误判成超时
     final Duration budget =
         limit + Duration(seconds: _translator.nextSlotSeconds + 5);
+    final int batchSeq = _backgroundSeq;
     try {
       final List<String> outputs =
           await _translator.translate(sources).timeout(
@@ -667,7 +684,10 @@ class TranslationService {
       // 两批并行可能同时超时，同一轮只认一次减半，别把预算直接砍到四分之一
       if (_acceptShrink()) _shrinkBatchChars();
       _consecutiveFailures++;
-      _countAttempts(keys);
+      // 期间进过后台说明这轮请求是被系统掐断的，不是段落自己译不出来：
+      // 记失败会让正常段落被"试满三次"丢掉，只在一直停在前台时才算
+      final bool cutByBackground = batchSeq != _backgroundSeq;
+      if (!cutByBackground) _countAttempts(keys);
       _dropExhausted(keys);
       _rotateFailed(keys);
       if (_consecutiveFailures >= _maxConsecutiveFailures) {
@@ -1152,5 +1172,74 @@ class TranslationService {
       }
       unawaited(_drain());
     });
+  }
+
+  /// 挂上前后台监听，只挂一次
+  void _bindLifecycle() {
+    if (_lifecycleBound) return;
+    _lifecycleBound = true;
+    try {
+      WidgetsBinding.instance.addObserver(this);
+    } catch (error) {
+      // 没有界面绑定（纯 Dart 环境、单测）就退回老行为：只靠定时器跑
+      debugPrint('注册前后台监听失败: ' + error.toString());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state != AppLifecycleState.resumed) {
+      // 只记下"进过后台"这一件事：在途请求会被系统掐断，
+      // 回来时那条超时不该算在段落头上（见 _runBatch 的超时分支）
+      _backgroundSeq++;
+      return;
+    }
+    _wakeForForeground();
+  }
+
+  /// 回到前台把排水重新叫起来
+  ///
+  /// 后台期间系统会掐断网络请求，也会冻结 Dart 定时器：冷却到期没人重排、
+  /// 看门狗到点不响，回到前台界面就停在"暂停 N 秒后自动重试"或"正在翻译"
+  /// 上不动。这里把三件事一次收拾干净——作废被掐断的旧轮次、把剩余冷却压到
+  /// 几秒、重新排程，队列里还有段落就立刻接着译。
+  void _wakeForForeground() {
+    if (!_ready || !_enabled) return;
+    if (_pending.isEmpty) return;
+    // 旧轮次若还挂在 await 上，它的结果回来后可能覆盖新一轮的进度；
+    // 只有确实很久没有进展才作废，避免刚切出去又切回来时白丢一次在途请求。
+    if (_running) {
+      final DateTime? last = _lastProgressAt;
+      final bool stalled = last == null ||
+          DateTime.now().difference(last) >= _stalledHintAfter;
+      if (stalled) {
+        _runSeq++;
+        _running = false;
+        _watchdogTimer?.cancel();
+        _watchdogTimer = null;
+        _lastProgressAt = null;
+        revision.value++;
+      } else {
+        // 在途请求还活着，等它自己回来即可，不打断
+        return;
+      }
+    }
+    // 后台已经等过了，剩下的冷却没必要再让用户干等
+    final DateTime? until = _pausedUntil;
+    if (until != null) {
+      final Duration left = until.difference(DateTime.now());
+      if (left > _foregroundResumeGrace) {
+        _pausedUntil = DateTime.now().add(_foregroundResumeGrace);
+        _scheduleResume();
+        return;
+      }
+    }
+    if (paused) {
+      _scheduleResume();
+      return;
+    }
+    _cancelDrain();
+    _scheduleDrain();
   }
 }
