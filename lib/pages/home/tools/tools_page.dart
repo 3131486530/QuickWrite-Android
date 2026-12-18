@@ -85,8 +85,9 @@ class ToolsPage extends ConsumerWidget {
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
               color: colorScheme.onSurfaceVariant,
+              // 工具页从设置进入，返回时回到设置而不是根页面
               onPressed: () =>
-                  ref.read(homeStateProvider.notifier).backToRootPage(),
+                  ref.read(homeStateProvider.notifier).setPage(HomePageEnum.settings),
             ),
             const SizedBox(width: 8),
             Expanded(
