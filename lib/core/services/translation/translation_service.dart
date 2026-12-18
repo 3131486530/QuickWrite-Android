@@ -74,6 +74,10 @@ class TranslationService {
   /// 一次请求的往返要十几秒，串行发等于把每分钟的额度白放着；两批并行能把
   /// 窗口额度吃满，又不至于撞穿服务端限流。队列凑不出第二批时仍按单路发。
   static const int _maxConcurrentBatches = 2;
+  /// 批内判重的最小译文长度：短句本来就容易撞在一起
+  static const int _duplicateMinTranslation = 12;
+  /// 批内判重的原文字数门槛：原文够长才敢认定是复制
+  static const int _duplicateMinSource = 20;
 
   final AgnesTranslator _translator = AgnesTranslator();
   final TranslationCache _cache = TranslationCache();
@@ -593,6 +597,9 @@ class TranslationService {
       }
     } finally {
       _failureCount = _translator.failureCount;
+      // 两批并行时各自的往返时间不一样：谁先回来就先把译文推到界面，
+      // 不必等慢的那一批，长文翻译才看得出进度在往前走
+      revision.value++;
     }
   }
 
@@ -809,23 +816,45 @@ class TranslationService {
 
   void _applyResult(List<String> keys, List<String> outputs) {
     final List<String> failed = <String>[];
+    // 同一批里把两段不同的原文译成一模一样的中文：模型为省事直接复制上一段的
+    // 结果。这种译文长度、假名比例全都正常，前面的规则一条都拦不住，写进缓存后
+    // 两段正文就永久变成同一句话，只能靠用户清缓存才能重译。
+    final Map<String, String> seen = <String, String>{};
+    void markFailed(String key) {
+      // 返回里缺这一段，或者模型把日文原样退了回来：算一次尝试，到顶就丢弃。
+      // 不计数会让同一批在队列里反复重发，界面一直卡在“待译”。
+      final int used = (_attempts[key] ?? 0) + 1;
+      if (used >= _maxAttemptsPerSegment) {
+        _abandoned[key] = _pending.remove(key) ?? '';
+        _attempts.remove(key);
+      } else {
+        _attempts[key] = used;
+      }
+      failed.add(key);
+    }
+
     for (int i = 0; i < keys.length; i++) {
       final String key = keys[i];
       final String value = i < outputs.length ? outputs[i] : '';
       final String source = _pending[key] ?? '';
       if (value.isEmpty || _looksUntranslated(source, value)) {
-        // 返回里缺这一段，或者模型把日文原样退了回来：算一次尝试，到顶就丢弃。
-        // 不计数会让同一批在队列里反复重发，界面一直卡在“待译”。
-        final int used = (_attempts[key] ?? 0) + 1;
-        if (used >= _maxAttemptsPerSegment) {
-          _abandoned[key] = _pending.remove(key) ?? '';
-          _attempts.remove(key);
-        } else {
-          _attempts[key] = used;
-        }
-        failed.add(key);
+        markFailed(key);
         continue;
       }
+      final String trimmed = value.trim();
+      final String? copiedFrom = seen[trimmed];
+      // 两段原文都够长、译文也够长时才判重：短句（「……」、人名列表）本来就会
+      // 撞在一起，长正文整段一模一样只可能是复制
+      if (copiedFrom != null &&
+          trimmed.length >= _duplicateMinTranslation &&
+          source.trim().length >= _duplicateMinSource &&
+          copiedFrom.trim().length >= _duplicateMinSource &&
+          copiedFrom.trim() != source.trim()) {
+        debugPrint('翻译结果与同批另一段完全相同，判为未译并重新排队');
+        markFailed(key);
+        continue;
+      }
+      seen[trimmed] = source;
       _pending.remove(key);
       _attempts.remove(key);
       _cache.put(key, value);
