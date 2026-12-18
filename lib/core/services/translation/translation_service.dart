@@ -717,11 +717,36 @@ class TranslationService {
   /// 与原文相同、大段照抄原文、假名残留过多四种情况判掉，让它重新排队
   /// 而不是存成译文。假名占比阈值放宽到 0.3：人名、专有名词夹几个假名
   /// 属正常，但一段中文里假名占到三成，读起来就是日文没译干净。
+  /// 连续这么多个假名只可能是日文没译干净
+  ///
+  /// 中文译文里偶尔会保留人名、拟声词（ドキドキ这种四个假名），
+  /// 连续十个假名则基本只出现在原文残留里，按 10 起步避免误杀。
+  static final RegExp _kanaRunPattern =
+      RegExp(r'[\u3040-\u309F\u30A0-\u30FF]{10,}');
+
+  /// 模型偷懒或拒译时的常见说法，配合字数骤减一起判
+  static final RegExp _refusalPattern = RegExp(
+    r'抱歉|很遗憾|无法完成|无法提供|无法翻译|不能完成|不能提供|不能翻译|作为一个AI|作为AI|I cannot|I am unable|As an AI',
+    caseSensitive: false,
+  );
+
   static bool _looksUntranslated(String source, String output) {
     final String out = output.trim();
     if (out.isEmpty) return true;
     if (out == source.trim()) return true;
     if (_copiesSource(source, out)) return true;
+    // 中文化后的正文不会出现一长串连续假名，出现就是这段日文还留着
+    if (_kanaRunPattern.hasMatch(out)) return true;
+    // 字数骤减：模型把两百字正文换成一句“抱歉，我无法完成”也会通过假名检查，
+    // 这种结果一旦进缓存就永久显示这句废话，必须在写缓存前拦掉。
+    final String src = source.trim();
+    if (src.length >= 60) {
+      // 日译中通常还有原文六到九成长度，缩到四分之一基本是没译
+      if (out.length * 4 < src.length) return true;
+      if (out.length * 2 < src.length && _refusalPattern.hasMatch(out)) {
+        return true;
+      }
+    }
     final int kana = _kanaPattern.allMatches(out).length;
     if (kana == 0) return false;
     final int cjk = _cjkPattern.allMatches(out).length;
@@ -756,6 +781,7 @@ class TranslationService {
   }
 
   void _applyResult(List<String> keys, List<String> outputs) {
+    final List<String> failed = <String>[];
     for (int i = 0; i < keys.length; i++) {
       final String key = keys[i];
       final String value = i < outputs.length ? outputs[i] : '';
@@ -770,12 +796,16 @@ class TranslationService {
         } else {
           _attempts[key] = used;
         }
+        failed.add(key);
         continue;
       }
       _pending.remove(key);
       _attempts.remove(key);
       _cache.put(key, value);
     }
+    // 被判成没译的段落若留在队首，下一轮还会原样抽到同一批，
+    // 额度全耗在它们身上、后面的段落一直轮不到；挪到队尾让正常段落先出译文。
+    if (failed.isNotEmpty) _rotateFailed(failed);
   }
 
   void _countAttempts(List<String> keys) {
@@ -799,7 +829,7 @@ class TranslationService {
   /// 失败段落留在队首时，下一轮 drain 会原样再发同一批，把宝贵的请求额度
   /// 连续投在同一批上；挪到队尾后其他段落能先翻出来，坏批次等下一轮。
   void _rotateFailed(List<String> keys) {
-    final List<String> survivors = <String>[];
+    final Set<String> survivors = <String>{};
     for (final String key in keys) {
       if (_pending.containsKey(key)) survivors.add(key);
     }
@@ -809,7 +839,8 @@ class TranslationService {
       if (survivors.contains(entry.key)) continue;
       rebuilt[entry.key] = entry.value;
     }
-    for (final String key in survivors) {
+    for (final String key in keys) {
+      if (!survivors.contains(key)) continue;
       final String? source = _pending[key];
       if (source != null) rebuilt[key] = source;
     }
