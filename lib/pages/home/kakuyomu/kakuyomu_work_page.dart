@@ -59,6 +59,14 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   /// 目录是否倒序（最新话在前）
   bool _descending = false;
 
+  /// 目录筛选关键词，空串表示不筛选
+  ///
+  /// 长篇动辄上百话，靠滚动找某一话太费劲，直接在标题里筛更快。
+  String _catalogQuery = '';
+
+  /// 目录筛选输入框，跟着页面一起建、一起销毁
+  late final TextEditingController _catalogController = TextEditingController();
+
   /// 已预取过的章节序号，避免同一章重复拉正文、重复入队
   final Set<int> _prefetched = <int>{};
 
@@ -91,6 +99,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   void dispose() {
     kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
     _translationThrottle.dispose();
+    _catalogController.dispose();
     flushKakuyomuTranslation();
     super.dispose();
   }
@@ -357,17 +366,45 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
         cursor++;
       }
     }
+    final Set<int>? hits = _catalogHits(detail);
     final List<_CatalogEntry> entries = <_CatalogEntry>[];
+    // 筛选时同一章的命中话可能被中间的非命中话隔开，用集合保证每章标题只出现一次
+    final Set<String> emittedChapters = <String>{};
     String? lastTitle;
     for (final int index in _orderedIndices(detail.episodes.length)) {
+      if (hits != null && !hits.contains(index)) {
+        continue;
+      }
       final String? title = chapterOf[index];
-      if (title != null && title != lastTitle) {
+      bool showHeader = false;
+      if (title != null) {
+        showHeader = hits == null ? title != lastTitle : emittedChapters.add(title);
+      }
+      if (showHeader && title != null) {
         entries.add(_CatalogEntry.chapter(title));
         lastTitle = title;
       }
       entries.add(_CatalogEntry.episode(index));
     }
     return entries;
+  }
+
+  /// 目录筛选命中的话下标；没在筛选时返回 null
+  ///
+  /// 只在话标题里找，标题是日文原文，所以用原文匹配，不做翻译后的模糊比对，
+  /// 命中结果与目录里显示的中文标题可能对不上字面，但位置是对的。
+  Set<int>? _catalogHits(KakuyomuWorkDetail detail) {
+    final String query = _catalogQuery.trim().toLowerCase();
+    if (query.isEmpty) {
+      return null;
+    }
+    final Set<int> hits = <int>{};
+    for (int i = 0; i < detail.episodes.length; i++) {
+      if (detail.episodes[i].title.toLowerCase().contains(query)) {
+        hits.add(i);
+      }
+    }
+    return hits;
   }
 
   /// 目录概览文案：分章的作品带上章数，不分章只写话数
@@ -381,7 +418,70 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     return '共${detail.episodes.length}话';
   }
 
-  /// 目录里的章节标题行
+  /// 目录计数文案：筛选时改成命中数，让人知道还剩几条
+  String _catalogFilterText(KakuyomuWorkDetail detail) {
+    final Set<int>? hits = _catalogHits(detail);
+    if (hits == null) {
+      return _catalogCountText(detail);
+    }
+    return '命中${hits.length} / 共${detail.episodes.length}话';
+  }
+
+  /// 目录筛选框：话数够多才出现，短篇没必要占位置
+  Widget _buildCatalogFilter(BuildContext context, KakuyomuWorkDetail detail) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final Set<int>? hits = _catalogHits(detail);
+    final bool noHit = hits != null && hits.isEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          TextField(
+            controller: _catalogController,
+            textInputAction: TextInputAction.search,
+            style: context.bodyMedium,
+            onChanged: (String value) => setState(() => _catalogQuery = value),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: '在 ${detail.episodes.length} 话里找标题',
+              hintStyle:
+                  context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+              prefixIcon:
+                  Icon(Icons.search_rounded, size: 18, color: colorScheme.onSurfaceVariant),
+              prefixIconConstraints: const BoxConstraints(minWidth: 34),
+              suffixIcon: _catalogQuery.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      tooltip: '清空筛选',
+                      onPressed: () {
+                        _catalogController.clear();
+                        setState(() => _catalogQuery = '');
+                      },
+                    ),
+              filled: true,
+              fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          if (noHit)
+            Padding(
+              padding: const EdgeInsets.only(left: 4, top: 6),
+              child: Text(
+                '没有标题命中的话，换个词试试',
+                style: context.bodySmall?.copyWith(color: colorScheme.error),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildChapterHeader(BuildContext context, String title) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Padding(
@@ -539,7 +639,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
               ),
               const SizedBox(width: 8),
               Text(
-                _catalogCountText(detail),
+                _catalogFilterText(detail),
                 style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
               const Spacer(),
@@ -558,6 +658,8 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
                 ),
             ],
           ),
+          // 长篇目录直接给个筛选框，不用一路滚到底找某一话
+          if (detail.episodes.length > 12) _buildCatalogFilter(context, detail),
         ],
       ),
     );
@@ -569,6 +671,11 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     final String publishedAt = _formatDate(episode.publishedAt);
     final KakuyomuProgress? progress = _progress;
     final bool isResume = progress != null && progress.episodeId == episode.id;
+    // 上次读到那话之前都算读过：标题压暗并在前面打勾，一眼能看出读到哪
+    final int? resumeIndex = progress?.index;
+    final bool isRead = resumeIndex != null &&
+        resumeIndex < detail.episodes.length &&
+        index < resumeIndex;
     return InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: () => _openReader(detail, index),
@@ -576,12 +683,20 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
         child: Row(
           children: <Widget>[
+            if (isRead) ...<Widget>[
+              Icon(Icons.check_rounded, size: 15, color: colorScheme.outline),
+              const SizedBox(width: 6),
+            ],
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(kakuTranslate(episode.title, priority: true),
-                      style: context.bodyMedium),
+                  Text(
+                    kakuTranslate(episode.title, priority: true),
+                    style: context.bodyMedium?.copyWith(
+                      color: isRead ? colorScheme.onSurfaceVariant : null,
+                    ),
+                  ),
                   if (publishedAt.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 2),
                     Text(
