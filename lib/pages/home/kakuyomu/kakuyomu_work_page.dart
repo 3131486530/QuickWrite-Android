@@ -67,6 +67,15 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   /// 目录筛选输入框，跟着页面一起建、一起销毁
   late final TextEditingController _catalogController = TextEditingController();
 
+  /// 目录滚动控制器：进页面后用它把「上次读到」滚进视野
+  final ScrollController _catalogScroll = ScrollController();
+
+  /// 是否还要自动滚到上次读到那一话，滚过一次就不再打扰
+  bool _pendingScrollToResume = true;
+
+  /// 上次读到那一话在目录里的锚点，估算偏移之后靠它精确对齐
+  final GlobalKey _resumeTileKey = GlobalKey();
+
   /// 已预取过的章节序号，避免同一章重复拉正文、重复入队
   final Set<int> _prefetched = <int>{};
 
@@ -82,6 +91,11 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   /// 只会把当前章尾部的译文顶到后面，反而更难读。所以宁可少预取一次，
   /// 翻到该章时再按需取正文即可。
   static const int _prefetchPendingLimit = 40;
+
+  /// 目录滚动估算用的行高：只用来跳第一屏，误差由后续对齐修正
+  static const double _introHeightEstimate = 320;
+  static const double _chapterHeightEstimate = 42;
+  static const double _episodeHeightEstimate = 66;
 
   @override
   void initState() {
@@ -100,6 +114,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
     _translationThrottle.dispose();
     _catalogController.dispose();
+    _catalogScroll.dispose();
     flushKakuyomuTranslation();
     super.dispose();
   }
@@ -333,7 +348,11 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
       return const SizedBox.shrink();
     }
     final List<_CatalogEntry> entries = _catalogEntries(detail);
+    final int? resumeIndex = _resumeIndex(detail);
+    // 目录拉起来就把上次读到那一话滚进视野，长篇不必手动往下翻
+    _scheduleScrollToResume(entries, resumeIndex);
     return ListView.builder(
+      controller: _catalogScroll,
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       itemCount: entries.length + 1,
       itemBuilder: (BuildContext context, int index) {
@@ -343,7 +362,13 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
         if (chapterTitle != null) {
           return _buildChapterHeader(context, chapterTitle);
         }
-        return _buildEpisodeTile(context, detail, entry.episodeIndex ?? 0);
+        final int episodeIndex = entry.episodeIndex ?? 0;
+        final Widget tile = _buildEpisodeTile(context, detail, episodeIndex);
+        // 目标行挂上锚点，懒构建的列表也能在它出现后对齐
+        if (episodeIndex == resumeIndex) {
+          return KeyedSubtree(key: _resumeTileKey, child: tile);
+        }
+        return tile;
       },
     );
   }
@@ -405,6 +430,66 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
       }
     }
     return hits;
+  }
+
+  /// 上次读到那一话的下标；没读过或进度越界时返回 null
+  ///
+  /// 进度里存的是扁平话序号，站点删减话数后可能越界，越界就不滚动，
+  /// 免得拿一个不存在的行当锚点。
+  int? _resumeIndex(KakuyomuWorkDetail detail) {
+    final KakuyomuProgress? progress = _progress;
+    if (progress == null) return null;
+    if (progress.index <= 0) return null;
+    if (progress.index >= detail.episodes.length) return null;
+    return progress.index;
+  }
+
+  /// 进页面后把目录滚到上次读到那一话
+  ///
+  /// ListView 是懒构建的，目标行多半还没建出来，所以先按估算高度跳一段，
+  /// 等那一行进入缓存区再用 [Scrollable.ensureVisible] 对齐。筛选状态下
+  /// 不滚动：此刻用户要找的是标题，不是上次读到哪。
+  void _scheduleScrollToResume(List<_CatalogEntry> entries, int? resumeIndex) {
+    if (!_pendingScrollToResume) return;
+    if (resumeIndex == null) return;
+    if (_catalogQuery.trim().isNotEmpty) return;
+    _pendingScrollToResume = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_catalogScroll.hasClients) return;
+      final double offset = _estimateCatalogOffset(entries, resumeIndex);
+      if (offset > 0) {
+        final double max = _catalogScroll.position.maxScrollExtent;
+        _catalogScroll.jumpTo(offset < max ? offset : max);
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _revealResumeTile());
+    });
+  }
+
+  /// 目标行建出来后把它对齐到靠上位置，估算误差在这一步抹平
+  void _revealResumeTile() {
+    if (!mounted) return;
+    final BuildContext? target = _resumeTileKey.currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      alignment: 0.2,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+    );
+  }
+
+  /// 估算目标行在目录里的滚动偏移；找不到目标行时返回 0 表示不滚
+  double _estimateCatalogOffset(List<_CatalogEntry> entries, int resumeIndex) {
+    double offset = _introHeightEstimate;
+    for (final _CatalogEntry entry in entries) {
+      if (entry.chapterTitle != null) {
+        offset += _chapterHeightEstimate;
+        continue;
+      }
+      if (entry.episodeIndex == resumeIndex) return offset;
+      offset += _episodeHeightEstimate;
+    }
+    return 0;
   }
 
   /// 目录概览文案：分章的作品带上章数，不分章只写话数

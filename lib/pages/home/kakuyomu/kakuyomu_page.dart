@@ -244,8 +244,24 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     }
   }
 
+  /// 提交搜索：关键词去掉首尾空白后再回填输入框，列表与输入框始终一致
   void _submitSearch(String value) {
-    _keyword = value.trim();
+    final String keyword = value.trim();
+    if (_searchController.text != keyword) {
+      _searchController.text = keyword;
+    }
+    _keyword = keyword;
+    _loadFirstPage();
+  }
+
+  /// 清空关键词：输入框、生效条件、持久化状态一起复位，退回榜单
+  void _clearSearch() {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _searchController.clear();
+      _keyword = '';
+      _order = KakuyomuSearchOrder.relevance;
+    });
     _loadFirstPage();
   }
 
@@ -274,6 +290,10 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     if (!mounted) return;
     final String picked = (tag ?? '').trim();
     if (picked.isEmpty) {
+      // 返回后按生效关键词回填输入框，标签搜索与清空后都不会错位
+      if (_searchController.text.trim() != _keyword) {
+        setState(() => _searchController.text = _keyword);
+      }
       await _refreshReadIds();
       return;
     }
@@ -321,10 +341,21 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
               hintText: '输入作品名或作者，留空看周榜',
               isDense: true,
               prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.arrow_forward_rounded),
-                tooltip: '搜索',
-                onPressed: () => _submitSearch(_searchController.text),
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (_searchController.text.isNotEmpty)
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      tooltip: '清空关键词',
+                      onPressed: _clearSearch,
+                    ),
+                  IconButton(
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                    tooltip: '搜索',
+                    onPressed: () => _submitSearch(_searchController.text),
+                  ),
+                ],
               ),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
