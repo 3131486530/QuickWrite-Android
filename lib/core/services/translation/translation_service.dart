@@ -147,6 +147,11 @@ class TranslationService {
   /// 一整批两千字超时后原样重发，往往还是超时，试满三次就把整批段落丢掉；
   /// 减半后再试更容易在时限内返回，代价只是多花一次请求。
   int _batchCharBudget = _maxBatchChars;
+  /// 当前这批的请求时限，用来判断"多久没动静才算没响应"
+  ///
+  /// 固定按 30 秒喊"没有响应"，大批本来就要一两分钟，会在正常翻译时
+  /// 反过来吓用户；跟着本批时限走，只有真的超出预期才提示。
+  Duration _currentBatchTimeout = _translateTimeout;
   /// 预算天花板：被截断过一次就不再回到满额
   ///
   /// 原来成功一批就把预算弹回满额，下一批又被同样截断，减半、弹回、再截断
@@ -155,6 +160,8 @@ class TranslationService {
   int _batchCharCeiling = _maxBatchChars;
   /// 连续成功的批数：攒够几批才敢把天花板抬高一点
   int _successStreak = 0;
+  /// 上一次缩预算的时刻，用来防止并行两批同时失败时连缩两档
+  DateTime? _lastShrinkAt;
   int _failureCount = 0;
   int _consecutiveFailures = 0;
   String? _lastError;
@@ -231,7 +238,7 @@ class TranslationService {
       // 请求挂住时不能一直显示"正在翻译"，否则用户只看到队列不动
       final DateTime? lastAt = _lastProgressAt;
       if (lastAt != null &&
-          DateTime.now().difference(lastAt) > _stalledHintAfter) {
+          DateTime.now().difference(lastAt) > _stallHintLimit) {
         return '翻译请求没有响应，队列还剩 ${_pending.length} 段，稍后自动重试';
       }
       return '正在翻译，队列还剩 ${_pending.length} 段';
@@ -625,18 +632,22 @@ class TranslationService {
     ];
     if (sources.every((String source) => source.trim().isEmpty)) return;
     _requestCount++;
+    // 超时按这一批的体量给：四百字的小批也等两分半，用户只会看到状态行
+    // 一动不动，退避恢复也慢。体量越大给得越宽，封顶仍是整体上限。
+    final Duration limit = _timeoutFor(_charsOf(keys));
+    _currentBatchTimeout = limit;
     // 额度用满时这批要先在窗口外等着排队，等待时间不算进请求超时，
     // 否则等窗口的那一分钟会把真正发出去的请求挤成"没响应"。
     // 再多留 5 秒给取槽轮询和建连，免得边界上被误判成超时
     final Duration budget =
-        _translateTimeout + Duration(seconds: _translator.nextSlotSeconds + 5);
+        limit + Duration(seconds: _translator.nextSlotSeconds + 5);
     try {
       final List<String> outputs =
           await _translator.translate(sources).timeout(
         budget,
         onTimeout: () => throw TranslationTimeoutException(
           '翻译请求超过 ' +
-              _translateTimeout.inSeconds.toString() +
+              limit.inSeconds.toString() +
               ' 秒没有返回，已放弃这一批',
         ),
       );
@@ -653,7 +664,8 @@ class TranslationService {
       // 这一批译不完就减半再试，别拿同一大体量重发三次把段落全丢掉
       _lastError = error.message;
       _successStreak = 0;
-      _shrinkBatchChars();
+      // 两批并行可能同时超时，同一轮只认一次减半，别把预算直接砍到四分之一
+      if (_acceptShrink()) _shrinkBatchChars();
       _consecutiveFailures++;
       _countAttempts(keys);
       _dropExhausted(keys);
@@ -668,8 +680,10 @@ class TranslationService {
       _successStreak = 0;
       // 天花板一起降：只降当前预算的话，这批成功后预算又会涨回去，
       // 下一批照样被截断，等于每批白烧一次请求。
-      _lowerBatchCeiling();
-      _shrinkBatchChars();
+      if (_acceptShrink()) {
+        _lowerBatchCeiling();
+        _shrinkBatchChars();
+      }
       _consecutiveFailures++;
       _countAttempts(keys);
       _dropExhausted(keys);
@@ -990,6 +1004,26 @@ class TranslationService {
     }
   }
 
+  /// "没响应"的判定时长：本批时限的一半，最少 [_stalledHintAfter]
+  ///
+  /// 小批六十秒时限就按三十秒提示，大批两分钟时限按一分钟提示，
+  /// 既不早喊、也不让人对着不动的状态行干等。
+  Duration get _stallHintLimit {
+    final Duration half = _currentBatchTimeout ~/ 2;
+    return half > _stalledHintAfter ? half : _stalledHintAfter;
+  }
+
+  /// 按本批字数给请求时限：60 秒起步，每 400 字加 20 秒，封顶 [_translateTimeout]
+  ///
+  /// 小批本该十几秒回来，却跟着大批一起等两分半，队列看着像卡死；
+  /// 大批仍按原上限给足时间，不会把正常的长文请求判成超时。
+  Duration _timeoutFor(int chars) {
+    final int extra = (chars ~/ 400) * 20;
+    final int seconds = 60 + extra;
+    if (seconds >= _translateTimeout.inSeconds) return _translateTimeout;
+    return Duration(seconds: seconds);
+  }
+
   /// 成功一批后的预算回升：小步往上爬，绝不超过天花板
   ///
   /// 一步回到满额会让"减半—成功—弹满—再截断"反复发生；每批只涨八分之一，
@@ -1006,11 +1040,27 @@ class TranslationService {
     return grown < _batchCharCeiling ? grown : _batchCharCeiling;
   }
 
+  /// 同一轮里是否还允许再缩一次预算：两批并行会同时失败
+  ///
+  /// 两批各自减半，一轮就把预算砍到四分之一，之后要爬好几轮才回得来；
+  /// 两秒内只认一次，等于一轮只缩一档。
+  bool _acceptShrink() {
+    final DateTime now = DateTime.now();
+    final DateTime? last = _lastShrinkAt;
+    if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+      return false;
+    }
+    _lastShrinkAt = now;
+    return true;
+  }
+
   /// 换配置、重试、清缓存时把预算回到满额重新试探
   void _resetBatchChars() {
     _batchCharBudget = _maxBatchChars;
     _batchCharCeiling = _maxBatchChars;
     _successStreak = 0;
+    _lastShrinkAt = null;
+    _currentBatchTimeout = _translateTimeout;
   }
 
   /// 超时或截断后把当前预算减半，兜底到最小预算
