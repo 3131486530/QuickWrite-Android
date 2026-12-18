@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_author_page.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_work_page.dart';
 
@@ -197,15 +198,7 @@ class _KakuyomuPublicationDetailPageState
                     _buildRoleBadge(context, author.role),
                     const SizedBox(width: 8),
                   ],
-                  Expanded(
-                    child: Text(
-                      // 详情页只这一两位作者，按普通优先级排进队列就够：
-                      // 列表页几十部作品各带作者，那边继续只查缓存不入队，
-                      // 额度还是先给标题。译完由 revision 通知重建。
-                      kakuTranslate(author.name),
-                      style: context.bodyMedium,
-                    ),
-                  ),
+                  Expanded(child: _buildAuthorName(context, author)),
                 ],
               ),
             ),
@@ -259,6 +252,60 @@ class _KakuyomuPublicationDetailPageState
 
   /// 详情还没回来时，先按列表页给的信息把封面和书名摆好，
   /// 只让书目信息那一栏显示在取，避免整屏空白转圈
+  /// 作者名：站点给了作者主页就点得进去，看这位作者的其它作品
+  Widget _buildAuthorName(BuildContext context, KakuyomuPublicationAuthor author) {
+    // 详情页只这一两位作者，按普通优先级排进队列就够：
+    // 列表页几十部作品各带作者，那边继续只查缓存不入队，
+    // 额度还是先给标题。译完由 revision 通知重建。
+    final TextStyle? style = context.bodyMedium;
+    final String screenName = author.screenName.trim();
+    if (screenName.isEmpty) {
+      return Text(kakuTranslate(author.name), style: style);
+    }
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: () => _openAuthorPage(screenName, author.name),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Flexible(
+              child: Text(
+                kakuTranslate(author.name),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style?.copyWith(
+                  color: colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 16,
+              color: colorScheme.primary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 作者作品页：站点作者主页里列着这位作者的全部作品
+  void _openAuthorPage(String screenName, String authorName) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => KakuyomuAuthorPage(
+          screenName: screenName,
+          authorName: authorName,
+        ),
+      ),
+    );
+  }
+
   Widget _buildLoadingBody(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final KakuyomuPublicationKind? kind = widget.initialKind;

@@ -137,6 +137,7 @@ class KakuyomuWorkDetail {
     required this.chapters,
     required this.tags,
     this.updatedAt,
+    this.authorScreenName = '',
   });
 
   final String id;
@@ -159,6 +160,85 @@ class KakuyomuWorkDetail {
   /// 作品标签，站点给的原文标签（日文），数量不定，可能为空
   final List<String> tags;
   final DateTime? updatedAt;
+
+  /// 作者主页地址里的账号名（kakuyomu.jp/users/{screenName}）
+  ///
+  /// 站点把作者的显示名放在 activityName、账号名放在 name，
+  /// 只有账号名能拼出作者主页；为空表示取不到作者的作品列表。
+  final String authorScreenName;
+}
+
+/// 作者作品列表里的一条作品
+///
+/// 作者主页给的是文字列表：没有封面，但带宣传语、题材、连載状態与话数字数，
+/// 也带书籍化入口，够撑起一屏可点的作品清单。
+class KakuyomuAuthorWork {
+  const KakuyomuAuthorWork({
+    required this.id,
+    required this.title,
+    required this.catchphrase,
+    required this.genreLabel,
+    required this.serialStatusLabel,
+    required this.episodeCount,
+    required this.characterCount,
+    required this.publicationSlug,
+    this.updatedAt,
+  });
+
+  final String id;
+  final String title;
+  final String catchphrase;
+  final String genreLabel;
+  final String serialStatusLabel;
+  final int episodeCount;
+  final int characterCount;
+
+  /// 书籍化详情页路径里的编号，空表示这部还没有书籍化
+  final String publicationSlug;
+  final DateTime? updatedAt;
+
+  bool get hasPublication => publicationSlug.trim().isNotEmpty;
+}
+
+/// 作者作品页的一页数据
+class KakuyomuAuthorWorks {
+  const KakuyomuAuthorWorks({
+    required this.screenName,
+    required this.activityName,
+    required this.totalWorks,
+    required this.works,
+    required this.page,
+    required this.hasNextPage,
+  });
+
+  /// 作者账号名，作者主页路径里那一段
+  final String screenName;
+
+  /// 作者显示名，站点给的活动名
+  final String activityName;
+
+  /// 站点上这位作者公开的作品总数，取不到时为 0
+  final int totalWorks;
+  final List<KakuyomuAuthorWork> works;
+  final int page;
+  final bool hasNextPage;
+
+  /// 追加下一页：同一部作品在两页里重复出现时只留第一次
+  KakuyomuAuthorWorks merge(KakuyomuAuthorWorks other) {
+    final List<KakuyomuAuthorWork> combined = <KakuyomuAuthorWork>[...works];
+    final Set<String> seen = <String>{for (final KakuyomuAuthorWork work in works) work.id};
+    for (final KakuyomuAuthorWork work in other.works) {
+      if (seen.add(work.id)) combined.add(work);
+    }
+    return KakuyomuAuthorWorks(
+      screenName: other.screenName.isNotEmpty ? other.screenName : screenName,
+      activityName: other.activityName.isNotEmpty ? other.activityName : activityName,
+      totalWorks: other.totalWorks > 0 ? other.totalWorks : totalWorks,
+      works: combined,
+      page: other.page > page ? other.page : page,
+      hasNextPage: other.hasNextPage,
+    );
+  }
 }
 
 /// 列表页的一页数据
@@ -311,6 +391,21 @@ class KakuyomuPublicationAuthor {
 
   /// 作者在站点的主页，没有时为空
   final String url;
+
+  /// 主页地址里的账号名（kakuyomu.jp/users/{screenName}）
+  ///
+  /// 站点只把主页整条地址给出来，进作者作品页要的是路径最后那一段；
+  /// 不是 kakuyomu 用户主页（比如出版社页面）时返回空串。
+  String get screenName {
+    final String trimmed = url.trim();
+    if (trimmed.isEmpty) return '';
+    final int index = trimmed.indexOf('/users/');
+    if (index < 0) return '';
+    String name = trimmed.substring(index + '/users/'.length);
+    final int cut = name.indexOf(RegExp(r'[/?#]'));
+    if (cut >= 0) name = name.substring(0, cut);
+    return name.trim();
+  }
 }
 
 /// 书籍化作品的列表条目

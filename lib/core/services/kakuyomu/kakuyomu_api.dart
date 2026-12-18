@@ -102,7 +102,7 @@ class KakuyomuApi {
       ' work(id: \$id) {'
       ' id title catchphrase introduction genre serialStatus'
       ' publicEpisodeCount totalCharacterCount lastEpisodePublishedAt'
-      ' author { activityName name }'
+      ' author { id activityName name }'
       ' tagLabels'
       ' tableOfContents { chapter { title } episodeUnions { __typename ... on Episode { id title publishedAt } } }'
       ' } }';
@@ -124,6 +124,8 @@ class KakuyomuApi {
         id: _text(work['id']) ?? workId,
         title: _text(work['title']) ?? '無題',
         authorName: _text(author['activityName']) ?? _text(author['name']) ?? '作者不明',
+        // name 是账号名，能拼出作者主页；activityName 只是显示名
+        authorScreenName: _text(author['name']) ?? '',
         catchphrase: _text(work['catchphrase']) ?? '',
         introduction: _text(work['introduction']) ?? '',
         genreLabel: kakuyomuGenreLabel(_text(work['genre'])),
@@ -193,6 +195,36 @@ class KakuyomuApi {
         throw const KakuyomuException('没有取到这本书的信息，可能站点结构已调整');
       }
       return detail;
+    });
+  }
+
+  /// 作者作品每页条数（站点固定 50 部，页尾不足即到底）
+  static const int authorWorksPageSize = 50;
+
+  /// 读取作者在站点上的作品列表
+  ///
+  /// [screenName] 是作者主页地址里的账号名（kakuyomu.jp/users/{screenName}）。
+  /// 作品详情里的 author.name 与书籍化作者主页地址都能直接给到这个账号名。
+  Future<KakuyomuAuthorWorks> fetchAuthorWorks({
+    required String screenName,
+    int page = 1,
+  }) {
+    return _guard<KakuyomuAuthorWorks>(() async {
+      final String trimmed = screenName.trim();
+      if (trimmed.isEmpty) {
+        throw const KakuyomuException('没有取到这位作者的主页地址');
+      }
+      // 第 1 页用干净路径，带 page=1 站点也能认，只是没必要
+      final String html = await _getText(
+        '/users/' + trimmed + '/works',
+        query: page > 1 ? <String, dynamic>{'page': page} : null,
+      );
+      final KakuyomuAuthorWorks? works =
+          KakuyomuParser.parseAuthorWorks(html, page: page, fallbackScreenName: trimmed);
+      if (works == null) {
+        throw const KakuyomuException('没有取到作者的作品列表，可能站点结构已调整');
+      }
+      return works;
     });
   }
 

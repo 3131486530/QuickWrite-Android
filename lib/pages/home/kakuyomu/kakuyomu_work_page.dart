@@ -6,6 +6,7 @@ import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_progress.dart';
 import 'package:yunmeng/core/services/translation/translation_service.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_author_page.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_status_badge.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
 import 'package:yunmeng/pages/workspace/reader/reading_mode_page.dart';
@@ -339,6 +340,21 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     return _descending
         ? List<int>.generate(count, (int i) => count - 1 - i)
         : List<int>.generate(count, (int i) => i);
+  }
+
+  /// 作者作品页：站点的作者主页里列着这位作者的全部作品
+  void _openAuthorPage(KakuyomuWorkDetail detail) {
+    final String screenName = detail.authorScreenName.trim();
+    if (screenName.isEmpty) return;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => KakuyomuAuthorPage(
+          screenName: screenName,
+          authorName: detail.authorName,
+          currentWorkId: detail.id,
+        ),
+      ),
+    );
   }
 
   String _formatDate(DateTime? value) {
@@ -894,6 +910,23 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
                     child: const Text('从头开始'),
                   ),
               ],
+            ),
+          ],
+          // 作者入口：进站点上的作者主页看这位作者的其它作品
+          if (detail.authorScreenName.trim().isNotEmpty) ...<Widget>[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => _openAuthorPage(detail),
+                icon: const Icon(Icons.person_outline_rounded, size: 18),
+                label: const Text('作者其它作品'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
             ),
           ],
           if (detail.introduction.isNotEmpty) ...<Widget>[

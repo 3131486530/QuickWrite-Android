@@ -429,6 +429,106 @@ class KakuyomuParser {
   }
 
   /// 作者列表：列表页只有姓名，详情页多一个担当
+  /// 作者作品每页条数（站点 /users/{screenName}/works 固定 50 部）
+  static const int authorWorksPageSize = 50;
+
+  /// 解析作者的作品列表页
+  ///
+  /// 页面把作者账号与作品都放进 Apollo 缓存，作品用 author 的 __ref 指回作者；
+  /// 展示顺序另从页面的 /works/{id} 锚点取，缓存里的实体顺序不保证是站点顺序。
+  /// 取不到作者账号时返回 null，交给界面走错误态。
+  static KakuyomuAuthorWorks? parseAuthorWorks(
+    String html, {
+    int page = 1,
+    String fallbackScreenName = '',
+  }) {
+    final Map<String, dynamic>? state = apolloStateOf(html);
+    if (state == null) return null;
+
+    // 页面顶部那位作者是缓存里唯一带 totalPublicWorks 的账号实体
+    Map<String, dynamic>? profile;
+    for (final Object? value in state.values) {
+      if (value is! Map<String, dynamic>) continue;
+      if (_asString(value['__typename']) != 'UserAccount') continue;
+      if (_asInt(value['totalPublicWorks']) == null) continue;
+      profile = value;
+      break;
+    }
+
+    final String authorKey = _asString(profile?['id']) ?? '';
+    final String screenName = _asString(profile?['name']) ?? fallbackScreenName;
+    final String activityName =
+        _asString(profile?['activityName']) ?? _asString(profile?['name']) ?? '';
+    final int totalWorks = _asInt(profile?['totalPublicWorks']) ?? 0;
+
+    final Map<String, Map<String, dynamic>> byId = <String, Map<String, dynamic>>{};
+    for (final MapEntry<String, dynamic> entry in state.entries) {
+      if (!entry.key.startsWith('Work:')) continue;
+      final Object? value = entry.value;
+      if (value is! Map<String, dynamic>) continue;
+      if (authorKey.isNotEmpty) {
+        final Object? author = value['author'];
+        final String? ref =
+            author is Map<String, dynamic> ? _asString(author['__ref']) : null;
+        // 同一位作者的主页也可能夹着别人的作品（联动、选集），按 ref 过滤掉
+        if (ref != 'UserAccount:' + authorKey) continue;
+      }
+      final String id = _asString(value['id']) ?? entry.key.replaceFirst('Work:', '');
+      byId[id] = value;
+    }
+    if (byId.isEmpty) return null;
+
+    final List<String> ordered = <String>[];
+    final dom.Document document = html_parser.parse(html);
+    for (final dom.Element anchor in document.querySelectorAll('a[href^="/works/"]')) {
+      final String? id = _workIdOf(anchor.attributes['href']);
+      if (id == null || !byId.containsKey(id) || ordered.contains(id)) continue;
+      ordered.add(id);
+    }
+    for (final String id in byId.keys) {
+      if (!ordered.contains(id)) ordered.add(id);
+    }
+
+    final List<KakuyomuAuthorWork> works = <KakuyomuAuthorWork>[];
+    for (final String id in ordered) {
+      final KakuyomuAuthorWork? work = _toAuthorWork(id, byId[id]!);
+      if (work != null) works.add(work);
+    }
+
+    return KakuyomuAuthorWorks(
+      screenName: screenName,
+      activityName: activityName,
+      totalWorks: totalWorks,
+      works: works,
+      page: page,
+      hasNextPage: totalWorks > 0 && page * authorWorksPageSize < totalWorks,
+    );
+  }
+
+  static KakuyomuAuthorWork? _toAuthorWork(String id, Map<String, dynamic> work) {
+    final String title = (_asString(work['title']) ?? '').trim();
+    if (title.isEmpty) return null;
+    return KakuyomuAuthorWork(
+      id: id,
+      title: title,
+      catchphrase: _asString(work['catchphrase']) ?? '',
+      genreLabel: kakuyomuGenreLabel(_asString(work['genre'])),
+      serialStatusLabel: kakuyomuSerialStatusLabel(_asString(work['serialStatus'])),
+      episodeCount: _asInt(work['publicEpisodeCount']) ?? 0,
+      characterCount: _asInt(work['totalCharacterCount']) ?? 0,
+      publicationSlug: _publicationSlugOf(_asString(work['publicationEntryPath'])),
+      updatedAt: _asDateTime(work['lastEpisodePublishedAt']),
+    );
+  }
+
+  /// /publication/entry/{slug} 取最后一段，没有书籍化时为空
+  static String _publicationSlugOf(String? path) {
+    final String value = (path ?? '').trim();
+    if (value.isEmpty) return '';
+    final List<String> parts = value.split('/');
+    return parts.isEmpty ? '' : parts.last.trim();
+  }
+
   static List<KakuyomuPublicationAuthor> _publicationAuthorsOf(Object? authors) {
     if (authors is! List) return const <KakuyomuPublicationAuthor>[];
     final List<KakuyomuPublicationAuthor> result = <KakuyomuPublicationAuthor>[];
