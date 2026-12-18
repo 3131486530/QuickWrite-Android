@@ -73,8 +73,6 @@ class GroupHeader extends StatefulWidget {
 }
 
 class _GroupHeaderState extends State<GroupHeader> {
-  /// 鼠标是否悬停在分组标题上
-  bool _isHovered = false;
 
   @override
   Widget build(BuildContext context) {
@@ -87,10 +85,7 @@ class _GroupHeaderState extends State<GroupHeader> {
     // 是否显示悬停操作按钮区域
     final showHoverActions = showMenuButton || showAddButton;
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: Padding(
+    return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
         child: Material(
           color: widget.isExpanded
@@ -248,7 +243,6 @@ class _GroupHeaderState extends State<GroupHeader> {
             ),
           ),
         ),
-      ),
     );
   }
 }

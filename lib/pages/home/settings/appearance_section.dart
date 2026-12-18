@@ -240,12 +240,6 @@ class AppearanceSection extends ConsumerWidget {
     );
   }
 
-  /// 取字体状态控制器
-  ///
-  /// 字体弹窗内容为无状态组件、部分方法不持有 WidgetRef，统一经 ProviderScope 取控制器
-  FontController _fontController(BuildContext context) =>
-      ProviderScope.containerOf(context, listen: false).read(fontProvider.notifier);
-
   /// 显示界面字体选择对话框（移动端）
   void _showFontDialog(BuildContext context, ThemeHandle themeProvider) {
     showDialogBase(

@@ -3,7 +3,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:yunmeng/core/models/outline_table.dart';
-import 'package:yunmeng/core/providers/workspace_provider.dart';
 import 'package:yunmeng/core/services/settings_service.dart';
 import 'package:yunmeng/core/utils/rich_text_controller.dart';
 import 'package:yunmeng/core/utils/text_style_range.dart';

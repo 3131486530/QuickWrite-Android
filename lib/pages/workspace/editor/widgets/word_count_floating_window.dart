@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:yunmeng/core/constants/word_count_floating_mode.dart';
-import 'package:yunmeng/core/providers/workspace_provider.dart';
 import 'package:yunmeng/core/services/settings_service.dart';
 import 'package:yunmeng/core/utils/color_utils.dart';
 import 'package:re_editor/re_editor.dart';

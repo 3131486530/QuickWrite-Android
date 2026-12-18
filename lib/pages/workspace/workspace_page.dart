@@ -244,8 +244,6 @@ class _WorkspaceContentState extends ConsumerState<_WorkspaceContent> with Widge
   Future<void> _openMobileContentsCard() async {
     if (_isMobileContentsCardOpen) return;
 
-    // 弹窗路由不在工作台 Provider 之下，先取出目录依赖的状态，在卡片内重新提供
-    final workspaceProvider = ref.read(workspaceStateProvider).instance;
     final colorScheme = Theme.of(context).colorScheme;
     final screenSize = MediaQuery.sizeOf(context);
     // 顶部系统状态栏高度取窗口视图的原始内边距，避免键盘开合引起卡片位置跳动
