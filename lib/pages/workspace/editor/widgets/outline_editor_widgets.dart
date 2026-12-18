@@ -11,7 +11,6 @@ import 'package:yunmeng/core/utils/rich_text_controller.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
 import 'package:yunmeng/core/models/outline_models.dart';
 import 'package:yunmeng/core/utils/text_style_range.dart';
-import 'package:yunmeng/pages/workspace/editor/utils/shortcut_catalog.dart';
 import 'package:yunmeng/shared/widgets/toolbar_button.dart';
 import 'package:yunmeng/shared/widgets/qw_text_field.dart';
 
