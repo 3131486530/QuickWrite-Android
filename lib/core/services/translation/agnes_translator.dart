@@ -700,13 +700,17 @@ class AgnesTranslator {
 
   String _contentOf(String? raw) {
     if (raw == null || raw.isEmpty) {
-      throw TranslationException('Agnes 返回空响应');
+      // 200 却给了空 body，多半是服务端过载或网关抖了一下，跟这批段落译得
+      // 好不好没关系。按内容失败算会把这批正常段落判死三次、直接拉进放弃
+      // 列表，这里归到传输失败：只做退避，段落全部留在队列里。
+      throw TranslationNetworkException('Agnes 返回空响应');
     }
     Object? decoded;
     try {
       decoded = jsonDecode(raw);
     } on FormatException {
-      throw TranslationException('Agnes 返回非 JSON 内容');
+      // 网关 502/504 的 HTML 错误页也是这种情况，同样按传输失败处理
+      throw TranslationNetworkException('Agnes 返回非 JSON 内容');
     }
     if (decoded is! Map) {
       throw TranslationException('Agnes 返回结构异常');

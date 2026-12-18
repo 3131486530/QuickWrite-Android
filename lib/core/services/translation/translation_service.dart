@@ -147,6 +147,14 @@ class TranslationService {
   /// 一整批两千字超时后原样重发，往往还是超时，试满三次就把整批段落丢掉；
   /// 减半后再试更容易在时限内返回，代价只是多花一次请求。
   int _batchCharBudget = _maxBatchChars;
+  /// 预算天花板：被截断过一次就不再回到满额
+  ///
+  /// 原来成功一批就把预算弹回满额，下一批又被同样截断，减半、弹回、再截断
+  /// 来回拉锯，每个来回都白烧一次请求，段落还一直译不完。现在天花板由截断
+  /// 决定，预算只在成功时小步往回升，涨到天花板为止。
+  int _batchCharCeiling = _maxBatchChars;
+  /// 连续成功的批数：攒够几批才敢把天花板抬高一点
+  int _successStreak = 0;
   int _failureCount = 0;
   int _consecutiveFailures = 0;
   String? _lastError;
@@ -199,7 +207,21 @@ class TranslationService {
     if (!_enabled) return '已关闭，正文显示日文原文';
     if (!available) return '未填访问串，正文显示日文原文';
     final int wait = pausedSeconds;
-    if (wait > 0) return '暂停 $wait 秒后自动重试';
+    if (wait > 0) {
+      // 网络退避最长会到两分钟，只说"暂停 N 秒"像卡死；把原因一并说出来，
+      // 用户才知道是网的事还是段的事、要不要等。
+      final String? error = _lastError;
+      if (_networkFailures > 0 && error != null && error.isNotEmpty) {
+        // 底层错误信息可能很长，状态栏只留一句能看懂的短句
+        final String brief =
+            error.length > 24 ? '${error.substring(0, 24)}…' : error;
+        return '网络不通（$brief），$wait 秒后自动重试';
+      }
+      if (_consecutiveFailures > 0) {
+        return '连续 $_consecutiveFailures 批没译成，$wait 秒后自动重试';
+      }
+      return '暂停 $wait 秒后自动重试';
+    }
     if (_running) {
       // 额度用满时队列只是在等窗口重置，直接说出来，别让人以为翻译卡死
       final int quotaWait = quotaWaitSeconds;
@@ -270,6 +292,7 @@ class TranslationService {
     _pending.clear();
     _attempts.clear();
     _networkFailures = 0;
+    _resetBatchChars();
     _priority.clear();
     // 换配置等于换了一条路：之前放弃的段落允许重新试一次
     _abandoned.clear();
@@ -331,6 +354,7 @@ class TranslationService {
     _abandoned.clear();
     _attempts.clear();
     _networkFailures = 0;
+    _resetBatchChars();
     revision.value++;
     if (_enabled && _pending.isNotEmpty) unawaited(_drain());
   }
@@ -345,6 +369,7 @@ class TranslationService {
       _pending.clear();
       _attempts.clear();
       _networkFailures = 0;
+      _resetBatchChars();
       _priority.clear();
       revision.value++;
       return;
@@ -432,6 +457,7 @@ class TranslationService {
     _abandoned.clear();
     _attempts.clear();
     _networkFailures = 0;
+    _resetBatchChars();
     _priority.clear();
     _lastCloudBackup = null;
     _lastBackupLength = 0;
@@ -616,7 +642,7 @@ class TranslationService {
       );
       _consecutiveFailures = 0;
       _lastError = null;
-      _batchCharBudget = _maxBatchChars;
+      _batchCharBudget = _growBatchChars();
       _applyResult(keys, outputs);
       // 这一批拿到了响应说明网络通了：网络退避计数清零，下次断网从最短冷却起步
       _networkFailures = 0;
@@ -626,9 +652,8 @@ class TranslationService {
     } on TranslationTimeoutException catch (error) {
       // 这一批译不完就减半再试，别拿同一大体量重发三次把段落全丢掉
       _lastError = error.message;
-      final int next = _batchCharBudget ~/ 2;
-      _batchCharBudget =
-          next > _minBatchCharBudget ? next : _minBatchCharBudget;
+      _successStreak = 0;
+      _shrinkBatchChars();
       _consecutiveFailures++;
       _countAttempts(keys);
       _dropExhausted(keys);
@@ -640,9 +665,11 @@ class TranslationService {
       // 被长度上限截断说明这批给模型的回旋余地太小：预算减半再发，否则同一
       // 体量会一轮轮被截断，最后整批段落都被判失败、正文一直停在原文。
       _lastError = error.message;
-      final int next = _batchCharBudget ~/ 2;
-      _batchCharBudget =
-          next > _minBatchCharBudget ? next : _minBatchCharBudget;
+      _successStreak = 0;
+      // 天花板一起降：只降当前预算的话，这批成功后预算又会涨回去，
+      // 下一批照样被截断，等于每批白烧一次请求。
+      _lowerBatchCeiling();
+      _shrinkBatchChars();
       _consecutiveFailures++;
       _countAttempts(keys);
       _dropExhausted(keys);
@@ -661,6 +688,7 @@ class TranslationService {
       if (current == null || until.isAfter(current)) _pausedUntil = until;
     } on TranslationException catch (error) {
       _lastError = error.message;
+      _successStreak = 0;
       _consecutiveFailures++;
       _countAttempts(keys);
       _dropExhausted(keys);
@@ -959,6 +987,47 @@ class TranslationService {
   void _countAttempts(List<String> keys) {
     for (final String key in keys) {
       _attempts[key] = (_attempts[key] ?? 0) + 1;
+    }
+  }
+
+  /// 成功一批后的预算回升：小步往上爬，绝不超过天花板
+  ///
+  /// 一步回到满额会让"减半—成功—弹满—再截断"反复发生；每批只涨八分之一，
+  /// 天花板每连成五批才抬四分之一，逐步试探而不是一次赌满。
+  int _growBatchChars() {
+    _successStreak++;
+    if (_successStreak % 5 == 0 && _batchCharCeiling < _maxBatchChars) {
+      final int raise = _maxBatchChars ~/ 4;
+      final int raised = _batchCharCeiling + raise;
+      _batchCharCeiling =
+          raised < _maxBatchChars ? raised : _maxBatchChars;
+    }
+    final int grown = _batchCharBudget + _maxBatchChars ~/ 8;
+    return grown < _batchCharCeiling ? grown : _batchCharCeiling;
+  }
+
+  /// 换配置、重试、清缓存时把预算回到满额重新试探
+  void _resetBatchChars() {
+    _batchCharBudget = _maxBatchChars;
+    _batchCharCeiling = _maxBatchChars;
+    _successStreak = 0;
+  }
+
+  /// 超时或截断后把当前预算减半，兜底到最小预算
+  void _shrinkBatchChars() {
+    final int next = _batchCharBudget ~/ 2;
+    _batchCharBudget =
+        next > _minBatchCharBudget ? next : _minBatchCharBudget;
+    if (_batchCharBudget < _batchCharCeiling) return;
+    _batchCharCeiling = _batchCharBudget;
+  }
+
+  /// 被截断时把天花板一起降到当前预算水平，避免预算回升后再次撞截断
+  void _lowerBatchCeiling() {
+    final int next = _batchCharCeiling ~/ 2;
+    _batchCharCeiling = next > _minBatchCharBudget ? next : _minBatchCharBudget;
+    if (_batchCharBudget > _batchCharCeiling) {
+      _batchCharBudget = _batchCharCeiling;
     }
   }
 
