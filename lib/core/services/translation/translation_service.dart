@@ -345,6 +345,10 @@ class TranslationService {
     final String source = text.trim();
     if (source.isEmpty) return text;
     if (!_enabled) return text;
+    // 纯标点、符号分隔行、纯数字或拉丁字母段落：不含假名也不含汉字，译了还是
+    // 原样。这种段落入队只会烧掉一次请求额度，回来的"译文"和原文一字不差，
+    // 又被判成未译，三次之后进放弃列表，把放弃段数弄得很难看。
+    if (!_needsTranslation(source)) return text;
     final String hash = _hashOf(source);
     final String key = '$_fingerprint:$hash';
     final String? cached = _cache.get(key);
@@ -370,6 +374,7 @@ class TranslationService {
   String? peekTranslated(String text) {
     final String source = text.trim();
     if (source.isEmpty) return null;
+    if (!_needsTranslation(source)) return null;
     final String hash = _hashOf(source);
     final String? cached = _cache.get('$_fingerprint:$hash');
     if (cached != null && !_looksUntranslated(source, cached)) return cached;
@@ -765,6 +770,13 @@ class TranslationService {
     caseSensitive: false,
   );
 
+  /// 段落里到底有没有可译的字
+  ///
+  /// 假名和汉字都在 [_cjkPattern] 的范围内，命中任一就值得发出去；一个都不含
+  /// 说明这段是纯标点（「……」）、符号分隔行（◆◇◆）、纯数字或拉丁字母，
+  /// 译了也不会变，直接返回原文最省额度。
+  static bool _needsTranslation(String source) => _cjkPattern.hasMatch(source);
+
   /// 判断“译了等于没译”
   ///
   /// 大模型偶尔把原文原样退回，或者只改了几个字；这种结果一旦写进缓存就会
@@ -816,18 +828,15 @@ class TranslationService {
     final String out = output.replaceAll(_spacePattern, '');
     const int span = 20;
     if (src.length < span || out.isEmpty) return false;
-    final List<int> starts = <int>[
-      0,
-      src.length ~/ 3,
-      src.length ~/ 2,
-      src.length - span,
-    ];
-    for (final int raw in starts) {
-      final int from = raw < 0 ? 0 : raw;
-      if (from + span > src.length) continue;
+    final int last = src.length - span;
+    // 窗口按一个窗口宽度为步长滑过全段：只掐头、三分之一、中点、尾四处时，
+    // 中间大段原文被原样搬过去（模型只改了开头结尾）就找不到证据，
+    // 用户看到的仍是"半截中文半截日文"。步长等于窗口宽度，覆盖不留缝隙。
+    for (int from = 0; from <= last; from += span) {
       if (out.contains(src.substring(from, from + span))) return true;
     }
-    return false;
+    // 步长整除不了时最后一段可能没被覆盖到，单独补一次
+    return out.contains(src.substring(last, last + span));
   }
 
   void _applyResult(List<String> keys, List<String> outputs) {
@@ -873,7 +882,9 @@ class TranslationService {
       _seenOutputs[trimmed] = source;
       _pending.remove(key);
       _attempts.remove(key);
-      _cache.put(key, value);
+      // 写缓存用 trim 过的版本：模型常在译文前后带回车或空白，
+      // 原样存下来后正文段落前面就多一排空行，看起来像排版坏了。
+      _cache.put(key, trimmed);
     }
     // 被判成没译的段落若留在队首，下一轮还会原样抽到同一批，
     // 额度全耗在它们身上、后面的段落一直轮不到；挪到队尾让正常段落先出译文。

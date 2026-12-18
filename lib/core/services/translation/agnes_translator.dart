@@ -562,10 +562,21 @@ class AgnesTranslator {
       if (index < 1 || index > count) continue;
       final String text = (match.group(2) ?? '').trim();
       if (text.isEmpty) continue;
-      lines[index - 1] = text;
+      lines[index - 1] = _stripMarker(text);
     }
     return lines;
   }
+
+  /// 行首序号与列表符号
+  ///
+  /// 提示词没要求编号时模型也爱自己加「1. 」「- 」「• 」，这些前缀会被原样
+  /// 写进译文缓存，正文每段前面就多一个数字或横杠，用户只能清缓存才洗得掉。
+  static final RegExp _lineMarkerPattern = RegExp(
+    r'^[\s\u3000]*(?:\d{1,4}\s*[.、．)）\]】:：]|[-*•·—–]\s+)[\s\u3000]*',
+  );
+
+  static String _stripMarker(String line) =>
+      line.replaceFirst(_lineMarkerPattern, '').trim();
 
   List<String> _parseLines(String content, int count, {List<String>? sources}) {
     final String text = content.trim();
@@ -577,7 +588,7 @@ class AgnesTranslator {
         if (decoded is List) {
           final List<String> lines = <String>[];
           for (final Object? item in decoded) {
-            lines.add(item is String ? item.trim() : '');
+            lines.add(item is String ? _stripMarker(item) : '');
           }
           // 行数必须严格相等：多出来的行说明模型把某一段拆开或重复译了，
           // 此时按下标截断会让后面每一段都错位（张冠李戴比漏翻更难看），
@@ -596,7 +607,7 @@ class AgnesTranslator {
     }
     final List<String> fallback = text
         .split('\n')
-        .map((String line) => line.trim())
+        .map(_stripMarker)
         .where((String line) => line.isNotEmpty)
         .toList();
     if (fallback.length == count) {
