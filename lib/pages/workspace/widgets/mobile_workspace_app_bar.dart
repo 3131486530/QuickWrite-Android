@@ -33,6 +33,15 @@ class MobileWorkspaceAppBar extends ConsumerStatefulWidget {
   /// 图标大小
   static const double _iconSize = 22;
 
+  /// 顶栏左侧品牌 LOGO 的显示边长
+  static const double _logoSize = 24;
+
+  /// LOGO 与相邻入口之间的间距
+  static const double _logoGap = 6;
+
+  /// LOGO 及其间距占用的固定宽度，按钮等分时需先从可用宽度里扣除
+  static const double _logoWidth = _logoSize + _logoGap;
+
   /// 操作栏左右留白
   static const double _horizontalPadding = 4;
 
@@ -126,9 +135,14 @@ class _MobileWorkspaceAppBarState extends ConsumerState<MobileWorkspaceAppBar> {
                 const int buttonCount = 8;
                 // 这里的 maxWidth 已是扣掉左右留白后的可用宽度
                 final double available = math.max(0.0, constraints.maxWidth);
+                // LOGO 占固定宽度，先扣除再等分，窄屏才不会把整行挤溢出
+                final double usableWidth = math.max(
+                  0.0,
+                  available - MobileWorkspaceAppBar._logoWidth,
+                );
                 final double buttonWidth = math.min(
                   MobileWorkspaceAppBar._buttonSize,
-                  available / buttonCount,
+                  usableWidth / buttonCount,
                 );
 
                 return Row(
@@ -140,6 +154,10 @@ class _MobileWorkspaceAppBarState extends ConsumerState<MobileWorkspaceAppBar> {
                       width: buttonWidth,
                       onPressed: widget.onBack,
                     ),
+
+                    // 品牌 LOGO：紧贴返回入口右侧，随主题亮度切换浅色/深色图标
+                    const _AppLogo(),
+                    const SizedBox(width: MobileWorkspaceAppBar._logoGap),
 
                     // 目录入口：与撤销/恢复同处左侧
                     _BarIconButton(
@@ -490,6 +508,26 @@ class _SlotIconButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 应用 LOGO 图标
+///
+/// 顶栏左侧的品牌标识，根据主题亮度自动切换图片：
+/// 浅色使用 icon1，深色使用 icon2
+class _AppLogo extends StatelessWidget {
+  const _AppLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      Theme.of(context).brightness == Brightness.dark
+          ? 'assets/icon/icon2.png'
+          : 'assets/icon/icon1.png',
+      width: MobileWorkspaceAppBar._logoSize,
+      height: MobileWorkspaceAppBar._logoSize,
+      fit: BoxFit.contain, // 保持比例，避免拉伸变形
     );
   }
 }

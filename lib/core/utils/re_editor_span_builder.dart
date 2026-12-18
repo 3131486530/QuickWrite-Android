@@ -526,14 +526,14 @@ class ReEditorSpanBuilder {
   /// 执行一次后台解析，过期结果直接丢弃；返回后若有挂起请求立即补发
   Future<void> _runAsyncParse(HighlightComputeRequest request, int requestId) async {
     _asyncParseInFlight = true;
-    HighlightComputeResult? result;
+    final HighlightComputeResult result;
     try {
       result = await HighlightRangeExecutor.instance.compute(request);
     } finally {
       _asyncParseInFlight = false;
     }
     // 等待期间又有新输入，本次结果已过期，交给最后一次请求着色
-    if (result != null && requestId == _asyncParseRequestId) {
+    if (requestId == _asyncParseRequestId) {
       // 结果没有任何可见变化时跳过重绘，避免整屏无谓刷新
       if (_applyResult(result)) {
         onRangesUpdated?.call();

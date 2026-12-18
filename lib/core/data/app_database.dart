@@ -529,7 +529,7 @@ int? _readDatabaseUserVersion(String path) {
       // 只读模式打不开 WAL 库时退回普通打开
       rawDb = sq.sqlite3.open(path);
     }
-    final db = rawDb!;
+    final db = rawDb;
     final rows = db.select('PRAGMA user_version');
     if (rows.isEmpty) return null;
     final value = rows.first.columnAt(0);

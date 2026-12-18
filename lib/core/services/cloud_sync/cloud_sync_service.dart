@@ -385,7 +385,11 @@ class CloudSyncService with WidgetsBindingObserver {
     }
   }
 
-  @override
+  /// 注销生命周期观察者并停止同步调度器
+  ///
+  /// 服务是进程级单例，与 App 同生命周期，正常运行期无需调用；
+  /// 这里不加 `@override`：`WidgetsBindingObserver` 并不声明 dispose()，
+  /// 该方法只在测试或需要彻底停用同步时手动调用。
   void dispose() {
     if (_lifecycleObserverRegistered) {
       WidgetsBinding.instance.removeObserver(this);

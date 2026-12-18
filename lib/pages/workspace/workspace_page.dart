@@ -854,23 +854,3 @@ class _KeyboardStableMediaQueryState extends State<_KeyboardStableMediaQuery> {
     );
   }
 }
-
-/// 应用 LOGO 图标
-///
-/// 根据主题亮度自动切换图片：浅色使用 icon1，深色使用 icon2
-class _AppLogo extends StatelessWidget {
-  const _AppLogo();
-
-  @override
-  Widget build(BuildContext context) {
-    return Image.asset(
-      Theme.of(context).brightness == Brightness.dark
-          ? 'assets/icon/icon2.png'
-          : 'assets/icon/icon1.png',
-      // LOGO 显示尺寸
-      width: 24,
-      height: 24,
-      fit: BoxFit.contain, // 保持比例，避免拉伸变形
-    );
-  }
-}
