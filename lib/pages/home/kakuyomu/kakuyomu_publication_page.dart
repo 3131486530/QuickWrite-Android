@@ -30,6 +30,16 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   /// 介质筛选，null 表示不过滤。站点接口没有按介质过滤的参数，
   /// 筛选只能作用在已经拉下来的条目上，切到某个介质时顺手把后面的页补一点。
   KakuyomuPublicationKind? _kindFilter;
+
+  /// 书名 / 作者关键词，作用范围同样是已加载条目
+  ///
+  /// 站点这个分类页没有搜索接口，只能拉下来再本地匹配；书名原文是日文、
+  /// 译文是中文，两种都参与匹配，输入哪一种都能命中。
+  final TextEditingController _searchController = TextEditingController();
+  String _keyword = '';
+
+  /// 边打字边补页会把请求打乱，隔一小会儿没有新输入再补
+  Timer? _searchThrottle;
   int _page = 1;
   int _totalCount = 0;
 
@@ -45,12 +55,40 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   /// 译文是后台逐段回来的，合并成一次重建，避免整页反复刷
   Timer? _translationThrottle;
 
-  List<KakuyomuPublicationSummary> get _visiblePublications {
+  bool get _filtered => _kindFilter != null || _keyword.isNotEmpty;
+
+  /// 当前筛选条件的简短描述，用在计数与空态文案里
+  String get _filterTag {
+    final List<String> parts = <String>[];
     final KakuyomuPublicationKind? kind = _kindFilter;
-    if (kind == null) return _publications;
+    if (kind != null) parts.add(kind.label);
+    if (_keyword.isNotEmpty) parts.add('「$_keyword」');
+    return parts.join('·');
+  }
+
+  List<KakuyomuPublicationSummary> get _visiblePublications {
+    if (!_filtered) return _publications;
     return _publications
-        .where((KakuyomuPublicationSummary item) => item.kind == kind)
+        .where((KakuyomuPublicationSummary item) => _matches(item))
         .toList();
+  }
+
+  bool _matches(KakuyomuPublicationSummary item) {
+    final KakuyomuPublicationKind? kind = _kindFilter;
+    if (kind != null && item.kind != kind) return false;
+    final String keyword = _keyword;
+    if (keyword.isEmpty) return true;
+    final String lower = keyword.toLowerCase();
+    final List<String> fields = <String>[
+      item.title,
+      kakuCachedTranslation(item.title),
+      item.authorsText,
+      kakuCachedTranslation(item.authorsText),
+    ];
+    for (final String field in fields) {
+      if (field.toLowerCase().contains(lower)) return true;
+    }
+    return false;
   }
 
   @override
@@ -69,6 +107,8 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   @override
   void dispose() {
     _translationThrottle?.cancel();
+    _searchThrottle?.cancel();
+    _searchController.dispose();
     kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
@@ -170,7 +210,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     }
     await _loadFirstPage();
     if (_kindFilter != null) {
-      await _fillKindFilter();
+      await _fillFilter();
     }
   }
 
@@ -179,16 +219,46 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     if (kind == _kindFilter) return;
     setState(() => _kindFilter = kind);
     if (kind == null) return;
-    await _fillKindFilter();
+    await _fillFilter();
+  }
+
+  /// 关键词变化：先按已加载条目立即筛，停手一会儿再往后补页
+  void _applyKeyword(String value) {
+    final String next = value.trim();
+    if (next == _keyword) return;
+    setState(() => _keyword = next);
+    _searchThrottle?.cancel();
+    if (next.isEmpty) return;
+    _searchThrottle = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) _fillFilter();
+    });
+  }
+
+  void _clearKeyword() {
+    _searchThrottle?.cancel();
+    if (_searchController.text.isNotEmpty) _searchController.clear();
+    if (_keyword.isEmpty) return;
+    setState(() => _keyword = '');
+  }
+
+  /// 一键回到全部介质、全部关键词
+  void _clearAllFilters() {
+    _clearKeyword();
+    if (_kindFilter != null) {
+      setState(() => _kindFilter = null);
+    }
   }
 
   /// 命中的条目太少时继续往后翻，最多补 8 页，避免一次筛出个空页面
-  Future<void> _fillKindFilter() async {
+  ///
+  /// 关键词搜索同样走这里：本地匹配只能看到已加载的条目，搜不到就往后翻，
+  /// 否则用户会以为分类里根本没有这本书。
+  Future<void> _fillFilter() async {
     const int target = 24;
     int guard = 0;
-    while (mounted && _kindFilter != null && guard < 8) {
+    while (mounted && _filtered && guard < 8) {
       if (_visiblePublications.length >= target || !_hasNextPage) break;
-      if (_loadingMore) break;
+      if (_loading || _loadingMore || _loadMoreFailed) break;
       guard++;
       setState(() => _loadingMore = true);
       try {
@@ -221,7 +291,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   Future<void> _refresh() async {
     await _loadFirstPage(showLoading: false);
     if (_kindFilter != null) {
-      await _fillKindFilter();
+      await _fillFilter();
     }
   }
 
@@ -247,6 +317,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
         children: <Widget>[
           _buildGenreBar(context),
           _buildKindBar(context),
+          _buildSearchBar(context),
           _buildSummaryRow(context),
           Expanded(child: _buildBody(context)),
         ],
@@ -300,6 +371,54 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     );
   }
 
+  Widget _buildSearchBar(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+      child: SizedBox(
+        height: 38,
+        child: TextField(
+          controller: _searchController,
+          textInputAction: TextInputAction.search,
+          onChanged: _applyKeyword,
+          style: context.bodySmall,
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor:
+                colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+            hintText: '搜书名或作者，中日文都行',
+            hintStyle: context.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+            prefixIconConstraints: const BoxConstraints(
+              minWidth: 34,
+              minHeight: 34,
+            ),
+            suffixIcon: _keyword.isEmpty
+                ? null
+                : IconButton(
+                    iconSize: 16,
+                    onPressed: _clearKeyword,
+                    tooltip: '清空搜索',
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+            suffixIconConstraints: const BoxConstraints(
+              minWidth: 34,
+              minHeight: 34,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(19),
+              borderSide: BorderSide.none,
+            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 8),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildGenreChip(
     BuildContext context, {
     required String label,
@@ -342,10 +461,10 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     final String loaded = _totalCount > 0
         ? '共 $_totalCount 件 · 已加载 ${_publications.length} 件'
         : '书籍化作品';
-    final KakuyomuPublicationKind? kind = _kindFilter;
-    final String count = kind == null
-        ? loaded
-        : '$loaded · 筛出 ${_visiblePublications.length} 件${kind.label}';
+    final String count = _filtered
+        ? '$loaded · 筛出 ${_visiblePublications.length} 件'
+            '${_filterTag.isEmpty ? '' : '（$_filterTag）'}'
+        : loaded;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
       child: Row(
@@ -392,11 +511,10 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       );
     }
     final List<KakuyomuPublicationSummary> visible = _visiblePublications;
-    final KakuyomuPublicationKind? kind = _kindFilter;
     if (_publications.isEmpty) {
       return const Center(child: Text('这个分类下还没有书籍化作品'));
     }
-    if (visible.isEmpty && kind != null) {
+    if (visible.isEmpty && _filtered) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -404,7 +522,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
-                '已加载的 ${_publications.length} 件里没有${kind.label}',
+                '已加载的 ${_publications.length} 件里没有$_filterTag',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
@@ -416,12 +534,12 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
               const SizedBox(height: 12),
               if (_hasNextPage)
                 TextButton(
-                  onPressed: _fillKindFilter,
+                  onPressed: _fillFilter,
                   child: const Text('再往后找找'),
                 ),
               TextButton(
-                onPressed: () => _selectKind(null),
-                child: const Text('看全部介质'),
+                onPressed: _clearAllFilters,
+                child: const Text('清除筛选'),
               ),
             ],
           ),
@@ -444,7 +562,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
               ),
               delegate: SliverChildBuilderDelegate(
                 (BuildContext context, int index) =>
-                    _buildTile(context, visible[index]),
+                    _buildTile(context, visible[index], index),
                 childCount: visible.length,
               ),
             ),
@@ -458,6 +576,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   Widget _buildTile(
     BuildContext context,
     KakuyomuPublicationSummary publication,
+    int index,
   ) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return InkWell(
@@ -486,7 +605,9 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            kakuTranslate(publication.title, priority: true),
+            // 只有首屏这些插队翻：整页几十上百部作品都按优先排的话，
+            // 队列每次重建都被搅一遍，反而谁都译不出来
+            kakuTranslate(publication.title, priority: index < 12),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: context.titleSmall?.copyWith(
@@ -569,11 +690,10 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
         style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
       );
     } else {
-      final KakuyomuPublicationKind? kind = _kindFilter;
       child = Text(
-        kind == null
-            ? '共 ${_publications.length} 件，已到底'
-            : '${kind.label}共 ${_visiblePublications.length} 件，已到底',
+        _filtered
+            ? '$_filterTag 共 ${_visiblePublications.length} 件，已到底'
+            : '共 ${_publications.length} 件，已到底',
         style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
       );
     }

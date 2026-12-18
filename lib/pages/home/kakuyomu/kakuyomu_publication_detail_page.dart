@@ -38,6 +38,10 @@ class KakuyomuPublicationDetailPage extends StatefulWidget {
 
 class _KakuyomuPublicationDetailPageState
     extends State<KakuyomuPublicationDetailPage> {
+  /// 进程内详情缓存：相关书籍之间来回进出同一本时不重复等接口
+  static final Map<String, KakuyomuPublicationDetail> _cache =
+      <String, KakuyomuPublicationDetail>{};
+
   KakuyomuPublicationDetail? _detail;
   bool _loading = true;
   String? _error;
@@ -47,7 +51,12 @@ class _KakuyomuPublicationDetailPageState
   void initState() {
     super.initState();
     kakuyomuTranslationRevision.addListener(_handleTranslationUpdated);
-    _load();
+    final KakuyomuPublicationDetail? cached = _cache[widget.slug];
+    if (cached != null) {
+      _detail = cached;
+      _loading = false;
+    }
+    _load(silent: cached != null);
   }
 
   @override
@@ -64,27 +73,39 @@ class _KakuyomuPublicationDetailPageState
     });
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  /// [silent] 为真时保留当前内容、不切加载态，用于下拉刷新和缓存命中后的静默更新
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final KakuyomuPublicationDetail detail =
           await KakuyomuApi.instance.fetchPublicationDetail(widget.slug);
       if (!mounted) return;
+      _cache[widget.slug] = detail;
       setState(() {
         _detail = detail;
         _loading = false;
+        _error = null;
       });
     } on KakuyomuException catch (error) {
       if (!mounted) return;
+      // 手上已有内容就不把整页打回错误态，只保留旧数据
+      if (_detail != null) {
+        setState(() => _loading = false);
+        return;
+      }
       setState(() {
         _loading = false;
         _error = error.message;
       });
     }
   }
+
+  Future<void> _refresh() => _load(silent: true);
 
   void _openSourceWork(KakuyomuPublicationDetail detail) {
     Navigator.of(context).push<void>(
@@ -136,8 +157,12 @@ class _KakuyomuPublicationDetailPageState
       );
     }
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        // 内容不满一屏时也要能下拉刷新
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: <Widget>[
         _buildHeader(context, detail),
         if (detail.authors.isNotEmpty) ...<Widget>[
@@ -195,7 +220,8 @@ class _KakuyomuPublicationDetailPageState
           const SizedBox(height: 20),
           _buildRelatedSection(context, detail),
         ],
-      ],
+        ],
+      ),
     );
   }
 
@@ -319,7 +345,8 @@ class _KakuyomuPublicationDetailPageState
             ),
             const SizedBox(height: 6),
             Text(
-              kakuTranslate(publication.title, priority: true),
+              // 相关书籍一次十几条，跟着当前这本书一起插队会把额度挤掉
+              kakuTranslate(publication.title),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: context.bodySmall?.copyWith(height: 1.3),
