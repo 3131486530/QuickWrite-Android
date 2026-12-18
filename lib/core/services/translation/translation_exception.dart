@@ -29,6 +29,16 @@ class TranslationTimeoutException extends TranslationException {
   const TranslationTimeoutException(super.message);
 }
 
+/// 传输层失败：断网、切网、DNS、TLS、连接被重置这类没拿到响应的错误
+///
+/// 单独成类是因为它和段落本身无关，却曾经和"这段译不出来"共用放弃额度：
+/// 手机切一次网、锁一次屏就连着撞几次，三下就把整批段落永久丢进放弃列表，
+/// 正文停在日文，用户只能手动点重试。这类失败只累计传输计数（上限更宽）、
+/// 用更短的冷却退避，不消耗内容尝试次数。
+class TranslationNetworkException extends TranslationException {
+  const TranslationNetworkException(super.message);
+}
+
 /// 批量请求的返回行数和请求行数对不上
 ///
 /// 单独成类是为了让上层只在形状不符时做拆批降级；

@@ -44,6 +44,15 @@ class TranslationService {
   /// 凑料期间的重试间隔
   static const Duration _minBatchPoll = Duration(milliseconds: 200);
   static const int _maxAttemptsPerSegment = 3;
+  /// 传输失败（断网、切网、连接重置）的首次冷却时长
+  ///
+  /// 这类失败与段落本身无关，曾经和内容失败共用三次放弃额度：手机切一次网
+  /// 就连撞几批，整批段落被永久丢进放弃列表，正文停在日文只能手动重试。
+  /// 现在改成不丢段落，只按连续失败次数拉长冷却（15→30→60→120 秒封顶），
+  /// 网一恢复队列自己就接着往前跑。
+  static const Duration _networkCooldown = Duration(seconds: 15);
+  /// 网络持续不通时冷却的上限，避免退避到用户以为卡死
+  static const Duration _maxNetworkCooldown = Duration(minutes: 2);
   static const int _maxConsecutiveFailures = 3;
   /// 队列里排在前面的段数不超过它时不做优先提升，避免同一页反复重排队列
   static const int _promoteThreshold = 12;
@@ -85,6 +94,11 @@ class TranslationService {
 
   final Map<String, String> _pending = <String, String>{};
   final Map<String, int> _attempts = <String, int>{};
+  /// 连续传输失败次数：只用来算退避时长，不参与段落放弃判定
+  ///
+  /// 段落级计数会随着切网累计，几次抖动就能把一批正常段落判成"译不出来"
+  /// 而永久放弃；网络问题就该只影响发送节奏，不该影响段落命运。
+  int _networkFailures = 0;
   /// 试满次数被放弃的段落（键 → 原文）
   ///
   /// 界面每次刷新都会重新调 [translateSync]，如果放弃的段落还能再次入队，
@@ -255,6 +269,7 @@ class TranslationService {
     _cancelDrain();
     _pending.clear();
     _attempts.clear();
+    _networkFailures = 0;
     _priority.clear();
     // 换配置等于换了一条路：之前放弃的段落允许重新试一次
     _abandoned.clear();
@@ -315,6 +330,7 @@ class TranslationService {
     _pending.addAll(_abandoned);
     _abandoned.clear();
     _attempts.clear();
+    _networkFailures = 0;
     revision.value++;
     if (_enabled && _pending.isNotEmpty) unawaited(_drain());
   }
@@ -328,6 +344,7 @@ class TranslationService {
       _cancelDrain();
       _pending.clear();
       _attempts.clear();
+      _networkFailures = 0;
       _priority.clear();
       revision.value++;
       return;
@@ -413,6 +430,8 @@ class TranslationService {
   Future<bool> clearCache({bool alsoCloud = true}) async {
     await _cache.clear();
     _abandoned.clear();
+    _attempts.clear();
+    _networkFailures = 0;
     _priority.clear();
     _lastCloudBackup = null;
     _lastBackupLength = 0;
@@ -599,6 +618,8 @@ class TranslationService {
       _lastError = null;
       _batchCharBudget = _maxBatchChars;
       _applyResult(keys, outputs);
+      // 这一批拿到了响应说明网络通了：网络退避计数清零，下次断网从最短冷却起步
+      _networkFailures = 0;
     } on TranslationQuotaException catch (error) {
       _lastError = error.message;
       _pausedUntil = DateTime.now().add(error.retryAfter ?? _failureCooldown);
@@ -629,6 +650,15 @@ class TranslationService {
       if (_consecutiveFailures >= _maxConsecutiveFailures) {
         _pausedUntil = DateTime.now().add(_failureCooldown);
       }
+    } on TranslationNetworkException catch (error) {
+      // 断网、切网、连接被重置：段落本身没问题，不能拿内容失败的三次额度判死它。
+      // 只按连续失败次数拉长冷却退避，段落全部留在队列里，网一恢复接着翻。
+      _lastError = error.message;
+      _networkFailures++;
+      _rotateFailed(keys);
+      final DateTime until = DateTime.now().add(_networkBackoff(_networkFailures));
+      final DateTime? current = _pausedUntil;
+      if (current == null || until.isAfter(current)) _pausedUntil = until;
     } on TranslationException catch (error) {
       _lastError = error.message;
       _consecutiveFailures++;
@@ -930,6 +960,16 @@ class TranslationService {
     for (final String key in keys) {
       _attempts[key] = (_attempts[key] ?? 0) + 1;
     }
+  }
+
+  /// 连续传输失败第 n 次的冷却时长：15 → 30 → 60 → 120 秒封顶
+  ///
+  /// 网络彻底断掉时，固定冷却会让界面每隔十几秒醒一次、反复撞墙；退避拉长
+  /// 之后既不会空转耗额度，也不会退到用户以为卡住不动。
+  Duration _networkBackoff(int failures) {
+    final int steps = failures <= 1 ? 0 : (failures - 1).clamp(0, 3);
+    final Duration backoff = _networkCooldown * (1 << steps);
+    return backoff > _maxNetworkCooldown ? _maxNetworkCooldown : backoff;
   }
 
   void _dropExhausted(List<String> keys) {

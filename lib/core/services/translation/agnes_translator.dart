@@ -64,6 +64,13 @@ class AgnesTranslator {
   /// 长句硬切用的句末标点
   static const String _sentenceEnds = '。！？!?…；;';
 
+  /// 句末标点找不到时的退让位置
+  ///
+  /// 长对白、连续心理描写常常两千字没有一个句号。这时在逗号、顿号、引号、
+  /// 括号或空格处下刀，切出来仍是完整的短语；直接按字数硬切多半会把一个词
+  /// 劈成两半，前后两块各翻一遍，拼回正文就是断在词中间的半截话。
+  static const String _softEnds = '、，,）」』】》〉"\' \u3000';
+
   /// 批量：要求返回 JSON 数组，元素个数与输入行数一致
   static const String _batchSystem =
       '你是日文到简体中文的翻译引擎。用户给出若干行日文，每行一段。'
@@ -226,6 +233,11 @@ class AgnesTranslator {
       } on TranslationQuotaException {
         // 被频率或额度拦下：立刻停手，让上层进冷却，别把剩下的额度连着试光
         rethrow;
+      } on TranslationNetworkException {
+        // 网络不通时接着试下一组没有任何意义：每组仍会占掉一个本分钟额度槽，
+        // 断网一分钟就能把 7 次额度全耗在"连不上"上。直接抛给服务层退避，
+        // 网一恢复整批重发。
+        rethrow;
       } on TranslationException catch (e) {
         // 这一组没回来，但不能连带把前面已经译好的组作废：
         // 整体抛出去会让服务层把这批段落全部重发，等于白花一次额度。
@@ -325,6 +337,9 @@ class AgnesTranslator {
           partial[index] = await _requestSingle(group[index].text);
         } on TranslationQuotaException {
           rethrow;
+        } on TranslationNetworkException {
+          // 断网时一条条补发只会把额度全耗在连不上上，直接往上抛去退避
+          rethrow;
         } on TranslationException {
           // 这一条就是译不出来：留空让上层重试，别把同组已经拿到的译文一起作废，
           // 否则下一轮这一组又得整组重翻一次
@@ -341,6 +356,9 @@ class AgnesTranslator {
       try {
         outputs.add(await _requestSingle(batch.text));
       } on TranslationQuotaException {
+        rethrow;
+      } on TranslationNetworkException {
+        // 同上：网络不通时逐段兜底没有意义，只会多耗额度
         rethrow;
       } on TranslationException {
         // 单条失败就留空给上层重试，不能让一个坏段把整组已译好的结果一起带走
@@ -459,21 +477,24 @@ class AgnesTranslator {
   List<String> _splitLong(String text) {
     final List<String> pieces = <String>[];
     String rest = text;
+    final int floor = chunkLimit ~/ 2;
     while (rest.length > chunkLimit) {
-      int cut = -1;
-      final int floor = chunkLimit ~/ 2;
-      for (int i = chunkLimit; i >= floor; i--) {
-        if (_sentenceEnds.contains(rest[i - 1])) {
-          cut = i;
-          break;
-        }
-      }
+      int cut = _findCut(rest, _sentenceEnds, floor);
+      if (cut <= 0) cut = _findCut(rest, _softEnds, floor);
       if (cut <= 0) cut = chunkLimit;
       pieces.add(rest.substring(0, cut));
       rest = rest.substring(cut);
     }
     if (rest.isNotEmpty) pieces.add(rest);
     return pieces;
+  }
+
+  /// 在 [floor, chunkLimit] 区间里从后往前找第一个可下刀的位置，找不到返回 -1
+  int _findCut(String text, String marks, int floor) {
+    for (int i = chunkLimit; i >= floor; i--) {
+      if (marks.contains(text[i - 1])) return i;
+    }
+    return -1;
   }
 
   static const int _codeThrottle = 4 * 100 + 29;
@@ -545,7 +566,9 @@ class AgnesTranslator {
       _failureCount++;
       final String message = _dioMessage(error);
       _lastError = message;
-      throw TranslationException(message);
+      // 断网、切网、连接重置都没拿到响应，和这批段落译得好不好无关：
+      // 用单独的类型往上抛，让调度层按传输失败计数，而不是把段落判死。
+      throw TranslationNetworkException(message);
     }
   }
 
@@ -598,26 +621,54 @@ class AgnesTranslator {
             _rejectCopies(lines, sources);
             return lines;
           }
+          // 模型常在同一数组里多塞一个空串（尤其末尾），先裁掉首尾空串再看条数，
+          // 能对上就直接用，省掉编号重发那一到两次请求额度。
+          final List<String> trimmedLines = _trimBlankEdges(lines);
+          if (trimmedLines.length == count) {
+            _rejectCopies(trimmedLines, sources);
+            return trimmedLines;
+          }
           throw TranslationShapeException(
-            'Agnes 返回 ${lines.length} 行，请求 $count 行',
+            'Agnes 返回 ${trimmedLines.length} 行，请求 $count 行',
           );
         }
       } on FormatException {
         // 落到逐行兜底
       }
     }
-    final List<String> fallback = text
-        .split('\n')
-        .map(stripMarker)
-        .where((String line) => line.isNotEmpty)
-        .toList();
-    if (fallback.length == count) {
-      _rejectCopies(fallback, sources);
-      return fallback;
+    final List<String> raw = text.split('\n').map(stripMarker).toList();
+    // 模型有两种常见毛病：在每条译文后面补一个空行，或者把某一条直接返回成
+    // 空行（等于漏译一条）。先只裁首尾空行，长度刚好对上就按位保留——空行
+    // 当缺口交给上层单条补发；对不上再把空行当分隔符全过滤后重数一遍。
+    // 这样两种情况都能接住，不必一上来就判形状异常去触发编号重发和拆批，
+    // 那要多花一到两次请求额度。
+    final List<String> padded = _trimBlankEdges(raw);
+    if (padded.length == count) {
+      _rejectCopies(padded, sources);
+      return padded;
+    }
+    final List<String> compact =
+        padded.where((String line) => line.isNotEmpty).toList();
+    if (compact.length == count) {
+      _rejectCopies(compact, sources);
+      return compact;
     }
     throw TranslationShapeException(
-      'Agnes 返回 ${fallback.length} 行，请求 $count 行',
+      'Agnes 返回 ${compact.length} 行，请求 $count 行',
     );
+  }
+
+  /// 只裁掉首尾空行，中间的空行原样保留
+  List<String> _trimBlankEdges(List<String> lines) {
+    int start = 0;
+    int end = lines.length;
+    while (start < end && lines[start].isEmpty) {
+      start++;
+    }
+    while (end > start && lines[end - 1].isEmpty) {
+      end--;
+    }
+    return lines.sublist(start, end);
   }
 
   /// 同一批里两条明显不同的原文却拿到一模一样的长译文，基本是模型把某一行
