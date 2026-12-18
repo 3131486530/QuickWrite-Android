@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:quick_write/core/models/kakuyomu_models.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:quick_write/core/services/kakuyomu/kakuyomu_progress.dart';
+import 'package:quick_write/core/services/translation/translation_service.dart';
 import 'package:quick_write/core/utils/typography_extension.dart';
 import 'package:quick_write/pages/home/kakuyomu/kakuyomu_status_badge.dart';
 import 'package:quick_write/pages/home/kakuyomu/kakuyomu_text.dart';
@@ -43,6 +46,22 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
 
   /// 目录是否倒序（最新话在前）
   bool _descending = false;
+
+  /// 已预取过的章节序号，避免同一章重复拉正文、重复入队
+  final Set<int> _prefetched = <int>{};
+
+  /// 预取到手的正文，只留最近一话
+  ///
+  /// 翻到该话时直接拿来用，省掉一次站点请求；只留一话是为了不让整本正文
+  /// 都堆在内存里。
+  final Map<int, String> _prefetchedText = <int, String>{};
+
+  /// 预取门槛：队列里还压着这么多段就先不预取
+  ///
+  /// 预取的段落与当前章同为普通优先级，当前章没消化完就塞下一章，
+  /// 只会把当前章尾部的译文顶到后面，反而更难读。所以宁可少预取一次，
+  /// 翻到该章时再按需取正文即可。
+  static const int _prefetchPendingLimit = 40;
 
   @override
   void initState() {
@@ -121,10 +140,16 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
             await warmUpKakuyomuTranslation();
             // 这里只取原始正文，逐段换译文交给 localize：
             // 阅读页在译文就绪时会对同一份原文重新加工，不必再联网取一次
-            return KakuyomuApi.instance.fetchEpisodeText(
+            // 预取过就直接用，省掉一次站点请求
+            final String? prefetched = _prefetchedText.remove(episodeIndex);
+            final String raw = prefetched ?? await KakuyomuApi.instance.fetchEpisodeText(
               workId: detail.id,
               episodeId: episode.id,
             );
+            // 当前话正文已到手，顺手把下一话拉下来预热：
+            // 翻过去时译文要么已经就绪，要么已排在队列里，不用盯着日文等
+            _prefetchEpisode(detail, episodeIndex + 1);
+            return raw;
           },
           localize: _translateBody,
         ),
@@ -154,6 +179,41 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
       translated.add(kakuTranslate(trimmed));
     }
     return translated.join('\n\n');
+  }
+
+  /// 预取下一话：取正文并把每段排进翻译队列
+  ///
+  /// 只在当前话正文到手后触发一次，且只预取紧邻的一话，不递归、不预排整本：
+  /// 一次点开就把整本的额度占掉，当前话反而翻得慢。队列里还压着当前话的
+  /// 段落时本轮直接放弃，翻到该话时按需取正文即可。
+  void _prefetchEpisode(KakuyomuWorkDetail detail, int index) {
+    if (index < 0 || index >= detail.episodes.length) return;
+    if (!_prefetched.add(index)) return;
+    final KakuyomuEpisode episode = detail.episodes[index];
+    unawaited(() async {
+      try {
+        final String raw = await KakuyomuApi.instance.fetchEpisodeText(
+          workId: detail.id,
+          episodeId: episode.id,
+        );
+        // 当前话还没翻完就不插队，免得把它尾部的译文顶到后面
+        if (TranslationService.instance.pendingCount > _prefetchPendingLimit) {
+          _prefetched.remove(index);
+          return;
+        }
+        // 只留最近一话正文，翻到该话时直接复用
+        _prefetchedText
+          ..clear()
+          ..[index] = raw;
+        for (final String line in raw.split(RegExp(r'\n+'))) {
+          final String trimmed = line.trim();
+          if (trimmed.isEmpty) continue;
+          kakuTranslate(trimmed);
+        }
+      } catch (_) {
+        // 预取失败不影响阅读：翻到该话时 loadContent 会再取一次正文
+      }
+    }());
   }
 
   /// 记一次阅读进度，失败只当没记
