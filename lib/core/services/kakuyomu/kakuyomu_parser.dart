@@ -234,4 +234,184 @@ class KakuyomuParser {
     if (value is! String || value.isEmpty) return null;
     return DateTime.tryParse(value)?.toLocal();
   }
+
+  /// 页面 pageProps
+  ///
+  /// 书籍化作品挂在 props.pageProps 上，不在 Apollo 缓存里，这里单独取一层。
+  static Map<String, dynamic>? pagePropsOf(String html) {
+    if (html.isEmpty) return null;
+    final dom.Document document = html_parser.parse(html);
+    final dom.Element? script = document.querySelector('script#__NEXT_DATA__');
+    final String? raw = script?.text;
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return null;
+      final Object? props = decoded['props'];
+      if (props is! Map<String, dynamic>) return null;
+      final Object? pageProps = props['pageProps'];
+      return pageProps is Map<String, dynamic> ? pageProps : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 书籍化作品列表
+  ///
+  /// 站点把这一页的数据整块放在 pageProps.mediaFranchisedWorks 里，封面在
+  /// thumbnail.src（webp / jpg 都在同一字段），分页信息在 pagerProps。
+  static KakuyomuPublicationFeed parsePublicationList(String html, {int page = 1}) {
+    final Map<String, dynamic>? pageProps = pagePropsOf(html);
+    if (pageProps == null) {
+      return KakuyomuPublicationFeed(
+        publications: const <KakuyomuPublicationSummary>[],
+        page: page,
+        totalCount: 0,
+        hasNextPage: false,
+      );
+    }
+    final List<KakuyomuPublicationSummary> publications =
+        <KakuyomuPublicationSummary>[];
+    final Set<String> seen = <String>{};
+    final Object? rawList = pageProps['mediaFranchisedWorks'];
+    if (rawList is List) {
+      for (final Object? entry in rawList) {
+        final KakuyomuPublicationSummary? publication = _toPublication(entry);
+        if (publication == null || !seen.add(publication.slug)) continue;
+        publications.add(publication);
+      }
+    }
+    int totalCount = publications.length;
+    int currentPage = page;
+    bool hasNextPage = false;
+    final Object? pager = pageProps['pagerProps'];
+    if (pager is Map<String, dynamic>) {
+      totalCount = _asInt(pager['totalCount']);
+      final int sitePage = _asInt(pager['currentPage']);
+      if (sitePage > 0) currentPage = sitePage;
+      final Object? info = pager['pageInfo'];
+      if (info is Map<String, dynamic>) {
+        hasNextPage = info['hasNextPage'] == true;
+      }
+    }
+    return KakuyomuPublicationFeed(
+      publications: publications,
+      page: currentPage,
+      totalCount: totalCount,
+      hasNextPage: hasNextPage,
+    );
+  }
+
+  /// 书籍化作品详情
+  ///
+  /// 同一份数据站点放了两个位置：详情页在 pageProps.query.mediaFranchisedWorkV2，
+  /// 直接请求时也可能平铺在 pageProps 上，两处都认。
+  static KakuyomuPublicationDetail? parsePublicationDetail(String html) {
+    final Map<String, dynamic>? pageProps = pagePropsOf(html);
+    if (pageProps == null) return null;
+    Map<String, dynamic>? work;
+    final Object? query = pageProps['query'];
+    if (query is Map<String, dynamic>) {
+      final Object? nested = query['mediaFranchisedWorkV2'];
+      if (nested is Map<String, dynamic>) work = nested;
+    }
+    if (work == null) {
+      final Object? flat = pageProps['mediaFranchisedWorkV2'];
+      if (flat is Map<String, dynamic>) work = flat;
+    }
+    if (work == null) return null;
+
+    final String id = _asString(work['id']) ?? '';
+    final String slug = _asString(work['slug']) ?? '';
+    final String title = _asString(work['title']) ?? '無題';
+    if (id.isEmpty && slug.isEmpty) return null;
+
+    // 原作：works 里带 title 的那一项就是 kakuyomu 上的连载作品，
+    // 「単行本」这类条目只有 name 没有 title，跳过
+    String sourceWorkId = '';
+    String sourceWorkTitle = '';
+    String sourceWorkAuthorName = '';
+    int sourceWorkEpisodeCount = 0;
+    final Object? works = work['works'];
+    if (works is List) {
+      for (final Object? entry in works) {
+        if (entry is! Map<String, dynamic>) continue;
+        final String? workId = _asString(entry['id']);
+        final String? workTitle = _asString(entry['title']);
+        if (workId == null || workTitle == null) continue;
+        sourceWorkId = workId;
+        sourceWorkTitle = workTitle;
+        final Object? author = entry['author'];
+        if (author is Map<String, dynamic>) {
+          sourceWorkAuthorName =
+              _asString(author['activityName']) ?? _asString(author['name']) ?? '';
+        }
+        sourceWorkEpisodeCount = _asInt(entry['publicEpisodeCount']);
+        break;
+      }
+    }
+
+    String coverUrl = '';
+    final Object? thumbnail = work['thumbnail'];
+    if (thumbnail is Map<String, dynamic>) {
+      coverUrl = _asString(thumbnail['src']) ?? '';
+    }
+
+    return KakuyomuPublicationDetail(
+      id: id,
+      slug: slug,
+      kind: kakuyomuPublicationKindOf(work['kind']),
+      title: title,
+      catchphrase: _asString(work['catchphrase']) ?? '',
+      introduction: _asString(work['introduction']) ?? '',
+      coverUrl: coverUrl,
+      coverBackgroundColor: _asString(work['coverBackgroundColor']) ?? '',
+      authors: _publicationAuthorsOf(work['authors']),
+      sourceWorkId: sourceWorkId,
+      sourceWorkTitle: sourceWorkTitle,
+      sourceWorkAuthorName: sourceWorkAuthorName,
+      sourceWorkEpisodeCount: sourceWorkEpisodeCount,
+    );
+  }
+
+  /// 列表条目：slug 与标题缺一不可，封面缺了保留空串由界面兜底
+  static KakuyomuPublicationSummary? _toPublication(Object? entry) {
+    if (entry is! Map<String, dynamic>) return null;
+    final String? slug = _asString(entry['slug']);
+    final String? title = _asString(entry['title']);
+    if (slug == null || title == null) return null;
+    String coverUrl = '';
+    final Object? thumbnail = entry['thumbnail'];
+    if (thumbnail is Map<String, dynamic>) {
+      coverUrl = _asString(thumbnail['src']) ?? '';
+    }
+    return KakuyomuPublicationSummary(
+      id: _asString(entry['id']) ?? slug,
+      slug: slug,
+      kind: kakuyomuPublicationKindOf(entry['kind']),
+      title: title,
+      catchphrase: _asString(entry['catchphrase']) ?? '',
+      coverUrl: coverUrl,
+      authors: _publicationAuthorsOf(entry['authors']),
+    );
+  }
+
+  /// 作者列表：列表页只有姓名，详情页多一个担当
+  static List<KakuyomuPublicationAuthor> _publicationAuthorsOf(Object? authors) {
+    if (authors is! List) return const <KakuyomuPublicationAuthor>[];
+    final List<KakuyomuPublicationAuthor> result = <KakuyomuPublicationAuthor>[];
+    for (final Object? entry in authors) {
+      if (entry is! Map<String, dynamic>) continue;
+      final String? name = _asString(entry['name']);
+      if (name == null) continue;
+      result.add(
+        KakuyomuPublicationAuthor(
+          name: name,
+          role: _asString(entry['role']) ?? '',
+          url: _asString(entry['url']) ?? '',
+        ),
+      );
+    }
+    return result;
+  }
 }

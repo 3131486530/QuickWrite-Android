@@ -155,6 +155,47 @@ class KakuyomuApi {
     });
   }
 
+  /// 书籍化作品列表每页条数（站点固定 40 条，页尾不足即到底）
+  static const int publicationPageSize = 40;
+
+  /// 读取书籍化作品列表
+  ///
+  /// 站点把书籍化作品单独放在 /publication/category/{分类} 下，分类不是查询参数，
+  /// 只能按路径切换；[page] 从 1 开始，站点每页 40 条。
+  Future<KakuyomuPublicationFeed> fetchPublications({
+    KakuyomuPublicationGenre genre = KakuyomuPublicationGenre.fantasy,
+    int page = 1,
+  }) {
+    return _guard<KakuyomuPublicationFeed>(() async {
+      final String html = await _getText(
+        '/publication/category/' + genre.value,
+        query: <String, dynamic>{'page': page},
+      );
+      final KakuyomuPublicationFeed feed =
+          KakuyomuParser.parsePublicationList(html, page: page);
+      if (feed.publications.isEmpty) {
+        throw const KakuyomuException('没有取到书籍化作品，可能站点结构已调整');
+      }
+      return feed;
+    });
+  }
+
+  /// 读取书籍化作品详情
+  ///
+  /// [slug] 是列表条目里的 slug（ISBN 一类的数字串），详情页路径为
+  /// /publication/entry/{slug}。
+  Future<KakuyomuPublicationDetail> fetchPublicationDetail(String slug) {
+    return _guard<KakuyomuPublicationDetail>(() async {
+      final String html = await _getText('/publication/entry/' + slug);
+      final KakuyomuPublicationDetail? detail =
+          KakuyomuParser.parsePublicationDetail(html);
+      if (detail == null) {
+        throw const KakuyomuException('没有取到这本书的信息，可能站点结构已调整');
+      }
+      return detail;
+    });
+  }
+
   Future<String> _getText(String path, {Map<String, dynamic>? query}) async {
     final Response<dynamic> response = await _dio.get<dynamic>(
       path,

@@ -4,6 +4,7 @@ import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_progress.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_publication_page.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_status_badge.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_work_page.dart';
@@ -331,6 +332,8 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
             '搜索 kakuyomu.jp 的作品，直接用阅读模式打开章节',
             style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
           ),
+          const SizedBox(height: 10),
+          _buildPublicationEntry(context),
           const SizedBox(height: 12),
           TextField(
             controller: _searchController,
@@ -363,6 +366,68 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
           const SizedBox(height: 10),
           _buildFilterBar(context),
         ],
+      ),
+    );
+  }
+
+  /// 书籍化作品入口
+  ///
+  /// 站点的书籍化作品是独立目录（/publication/category/{分类}），作品搜索里搜不到，
+  /// 单独给一行入口，免得看起来轻小说只有网络连载。
+  Widget _buildPublicationEntry(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: _openPublications,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          color: colorScheme.secondaryContainer.withValues(alpha: 0.5),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.menu_book_outlined,
+              size: 20,
+              color: colorScheme.onSecondaryContainer,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '书籍化作品',
+                    style: context.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSecondaryContainer,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '带封面的出版书目，按题材浏览',
+                    style: context.bodySmall?.copyWith(
+                      color: colorScheme.onSecondaryContainer.withValues(alpha: 0.8),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: colorScheme.onSecondaryContainer,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openPublications() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => const KakuyomuPublicationPage(),
       ),
     );
   }

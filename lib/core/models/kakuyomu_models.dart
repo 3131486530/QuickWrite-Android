@@ -247,3 +247,161 @@ enum KakuyomuSearchOrder {
   final String value;
   final String label;
 }
+
+/// 书籍化作品的介质类型
+///
+/// 站点在列表和详情里给的是 [value]（NOVEL / COMIC / MOVIE），界面只显示中文标签；
+/// 站点以后加了新类型也不会解析失败，统一落到 [other]。
+enum KakuyomuPublicationKind {
+  novel('NOVEL', '小说'),
+  comic('COMIC', '漫画'),
+  movie('MOVIE', '影像'),
+  other('OTHER', '书籍');
+
+  const KakuyomuPublicationKind(this.value, this.label);
+
+  final String value;
+  final String label;
+}
+
+/// 站点给的介质类型串转枚举，认不出的按 [KakuyomuPublicationKind.other] 处理
+KakuyomuPublicationKind kakuyomuPublicationKindOf(Object? value) {
+  final String text = (value ?? '').toString().trim().toUpperCase();
+  for (final KakuyomuPublicationKind kind in KakuyomuPublicationKind.values) {
+    if (kind.value == text) return kind;
+  }
+  return KakuyomuPublicationKind.other;
+}
+
+/// 书籍化作品的分类
+///
+/// 分类直接对应站点的 /publication/category/{value} 页面。[japaneseLabel] 是站点
+/// 给这个分类起的日文名，[label] 是界面上的中文名。影像化不属于题材轴，站点把它
+/// 放在同一个入口下，这里一并列出来。
+enum KakuyomuPublicationGenre {
+  fantasy('fantasy', '异世界幻想', '異世界ファンタジー'),
+  action('action', '现代幻想', '現代ファンタジー'),
+  sf('sf', '科幻', 'SF'),
+  loveStory('love_story', '恋爱', '恋愛'),
+  romance('romance', '恋爱喜剧', 'ラブコメ'),
+  drama('drama', '现代剧情', '現代ドラマ'),
+  horror('horror', '恐怖', 'ホラー'),
+  mystery('mystery', '悬疑', 'ミステリー'),
+  movie('movie', '影像化', '映像');
+
+  const KakuyomuPublicationGenre(this.value, this.label, this.japaneseLabel);
+
+  final String value;
+  final String label;
+  final String japaneseLabel;
+}
+
+/// 书籍化作品的作者或绘师
+class KakuyomuPublicationAuthor {
+  const KakuyomuPublicationAuthor({
+    required this.name,
+    this.role = '',
+    this.url = '',
+  });
+
+  final String name;
+
+  /// 担当：著 / 画 / 原作 / 漫画，站点没给时为空
+  final String role;
+
+  /// 作者在站点的主页，没有时为空
+  final String url;
+}
+
+/// 书籍化作品的列表条目
+class KakuyomuPublicationSummary {
+  const KakuyomuPublicationSummary({
+    required this.id,
+    required this.slug,
+    required this.kind,
+    required this.title,
+    required this.catchphrase,
+    required this.coverUrl,
+    required this.authors,
+  });
+
+  final String id;
+
+  /// 详情页路径里的编号（ISBN 一类的数字串）
+  final String slug;
+  final KakuyomuPublicationKind kind;
+  final String title;
+  final String catchphrase;
+
+  /// 站点 CDN 上的封面地址，可能为空
+  final String coverUrl;
+  final List<KakuyomuPublicationAuthor> authors;
+
+  /// 作者行：带担当，多作者用斜杠隔开
+  String get authorsText {
+    if (authors.isEmpty) return '';
+    return authors
+        .map(
+          (KakuyomuPublicationAuthor author) => author.role.isEmpty
+              ? author.name
+              : '${author.name}（${author.role}）',
+        )
+        .join(' / ');
+  }
+}
+
+/// 书籍化作品的一页数据
+class KakuyomuPublicationFeed {
+  const KakuyomuPublicationFeed({
+    required this.publications,
+    required this.page,
+    required this.totalCount,
+    required this.hasNextPage,
+  });
+
+  final List<KakuyomuPublicationSummary> publications;
+  final int page;
+
+  /// 站点给出的该分类总数，列表只翻到已经加载的条数
+  final int totalCount;
+  final bool hasNextPage;
+}
+
+/// 书籍化作品详情
+class KakuyomuPublicationDetail {
+  const KakuyomuPublicationDetail({
+    required this.id,
+    required this.slug,
+    required this.kind,
+    required this.title,
+    required this.catchphrase,
+    required this.introduction,
+    required this.coverUrl,
+    required this.coverBackgroundColor,
+    required this.authors,
+    required this.sourceWorkId,
+    required this.sourceWorkTitle,
+    required this.sourceWorkAuthorName,
+    required this.sourceWorkEpisodeCount,
+  });
+
+  final String id;
+  final String slug;
+  final KakuyomuPublicationKind kind;
+  final String title;
+  final String catchphrase;
+  final String introduction;
+  final String coverUrl;
+
+  /// 站点给封面配的主色（#rrggbb），没有时为空
+  final String coverBackgroundColor;
+  final List<KakuyomuPublicationAuthor> authors;
+
+  /// 原作在 kakuyomu 上的作品 id，空表示站点没有给出可读的原作
+  final String sourceWorkId;
+  final String sourceWorkTitle;
+  final String sourceWorkAuthorName;
+  final int sourceWorkEpisodeCount;
+
+  bool get hasSourceWork => sourceWorkId.isNotEmpty;
+}

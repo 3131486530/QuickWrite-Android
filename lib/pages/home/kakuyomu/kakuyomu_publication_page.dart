@@ -1,0 +1,451 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:yunmeng/core/models/kakuyomu_models.dart';
+import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_publication_detail_page.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
+
+/// 书籍化作品列表
+///
+/// 对应站点的 /publication/category/{分类}：整页是带封面的书籍卡片，顶部按题材
+/// 切分类，滚到底自动翻页。封面直接取站点 CDN 的图，按卡片宽度解码，不落盘。
+class KakuyomuPublicationPage extends StatefulWidget {
+  const KakuyomuPublicationPage({super.key, this.initialGenre});
+
+  /// 从别处带着分类进来时用它，留空则从异世界幻想开始
+  final KakuyomuPublicationGenre? initialGenre;
+
+  @override
+  State<KakuyomuPublicationPage> createState() => _KakuyomuPublicationPageState();
+}
+
+class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
+  final ScrollController _scrollController = ScrollController();
+  final List<KakuyomuPublicationSummary> _publications =
+      <KakuyomuPublicationSummary>[];
+  late KakuyomuPublicationGenre _genre;
+  int _page = 1;
+  int _totalCount = 0;
+
+  /// 站点说还有下一页
+  bool _hasNextPage = true;
+
+  /// 翻页失败后不再自动重试，等用户点页脚的重试
+  bool _loadMoreFailed = false;
+  bool _loading = false;
+  bool _loadingMore = false;
+  String? _error;
+
+  /// 译文是后台逐段回来的，合并成一次重建，避免整页反复刷
+  Timer? _translationThrottle;
+
+  @override
+  void initState() {
+    super.initState();
+    _genre = widget.initialGenre ?? KakuyomuPublicationGenre.fantasy;
+    _scrollController.addListener(_handleScroll);
+    // 译文缓存是异步读出来的，加载完再刷一次，译过的书名首屏就是中文
+    warmUpKakuyomuTranslation().then((_) {
+      if (mounted) setState(() {});
+    });
+    kakuyomuTranslationRevision.addListener(_handleTranslationUpdated);
+    _loadFirstPage();
+  }
+
+  @override
+  void dispose() {
+    _translationThrottle?.cancel();
+    kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
+    _scrollController.removeListener(_handleScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _handleTranslationUpdated() {
+    _translationThrottle?.cancel();
+    _translationThrottle = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// 离底部不足一屏时预取下一页，滚到底不用等
+  void _handleScroll() {
+    if (!_scrollController.hasClients) return;
+    final double remaining =
+        _scrollController.position.maxScrollExtent - _scrollController.offset;
+    if (remaining < 600) {
+      _loadNextPage();
+    }
+  }
+
+  Future<void> _loadFirstPage({bool showLoading = true}) async {
+    if (showLoading) {
+      setState(() {
+        _loading = true;
+        _error = null;
+        _loadMoreFailed = false;
+      });
+    }
+    try {
+      final KakuyomuPublicationFeed feed = await KakuyomuApi.instance
+          .fetchPublications(genre: _genre, page: 1);
+      if (!mounted) return;
+      setState(() {
+        _publications
+          ..clear()
+          ..addAll(feed.publications);
+        _page = feed.page;
+        _totalCount = feed.totalCount;
+        _hasNextPage = feed.hasNextPage;
+        _loading = false;
+        _error = null;
+        _loadMoreFailed = false;
+      });
+    } on KakuyomuException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error.message;
+      });
+    }
+  }
+
+  Future<void> _loadNextPage() async {
+    if (_loading || _loadingMore || _loadMoreFailed || !_hasNextPage) return;
+    setState(() => _loadingMore = true);
+    try {
+      final KakuyomuPublicationFeed feed = await KakuyomuApi.instance
+          .fetchPublications(genre: _genre, page: _page + 1);
+      if (!mounted) return;
+      setState(() {
+        // 站点翻页偶尔会重复返回上一页尾部，按 slug 去重
+        final Set<String> seen = _publications
+            .map((KakuyomuPublicationSummary item) => item.slug)
+            .toSet();
+        for (final KakuyomuPublicationSummary item in feed.publications) {
+          if (seen.add(item.slug)) _publications.add(item);
+        }
+        _page = feed.page;
+        _totalCount = feed.totalCount;
+        _hasNextPage = feed.hasNextPage;
+        _loadingMore = false;
+      });
+    } on KakuyomuException {
+      if (!mounted) return;
+      // 已有列表照常看，失败只落在页脚
+      setState(() {
+        _loadingMore = false;
+        _loadMoreFailed = true;
+      });
+    }
+  }
+
+  Future<void> _selectGenre(KakuyomuPublicationGenre genre) async {
+    if (genre == _genre) return;
+    setState(() {
+      _genre = genre;
+      _publications.clear();
+      _page = 1;
+      _totalCount = 0;
+      _hasNextPage = true;
+      _loadMoreFailed = false;
+      _error = null;
+    });
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+    await _loadFirstPage();
+  }
+
+  Future<void> _openDetail(KakuyomuPublicationSummary publication) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => KakuyomuPublicationDetailPage(
+          slug: publication.slug,
+          initialTitle: publication.title,
+          initialCoverUrl: publication.coverUrl,
+          initialKind: publication.kind,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('书籍化作品')),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _buildGenreBar(context),
+          _buildSummaryRow(context),
+          Expanded(child: _buildBody(context)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGenreBar(BuildContext context) {
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        children: <Widget>[
+          for (final KakuyomuPublicationGenre genre
+              in KakuyomuPublicationGenre.values)
+            _buildGenreChip(
+              context,
+              label: genre.label,
+              selected: genre == _genre,
+              onTap: () => _selectGenre(genre),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGenreChip(
+    BuildContext context, {
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            color: selected ? colorScheme.secondaryContainer : null,
+            border: Border.all(
+              color: selected
+                  ? colorScheme.secondaryContainer
+                  : colorScheme.outline.withValues(alpha: 0.4),
+            ),
+          ),
+          child: Text(
+            label,
+            style: context.bodySmall?.copyWith(
+              color: selected
+                  ? colorScheme.onSecondaryContainer
+                  : colorScheme.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSummaryRow(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final String count = _totalCount > 0
+        ? '共 $_totalCount 件 · 已加载 ${_publications.length} 件'
+        : '书籍化作品';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              count,
+              style:
+                  context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+            ),
+          ),
+          if (_loading)
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
+    if (_loading && _publications.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final String? error = _error;
+    if (error != null && _publications.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(error, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: () => _loadFirstPage(),
+                child: const Text('重试'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_publications.isEmpty) {
+      return const Center(child: Text('这个分类下还没有书籍化作品'));
+    }
+    return RefreshIndicator(
+      onRefresh: () => _loadFirstPage(showLoading: false),
+      child: CustomScrollView(
+        controller: _scrollController,
+        slivers: <Widget>[
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 240,
+                mainAxisSpacing: 14,
+                crossAxisSpacing: 12,
+                childAspectRatio: 0.47,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (BuildContext context, int index) =>
+                    _buildTile(context, _publications[index]),
+                childCount: _publications.length,
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(child: _buildFooter(context)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTile(
+    BuildContext context,
+    KakuyomuPublicationSummary publication,
+  ) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => _openDetail(publication),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          AspectRatio(
+            // 站点封面是 703x1000，按这个比例留位，图还没到时版面也不跳
+            aspectRatio: 0.703,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  _buildCover(context, publication.coverUrl),
+                  Positioned(
+                    left: 6,
+                    top: 6,
+                    child: _buildKindBadge(context, publication.kind),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            kakuTranslate(publication.title, priority: true),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: context.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            kakuCachedTranslation(publication.authorsText),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style:
+                context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCover(BuildContext context, String coverUrl) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final Widget placeholder = Container(
+      color: colorScheme.surfaceContainerHighest,
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.menu_book_outlined,
+        color: colorScheme.onSurfaceVariant,
+      ),
+    );
+    if (coverUrl.isEmpty) return placeholder;
+    return Container(
+      color: colorScheme.surfaceContainerHighest,
+      child: Image.network(
+        coverUrl,
+        fit: BoxFit.cover,
+        // 网格里封面只占一百多像素，按 480 解码够清晰又省内存
+        cacheWidth: 480,
+        gaplessPlayback: true,
+        errorBuilder: (BuildContext context, Object error, StackTrace? stack) =>
+            placeholder,
+      ),
+    );
+  }
+
+  Widget _buildKindBadge(BuildContext context, KakuyomuPublicationKind kind) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: const Color(0xCC000000),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        kind.label,
+        style: context.labelSmall?.copyWith(color: const Color(0xFFFFFFFF)),
+      ),
+    );
+  }
+
+  Widget _buildFooter(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final Widget child;
+    if (_loadingMore) {
+      child = const SizedBox(
+        width: 18,
+        height: 18,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    } else if (_loadMoreFailed) {
+      child = TextButton(
+        onPressed: () {
+          setState(() => _loadMoreFailed = false);
+          _loadNextPage();
+        },
+        child: const Text('加载失败，点击重试'),
+      );
+    } else if (_hasNextPage) {
+      child = Text(
+        '继续上滑加载更多',
+        style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+      );
+    } else {
+      child = Text(
+        '共 ${_publications.length} 件，已到底',
+        style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      child: Center(child: child),
+    );
+  }
+}
