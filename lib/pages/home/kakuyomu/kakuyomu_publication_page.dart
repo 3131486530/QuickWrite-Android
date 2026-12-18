@@ -40,6 +40,15 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
 
   /// 边打字边补页会把请求打乱，隔一小会儿没有新输入再补
   Timer? _searchThrottle;
+
+  /// 每个题材的已加载结果。九个分类来回切是常见操作，
+  /// 切回看过的分类直接出旧内容，不必再空屏等一次接口。
+  final Map<KakuyomuPublicationGenre, _PublicationSnapshot> _snapshots =
+      <KakuyomuPublicationGenre, _PublicationSnapshot>{};
+
+  /// 分类栏每个 chip 的定位锚点，用来把当前分类滚进可见范围
+  final Map<KakuyomuPublicationGenre, GlobalKey> _genreKeys =
+      <KakuyomuPublicationGenre, GlobalKey>{};
   int _page = 1;
   int _totalCount = 0;
 
@@ -101,6 +110,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       if (mounted) setState(() {});
     });
     kakuyomuTranslationRevision.addListener(_handleTranslationUpdated);
+    _revealSelectedGenre();
     _loadFirstPage();
   }
 
@@ -155,6 +165,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
         _error = null;
         _loadMoreFailed = false;
       });
+      _rememberSnapshot();
     } on KakuyomuException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -184,6 +195,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
         _hasNextPage = feed.hasNextPage;
         _loadingMore = false;
       });
+      _rememberSnapshot();
     } on KakuyomuException {
       if (!mounted) return;
       // 已有列表照常看，失败只落在页脚
@@ -194,8 +206,36 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     }
   }
 
+  void _rememberSnapshot() {
+    if (_publications.isEmpty) return;
+    _snapshots[_genre] = _PublicationSnapshot(
+      publications: List<KakuyomuPublicationSummary>.of(_publications),
+      page: _page,
+      totalCount: _totalCount,
+      hasNextPage: _hasNextPage,
+      offset: _scrollController.hasClients ? _scrollController.offset : 0,
+    );
+  }
+
+  /// 把当前分类的 chip 滚到分类栏中间，窄屏上尤其必要：
+  /// 从别处带着分类进来时，选中的那一项很可能在屏幕外
+  void _revealSelectedGenre() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final BuildContext? chip = _genreKeys[_genre]?.currentContext;
+      if (chip == null) return;
+      Scrollable.ensureVisible(
+        chip,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
   Future<void> _selectGenre(KakuyomuPublicationGenre genre) async {
     if (genre == _genre) return;
+    _rememberSnapshot();
+    final _PublicationSnapshot? cached = _snapshots[genre];
     setState(() {
       _genre = genre;
       _publications.clear();
@@ -204,12 +244,33 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       _hasNextPage = true;
       _loadMoreFailed = false;
       _error = null;
+      if (cached != null) {
+        _publications.addAll(cached.publications);
+        _page = cached.page;
+        _totalCount = cached.totalCount;
+        _hasNextPage = cached.hasNextPage;
+      }
     });
     if (_scrollController.hasClients) {
       _scrollController.jumpTo(0);
     }
+    _revealSelectedGenre();
+    if (cached != null) {
+      // 本次会话看过这个分类，直接出旧内容并回到原来的位置；
+      // 想要新的就下拉刷新
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_scrollController.hasClients) return;
+        double target = cached.offset;
+        final double max = _scrollController.position.maxScrollExtent;
+        if (target > max) target = max;
+        if (target < 0) target = 0;
+        _scrollController.jumpTo(target);
+      });
+      if (_filtered) await _fillFilter();
+      return;
+    }
     await _loadFirstPage();
-    if (_kindFilter != null) {
+    if (_filtered) {
       await _fillFilter();
     }
   }
@@ -218,7 +279,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   Future<void> _selectKind(KakuyomuPublicationKind? kind) async {
     if (kind == _kindFilter) return;
     setState(() => _kindFilter = kind);
-    if (kind == null) return;
+    if (!_filtered) return;
     await _fillFilter();
   }
 
@@ -277,6 +338,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
           _hasNextPage = feed.hasNextPage;
           _loadingMore = false;
         });
+        _rememberSnapshot();
       } on KakuyomuException {
         if (!mounted) return;
         setState(() {
@@ -290,7 +352,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
 
   Future<void> _refresh() async {
     await _loadFirstPage(showLoading: false);
-    if (_kindFilter != null) {
+    if (_filtered) {
       await _fillFilter();
     }
   }
@@ -334,11 +396,14 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
         children: <Widget>[
           for (final KakuyomuPublicationGenre genre
               in KakuyomuPublicationGenre.values)
-            _buildGenreChip(
-              context,
-              label: genre.label,
-              selected: genre == _genre,
-              onTap: () => _selectGenre(genre),
+            KeyedSubtree(
+              key: _genreKeys.putIfAbsent(genre, () => GlobalKey()),
+              child: _buildGenreChip(
+                context,
+                label: genre.label,
+                selected: genre == _genre,
+                onTap: () => _selectGenre(genre),
+              ),
             ),
         ],
       ),
@@ -548,27 +613,43 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     }
     return RefreshIndicator(
       onRefresh: _refresh,
-      child: CustomScrollView(
-        controller: _scrollController,
-        slivers: <Widget>[
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 240,
-                mainAxisSpacing: 14,
-                crossAxisSpacing: 12,
-                childAspectRatio: 0.47,
+      // 固定的 childAspectRatio 在不同列宽下留白差很多：
+      // 按实际列宽推算格子高度，封面比例不变，下方文字也不挤
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          const double spacing = 12;
+          const double maxExtent = 240;
+          double gridWidth = constraints.maxWidth - 32;
+          if (gridWidth < 1) gridWidth = 1;
+          int columns = (gridWidth / (maxExtent + spacing)).ceil();
+          if (columns < 1) columns = 1;
+          if (columns > 6) columns = 6;
+          final double tileWidth =
+              (gridWidth - (columns - 1) * spacing) / columns;
+          return CustomScrollView(
+            controller: _scrollController,
+            slivers: <Widget>[
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: maxExtent,
+                    mainAxisSpacing: 14,
+                    crossAxisSpacing: spacing,
+                    // 封面按 0.703 占高，再留 72 给两行书名和一行作者
+                    mainAxisExtent: tileWidth / 0.703 + 72,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (BuildContext context, int index) =>
+                        _buildTile(context, visible[index], index),
+                    childCount: visible.length,
+                  ),
+                ),
               ),
-              delegate: SliverChildBuilderDelegate(
-                (BuildContext context, int index) =>
-                    _buildTile(context, visible[index], index),
-                childCount: visible.length,
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(child: _buildFooter(context)),
-        ],
+              SliverToBoxAdapter(child: _buildFooter(context)),
+            ],
+          );
+        },
       ),
     );
   }
@@ -702,4 +783,21 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       child: Center(child: child),
     );
   }
+}
+
+/// 单个题材的加载结果快照
+class _PublicationSnapshot {
+  _PublicationSnapshot({
+    required this.publications,
+    required this.page,
+    required this.totalCount,
+    required this.hasNextPage,
+    required this.offset,
+  });
+
+  final List<KakuyomuPublicationSummary> publications;
+  final int page;
+  final int totalCount;
+  final bool hasNextPage;
+  final double offset;
 }

@@ -138,7 +138,7 @@ class _KakuyomuPublicationDetailPageState
 
   Widget _buildBody(BuildContext context) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return _buildLoadingBody(context);
     }
     final KakuyomuPublicationDetail? detail = _detail;
     if (detail == null) {
@@ -222,6 +222,82 @@ class _KakuyomuPublicationDetailPageState
         ],
         ],
       ),
+    );
+  }
+
+  /// 详情还没回来时，先按列表页给的信息把封面和书名摆好，
+  /// 只让书目信息那一栏显示在取，避免整屏空白转圈
+  Widget _buildLoadingBody(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final KakuyomuPublicationKind? kind = widget.initialKind;
+    final String title = widget.initialTitle.isEmpty
+        ? '正在取书目信息'
+        : kakuTranslate(widget.initialTitle, priority: true);
+    return ListView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: <Widget>[
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            color: colorScheme.surfaceContainerHighest,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              SizedBox(
+                width: 108,
+                child: AspectRatio(
+                  aspectRatio: 0.703,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: _buildCover(context, widget.initialCoverUrl),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    if (kind != null) ...<Widget>[
+                      _buildKindBadge(context, kind),
+                      const SizedBox(height: 8),
+                    ],
+                    Text(
+                      title,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: <Widget>[
+                        const SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '正在取书目信息',
+                          style: context.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
