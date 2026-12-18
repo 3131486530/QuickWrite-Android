@@ -3,16 +3,16 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
-import 'package:quick_write/core/models/graph/graph_document.dart';
-import 'package:quick_write/core/services/graph_service.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/sentence_lead_span.dart';
-import 'package:quick_write/pages/workspace/graph/widgets/graph_canvas_painter.dart';
-import 'package:quick_write/shared/dialogs/board_node_detail_card.dart';
-import 'package:quick_write/shared/widgets/qw_dialogs.dart';
-import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+import 'package:yunmeng/core/providers/riverpod/settings_controller.dart';
+import 'package:yunmeng/core/models/graph/graph_document.dart';
+import 'package:yunmeng/core/services/graph_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/sentence_lead_span.dart';
+import 'package:yunmeng/pages/workspace/graph/widgets/graph_canvas_painter.dart';
+import 'package:yunmeng/shared/dialogs/board_node_detail_card.dart';
+import 'package:yunmeng/shared/widgets/qw_dialogs.dart';
+import 'package:yunmeng/shared/widgets/qw_snackbar.dart';
 
 /// 白板编辑页
 ///

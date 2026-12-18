@@ -1,10 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/providers/riverpod/writing_stats_controller.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
-import 'package:quick_write/shared/widgets/qw_text_field.dart';
+import 'package:yunmeng/core/providers/riverpod/writing_stats_controller.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
+import 'package:yunmeng/shared/widgets/qw_text_field.dart';
 
 /// 显示码字统计设置弹窗
 ///

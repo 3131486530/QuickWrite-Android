@@ -2,15 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/constants/constants.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/models/volume.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/services/book_import_source.dart';
-import 'package:quick_write/core/utils/android_native.dart';
-import 'package:quick_write/core/utils/relative_path_utils.dart';
-import 'package:quick_write/core/utils/text_parser.dart';
-import 'package:quick_write/core/utils/word_count_utils.dart';
+import 'package:yunmeng/core/constants/constants.dart';
+import 'package:yunmeng/core/models/chapter.dart';
+import 'package:yunmeng/core/models/volume.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
+import 'package:yunmeng/core/services/book_import_source.dart';
+import 'package:yunmeng/core/utils/android_native.dart';
+import 'package:yunmeng/core/utils/relative_path_utils.dart';
+import 'package:yunmeng/core/utils/text_parser.dart';
+import 'package:yunmeng/core/utils/word_count_utils.dart';
 import 'package:uuid/uuid.dart';
 
 /// 导入进度回调类型

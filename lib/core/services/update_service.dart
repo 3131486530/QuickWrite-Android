@@ -176,7 +176,7 @@ class UpdateService {
     BaseOptions(
       connectTimeout: const Duration(seconds: 12),
       receiveTimeout: const Duration(seconds: 12),
-      headers: {'User-Agent': 'QuickWrite'},
+      headers: {'User-Agent': 'Yunmeng'},
     ),
   );
 
@@ -216,7 +216,7 @@ class UpdateService {
 
     var latestVersion = _normalizeVersion(tag);
     // 固定构建 tag（android-debug）不含版本号时，退回到安装包文件名，
-    // 形如 quick-write-5.2.0-android-debug.apk；历史安装包会一并留在发布页，
+    // 形如 Yunmeng-5.2.0-android-debug.apk；历史安装包会一并留在发布页，
     // 因此取文件名中最大的版本号，避免误报成旧版本
     if (!RegExp(r'^\d').hasMatch(latestVersion)) {
       final String names = ((data['assets'] as List?) ?? const [])
@@ -322,10 +322,10 @@ class UpdateService {
     }
   }
 
-  /// 从安装包文件名里取版本号，形如 quick-write-5.3.9900388-android-arm64.apk
+  /// 从安装包文件名里取版本号，形如 Yunmeng-5.3.9900388-android-arm64.apk
   static String _versionOfPackage(String path) {
     final String name = path.split(Platform.pathSeparator).last;
-    final RegExp pattern = RegExp(r'quick-write-([0-9][^-]*)-');
+    final RegExp pattern = RegExp(r'(?:quick-write|Yunmeng)-([0-9][^-]*)-');
     final RegExpMatch? match = pattern.firstMatch(name);
     return match?.group(1) ?? '';
   }
@@ -333,7 +333,7 @@ class UpdateService {
   /// 清理历史安装包
   ///
   /// 下载了却没安装的包会一直躺在下载目录里，下几次就攒成几百兆。
-  /// 这里只删自己下的 `quick-write-*.apk` 与半截的 `.part`：
+  /// 这里只删自己下的 `Yunmeng-*.apk`（含历史 `quick-write-*.apk`）与半截的 `.part`：
   /// 最新那份、且版本比当前应用高（说明还没装上）的留着，其余都清掉；
   /// 记录里的那份如果版本已经等于当前版本，说明装完了，同样清掉。
   /// 返回清掉的字节数。
@@ -354,7 +354,8 @@ class UpdateService {
               in dir.list(followLinks: false)) {
             if (entity is! File) continue;
             final String name = entity.path.split(Platform.pathSeparator).last;
-            final bool isPackage = name.startsWith('quick-write-') &&
+            final bool isPackage =
+                (name.startsWith('Yunmeng-') || name.startsWith('quick-write-')) &&
                 (name.endsWith('.apk') || name.endsWith('.apk.part'));
             if (!isPackage) continue;
             if (!installed && entity.path == pending) continue;
@@ -779,7 +780,7 @@ class UpdateService {
       BaseOptions(
         connectTimeout: const Duration(seconds: 8),
         receiveTimeout: const Duration(minutes: 30),
-        headers: {'User-Agent': 'QuickWrite'},
+        headers: {'User-Agent': 'Yunmeng'},
       ),
     );
   }

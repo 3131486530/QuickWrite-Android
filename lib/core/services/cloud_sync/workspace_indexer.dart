@@ -1,15 +1,15 @@
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:quick_write/core/data/drift_store.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/models/setting_item.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/services/cloud_sync/chapter_archive.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
-import 'package:quick_write/core/services/workspace/book_folder_service.dart';
-import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
-import 'package:quick_write/core/utils/relative_path_utils.dart';
+import 'package:yunmeng/core/data/drift_store.dart';
+import 'package:yunmeng/core/models/chapter.dart';
+import 'package:yunmeng/core/models/setting_item.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
+import 'package:yunmeng/core/services/cloud_sync/chapter_archive.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/services/workspace/book_folder_service.dart';
+import 'package:yunmeng/core/services/workspace/custom_highlight_service.dart';
+import 'package:yunmeng/core/utils/relative_path_utils.dart';
 
 /// 敏感词词库的云同步逻辑键
 ///

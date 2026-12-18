@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
-import 'package:quick_write/core/providers/riverpod/update_controller.dart';
-import 'package:quick_write/core/services/app_info_service.dart';
-import 'package:quick_write/pages/home/settings/setting_widgets.dart';
+import 'package:yunmeng/core/providers/riverpod/home_state_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/update_controller.dart';
+import 'package:yunmeng/core/services/app_info_service.dart';
+import 'package:yunmeng/pages/home/settings/setting_widgets.dart';
 
 /// 更多入口分组（移动端）
 ///

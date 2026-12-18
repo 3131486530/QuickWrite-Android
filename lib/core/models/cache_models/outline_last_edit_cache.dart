@@ -1,4 +1,4 @@
-import 'package:quick_write/core/utils/safe_time.dart';
+import 'package:yunmeng/core/utils/safe_time.dart';
 
 /// 大纲上次编辑节点缓存数据模型
 ///

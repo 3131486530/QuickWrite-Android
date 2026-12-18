@@ -1,18 +1,18 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
-import 'package:quick_write/core/providers/riverpod/font_service_controller.dart';
-import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
-import 'package:quick_write/core/services/font_service.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/bottom_overlay.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/pages/home/settings/custom_theme_list.dart';
-import 'package:quick_write/pages/home/settings/setting_widgets.dart';
-import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/providers/riverpod/theme_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/font_service_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/settings_controller.dart';
+import 'package:yunmeng/core/services/font_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/bottom_overlay.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/home/settings/custom_theme_list.dart';
+import 'package:yunmeng/pages/home/settings/setting_widgets.dart';
+import 'package:yunmeng/shared/dialogs/color_picker_dialog.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 
 /// 外观设置分组
 ///
@@ -285,8 +285,8 @@ class AppearanceSection extends ConsumerWidget {
 
 /// 界面字体选择对话框的内容区域
 ///
-/// 列出「默认」「推荐字体」与用户已导入的字体，每项以该字体自身渲染名称便于预览，
-/// 推荐字体可下载，下载后与导入字体一样可选中或删除，
+/// 列出「默认」与用户已导入的字体，每项以该字体自身渲染名称便于预览，
+/// 不内置任何字体文件，界面字体直接取手机系统字体，
 /// 末尾提供「选择字体文件…」入口导入新的字体文件
 class _FontPickerContent extends StatelessWidget {
   /// 当前界面字体家族名（null 表示跟随系统默认字体）
@@ -306,7 +306,7 @@ class _FontPickerContent extends StatelessWidget {
     return Consumer(
       builder: (context, ref, _) {
         final FontState fontState = ref.watch(fontProvider);
-        final importedFonts = fontState.importedFonts;
+        final userFonts = fontState.userFonts;
 
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
@@ -318,14 +318,9 @@ class _FontPickerContent extends StatelessWidget {
                 selected: currentFontFamily == null,
                 onTap: () => _apply(context, null),
               ),
-              const _FontGroupLabel('推荐字体'),
-              for (final font in FontService.recommendedFonts) ...[
-                _buildRecommendedTile(context, font, fontState),
-                const SizedBox(height: 8),
-              ],
-              if (importedFonts.isNotEmpty) ...[
+              if (userFonts.isNotEmpty) ...[
                 const _FontGroupLabel('已导入字体'),
-                for (final font in importedFonts) ...[
+                for (final font in userFonts) ...[
                   _FontOptionTile(
                     label: font.displayName,
                     fontFamily: font.fontFamily,
@@ -345,41 +340,6 @@ class _FontPickerContent extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-
-  /// 构建推荐字体选项
-  ///
-  /// 未安装时展示名称并提供下载入口，下载中展示进度，
-  /// 已安装时与普通字体一样可选并可删除
-  Widget _buildRecommendedTile(
-    BuildContext context,
-    RecommendedFont font,
-    FontState fontState,
-  ) {
-    final installed = fontState.userFontByFileName(font.fileName);
-    if (installed == null) {
-      return _FontOptionTile(
-        label: font.displayName,
-        action: fontState.downloadingFileName == font.fileName
-            ? _TileProgress(progress: fontState.downloadProgress)
-            : _TileIconButton(
-                icon: Icons.download_rounded,
-                onTap: () => _downloadFont(context, font),
-              ),
-      );
-    }
-
-    return _FontOptionTile(
-      // 保持推荐字体的中文名称，字形预览仍使用其真实字体家族
-      label: font.displayName,
-      fontFamily: installed.fontFamily,
-      selected: currentFontFamily == installed.fontFamily,
-      onTap: () => _apply(context, installed.fontFamily),
-      action: _TileIconButton(
-        icon: Icons.delete_outline_rounded,
-        onTap: () => _deleteFont(context, installed.fontFamily),
-      ),
     );
   }
 
@@ -415,16 +375,6 @@ class _FontPickerContent extends StatelessWidget {
     }
 
     _apply(context, info.fontFamily);
-  }
-
-  /// 下载推荐的界面字体
-  ///
-  /// 下载进度由字体服务记录，对话框关闭后再打开仍会恢复展示
-  Future<void> _downloadFont(BuildContext context, RecommendedFont font) async {
-    final info = await _fontController(context).downloadFont(font);
-    if (info == null && context.mounted) {
-      SnackBarService.show(context, '字体下载失败，请检查网络后重试');
-    }
   }
 
   /// 取字体状态控制器
@@ -568,50 +518,6 @@ class _TileIconButton extends StatelessWidget {
     );
   }
 }
-
-/// 字体选项右侧的下载进度指示
-class _TileProgress extends StatelessWidget {
-  /// 下载进度（0~1），总大小未知时为 null
-  final double? progress;
-
-  const _TileProgress({required this.progress});
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final percent = progress == null ? null : '${(progress! * 100).round()}%';
-
-    return Padding(
-      padding: const EdgeInsets.all(4),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(strokeWidth: 2, value: progress),
-          ),
-          if (percent != null) ...[
-            const SizedBox(width: 6),
-            // 固定宽度，避免百分比位数变化时文字左右抖动
-            SizedBox(
-              width: 34,
-              child: Text(
-                percent,
-                textAlign: TextAlign.right,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// 「选择字体文件」入口
 class _FontFileTile extends StatelessWidget {
   /// 点击回调
   final VoidCallback onTap;

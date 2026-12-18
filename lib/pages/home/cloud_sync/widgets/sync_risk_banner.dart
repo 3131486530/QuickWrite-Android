@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/providers/riverpod/cloud_sync_controller.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
 
 /// 云同步 - 同步待确认横幅
 ///

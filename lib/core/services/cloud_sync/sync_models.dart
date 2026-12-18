@@ -7,8 +7,8 @@ library;
 
 import 'dart:io';
 
-import 'package:quick_write/core/constants/constants.dart';
-import 'package:quick_write/core/services/workspace/book_folder_service.dart';
+import 'package:yunmeng/core/constants/constants.dart';
+import 'package:yunmeng/core/services/workspace/book_folder_service.dart';
 
 /// 同步过程中临时文件使用的后缀
 ///

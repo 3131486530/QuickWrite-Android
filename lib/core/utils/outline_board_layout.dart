@@ -11,10 +11,10 @@
 library;
 
 import 'package:flutter/painting.dart';
-import 'package:quick_write/core/models/graph/graph_document.dart';
-import 'package:quick_write/core/models/outline_models.dart';
-import 'package:quick_write/core/utils/sentence_lead_span.dart';
-import 'package:quick_write/core/utils/sentence_lead_style.dart';
+import 'package:yunmeng/core/models/graph/graph_document.dart';
+import 'package:yunmeng/core/models/outline_models.dart';
+import 'package:yunmeng/core/utils/sentence_lead_span.dart';
+import 'package:yunmeng/core/utils/sentence_lead_style.dart';
 
 /// 把大纲树投影成一份只读的白板文档
 class OutlineBoardLayout {

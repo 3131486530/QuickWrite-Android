@@ -1,16 +1,16 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
-import 'package:quick_write/core/services/workspace/outline_keyword_service.dart';
-import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
-import 'package:quick_write/core/models/custom_highlight.dart';
-import 'package:quick_write/core/models/outline_keyword.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/highlight_range_worker.dart';
-import 'package:quick_write/core/utils/highlight_range_resolver.dart';
-import 'package:quick_write/core/utils/sentence_lead_style.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/services/workspace/custom_highlight_service.dart';
+import 'package:yunmeng/core/services/workspace/outline_keyword_service.dart';
+import 'package:yunmeng/core/providers/riverpod/sensitive_word_controller.dart';
+import 'package:yunmeng/core/models/custom_highlight.dart';
+import 'package:yunmeng/core/models/outline_keyword.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/highlight_range_worker.dart';
+import 'package:yunmeng/core/utils/highlight_range_resolver.dart';
+import 'package:yunmeng/core/utils/sentence_lead_style.dart';
 import 'package:re_editor/re_editor.dart';
 
 /// re_editor 行样式构建器

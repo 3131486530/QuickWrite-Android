@@ -4,7 +4,7 @@
 /// 统一保存在设定项文件旁的合并伴生 `.json` 中。
 library;
 
-import 'package:quick_write/core/models/outline_table.dart';
+import 'package:yunmeng/core/models/outline_table.dart';
 
 /// 单个节点的备注、图片与表格数据
 class OutlineNoteData {

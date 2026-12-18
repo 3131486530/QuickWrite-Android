@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/pages/home/settings/appearance_section.dart';
-import 'package:quick_write/pages/home/settings/data_management_section.dart';
-import 'package:quick_write/pages/home/settings/more_section.dart';
-import 'package:quick_write/pages/home/settings/startup_section.dart';
-import 'package:quick_write/pages/home/settings/update_section.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/home/settings/appearance_section.dart';
+import 'package:yunmeng/pages/home/settings/data_management_section.dart';
+import 'package:yunmeng/pages/home/settings/more_section.dart';
+import 'package:yunmeng/pages/home/settings/startup_section.dart';
+import 'package:yunmeng/pages/home/settings/update_section.dart';
 
 /// 全局设置页面
 ///

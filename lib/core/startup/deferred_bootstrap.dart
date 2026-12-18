@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:quick_write/core/services/cache_services/chapter_cursor_cache_service.dart';
-import 'package:quick_write/core/services/cache_services/custom_color_cache_service.dart';
-import 'package:quick_write/core/services/cache_services/name_gen_cache_service.dart';
-import 'package:quick_write/core/services/cache_services/outline_last_edit_cache_service.dart';
-import 'package:quick_write/core/services/cache_services/workspace_session_cache_service.dart';
-import 'package:quick_write/core/services/font_service.dart';
-import 'package:quick_write/core/services/settings_service.dart';
+import 'package:yunmeng/core/services/cache_services/chapter_cursor_cache_service.dart';
+import 'package:yunmeng/core/services/cache_services/custom_color_cache_service.dart';
+import 'package:yunmeng/core/services/cache_services/name_gen_cache_service.dart';
+import 'package:yunmeng/core/services/cache_services/outline_last_edit_cache_service.dart';
+import 'package:yunmeng/core/services/cache_services/workspace_session_cache_service.dart';
+import 'package:yunmeng/core/services/font_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
 
 /// 首帧之后才需要的服务初始化
 ///

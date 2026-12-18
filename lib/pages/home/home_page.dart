@@ -1,20 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
-import 'package:quick_write/core/providers/riverpod/update_controller.dart';
-import 'package:quick_write/core/services/home_navigation_service.dart';
-import 'package:quick_write/pages/home/about/about_page.dart';
-import 'package:quick_write/pages/home/bookshelf/bookshelf.dart';
-import 'package:quick_write/pages/home/cloud_sync/cloud_sync_page.dart';
-import 'package:quick_write/pages/home/help/help_page.dart';
-import 'package:quick_write/pages/home/kakuyomu/kakuyomu_page.dart';
-import 'package:quick_write/pages/home/recycle_bin/recycle_bin_page.dart';
-import 'package:quick_write/pages/home/settings/settings_page.dart';
-import 'package:quick_write/pages/home/statistics/stats_page.dart';
-import 'package:quick_write/pages/home/tools/translation_settings_page.dart';
-import 'package:quick_write/pages/home/tools/tools_page.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/providers/riverpod/home_state_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/update_controller.dart';
+import 'package:yunmeng/core/services/home_navigation_service.dart';
+import 'package:yunmeng/pages/home/about/about_page.dart';
+import 'package:yunmeng/pages/home/bookshelf/bookshelf.dart';
+import 'package:yunmeng/pages/home/cloud_sync/cloud_sync_page.dart';
+import 'package:yunmeng/pages/home/help/help_page.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_page.dart';
+import 'package:yunmeng/pages/home/recycle_bin/recycle_bin_page.dart';
+import 'package:yunmeng/pages/home/settings/settings_page.dart';
+import 'package:yunmeng/pages/home/statistics/stats_page.dart';
+import 'package:yunmeng/pages/home/tools/translation_settings_page.dart';
+import 'package:yunmeng/pages/home/tools/tools_page.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 
 /// 主页面
 class HomePage extends ConsumerStatefulWidget {

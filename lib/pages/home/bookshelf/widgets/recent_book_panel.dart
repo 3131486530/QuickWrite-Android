@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/models/book.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
 import 'hero_cover_item.dart';
 import 'info_row.dart';
 import 'workspace_opener.dart';

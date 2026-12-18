@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:quick_write/core/services/translation/translation_exception.dart';
+import 'package:yunmeng/core/services/translation/translation_exception.dart';
 
 /// Agnes AI 在线大模型翻译通道（OpenAI 兼容 /chat/completions）
 ///

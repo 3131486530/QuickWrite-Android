@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/services/workspace/book_folder_service.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/models/book.dart';
+import 'package:yunmeng/core/services/workspace/book_folder_service.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 
 /// 大封面组件
 /// 

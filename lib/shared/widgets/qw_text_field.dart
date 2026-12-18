@@ -3,14 +3,14 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/settings_controller.dart';
 import 'package:flutter/services.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/find_match_highlighter.dart';
-import 'package:quick_write/core/utils/persistent_selection.dart';
-import 'package:quick_write/shared/widgets/context_menu.dart';
-import 'package:quick_write/shared/widgets/qw_text_field_painter.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/find_match_highlighter.dart';
+import 'package:yunmeng/core/utils/persistent_selection.dart';
+import 'package:yunmeng/shared/widgets/context_menu.dart';
+import 'package:yunmeng/shared/widgets/qw_text_field_painter.dart';
 
 Widget _qwDefaultContextMenuBuilder(
   BuildContext context,

@@ -27,7 +27,13 @@ class AppPaths {
   // ================= 私有常量 =================
   
   /// 应用名称（用于配置目录名）
-  static const String _appName = 'QuickWrite';
+  static const String _appName = 'Yunmeng';
+
+  /// 旧版应用目录名
+  ///
+  /// 改名前的数据都放在这个目录下，启动时整体搬迁到新目录，
+  /// 避免老版本升级上来后读不到作品与设置
+  static const String _legacyAppName = 'QuickWrite';
 
   /// 移动端配置文件名
   ///
@@ -65,7 +71,7 @@ class AppPaths {
 
   // ================= 状态属性 =================
   
-  /// 应用根目录（文档目录下的 QuickWrite 文件夹）
+  /// 应用根目录（文档目录下的 Yunmeng 文件夹）
   String? _appRootPath;
   
   /// 是否已初始化
@@ -94,6 +100,11 @@ class AppPaths {
 
       // 构建应用根目录路径
       _appRootPath = '${documentsDir.path}${Platform.pathSeparator}$_appName';
+      final legacyRootPath =
+          '${documentsDir.path}${Platform.pathSeparator}$_legacyAppName';
+
+      // 改名后首次启动：把旧目录整体搬到新目录，老用户的作品与设置不丢
+      await _migrateLegacyRoot(legacyRootPath, _appRootPath!);
 
       // 创建应用根目录（如果不存在）
       final appRootDir = Directory(_appRootPath!);
@@ -113,11 +124,56 @@ class AppPaths {
     }
   }
 
+  /// 把旧版应用目录整体搬迁到新目录
+  ///
+  /// 只在旧目录存在、新目录不存在时执行。优先直接改名，
+  /// 跨文件系统等原因改名失败时退回逐项复制，复制成功后再删旧目录；
+  /// 复制中途失败不删旧目录，保证原数据始终留有一份完整副本
+  Future<void> _migrateLegacyRoot(String legacyPath, String targetPath) async {
+    final legacyDir = Directory(legacyPath);
+    if (!await legacyDir.exists()) return;
+    if (await Directory(targetPath).exists()) return;
+
+    try {
+      await legacyDir.rename(targetPath);
+      debugPrint('已迁移旧数据目录: $legacyPath -> $targetPath');
+      return;
+    } catch (e) {
+      debugPrint('旧数据目录直接改名失败，改为逐项复制: $e');
+    }
+
+    try {
+      await _copyDirectory(legacyDir, Directory(targetPath));
+      try {
+        await legacyDir.delete(recursive: true);
+      } catch (e) {
+        debugPrint('删除旧数据目录失败: $e');
+      }
+      debugPrint('已复制迁移旧数据目录: $legacyPath -> $targetPath');
+    } catch (e) {
+      debugPrint('迁移旧数据目录失败: $e');
+    }
+  }
+
+  /// 递归复制目录内容
+  Future<void> _copyDirectory(Directory source, Directory target) async {
+    await target.create(recursive: true);
+    await for (final entity in source.list(recursive: false)) {
+      final name = entity.path.split(Platform.pathSeparator).last;
+      final targetPath = '${target.path}${Platform.pathSeparator}$name';
+      if (entity is Directory) {
+        await _copyDirectory(entity, Directory(targetPath));
+      } else if (entity is File) {
+        await entity.copy(targetPath);
+      }
+    }
+  }
+
   // ================= 路径 Getter =================
   
   /// 应用根目录路径
   /// 
-  /// 例如：C:\Users\用户名\Documents\QuickWrite
+  /// 例如：C:\Users\用户名\Documents\Yunmeng
   String get appRootPath {
     _assertInitialized();
     return _appRootPath!;
@@ -134,7 +190,7 @@ class AppPaths {
 
   /// 移动端配置文件完整路径
   /// 
-  /// 例如：/data/user/0/com.Yunmeng.love/files/QuickWrite/settings.mobile.json
+  /// 例如：/data/user/0/com.Yunmeng.love/files/Yunmeng/settings.mobile.json
   String get mobileConfigFilePath {
     _assertInitialized();
     return '$_appRootPath${Platform.pathSeparator}$mobileConfigFileName';
@@ -151,7 +207,7 @@ class AppPaths {
 
   /// 敏感词词库文件完整路径
   ///
-  /// 例如：C:\Users\用户名\Documents\QuickWrite\sensitive_words.json
+  /// 例如：C:\Users\用户名\Documents\Yunmeng\sensitive_words.json
   /// 词库不归属于某本书，所有书籍共用同一份词库
   String get sensitiveWordFilePath {
     _assertInitialized();

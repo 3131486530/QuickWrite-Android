@@ -3,20 +3,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:quick_write/app.dart';
-import 'package:quick_write/core/data/drift_store.dart';
-import 'package:quick_write/core/services/app_info_service.dart';
-import 'package:quick_write/core/services/backup_service.dart';
-import 'package:quick_write/core/services/database_service.dart';
-import 'package:quick_write/core/startup/deferred_bootstrap.dart';
-import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
-import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
-import 'package:quick_write/core/router/router.dart';
-import 'package:quick_write/pages/home/cloud_sync/widgets/sync_conflict_dialog.dart';
-import 'package:quick_write/pages/home/cloud_sync/widgets/sync_risk_dialog.dart';
-import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+import 'package:yunmeng/app.dart';
+import 'package:yunmeng/core/data/drift_store.dart';
+import 'package:yunmeng/core/services/app_info_service.dart';
+import 'package:yunmeng/core/services/backup_service.dart';
+import 'package:yunmeng/core/services/database_service.dart';
+import 'package:yunmeng/core/startup/deferred_bootstrap.dart';
+import 'package:yunmeng/core/services/cloud_sync/cloud_sync_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/services/cache_services/misc_cache_service.dart';
+import 'package:yunmeng/core/services/cache_services/window_cache_service.dart';
+import 'package:yunmeng/core/router/router.dart';
+import 'package:yunmeng/pages/home/cloud_sync/widgets/sync_conflict_dialog.dart';
+import 'package:yunmeng/pages/home/cloud_sync/widgets/sync_risk_dialog.dart';
+import 'package:yunmeng/shared/widgets/qw_snackbar.dart';
 
 /// 首帧之后初始化的服务完成信号
 ///

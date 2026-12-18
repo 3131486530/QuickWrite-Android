@@ -1,19 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/settings_controller.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:quick_write/core/constants/material_icons.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/rich_text_controller.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/core/models/outline_models.dart';
-import 'package:quick_write/core/utils/text_style_range.dart';
-import 'package:quick_write/pages/workspace/editor/utils/shortcut_catalog.dart';
-import 'package:quick_write/shared/widgets/toolbar_button.dart';
-import 'package:quick_write/shared/widgets/qw_text_field.dart';
+import 'package:yunmeng/core/constants/material_icons.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/rich_text_controller.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/models/outline_models.dart';
+import 'package:yunmeng/core/utils/text_style_range.dart';
+import 'package:yunmeng/pages/workspace/editor/utils/shortcut_catalog.dart';
+import 'package:yunmeng/shared/widgets/toolbar_button.dart';
+import 'package:yunmeng/shared/widgets/qw_text_field.dart';
 
 /// 右键菜单中格式按钮行的紧凑内边距。
 const EdgeInsets outlineFormatItemPadding = EdgeInsets.symmetric(horizontal: 14, vertical: 6);

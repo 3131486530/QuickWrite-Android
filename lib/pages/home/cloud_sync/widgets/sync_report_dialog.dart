@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/router/router.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/router/router.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
 import 'sync_conflict_dialog.dart';
 
 /// 明细处理回调：分别交出失败明细、未确认文件与限流待办的键

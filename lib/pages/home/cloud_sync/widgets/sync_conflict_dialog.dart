@@ -1,12 +1,12 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_conflict_resolver.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
+import 'package:yunmeng/core/services/cloud_sync/cloud_sync_service.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_conflict_resolver.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 
 /// 可以按图片方式预览的扩展名
 const Set<String> _imageExtensions = {

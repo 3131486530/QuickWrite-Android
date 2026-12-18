@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
 import 'stats_line_chart.dart';
 
 /// 统计图表卡片

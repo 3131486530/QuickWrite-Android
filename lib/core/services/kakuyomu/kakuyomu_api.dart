@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:quick_write/core/models/kakuyomu_models.dart';
-import 'package:quick_write/core/services/kakuyomu/kakuyomu_parser.dart';
+import 'package:yunmeng/core/models/kakuyomu_models.dart';
+import 'package:yunmeng/core/services/kakuyomu/kakuyomu_parser.dart';
 
 /// kakuyomu 站点访问入口
 ///

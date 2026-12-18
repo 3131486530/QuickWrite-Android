@@ -1,7 +1,7 @@
 import 'package:uuid/uuid.dart';
-import 'package:quick_write/core/utils/word_count_utils.dart';
+import 'package:yunmeng/core/utils/word_count_utils.dart';
 import 'book.dart';
-import 'package:quick_write/core/utils/safe_time.dart';
+import 'package:yunmeng/core/utils/safe_time.dart';
 
 
 /// 回收站数据模型

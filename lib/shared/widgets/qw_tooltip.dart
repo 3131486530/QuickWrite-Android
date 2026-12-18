@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
 
 /// 提示框显示方向
 enum TooltipDirection { top, bottom, left, right }

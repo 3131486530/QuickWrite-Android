@@ -1,19 +1,19 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:quick_write/core/data/drift_store.dart';
-import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/models/group.dart';
-import 'package:quick_write/core/models/setting_group.dart';
-import 'package:quick_write/core/models/setting_item.dart';
-import 'package:quick_write/core/models/volume.dart';
-import 'package:quick_write/core/models/writing_stat.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/services/cache_services/custom_color_cache_service.dart';
-import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
-import 'package:quick_write/core/services/cache_services/workspace_session_cache_service.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/data/drift_store.dart';
+import 'package:yunmeng/core/models/book.dart';
+import 'package:yunmeng/core/models/chapter.dart';
+import 'package:yunmeng/core/models/group.dart';
+import 'package:yunmeng/core/models/setting_group.dart';
+import 'package:yunmeng/core/models/setting_item.dart';
+import 'package:yunmeng/core/models/volume.dart';
+import 'package:yunmeng/core/models/writing_stat.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/services/cache_services/custom_color_cache_service.dart';
+import 'package:yunmeng/core/services/cache_services/misc_cache_service.dart';
+import 'package:yunmeng/core/services/cache_services/workspace_session_cache_service.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
 
 /// 书籍信息集合名
 const String kBooksCollection = 'books';

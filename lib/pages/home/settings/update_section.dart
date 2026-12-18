@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
-import 'package:quick_write/core/providers/riverpod/update_controller.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/pages/home/settings/setting_widgets.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/providers/riverpod/settings_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/update_controller.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/pages/home/settings/setting_widgets.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 
 /// 更新设置分组
 ///

@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/services/app_paths.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
 
 /// 通用缓存服务基类
 ///

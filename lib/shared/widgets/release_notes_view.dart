@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/core/utils/url_opener.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/utils/url_opener.dart';
 
 /// GitHub Release 正文渲染
 ///

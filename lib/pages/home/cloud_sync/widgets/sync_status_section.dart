@@ -1,14 +1,14 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/bookshelf_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
-import 'package:quick_write/core/router/router.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_traffic_counter.dart';
-import 'package:quick_write/pages/home/settings/setting_widgets.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/providers/riverpod/cloud_sync_controller.dart';
+import 'package:yunmeng/core/router/router.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_traffic_counter.dart';
+import 'package:yunmeng/pages/home/settings/setting_widgets.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 import 'sync_conflict_dialog.dart';
 import 'sync_preview_dialog.dart';
 import 'sync_report_dialog.dart';

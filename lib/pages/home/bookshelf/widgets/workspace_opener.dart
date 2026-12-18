@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
-import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
-import 'package:quick_write/core/startup/deferred_bootstrap.dart';
+import 'package:yunmeng/core/services/cloud_sync/cloud_sync_service.dart';
+import 'package:yunmeng/core/startup/deferred_bootstrap.dart';
 
 /// 打开工作台
 ///

@@ -4,12 +4,12 @@
 // 供工作台 Provider 与未来的导出/备份等场景复用。
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/constants/constants.dart';
-import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/models/setting_item.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/utils/relative_path_utils.dart';
+import 'package:yunmeng/core/constants/constants.dart';
+import 'package:yunmeng/core/models/book.dart';
+import 'package:yunmeng/core/models/chapter.dart';
+import 'package:yunmeng/core/models/setting_item.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
+import 'package:yunmeng/core/utils/relative_path_utils.dart';
 
 /// 书籍文件夹结构与路径服务
 class BookFolderService {

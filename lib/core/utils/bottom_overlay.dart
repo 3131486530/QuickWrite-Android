@@ -3,7 +3,7 @@ import 'dart:ui' show FlutterView;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:quick_write/core/utils/editor_focus_keep.dart';
+import 'package:yunmeng/core/utils/editor_focus_keep.dart';
 
 /// 底部操作面板统一开合流程
 ///

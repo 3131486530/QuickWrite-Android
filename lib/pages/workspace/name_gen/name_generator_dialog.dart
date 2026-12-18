@@ -3,17 +3,17 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:quick_write/core/models/name_gen/name_dictionary.dart';
-import 'package:quick_write/core/models/name_gen/name_gen_options.dart';
-import 'package:quick_write/core/services/cache_services/name_gen_cache_service.dart';
-import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
-import 'package:quick_write/core/services/name_gen/name_generator.dart';
-import 'package:quick_write/shared/widgets/qw_dialogs.dart';
-import 'package:quick_write/shared/widgets/qw_snackbar.dart';
-import 'package:quick_write/pages/workspace/name_gen/widgets/name_dictionary_editor_dialog.dart';
-import 'package:quick_write/pages/workspace/name_gen/widgets/name_dictionary_panel.dart';
-import 'package:quick_write/pages/workspace/name_gen/widgets/name_options_panel.dart';
-import 'package:quick_write/pages/workspace/name_gen/widgets/name_result_panel.dart';
+import 'package:yunmeng/core/models/name_gen/name_dictionary.dart';
+import 'package:yunmeng/core/models/name_gen/name_gen_options.dart';
+import 'package:yunmeng/core/services/cache_services/name_gen_cache_service.dart';
+import 'package:yunmeng/core/providers/riverpod/cloud_sync_controller.dart';
+import 'package:yunmeng/core/services/name_gen/name_generator.dart';
+import 'package:yunmeng/shared/widgets/qw_dialogs.dart';
+import 'package:yunmeng/shared/widgets/qw_snackbar.dart';
+import 'package:yunmeng/pages/workspace/name_gen/widgets/name_dictionary_editor_dialog.dart';
+import 'package:yunmeng/pages/workspace/name_gen/widgets/name_dictionary_panel.dart';
+import 'package:yunmeng/pages/workspace/name_gen/widgets/name_options_panel.dart';
+import 'package:yunmeng/pages/workspace/name_gen/widgets/name_result_panel.dart';
 
 /// 显示随机取名对话框
 ///

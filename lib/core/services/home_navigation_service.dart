@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/home_state_controller.dart';
 
 /// 主页内页面切换请求
 ///

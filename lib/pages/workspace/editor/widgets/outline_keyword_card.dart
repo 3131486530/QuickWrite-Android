@@ -1,15 +1,15 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/outline_keyword.dart';
-import 'package:quick_write/core/services/cache_services/custom_color_cache_service.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/pages/workspace/editor/widgets/outline_color_palette.dart';
-import 'package:quick_write/pages/workspace/editor/widgets/outline_color_swatch_menu.dart';
-import 'package:quick_write/shared/widgets/press_scale.dart';
-import 'package:quick_write/shared/widgets/qw_dialogs.dart';
-import 'package:quick_write/shared/widgets/qw_tooltip.dart';
-import 'package:quick_write/shared/widgets/qw_text_field.dart';
+import 'package:yunmeng/core/models/outline_keyword.dart';
+import 'package:yunmeng/core/services/cache_services/custom_color_cache_service.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/pages/workspace/editor/widgets/outline_color_palette.dart';
+import 'package:yunmeng/pages/workspace/editor/widgets/outline_color_swatch_menu.dart';
+import 'package:yunmeng/shared/widgets/press_scale.dart';
+import 'package:yunmeng/shared/widgets/qw_dialogs.dart';
+import 'package:yunmeng/shared/widgets/qw_tooltip.dart';
+import 'package:yunmeng/shared/widgets/qw_text_field.dart';
 
 /// 大纲节点关键词编辑弹窗
 ///

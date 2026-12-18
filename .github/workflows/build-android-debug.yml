@@ -138,7 +138,7 @@ jobs:
                 -alias quickwrite-test \
                 -storepass "$DEFAULT_PASS" \
                 -keypass "$DEFAULT_PASS" \
-                -dname "CN=QuickWrite CI Test,O=QuickWrite,C=CN"
+                -dname "CN=Yunmeng CI Test,O=Yunmeng,C=CN"
               STORE_FILE=quickwrite-test.jks
               STORE_TYPE=JKS
               ALIAS=quickwrite-test
@@ -376,14 +376,14 @@ jobs:
           test -f "$APK"
           FULL_VERSION="$(awk '/^version:/ {print $2; exit}' pubspec.yaml | tr -d '"')"
           APP_VERSION="${FULL_VERSION%%+*}"
-          cp "$APK" "quick-write-${APP_VERSION}-android-arm64.apk"
-          ls -lh quick-write-*-android-arm64.apk
+          cp "$APK" "Yunmeng-${APP_VERSION}-android-arm64.apk"
+          ls -lh Yunmeng-*-android-arm64.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v6
         with:
-          name: quick-write-android-arm64
-          path: quick-write-*-android-arm64.apk
+          name: Yunmeng-android-arm64
+          path: Yunmeng-*-android-arm64.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -402,7 +402,7 @@ jobs:
 
           # 该 release 长期只保留单版本：上传前先删掉同名旧资产，上传成功后再清掉其余历史包。
           # 分两步是为了上传失败时旧的可用包还在，避免 release 短暂无包可下。
-          APK="$(ls quick-write-*-android-arm64.apk | head -n 1)"
+          APK="$(ls Yunmeng-*-android-arm64.apk | head -n 1)"
           test -f "$APK"
           APK_NAME="$(basename "$APK")"
           echo "本次上传：${APK_NAME}"

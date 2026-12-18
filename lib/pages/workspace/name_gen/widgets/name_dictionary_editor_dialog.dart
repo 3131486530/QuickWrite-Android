@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'package:quick_write/core/models/name_gen/name_dictionary.dart';
-import 'package:quick_write/pages/workspace/name_gen/name_dictionary_editor_page.dart';
+import 'package:yunmeng/core/models/name_gen/name_dictionary.dart';
+import 'package:yunmeng/pages/workspace/name_gen/name_dictionary_editor_page.dart';
 
 /// 显示词典编辑对话框
 ///

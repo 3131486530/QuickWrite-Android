@@ -6,7 +6,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:quick_write/pages/workspace/editor/widgets/find_replace_bar.dart';
+import 'package:yunmeng/pages/workspace/editor/widgets/find_replace_bar.dart';
 
 /// 把被测组件放进最小可运行环境，给定宽度避免行内元素溢出
 ///

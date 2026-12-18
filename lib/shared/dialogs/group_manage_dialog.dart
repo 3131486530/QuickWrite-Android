@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/models/group.dart';
-import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/models/group.dart';
+import 'package:yunmeng/core/providers/riverpod/bookshelf_controller.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 
 /// 显示分组管理对话框
 /// 

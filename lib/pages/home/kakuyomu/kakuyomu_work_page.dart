@@ -1,14 +1,14 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/kakuyomu_models.dart';
-import 'package:quick_write/core/services/kakuyomu/kakuyomu_api.dart';
-import 'package:quick_write/core/services/kakuyomu/kakuyomu_progress.dart';
-import 'package:quick_write/core/services/translation/translation_service.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/pages/home/kakuyomu/kakuyomu_status_badge.dart';
-import 'package:quick_write/pages/home/kakuyomu/kakuyomu_text.dart';
-import 'package:quick_write/pages/workspace/reader/reading_mode_page.dart';
+import 'package:yunmeng/core/models/kakuyomu_models.dart';
+import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
+import 'package:yunmeng/core/services/kakuyomu/kakuyomu_progress.dart';
+import 'package:yunmeng/core/services/translation/translation_service.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_status_badge.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
+import 'package:yunmeng/pages/workspace/reader/reading_mode_page.dart';
 
 /// カクヨム作品详情页
 ///

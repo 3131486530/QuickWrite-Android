@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/recycle_item.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/models/recycle_item.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
 import 'hover_icon_button.dart';
 import 'recycle_empty_state.dart';
 

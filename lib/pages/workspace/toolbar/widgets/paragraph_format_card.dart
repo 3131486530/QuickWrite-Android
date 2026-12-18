@@ -1,15 +1,15 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/code_line_selection_utils.dart';
-import 'package:quick_write/core/utils/paragraph_formatter.dart';
-import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/code_line_selection_utils.dart';
+import 'package:yunmeng/core/utils/paragraph_formatter.dart';
+import 'package:yunmeng/pages/workspace/editor/novel_editor.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
-import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/settings_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/workspace_controller.dart';
 
 /// 段落整理的执行结果
 enum ParagraphFormatResult {

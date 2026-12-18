@@ -5,11 +5,11 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
-import 'package:quick_write/core/services/translation/agnes_config_store.dart';
-import 'package:quick_write/core/services/translation/agnes_translator.dart';
-import 'package:quick_write/core/services/translation/translation_cache.dart';
-import 'package:quick_write/core/services/translation/translation_exception.dart';
+import 'package:yunmeng/core/services/cloud_sync/cloud_sync_service.dart';
+import 'package:yunmeng/core/services/translation/agnes_config_store.dart';
+import 'package:yunmeng/core/services/translation/agnes_translator.dart';
+import 'package:yunmeng/core/services/translation/translation_cache.dart';
+import 'package:yunmeng/core/services/translation/translation_exception.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 轻小说正文翻译：Agnes 在线大模型为唯一通道。

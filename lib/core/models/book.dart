@@ -1,5 +1,5 @@
-import 'package:quick_write/core/utils/word_count_utils.dart';
-import 'package:quick_write/core/utils/safe_time.dart';
+import 'package:yunmeng/core/utils/word_count_utils.dart';
+import 'package:yunmeng/core/utils/safe_time.dart';
 
 // 即使这个文件现在还不存在（会报错），也必须要先写上
 

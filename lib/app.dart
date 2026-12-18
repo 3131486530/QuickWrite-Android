@@ -4,15 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart' as flutter_l10n;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/constants/constants.dart';
-import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
-import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
-import 'package:quick_write/core/providers/riverpod/sensitive_word_controller.dart';
-import 'package:quick_write/core/providers/riverpod/update_controller.dart';
-import 'package:quick_write/core/router/router.dart';
-import 'package:quick_write/core/startup/deferred_bootstrap.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/pages/home/kakuyomu/kakuyomu_text.dart';
+import 'package:yunmeng/core/constants/constants.dart';
+import 'package:yunmeng/core/providers/riverpod/theme_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/settings_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/sensitive_word_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/update_controller.dart';
+import 'package:yunmeng/core/router/router.dart';
+import 'package:yunmeng/core/startup/deferred_bootstrap.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
 
 /// 将应用内容包裹在按界面字号缩放的 MediaQuery 中
 ///

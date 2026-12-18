@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/constants/material_icons.dart';
-import 'package:quick_write/core/models/name_gen/name_dictionary.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/widgets/qw_tooltip.dart';
+import 'package:yunmeng/core/constants/material_icons.dart';
+import 'package:yunmeng/core/models/name_gen/name_dictionary.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/shared/widgets/qw_tooltip.dart';
 
 /// 词典面板
 ///

@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
-import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_config_store.dart';
-import 'package:quick_write/pages/home/cloud_sync/widgets/setting_input_tile.dart';
-import 'package:quick_write/pages/home/settings/setting_widgets.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/providers/riverpod/cloud_sync_controller.dart';
+import 'package:yunmeng/core/services/cloud_sync/remote_storage.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_config_store.dart';
+import 'package:yunmeng/pages/home/cloud_sync/widgets/setting_input_tile.dart';
+import 'package:yunmeng/pages/home/settings/setting_widgets.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 
 /// 云同步 - 服务连接分组
 ///
@@ -33,7 +33,7 @@ class _ConnectionSectionState extends ConsumerState<ConnectionSection> {
 
   /// 远端目录输入控制器
   final TextEditingController _remoteDirController = TextEditingController(
-    text: 'QuickWrite',
+    text: 'Yunmeng',
   );
 
   /// 密码是否以明文显示
@@ -152,7 +152,7 @@ class _ConnectionSectionState extends ConsumerState<ConnectionSection> {
       title: '远端目录',
       subtitle: '同步数据在网盘中的存放目录',
       controller: _remoteDirController,
-      hintText: 'QuickWrite',
+      hintText: 'Yunmeng',
     );
   }
 

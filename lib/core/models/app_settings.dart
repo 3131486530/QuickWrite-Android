@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/constants/word_count_floating_mode.dart';
-import 'package:quick_write/core/models/quick_phrase.dart';
-import 'package:quick_write/core/models/text_replacement_rule.dart';
+import 'package:yunmeng/core/constants/word_count_floating_mode.dart';
+import 'package:yunmeng/core/models/quick_phrase.dart';
+import 'package:yunmeng/core/models/text_replacement_rule.dart';
 
 /// 应用全局设置模型类
 ///

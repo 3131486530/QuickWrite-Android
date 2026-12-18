@@ -1,9 +1,9 @@
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/shared/widgets/qw_dialogs.dart';
-import 'package:quick_write/shared/widgets/qw_text_field.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/shared/widgets/qw_dialogs.dart';
+import 'package:yunmeng/shared/widgets/qw_text_field.dart';
 
 /// 颜色选择器对话框
 class ColorPickerDialog {

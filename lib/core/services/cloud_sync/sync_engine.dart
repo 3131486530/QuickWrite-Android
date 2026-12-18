@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/data/drift_store.dart';
-import 'package:quick_write/core/services/cloud_sync/metadata_sync.dart';
-import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_planner.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_state_store.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_transfer.dart';
-import 'package:quick_write/core/services/cloud_sync/workspace_indexer.dart';
+import 'package:yunmeng/core/data/drift_store.dart';
+import 'package:yunmeng/core/services/cloud_sync/metadata_sync.dart';
+import 'package:yunmeng/core/services/cloud_sync/remote_storage.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_planner.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_state_store.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_transfer.dart';
+import 'package:yunmeng/core/services/cloud_sync/workspace_indexer.dart';
 
 /// 云同步引擎
 ///

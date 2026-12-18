@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/cache_models/chapter_cursor_cache.dart';
-import 'package:quick_write/core/services/cache_services/cache_service.dart';
+import 'package:yunmeng/core/models/cache_models/chapter_cursor_cache.dart';
+import 'package:yunmeng/core/services/cache_services/cache_service.dart';
 
 /// 章节光标位置缓存服务
 ///

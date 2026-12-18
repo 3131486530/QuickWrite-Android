@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
-import 'package:quick_write/core/constants/constants.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/theme/tab_colors.dart';
-import 'package:quick_write/core/utils/tab_close_guard.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/widgets/qw_tooltip.dart';
+import 'package:yunmeng/core/constants/constants.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/core/theme/tab_colors.dart';
+import 'package:yunmeng/core/utils/tab_close_guard.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/shared/widgets/qw_tooltip.dart';
 
 // ============================================================
 // 标签页组件模块

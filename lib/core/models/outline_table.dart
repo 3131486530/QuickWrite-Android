@@ -1,6 +1,6 @@
 import 'dart:ui' show Color;
 
-import 'package:quick_write/core/utils/text_style_range.dart';
+import 'package:yunmeng/core/utils/text_style_range.dart';
 
 /// 表格整表对齐方式
 ///

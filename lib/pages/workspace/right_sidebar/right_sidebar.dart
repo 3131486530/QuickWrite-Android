@@ -1,17 +1,17 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/core/services/cache_services/misc_cache_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 import 'widgets/tools_display_settings.dart';
 import 'panels/other_panel.dart';
 import 'panels/search_panel.dart';
 import 'panels/history_panel.dart';
 import 'panels/tools_panel.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/workspace_controller.dart';
 
 /// 工作台右侧边栏
 ///

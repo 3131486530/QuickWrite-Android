@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/shared/widgets/qw_tooltip.dart';
+import 'package:yunmeng/shared/widgets/qw_tooltip.dart';
 
 /// 折线图数据点
 class ChartPoint {

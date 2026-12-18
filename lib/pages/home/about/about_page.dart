@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/constants/constants.dart';
-import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
-import 'package:quick_write/core/providers/riverpod/update_controller.dart';
-import 'package:quick_write/core/services/app_info_service.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/core/utils/url_opener.dart';
-import 'package:quick_write/shared/dialogs/update_dialog.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/constants/constants.dart';
+import 'package:yunmeng/core/providers/riverpod/home_state_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/update_controller.dart';
+import 'package:yunmeng/core/services/app_info_service.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/utils/url_opener.dart';
+import 'package:yunmeng/shared/dialogs/update_dialog.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 
 /// 关于页面
 ///
@@ -39,7 +39,7 @@ class AboutPage extends ConsumerWidget {
       '所有创作数据均保存在本地，无需联网即可使用。同时提供云备份服务，可自选WebDAV平台，安全、自由、纯净，无泄露风险。';
 
   /// 作者 / 版权归属方
-  static const String _authorName = 'yic77455';
+  static const String _authorName = '3131486530';
 
   /// 版权年份
   static const String _copyrightYear = '2026';

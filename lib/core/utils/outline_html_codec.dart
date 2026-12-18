@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'dart:ui' show Color;
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
-import 'package:quick_write/core/models/outline_models.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/text_style_range.dart';
+import 'package:yunmeng/core/models/outline_models.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/text_style_range.dart';
 
 /// 大纲节点的最大层级深度
 ///

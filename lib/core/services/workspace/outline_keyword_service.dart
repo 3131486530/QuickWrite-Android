@@ -1,11 +1,11 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/models/outline_keyword.dart';
-import 'package:quick_write/core/models/outline_note.dart';
-import 'package:quick_write/core/models/setting_item.dart';
-import 'package:quick_write/core/services/workspace/book_folder_service.dart';
-import 'package:quick_write/core/services/workspace/outline_companion_store.dart';
-import 'package:quick_write/core/utils/relative_path_utils.dart';
+import 'package:yunmeng/core/models/outline_keyword.dart';
+import 'package:yunmeng/core/models/outline_note.dart';
+import 'package:yunmeng/core/models/setting_item.dart';
+import 'package:yunmeng/core/services/workspace/book_folder_service.dart';
+import 'package:yunmeng/core/services/workspace/outline_companion_store.dart';
+import 'package:yunmeng/core/utils/relative_path_utils.dart';
 
 /// 大纲关键词服务
 ///

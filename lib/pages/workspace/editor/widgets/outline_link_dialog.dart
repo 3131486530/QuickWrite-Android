@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/models/outline_link.dart';
-import 'package:quick_write/core/models/setting_item.dart';
+import 'package:yunmeng/core/models/chapter.dart';
+import 'package:yunmeng/core/models/outline_link.dart';
+import 'package:yunmeng/core/models/setting_item.dart';
 // 仅为 _maxDepth 使用的 kOutlineMaxDepth，勿删
-import 'package:quick_write/core/utils/outline_html_codec.dart';
-import 'package:quick_write/core/utils/outline_markdown_codec.dart';
-import 'package:quick_write/shared/widgets/qw_dialogs.dart';
-import 'package:quick_write/shared/widgets/qw_text_field.dart';
+import 'package:yunmeng/core/utils/outline_html_codec.dart';
+import 'package:yunmeng/core/utils/outline_markdown_codec.dart';
+import 'package:yunmeng/shared/widgets/qw_dialogs.dart';
+import 'package:yunmeng/shared/widgets/qw_text_field.dart';
 
 /// 大纲关联目标选择弹窗
 ///

@@ -1,4 +1,4 @@
-import 'package:quick_write/core/models/chapter.dart';
+import 'package:yunmeng/core/models/chapter.dart';
 
 /// 章节序号格式
 enum ChapterNumberFormat {

@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/shared/widgets/qw_dialogs.dart';
-import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/shared/widgets/qw_dialogs.dart';
+import 'package:yunmeng/shared/widgets/qw_snackbar.dart';
 
 /// 标签页关闭守卫
 ///

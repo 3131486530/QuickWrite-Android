@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
 
 /// 远端存储平台类型
 ///

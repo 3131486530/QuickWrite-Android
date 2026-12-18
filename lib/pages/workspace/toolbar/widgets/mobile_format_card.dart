@@ -2,18 +2,18 @@ import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
-import 'package:quick_write/core/providers/riverpod/font_service_controller.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/services/font_service.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/pages/workspace/right_sidebar/widgets/custom_highlight_dialog.dart';
-import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/providers/riverpod/settings_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/font_service_controller.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/core/services/font_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/services/workspace/custom_highlight_service.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/pages/workspace/right_sidebar/widgets/custom_highlight_dialog.dart';
+import 'package:yunmeng/shared/dialogs/color_picker_dialog.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/workspace_controller.dart';
 
 /// 移动端格式设置卡片
 ///

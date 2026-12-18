@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/models/outline_keyword.dart';
-import 'package:quick_write/core/services/workspace/outline_keyword_service.dart';
+import 'package:yunmeng/core/models/outline_keyword.dart';
+import 'package:yunmeng/core/services/workspace/outline_keyword_service.dart';
 
 /// 大纲关键词索引快照（不可变）
 ///

@@ -1,7 +1,7 @@
-import 'package:quick_write/core/constants/constants.dart';
-import 'package:quick_write/core/services/cloud_sync/chapter_archive.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
-import 'package:quick_write/core/services/workspace/book_folder_service.dart';
+import 'package:yunmeng/core/constants/constants.dart';
+import 'package:yunmeng/core/services/cloud_sync/chapter_archive.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/services/workspace/book_folder_service.dart';
 
 /// 关系图在逻辑键中的目录片段：books/{uuid}/graphs/{书名}/{文件}
 const String _graphsKeySegment = 'graphs';

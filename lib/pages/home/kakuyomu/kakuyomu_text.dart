@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/models/kakuyomu_models.dart';
-import 'package:quick_write/core/services/translation/translation_service.dart';
+import 'package:yunmeng/core/models/kakuyomu_models.dart';
+import 'package:yunmeng/core/services/translation/translation_service.dart';
 
 /// 日文假名（平假名 + 片假名）
 final RegExp _kanaPattern = RegExp(r'[\u3040-\u309F\u30A0-\u30FF]');

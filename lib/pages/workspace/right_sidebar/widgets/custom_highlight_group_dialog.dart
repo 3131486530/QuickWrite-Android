@@ -1,14 +1,14 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/constants/material_icons.dart';
-import 'package:quick_write/core/models/custom_highlight.dart';
-import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
-import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
-import 'package:quick_write/shared/widgets/qw_dialogs.dart';
-import 'package:quick_write/shared/widgets/qw_text_field.dart';
-import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+import 'package:yunmeng/core/constants/material_icons.dart';
+import 'package:yunmeng/core/models/custom_highlight.dart';
+import 'package:yunmeng/core/services/cache_services/misc_cache_service.dart';
+import 'package:yunmeng/core/services/workspace/custom_highlight_service.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/shared/dialogs/color_picker_dialog.dart';
+import 'package:yunmeng/shared/widgets/qw_dialogs.dart';
+import 'package:yunmeng/shared/widgets/qw_text_field.dart';
+import 'package:yunmeng/shared/widgets/qw_snackbar.dart';
 
 import 'right_sidebar_widgets.dart';
 

@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:quick_write/core/services/update_service.dart';
+import 'package:yunmeng/core/services/update_service.dart';
 
 void main() {
   group('UpdateService.compareVersion', () {

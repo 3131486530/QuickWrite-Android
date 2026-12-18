@@ -2,21 +2,21 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/utils/clipboard_state_cache.dart';
-import 'package:quick_write/core/utils/code_line_selection_utils.dart';
-import 'package:quick_write/core/utils/no_transition_route.dart';
-import 'package:quick_write/pages/home/help/help_page.dart';
-import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
-import 'package:quick_write/pages/workspace/name_gen/name_generator_dialog_mobile.dart';
-import 'package:quick_write/pages/workspace/reader/reading_mode_page.dart';
-import 'package:quick_write/pages/workspace/sensitive_word/sensitive_word_check_dialog.dart';
-import 'package:quick_write/pages/workspace/toolbar/widgets/paragraph_format_card.dart';
-import 'package:quick_write/shared/dialogs/export_dialog.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/models/chapter.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/core/utils/clipboard_state_cache.dart';
+import 'package:yunmeng/core/utils/code_line_selection_utils.dart';
+import 'package:yunmeng/core/utils/no_transition_route.dart';
+import 'package:yunmeng/pages/home/help/help_page.dart';
+import 'package:yunmeng/pages/workspace/graph/graph_list_page.dart';
+import 'package:yunmeng/pages/workspace/name_gen/name_generator_dialog_mobile.dart';
+import 'package:yunmeng/pages/workspace/reader/reading_mode_page.dart';
+import 'package:yunmeng/pages/workspace/sensitive_word/sensitive_word_check_dialog.dart';
+import 'package:yunmeng/pages/workspace/toolbar/widgets/paragraph_format_card.dart';
+import 'package:yunmeng/shared/dialogs/export_dialog.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/workspace_controller.dart';
 
 /// 移动端工具卡片可执行的动作
 enum MobileToolAction {

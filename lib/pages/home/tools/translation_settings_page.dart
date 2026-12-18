@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
-import 'package:quick_write/core/services/translation/agnes_translator.dart';
-import 'package:quick_write/core/services/translation/translation_exception.dart';
-import 'package:quick_write/core/services/translation/translation_service.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/providers/riverpod/home_state_controller.dart';
+import 'package:yunmeng/core/services/translation/agnes_translator.dart';
+import 'package:yunmeng/core/services/translation/translation_exception.dart';
+import 'package:yunmeng/core/services/translation/translation_service.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:quick_write/pages/home/cloud_sync/widgets/setting_input_tile.dart';
+import 'package:yunmeng/pages/home/cloud_sync/widgets/setting_input_tile.dart';
 
 /// 在线翻译设置页（工具页入口进入）
 ///

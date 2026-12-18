@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/pages/home/kakuyomu/kakuyomu_text.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
 
 /// 連載状態の配色
 ///

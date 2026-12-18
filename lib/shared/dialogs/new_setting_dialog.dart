@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/setting_item.dart';
-import 'package:quick_write/core/models/setting_group.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/services/cache_services/misc_cache_service.dart';
-import 'package:quick_write/core/utils/soft_keyboard.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
-import 'package:quick_write/shared/widgets/qw_text_field.dart';
+import 'package:yunmeng/core/models/setting_item.dart';
+import 'package:yunmeng/core/models/setting_group.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/core/services/cache_services/misc_cache_service.dart';
+import 'package:yunmeng/core/utils/soft_keyboard.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
+import 'package:yunmeng/shared/widgets/qw_text_field.dart';
 
 /// 显示新建设定/分组对话框
 ///

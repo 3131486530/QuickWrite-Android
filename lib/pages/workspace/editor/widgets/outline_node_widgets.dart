@@ -2,18 +2,18 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/persistent_selection.dart';
-import 'package:quick_write/core/models/outline_models.dart';
-import 'package:quick_write/core/models/outline_keyword.dart';
-import 'package:quick_write/core/models/outline_table.dart';
-import 'package:quick_write/pages/workspace/editor/widgets/outline_color_palette.dart';
-import 'package:quick_write/pages/workspace/editor/widgets/outline_connection_painter.dart';
-import 'package:quick_write/pages/workspace/editor/widgets/outline_editor_widgets.dart';
-import 'package:quick_write/pages/workspace/editor/widgets/outline_node_attachment.dart';
-import 'package:quick_write/shared/widgets/qw_text_field.dart';
+import 'package:yunmeng/core/providers/riverpod/settings_controller.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/persistent_selection.dart';
+import 'package:yunmeng/core/models/outline_models.dart';
+import 'package:yunmeng/core/models/outline_keyword.dart';
+import 'package:yunmeng/core/models/outline_table.dart';
+import 'package:yunmeng/pages/workspace/editor/widgets/outline_color_palette.dart';
+import 'package:yunmeng/pages/workspace/editor/widgets/outline_connection_painter.dart';
+import 'package:yunmeng/pages/workspace/editor/widgets/outline_editor_widgets.dart';
+import 'package:yunmeng/pages/workspace/editor/widgets/outline_node_attachment.dart';
+import 'package:yunmeng/shared/widgets/qw_text_field.dart';
 
 /// 单个节点行组件
 ///

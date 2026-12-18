@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
 
 /// 展示同步预演的待处理明细
 ///

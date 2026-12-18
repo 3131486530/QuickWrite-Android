@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/services/workspace/book_folder_service.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/core/utils/word_count_utils.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
-import 'package:quick_write/core/data/drift_store.dart';
+import 'package:yunmeng/core/models/book.dart';
+import 'package:yunmeng/core/services/workspace/book_folder_service.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/utils/word_count_utils.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/data/drift_store.dart';
 
 /// 显示作品详情弹窗
 ///

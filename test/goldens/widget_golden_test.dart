@@ -13,9 +13,9 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
-import 'package:quick_write/pages/home/bookshelf/widgets/empty_bookshelf.dart';
-import 'package:quick_write/pages/home/cloud_sync/widgets/sync_preview_dialog.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/pages/home/bookshelf/widgets/empty_bookshelf.dart';
+import 'package:yunmeng/pages/home/cloud_sync/widgets/sync_preview_dialog.dart';
 
 /// 生成模式下强制不跳过，其余情况按基准图是否落地决定
 const bool _forceGoldenUpdate = bool.fromEnvironment('GOLDEN_UPDATE');

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/services/cloud_sync/metadata_codec.dart';
-import 'package:quick_write/core/services/cloud_sync/metadata_types.dart';
+import 'package:yunmeng/core/services/cloud_sync/metadata_codec.dart';
+import 'package:yunmeng/core/services/cloud_sync/metadata_types.dart';
 
 /// 删除记录的保留时长
 ///

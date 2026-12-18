@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/services/writing_stats_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/services/writing_stats_service.dart';
 
 /// 码字会话追踪器
 ///

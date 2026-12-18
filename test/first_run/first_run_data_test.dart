@@ -1,15 +1,15 @@
 import 'package:drift/drift.dart' show QueryRow;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:quick_write/core/data/app_database.dart';
-import 'package:quick_write/core/models/app_settings.dart';
-import 'package:quick_write/core/models/cache_models/chapter_cursor_cache.dart';
-import 'package:quick_write/core/models/cache_models/custom_color_cache.dart';
-import 'package:quick_write/core/models/cache_models/misc_cache.dart';
-import 'package:quick_write/core/models/cache_models/name_gen_cache.dart';
-import 'package:quick_write/core/models/cache_models/outline_last_edit_cache.dart';
-import 'package:quick_write/core/models/cache_models/window_settings.dart';
-import 'package:quick_write/core/models/cache_models/workspace_session_cache.dart';
+import 'package:yunmeng/core/data/app_database.dart';
+import 'package:yunmeng/core/models/app_settings.dart';
+import 'package:yunmeng/core/models/cache_models/chapter_cursor_cache.dart';
+import 'package:yunmeng/core/models/cache_models/custom_color_cache.dart';
+import 'package:yunmeng/core/models/cache_models/misc_cache.dart';
+import 'package:yunmeng/core/models/cache_models/name_gen_cache.dart';
+import 'package:yunmeng/core/models/cache_models/outline_last_edit_cache.dart';
+import 'package:yunmeng/core/models/cache_models/window_settings.dart';
+import 'package:yunmeng/core/models/cache_models/workspace_session_cache.dart';
 
 /// 首次使用的数据层回归测试。
 ///

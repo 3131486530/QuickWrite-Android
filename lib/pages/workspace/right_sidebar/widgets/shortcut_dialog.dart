@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/widgets/qw_dialogs.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/shared/widgets/qw_dialogs.dart';
 import '../../editor/utils/shortcut_catalog.dart';
 import '../../editor/widgets/shortcut_entry_tile.dart';
 import 'right_sidebar_widgets.dart';

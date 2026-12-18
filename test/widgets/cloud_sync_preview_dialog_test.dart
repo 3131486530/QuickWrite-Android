@@ -6,8 +6,8 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
-import 'package:quick_write/pages/home/cloud_sync/widgets/sync_preview_dialog.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/pages/home/cloud_sync/widgets/sync_preview_dialog.dart';
 
 LocalSyncFile _localFile(String key, int size) {
   return LocalSyncFile(

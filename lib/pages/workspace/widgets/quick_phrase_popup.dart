@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/quick_phrase.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/models/quick_phrase.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
 import 'package:re_editor/re_editor.dart';
 
 /// 浮层与屏幕边缘的最小留白

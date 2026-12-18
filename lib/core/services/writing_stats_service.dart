@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/data/drift_store.dart';
-import 'package:quick_write/core/models/writing_stat.dart';
+import 'package:yunmeng/core/data/drift_store.dart';
+import 'package:yunmeng/core/models/writing_stat.dart';
 
 /// 单日码字统计结果
 class DailyStat {

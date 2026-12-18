@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/dialogs/import_book_dialog.dart';
-import 'package:quick_write/shared/dialogs/new_book_dialog.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/shared/dialogs/import_book_dialog.dart';
+import 'package:yunmeng/shared/dialogs/new_book_dialog.dart';
 
 /// 空书架状态组件
 /// 

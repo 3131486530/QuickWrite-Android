@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/home_state_controller.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/providers/riverpod/home_state_controller.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
 
 /// 工具页面（移动端）
 ///

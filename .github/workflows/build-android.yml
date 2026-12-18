@@ -82,13 +82,13 @@ jobs:
           test -f "$APK"
           FULL_VERSION="$(awk '/^version:/ {print $2; exit}' pubspec.yaml | tr -d '"')"
           APP_VERSION="${FULL_VERSION%%+*}"
-          cp "$APK" "quick-write-${APP_VERSION}-android.apk"
-          ls -lh quick-write-*-android.apk
+          cp "$APK" "Yunmeng-${APP_VERSION}-android.apk"
+          ls -lh Yunmeng-*-android.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v6
         with:
-          name: quick-write-android
-          path: quick-write-*-android.apk
+          name: Yunmeng-android
+          path: Yunmeng-*-android.apk
           if-no-files-found: error
           retention-days: 30

@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/theme/custom_theme.dart';
-import 'package:quick_write/core/theme/theme_palette.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/theme/custom_theme.dart';
+import 'package:yunmeng/core/theme/theme_palette.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/shared/dialogs/color_picker_dialog.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 
 /// 关键的单个语义色字段描述
 ///

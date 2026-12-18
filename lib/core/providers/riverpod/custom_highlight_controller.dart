@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/models/custom_highlight.dart';
-import 'package:quick_write/core/services/workspace/custom_highlight_service.dart';
+import 'package:yunmeng/core/models/custom_highlight.dart';
+import 'package:yunmeng/core/services/workspace/custom_highlight_service.dart';
 
 /// 自定义高亮状态快照（不可变）
 ///

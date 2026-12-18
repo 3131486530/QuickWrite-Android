@@ -2,12 +2,12 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:quick_write/core/models/outline_table.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/persistent_selection.dart';
-import 'package:quick_write/pages/workspace/editor/widgets/outline_table_block.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
-import 'package:quick_write/shared/widgets/qw_text_field.dart';
+import 'package:yunmeng/core/models/outline_table.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/persistent_selection.dart';
+import 'package:yunmeng/pages/workspace/editor/widgets/outline_table_block.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
+import 'package:yunmeng/shared/widgets/qw_text_field.dart';
 
 /// 大纲节点的附加备注区
 ///

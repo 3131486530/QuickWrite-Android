@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/services/app_info_service.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/services/update_service.dart';
+import 'package:yunmeng/core/services/app_info_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/services/update_service.dart';
 
 /// 启动检查的延迟时长
 ///

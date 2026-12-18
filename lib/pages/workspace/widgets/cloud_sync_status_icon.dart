@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/constants/material_icons.dart';
-import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
-import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
+import 'package:yunmeng/core/constants/material_icons.dart';
+import 'package:yunmeng/core/providers/riverpod/cloud_sync_controller.dart';
+import 'package:yunmeng/core/services/cloud_sync/cloud_sync_service.dart';
 
 /// 当前文件的同步状态图标
 ///

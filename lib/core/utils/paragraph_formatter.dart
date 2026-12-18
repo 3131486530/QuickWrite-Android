@@ -1,4 +1,4 @@
-import 'package:quick_write/core/services/settings_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
 
 /// 段落整理的断行规则
 ///

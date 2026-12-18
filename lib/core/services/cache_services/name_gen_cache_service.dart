@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/cache_models/name_gen_cache.dart';
-import 'package:quick_write/core/models/name_gen/name_dictionary.dart';
-import 'package:quick_write/core/models/name_gen/name_gen_options.dart';
-import 'package:quick_write/core/services/cache_services/cache_service.dart';
-import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
-import 'package:quick_write/core/services/name_gen/name_dictionary_store.dart';
+import 'package:yunmeng/core/models/cache_models/name_gen_cache.dart';
+import 'package:yunmeng/core/models/name_gen/name_dictionary.dart';
+import 'package:yunmeng/core/models/name_gen/name_gen_options.dart';
+import 'package:yunmeng/core/services/cache_services/cache_service.dart';
+import 'package:yunmeng/core/services/cloud_sync/cloud_sync_service.dart';
+import 'package:yunmeng/core/services/name_gen/name_dictionary_store.dart';
 
 /// 随机取名缓存服务
 ///

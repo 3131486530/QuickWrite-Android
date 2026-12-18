@@ -9,7 +9,10 @@ import 'package:sqlite3/sqlite3.dart' as sq;
 part 'app_database.g.dart';
 
 /// 数据库文件名。
-const String appDatabaseFileName = 'quick_write_db.sqlite';
+const String appDatabaseFileName = 'yunmeng_db.sqlite';
+
+/// 改名前的数据库文件名，首次启动时迁到新文件名。
+const String appDatabaseLegacyFileName = 'quick_write_db.sqlite';
 
 /// 当前表结构版本。整库重建策略下，每次改动表结构都需要把它 +1。
 const int appDatabaseSchemaVersion = 2;
@@ -446,11 +449,37 @@ LazyDatabase openAppDatabaseConnection({String? filePath}) {
     } else {
       final dir = await getApplicationDocumentsDirectory();
       target = p.join(dir.path, appDatabaseFileName);
+      // 改名前的旧库按原文件名存在，先搬到新文件名再打开，
+      // 否则会直接建一个空库，用户作品全部看不到
+      await _migrateLegacyDatabase(
+        File(p.join(dir.path, appDatabaseLegacyFileName)),
+        File(target),
+      );
     }
     final dbFile = File(target);
     await _backupDatabaseBeforeUpgrade(dbFile);
     return NativeDatabase.createInBackground(dbFile);
   });
+}
+
+/// 把改名前的数据库搬到新文件名。
+///
+/// 主库与 `-wal`/`-shm` 附属文件一起搬，避免已提交但未 checkpoint 的事务丢失；
+/// 目标文件已存在时不动，绝不覆盖新库。任何异常都吞掉，继续按原路径使用。
+Future<void> _migrateLegacyDatabase(File source, File target) async {
+  try {
+    if (!await source.exists() || await target.exists()) return;
+    await source.rename(target.path);
+    for (final suffix in const <String>['-wal', '-shm']) {
+      final sidecar = File('${source.path}$suffix');
+      if (await sidecar.exists()) {
+        await sidecar.rename('${target.path}$suffix');
+      }
+    }
+    print('数据库文件已迁移到新文件名: ${target.path}');
+  } catch (e) {
+    print('数据库文件迁移失败，保留旧文件名: $e');
+  }
 }
 
 /// 升级前的数据库安全网：库文件存在且版本低于当前 schema 版本时，

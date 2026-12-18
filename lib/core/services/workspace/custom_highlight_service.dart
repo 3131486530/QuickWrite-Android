@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/models/custom_highlight.dart';
-import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
-import 'package:quick_write/core/utils/custom_highlight_regex.dart';
+import 'package:yunmeng/core/models/custom_highlight.dart';
+import 'package:yunmeng/core/services/cloud_sync/cloud_sync_service.dart';
+import 'package:yunmeng/core/utils/custom_highlight_regex.dart';
 
 /// 自定义高亮配置文件名（保存在书籍根目录下）
 const String kCustomHighlightFileName = 'custom_highlights.json';

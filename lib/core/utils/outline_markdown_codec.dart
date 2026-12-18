@@ -1,7 +1,7 @@
 import 'dart:ui' show Color;
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/text_style_range.dart';
-import 'package:quick_write/core/models/outline_models.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/text_style_range.dart';
+import 'package:yunmeng/core/models/outline_models.dart';
 
 /// 大纲节点 Markdown 序列化/反序列化工具
 ///

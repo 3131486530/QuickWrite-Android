@@ -12,7 +12,13 @@ const int kMetadataFormatVersion = 1;
 /// 远端元数据存放目录
 ///
 /// 位于同步根目录下的内部目录，不参与正文文件的同步
-const String kMetadataDirName = '.quickwrite/meta';
+const String kMetadataDirName = '.yunmeng/meta';
+
+/// 改名前的远端元数据目录
+///
+/// 老用户的云端元数据仍在这里，读取时若新目录没有内容则回退到本目录，
+/// 写入继续沿用实际读到的目录，避免新目录只写入增量后旧数据被当成已删除
+const String kLegacyMetadataDirName = '.quickwrite/meta';
 
 /// 全局元数据文件名（存放不隶属于某本书的集合）
 const String kGlobalMetadataFileName = 'global.json.gz';

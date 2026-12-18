@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:quick_write/core/utils/chapter_number_utils.dart';
+import 'package:yunmeng/core/utils/chapter_number_utils.dart';
 
 void main() {
   group('parseChapterNumber', () {

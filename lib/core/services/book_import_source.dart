@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/utils/android_native.dart';
+import 'package:yunmeng/core/utils/android_native.dart';
 
 /// 文件夹导入的数据来源
 ///

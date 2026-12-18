@@ -5,14 +5,14 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:quick_write/core/models/outline_models.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/utils/text_style_range.dart';
+import 'package:yunmeng/core/models/outline_models.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/core/utils/text_style_range.dart';
 
 import 'outline_editor.dart';
 import 'utils/outline_shortcut_keys.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/workspace_controller.dart';
 
 mixin OutlineEditorKeyboardMixin on ConsumerState<OutlineEditor> {
   // ================= 宿主能力（由 OutlineEditorState 实现） =================

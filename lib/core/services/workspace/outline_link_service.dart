@@ -1,5 +1,5 @@
-import 'package:quick_write/core/models/outline_link.dart';
-import 'package:quick_write/core/services/workspace/outline_companion_store.dart';
+import 'package:yunmeng/core/models/outline_link.dart';
+import 'package:yunmeng/core/services/workspace/outline_companion_store.dart';
 
 /// 大纲关联服务
 ///

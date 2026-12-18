@@ -1,10 +1,10 @@
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/outline_keyword.dart';
-import 'package:quick_write/core/models/outline_table.dart';
-import 'package:quick_write/core/utils/rich_text_controller.dart';
-import 'package:quick_write/core/utils/text_style_range.dart';
-import 'package:quick_write/pages/workspace/editor/widgets/outline_editor_widgets.dart';
+import 'package:yunmeng/core/models/outline_keyword.dart';
+import 'package:yunmeng/core/models/outline_table.dart';
+import 'package:yunmeng/core/utils/rich_text_controller.dart';
+import 'package:yunmeng/core/utils/text_style_range.dart';
+import 'package:yunmeng/pages/workspace/editor/widgets/outline_editor_widgets.dart';
 
 /// 正文大纲关键词悬浮卡片
 ///

@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/services/app_paths.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
 
 /// 译文缓存
 ///

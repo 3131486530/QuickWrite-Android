@@ -1,14 +1,14 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/font_service_controller.dart';
-import 'package:quick_write/core/services/font_service.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/bottom_overlay.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
-import 'package:quick_write/shared/widgets/qw_dropdown.dart';
-import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+import 'package:yunmeng/core/providers/riverpod/font_service_controller.dart';
+import 'package:yunmeng/core/services/font_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/bottom_overlay.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/shared/dialogs/color_picker_dialog.dart';
+import 'package:yunmeng/shared/widgets/qw_dropdown.dart';
+import 'package:yunmeng/shared/widgets/qw_snackbar.dart';
 
 /// 弹出白板设置面板
 ///

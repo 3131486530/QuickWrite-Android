@@ -3,11 +3,11 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_request_counter.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_traffic_counter.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
+import 'package:yunmeng/core/services/cloud_sync/remote_storage.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_request_counter.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_traffic_counter.dart';
 
 /// 云同步配置存储
 ///
@@ -32,7 +32,7 @@ class SyncConfigStore {
   static const String _passwordKey = 'cloud_sync_password';
 
   /// 默认远端目录名
-  static const String defaultRemoteDir = 'QuickWrite';
+  static const String defaultRemoteDir = 'Yunmeng';
 
   /// 默认自动同步间隔（分钟）
   ///

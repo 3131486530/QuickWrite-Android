@@ -1,4 +1,4 @@
-import 'package:quick_write/core/services/settings_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
 import 'package:re_editor/re_editor.dart';
 
 /// re_editor 段落缩进策略

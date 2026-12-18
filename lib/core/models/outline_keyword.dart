@@ -1,7 +1,7 @@
 import 'dart:ui' show Color;
-import 'package:quick_write/core/models/outline_table.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/text_style_range.dart';
+import 'package:yunmeng/core/models/outline_table.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/text_style_range.dart';
 
 /// 大纲节点绑定的关键词
 ///

@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/theme_controller.dart';
-import 'package:quick_write/core/theme/builtin_themes.dart';
-import 'package:quick_write/core/theme/custom_theme.dart';
-import 'package:quick_write/core/theme/theme_palette.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/pages/home/settings/custom_theme_editor.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/providers/riverpod/theme_controller.dart';
+import 'package:yunmeng/core/theme/builtin_themes.dart';
+import 'package:yunmeng/core/theme/custom_theme.dart';
+import 'package:yunmeng/core/theme/theme_palette.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/home/settings/custom_theme_editor.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 import 'package:uuid/uuid.dart';
 
 /// 主题弹窗中的配色方案区域

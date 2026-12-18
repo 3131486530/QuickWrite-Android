@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:quick_write/core/utils/sentence_lead_style.dart';
-import 'package:quick_write/core/utils/text_style_range.dart';
+import 'package:yunmeng/core/utils/sentence_lead_style.dart';
+import 'package:yunmeng/core/utils/text_style_range.dart';
 
 /// 富文本编辑控制器
 ///

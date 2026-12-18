@@ -4,17 +4,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/settings_controller.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/providers/window_provider.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/tab_close_guard.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/core/utils/word_count_utils.dart';
-import 'package:quick_write/shared/dialogs/word_count_dialog.dart';
-import 'package:quick_write/shared/widgets/mobile_contents_card_scope.dart';
-import 'package:quick_write/pages/workspace/editor/utils/shortcut_catalog.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/providers/riverpod/settings_controller.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/core/providers/window_provider.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/tab_close_guard.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/utils/word_count_utils.dart';
+import 'package:yunmeng/shared/dialogs/word_count_dialog.dart';
+import 'package:yunmeng/shared/widgets/mobile_contents_card_scope.dart';
+import 'package:yunmeng/pages/workspace/editor/utils/shortcut_catalog.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 import 'left_sidebar/left_sidebar.dart';
 import 'right_sidebar/right_sidebar.dart';
 import 'editor/editor_container.dart';
@@ -23,7 +23,7 @@ import 'widgets/cloud_sync_status_icon.dart';
 import 'widgets/mobile_workspace_app_bar.dart';
 import 'widgets/mobile_quick_input_bar.dart';
 import 'widgets/mobile_outline_toolbar.dart';
-import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/workspace_controller.dart';
 
 /// 工作台页面
 class WorkspacePage extends StatelessWidget {

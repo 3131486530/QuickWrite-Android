@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/constants/punctuation_symbols.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/constants/punctuation_symbols.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
 
 /// 标点符号快捷按键
 ///

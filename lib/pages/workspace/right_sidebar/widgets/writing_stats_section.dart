@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/providers/writing_session_tracker.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/providers/writing_session_tracker.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
 
 /// 码字统计区块
 ///

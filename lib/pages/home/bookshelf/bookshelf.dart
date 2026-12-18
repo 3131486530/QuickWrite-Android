@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
-import 'package:quick_write/core/providers/riverpod/cloud_sync_controller.dart';
-import 'package:quick_write/core/providers/riverpod/writing_stats_controller.dart';
-import 'package:quick_write/shared/dialogs/integrity_check_dialog.dart';
+import 'package:yunmeng/core/providers/riverpod/bookshelf_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/cloud_sync_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/writing_stats_controller.dart';
+import 'package:yunmeng/shared/dialogs/integrity_check_dialog.dart';
 import 'widgets/widgets.dart';
 
 /// 书架页面

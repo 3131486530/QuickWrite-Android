@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:quick_write/core/services/cache_services/custom_color_cache_service.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
-import 'package:quick_write/shared/widgets/color_swatch_option.dart';
-import 'package:quick_write/shared/widgets/context_menu.dart';
-import 'package:quick_write/shared/widgets/press_scale.dart';
-import 'package:quick_write/shared/widgets/qw_tooltip.dart';
+import 'package:yunmeng/core/services/cache_services/custom_color_cache_service.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/shared/dialogs/color_picker_dialog.dart';
+import 'package:yunmeng/shared/widgets/color_swatch_option.dart';
+import 'package:yunmeng/shared/widgets/context_menu.dart';
+import 'package:yunmeng/shared/widgets/press_scale.dart';
+import 'package:yunmeng/shared/widgets/qw_tooltip.dart';
 
 /// 颜色子菜单内容的内边距
 const EdgeInsets outlineColorSwatchPadding = EdgeInsets.symmetric(horizontal: 12, vertical: 10);

@@ -2,17 +2,17 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/services/cloud_sync/cloud_sync_result.dart';
-import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
+import 'package:yunmeng/core/services/cloud_sync/cloud_sync_result.dart';
+import 'package:yunmeng/core/services/cloud_sync/remote_storage.dart';
 
-import 'package:quick_write/core/services/cloud_sync/sync_config_store.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_engine.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_request_counter.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_scheduler.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_state_store.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_traffic_counter.dart';
-import 'package:quick_write/core/services/cloud_sync/webdav_client.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_config_store.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_engine.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_request_counter.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_scheduler.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_state_store.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_traffic_counter.dart';
+import 'package:yunmeng/core/services/cloud_sync/webdav_client.dart';
 
 /// 冲突副本文件名中的标记，与同步引擎的命名规则保持一致
 ///
@@ -428,7 +428,7 @@ class CloudSyncService with WidgetsBindingObserver {
   /// 探针放在内部目录中，不会进入同步文件列表；失败时抛出原始异常，
   /// 由调用方统一转换为可读提示
   Future<void> _probeWriteAccess(RemoteStorage client) async {
-    final probePath = '${client.remoteDir}/.quickwrite/.write_probe';
+    final probePath = '${client.remoteDir}/.yunmeng/.write_probe';
     await client.uploadBytes(Uint8List.fromList(<int>[0]), probePath);
     await client.deleteFile(probePath);
   }

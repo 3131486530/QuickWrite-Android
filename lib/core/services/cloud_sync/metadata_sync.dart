@@ -1,23 +1,23 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/data/drift_store.dart';
-import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/models/recycle_bin.dart';
-import 'package:quick_write/core/models/recycle_item.dart';
-import 'package:quick_write/core/models/setting_item.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/services/cache_services/chapter_cursor_cache_service.dart';
-import 'package:quick_write/core/services/cache_services/outline_last_edit_cache_service.dart';
-import 'package:quick_write/core/services/cloud_sync/meta_snapshot_cache.dart';
-import 'package:quick_write/core/services/cloud_sync/metadata_codec.dart';
-import 'package:quick_write/core/services/cloud_sync/metadata_merger.dart';
-import 'package:quick_write/core/services/cloud_sync/metadata_types.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_state_store.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
-import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
-import 'package:quick_write/core/services/recycle_item_service.dart';
-import 'package:quick_write/core/utils/relative_path_utils.dart';
+import 'package:yunmeng/core/data/drift_store.dart';
+import 'package:yunmeng/core/models/book.dart';
+import 'package:yunmeng/core/models/chapter.dart';
+import 'package:yunmeng/core/models/recycle_bin.dart';
+import 'package:yunmeng/core/models/recycle_item.dart';
+import 'package:yunmeng/core/models/setting_item.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
+import 'package:yunmeng/core/services/cache_services/chapter_cursor_cache_service.dart';
+import 'package:yunmeng/core/services/cache_services/outline_last_edit_cache_service.dart';
+import 'package:yunmeng/core/services/cloud_sync/meta_snapshot_cache.dart';
+import 'package:yunmeng/core/services/cloud_sync/metadata_codec.dart';
+import 'package:yunmeng/core/services/cloud_sync/metadata_merger.dart';
+import 'package:yunmeng/core/services/cloud_sync/metadata_types.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_state_store.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/services/cloud_sync/remote_storage.dart';
+import 'package:yunmeng/core/services/recycle_item_service.dart';
+import 'package:yunmeng/core/utils/relative_path_utils.dart';
 import 'package:uuid/uuid.dart';
 
 /// 按书籍存放的元数据子目录名（相对于元数据目录）
@@ -82,6 +82,12 @@ class MetadataSyncResult {
 /// 该过程必须先于正文文件同步执行，本地实体具备正确的章节结构后，
 /// 按章节归档打包时两端才能得到相同的分块结果
 class MetadataSync {
+
+  /// 本轮实际使用的远端元数据目录
+  ///
+  /// 默认新目录；老用户云端数据仍在旧目录时整轮沿用旧目录，
+  /// 读写必须同源，否则新目录只有增量、旧目录数据会被判为远端已删除
+  String _metaDir = kMetadataDirName;
   MetadataSync({
     required this.storage,
     required this.stateStore,
@@ -228,8 +234,31 @@ class MetadataSync {
 
   // ================= 远端读取 =================
 
+  /// 确定本轮使用的远端元数据目录
+  ///
+  /// 新目录里没有任何书籍元数据、而旧目录里有时，说明这是改名前的云端数据，
+  /// 本轮直接沿用旧目录，避免把空的新目录当成「远端暂无数据」而重新上传
+  Future<void> _resolveMetaDir() async {
+    _metaDir = kMetadataDirName;
+    try {
+      final legacyEntries = await storage.listFilesWithMeta(
+        storage.remotePathOf('$kLegacyMetadataDirName/$kBooksMetaSubDirName'),
+      );
+      if (legacyEntries.isEmpty) return;
+      final entries = await storage.listFilesWithMeta(_booksMetaDirPath);
+      if (entries.isNotEmpty) return;
+      _metaDir = kLegacyMetadataDirName;
+      debugPrint('远端元数据位于旧目录 $kLegacyMetadataDirName，本轮沿用旧目录');
+    } catch (e) {
+      // 旧目录不存在或列举失败都按新目录处理，探测失败不影响同步主流程
+      _metaDir = kMetadataDirName;
+      debugPrint('探测旧元数据目录失败，按新目录处理: $e');
+    }
+  }
+
   /// 读取远端全部元数据文件
   Future<_RemoteMetadata> _loadRemote() async {
+    await _resolveMetaDir();
     final global = await _readSnapshot(kGlobalMetadataFileName);
     final perBook = <String, MetadataSnapshot>{};
 
@@ -241,7 +270,7 @@ class MetadataSync {
       if (!fileName.endsWith('.gz')) continue;
       final bookUuid = fileName.substring(0, fileName.length - '.gz'.length);
       final relativePath = '$kBooksMetaSubDirName/$fileName';
-      validPaths.add('$kMetadataDirName/$relativePath');
+      validPaths.add('$_metaDir/$relativePath');
       final snapshot = await _readSnapshot(
         relativePath,
         contentId: entry.contentId,
@@ -284,7 +313,7 @@ class MetadataSync {
     String relativePath, {
     String? contentId,
   }) async {
-    final path = '$kMetadataDirName/$relativePath';
+    final path = '$_metaDir/$relativePath';
     if (contentId != null) {
       final cached = _snapshotCache.read(path, contentId);
       if (cached != null) {
@@ -719,14 +748,14 @@ class MetadataSync {
     // 元数据目录只在首次同步时缺失，主动建一次远好过每个文件各撞一次 404 再补建；
     // 客户端对已建目录有缓存，后续调用不会再发起请求
     await storage.ensureDirectory(
-      storage.remotePathOf('$kMetadataDirName/$kBooksMetaSubDirName'),
+      storage.remotePathOf('$_metaDir/$kBooksMetaSubDirName'),
     );
 
     final global = buildGlobalSnapshot(merged);
     if (global.canonicalString() != remote.global.canonicalString()) {
       await storage.uploadBytes(
         global.toBytes(),
-        storage.remotePathOf('$kMetadataDirName/$kGlobalMetadataFileName'),
+        storage.remotePathOf('$_metaDir/$kGlobalMetadataFileName'),
       );
       uploaded++;
     }
@@ -743,7 +772,7 @@ class MetadataSync {
         if (existing != null) {
           await storage.deleteFile(
             storage.remotePathOf(
-              '$kMetadataDirName/$kBooksMetaSubDirName/$bookUuid.gz',
+              '$_metaDir/$kBooksMetaSubDirName/$bookUuid.gz',
             ),
           );
         }
@@ -756,7 +785,7 @@ class MetadataSync {
       }
 
       final relativePath = '$kBooksMetaSubDirName/$bookUuid.gz';
-      final path = '$kMetadataDirName/$relativePath';
+      final path = '$_metaDir/$relativePath';
       final bytes = snapshot.toBytes();
       await storage.uploadBytes(bytes, storage.remotePathOf(path));
       // 刚写入的内容与远端此刻一致，直接登记缓存，下一轮无需再下载
@@ -904,7 +933,7 @@ class MetadataSync {
 
   /// 按书籍存放的元数据目录绝对路径
   String get _booksMetaDirPath =>
-      storage.remotePathOf('$kMetadataDirName/$kBooksMetaSubDirName');
+      storage.remotePathOf('$_metaDir/$kBooksMetaSubDirName');
 
   /// 书籍正文目录的绝对路径
   String get _booksContentDirPath => storage.remotePathOf('books');

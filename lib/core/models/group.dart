@@ -1,4 +1,4 @@
-import 'package:quick_write/core/utils/safe_time.dart';
+import 'package:yunmeng/core/utils/safe_time.dart';
 
 
 /// 书籍分组模型

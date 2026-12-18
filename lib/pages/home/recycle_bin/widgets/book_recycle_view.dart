@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/recycle_bin.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/models/recycle_bin.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 import 'hover_icon_button.dart';
 import 'recycle_empty_state.dart';
 

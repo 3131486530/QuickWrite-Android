@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/chapter_word_count_controller.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/core/utils/word_count_utils.dart';
+import 'package:yunmeng/core/providers/riverpod/chapter_word_count_controller.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/utils/word_count_utils.dart';
 
 /// 今日章节字数卡片
 ///

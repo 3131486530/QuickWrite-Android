@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
-import 'package:quick_write/core/models/kakuyomu_models.dart';
+import 'package:yunmeng/core/models/kakuyomu_models.dart';
 
 /// kakuyomu 页面解析
 ///

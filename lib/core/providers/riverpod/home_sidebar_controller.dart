@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/services/cache_services/window_cache_service.dart';
+import 'package:yunmeng/core/services/cache_services/window_cache_service.dart';
 
 /// 侧边栏状态快照
 ///

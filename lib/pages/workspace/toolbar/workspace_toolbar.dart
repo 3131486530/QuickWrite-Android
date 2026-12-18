@@ -1,17 +1,17 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/code_line_selection_utils.dart';
-import 'package:quick_write/core/utils/paragraph_formatter.dart';
-import 'package:quick_write/pages/workspace/editor/utils/shortcut_catalog.dart';
-import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
-import 'package:quick_write/pages/workspace/toolbar/widgets/chapter_title_format_panel.dart';
-import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_format_card.dart';
-import 'package:quick_write/shared/dialogs/color_picker_dialog.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/code_line_selection_utils.dart';
+import 'package:yunmeng/core/utils/paragraph_formatter.dart';
+import 'package:yunmeng/pages/workspace/editor/utils/shortcut_catalog.dart';
+import 'package:yunmeng/pages/workspace/editor/novel_editor.dart';
+import 'package:yunmeng/pages/workspace/toolbar/widgets/chapter_title_format_panel.dart';
+import 'package:yunmeng/pages/workspace/toolbar/widgets/mobile_format_card.dart';
+import 'package:yunmeng/shared/dialogs/color_picker_dialog.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/workspace_controller.dart';
 
 /// 工作台顶部工具栏
 ///

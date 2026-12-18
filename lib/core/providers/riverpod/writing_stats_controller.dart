@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/chapter_word_count_controller.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/services/writing_stats_service.dart';
+import 'package:yunmeng/core/providers/riverpod/chapter_word_count_controller.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/services/writing_stats_service.dart';
 
 /// 图表区间模式
 enum ChartRangeMode {

@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-import 'package:quick_write/core/data/app_database.dart';
-import 'package:quick_write/core/services/app_paths.dart';
+import 'package:yunmeng/core/data/app_database.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
 
 /// 应用数据库服务（SQLite / drift）
 ///

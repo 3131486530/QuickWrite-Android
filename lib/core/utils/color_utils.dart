@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/services/settings_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
 
 /// 颜色工具类
 ///

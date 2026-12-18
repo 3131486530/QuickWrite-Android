@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:quick_write/core/models/cache_models/custom_color_cache.dart';
-import 'package:quick_write/core/services/cache_services/cache_service.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
+import 'package:yunmeng/core/models/cache_models/custom_color_cache.dart';
+import 'package:yunmeng/core/services/cache_services/cache_service.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
 
 /// 自定义颜色缓存服务
 ///

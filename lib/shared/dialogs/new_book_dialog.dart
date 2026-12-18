@@ -2,14 +2,14 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/utils/soft_keyboard.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/services/workspace/book_folder_service.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
-import 'package:quick_write/shared/widgets/qw_text_field.dart';
+import 'package:yunmeng/core/models/book.dart';
+import 'package:yunmeng/core/utils/soft_keyboard.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/providers/riverpod/bookshelf_controller.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
+import 'package:yunmeng/core/services/workspace/book_folder_service.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
+import 'package:yunmeng/shared/widgets/qw_text_field.dart';
 
 /// 移动端简介输入框的固定高度
 ///

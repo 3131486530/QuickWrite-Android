@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/highlight_range_resolver.dart';
-import 'package:quick_write/core/utils/sentence_lead_style.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/highlight_range_resolver.dart';
+import 'package:yunmeng/core/utils/sentence_lead_style.dart';
 
 /// 阅读模式正文分页器
 ///

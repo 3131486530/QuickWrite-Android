@@ -1,7 +1,7 @@
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
-import 'package:quick_write/core/utils/rich_text_controller.dart';
+import 'package:yunmeng/core/utils/rich_text_controller.dart';
 
 /// QwTextField 的统一背景绘制器
 ///

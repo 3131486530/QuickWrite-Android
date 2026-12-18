@@ -69,6 +69,8 @@ jobs:
       - name: Create Gitee release and upload assets
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_OWNER: ${{ secrets.GITEE_OWNER }}
+          GITEE_REPO: ${{ secrets.GITEE_REPO }}
           TAG: ${{ steps.meta.outputs.tag }}
           RELEASE_NAME: ${{ steps.meta.outputs.name }}
         run: |
@@ -79,8 +81,16 @@ jobs:
             exit 0
           fi
 
-          OWNER="yic77455"
-          REPO="quick-write"
+          # 仓库归属可变：优先读 Secret，留空则用 GitHub 仓库自身信息推导，避免硬编码作者名
+          OWNER="${GITEE_OWNER:-}"
+          REPO="${GITEE_REPO:-Yunmeng}"
+          if [ -z "${OWNER}" ]; then
+            OWNER="$(printf '%s' "${GITHUB_REPOSITORY:-}" | cut -d/ -f1)"
+          fi
+          if [ -z "${OWNER}" ] || [ -z "${REPO}" ]; then
+            echo "::warning::无法确定 Gitee 仓库归属，跳过 Gitee 同步"
+            exit 0
+          fi
           API="https://gitee.com/api/v5/repos/${OWNER}/${REPO}"
 
           # Gitee 创建 Release 强制要求 target_commitish，否则报 target_commitish is missing。

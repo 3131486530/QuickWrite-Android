@@ -1,19 +1,19 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/utils/no_transition_route.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/pages/workspace/graph/graph_list_page.dart';
-import 'package:quick_write/pages/workspace/name_gen/name_generator_dialog.dart';
-import 'package:quick_write/pages/workspace/reader/reading_mode_entry.dart';
-import 'package:quick_write/pages/workspace/right_sidebar/widgets/book_info_section.dart';
-import 'package:quick_write/pages/workspace/right_sidebar/widgets/tools_display_settings.dart';
-import 'package:quick_write/pages/workspace/right_sidebar/widgets/writing_stats_section.dart';
-import 'package:quick_write/pages/workspace/sensitive_word/sensitive_word_check_dialog.dart';
-import 'package:quick_write/pages/workspace/widgets/quick_phrase_panel.dart';
-import 'package:quick_write/pages/workspace/widgets/quick_symbol_panel.dart';
-import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/core/utils/no_transition_route.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/workspace/graph/graph_list_page.dart';
+import 'package:yunmeng/pages/workspace/name_gen/name_generator_dialog.dart';
+import 'package:yunmeng/pages/workspace/reader/reading_mode_entry.dart';
+import 'package:yunmeng/pages/workspace/right_sidebar/widgets/book_info_section.dart';
+import 'package:yunmeng/pages/workspace/right_sidebar/widgets/tools_display_settings.dart';
+import 'package:yunmeng/pages/workspace/right_sidebar/widgets/writing_stats_section.dart';
+import 'package:yunmeng/pages/workspace/sensitive_word/sensitive_word_check_dialog.dart';
+import 'package:yunmeng/pages/workspace/widgets/quick_phrase_panel.dart';
+import 'package:yunmeng/pages/workspace/widgets/quick_symbol_panel.dart';
+import 'package:yunmeng/shared/widgets/qw_snackbar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/workspace_controller.dart';
 
 /// 工具面板
 ///

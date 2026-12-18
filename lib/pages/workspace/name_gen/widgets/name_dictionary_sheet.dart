@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/utils/bottom_overlay.dart';
-import 'package:quick_write/core/constants/material_icons.dart';
-import 'package:quick_write/core/models/name_gen/name_dictionary.dart';
-import 'package:quick_write/core/services/cache_services/name_gen_cache_service.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/utils/bottom_overlay.dart';
+import 'package:yunmeng/core/constants/material_icons.dart';
+import 'package:yunmeng/core/models/name_gen/name_dictionary.dart';
+import 'package:yunmeng/core/services/cache_services/name_gen_cache_service.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
 
 /// 词典管理弹窗的操作类型
 enum NameDictionarySheetActionType {

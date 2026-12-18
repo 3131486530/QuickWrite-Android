@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/graph/graph_document.dart';
-import 'package:quick_write/core/models/outline_models.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/outline_board_layout.dart';
-import 'package:quick_write/shared/dialogs/board_node_detail_card.dart';
+import 'package:yunmeng/core/models/graph/graph_document.dart';
+import 'package:yunmeng/core/models/outline_models.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/outline_board_layout.dart';
+import 'package:yunmeng/shared/dialogs/board_node_detail_card.dart';
 
 import 'widgets/graph_canvas_painter.dart';
 

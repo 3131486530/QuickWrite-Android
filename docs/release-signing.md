@@ -17,7 +17,7 @@ keytool -genkeypair -v \
   -keysize 2048 \
   -validity 10000 \
   -alias quickwrite \
-  -dname "CN=QuickWrite, O=QuickWrite, C=CN"
+  -dname "CN=Yunmeng, O=Yunmeng, C=CN"
 ```
 
 执行过程中会要求设置两处口令：密钥库口令（store password）和密钥口令（key password），
@@ -59,7 +59,7 @@ Windows PowerShell：
 本地装好的包可以用下面的命令取指纹对照：
 
 ```bash
-keytool -printcert -jarfile quick-write-5.3.9900224-android-arm64.apk
+keytool -printcert -jarfile Yunmeng-5.3.9900224-android-arm64.apk
 ```
 
 指纹一致说明签名没换，新包可以直接覆盖安装；指纹不一致则必须卸载旧包才能装。

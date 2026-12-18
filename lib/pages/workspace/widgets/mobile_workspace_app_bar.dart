@@ -1,11 +1,11 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/constants/material_icons.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_format_card.dart';
-import 'package:quick_write/pages/workspace/toolbar/widgets/mobile_tools_card.dart';
+import 'package:yunmeng/core/constants/material_icons.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/pages/workspace/toolbar/widgets/mobile_format_card.dart';
+import 'package:yunmeng/pages/workspace/toolbar/widgets/mobile_tools_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/workspace_controller.dart';
 
 /// 顶栏槽位图标需要展示的标签状态
 ///

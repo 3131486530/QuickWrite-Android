@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
-import 'package:quick_write/pages/home/home_page.dart';
-import 'package:quick_write/pages/workspace/workspace_page.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';import 'package:yunmeng/core/providers/riverpod/bookshelf_controller.dart';
+import 'package:yunmeng/pages/home/home_page.dart';
+import 'package:yunmeng/pages/workspace/workspace_page.dart';
 
 /// 应用根导航器的键
 ///

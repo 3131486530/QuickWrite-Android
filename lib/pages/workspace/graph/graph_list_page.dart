@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/graph/graph_document.dart';
-import 'package:quick_write/core/services/graph_service.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/color_utils.dart';
-import 'package:quick_write/core/utils/no_transition_route.dart';
-import 'package:quick_write/pages/workspace/graph/graph_editor_page.dart';
-import 'package:quick_write/pages/workspace/graph/whiteboard_settings_sheet.dart';
-import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+import 'package:yunmeng/core/models/graph/graph_document.dart';
+import 'package:yunmeng/core/services/graph_service.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/color_utils.dart';
+import 'package:yunmeng/core/utils/no_transition_route.dart';
+import 'package:yunmeng/pages/workspace/graph/graph_editor_page.dart';
+import 'package:yunmeng/pages/workspace/graph/whiteboard_settings_sheet.dart';
+import 'package:yunmeng/shared/widgets/qw_snackbar.dart';
 
 /// 白板列表页
 ///

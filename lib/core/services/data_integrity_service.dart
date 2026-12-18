@@ -1,10 +1,10 @@
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/data/drift_store.dart';
-import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/utils/relative_path_utils.dart';
+import 'package:yunmeng/core/data/drift_store.dart';
+import 'package:yunmeng/core/models/book.dart';
+import 'package:yunmeng/core/models/chapter.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
+import 'package:yunmeng/core/utils/relative_path_utils.dart';
 
 /// 数据完整性校验结果
 class IntegrityCheckResult {

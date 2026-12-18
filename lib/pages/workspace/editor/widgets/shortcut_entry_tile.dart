@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
 import '../utils/shortcut_catalog.dart';
 
 /// 快捷键条目行

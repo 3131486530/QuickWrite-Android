@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/utils/clipboard_state_cache.dart';
-import 'package:quick_write/core/utils/code_line_selection_utils.dart';
-import 'package:quick_write/pages/workspace/reader/reading_mode_page.dart';
-import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+import 'package:yunmeng/core/models/chapter.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/core/utils/clipboard_state_cache.dart';
+import 'package:yunmeng/core/utils/code_line_selection_utils.dart';
+import 'package:yunmeng/pages/workspace/reader/reading_mode_page.dart';
+import 'package:yunmeng/shared/widgets/qw_snackbar.dart';
 
 /// 阅读模式与章节正文复制入口
 ///

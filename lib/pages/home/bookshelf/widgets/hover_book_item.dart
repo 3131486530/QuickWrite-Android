@@ -1,14 +1,14 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/providers/riverpod/bookshelf_controller.dart';
-import 'package:quick_write/core/services/workspace/book_folder_service.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/shared/dialogs/book_detail_dialog.dart';
-import 'package:quick_write/shared/dialogs/export_dialog.dart';
-import 'package:quick_write/shared/dialogs/new_book_dialog.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/models/book.dart';
+import 'package:yunmeng/core/providers/riverpod/bookshelf_controller.dart';
+import 'package:yunmeng/core/services/workspace/book_folder_service.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/shared/dialogs/book_detail_dialog.dart';
+import 'package:yunmeng/shared/dialogs/export_dialog.dart';
+import 'package:yunmeng/shared/dialogs/new_book_dialog.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 import 'workspace_opener.dart';
 
 /// 带悬停动画的小封面组件

@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
-import 'package:quick_write/core/utils/custom_highlight_regex.dart';
-import 'package:quick_write/core/utils/keyword_multi_matcher.dart';
+import 'package:yunmeng/core/utils/custom_highlight_regex.dart';
+import 'package:yunmeng/core/utils/keyword_multi_matcher.dart';
 
 /// 带颜色与优先级的高亮范围
 ///

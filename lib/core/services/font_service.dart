@@ -1,40 +1,21 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/utils/font_parser.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
+import 'package:yunmeng/core/utils/font_parser.dart';
 
-/// 推荐字体条目
+/// 字体服务
 ///
-/// 描述内置推荐的字体及其下载地址，供界面字体选择弹窗展示与下载
-class RecommendedFont {
-  /// 展示用字体名称
-  final String displayName;
-
-  /// 下载后保存的文件名，同时用于判断该字体是否已安装
-  final String fileName;
-
-  /// 按优先级排列的下载地址
-  ///
-  /// 优先使用 Gitee，国内访问更快，无法连接时再切换到 GitHub 兜底
-  final List<String> urls;
-
-  const RecommendedFont({
-    required this.displayName,
-    required this.fileName,
-    required this.urls,
-  });
-}
-
+/// 只负责读取手机系统字体与解析用户手动导入的字体文件，
+/// 不内置、不下载任何字体，避免字体文件把安装包撑大
 class FontService {
   static final FontService _instance = FontService._internal();
   factory FontService() => _instance;
 
   /// 引擎内部状态变化时的回调
   ///
-  /// 由 Riverpod 的字体状态控制器挂载，把字体列表与下载进度同步进状态快照；
+  /// 由 Riverpod 的字体状态控制器挂载，把字体列表同步进状态快照；
   /// 引擎自身不再维护监听者列表
   VoidCallback? onChanged;
 
@@ -50,11 +31,6 @@ class FontService {
   /// 用户导入的字体列表
   List<FontInfo> _userFonts = [];
 
-  /// 正在下载的推荐字体文件名，null 表示当前没有下载任务
-  String? _downloadingFileName;
-
-  /// 当前下载进度（0~1），总大小未知时为 null
-  double? _downloadProgress;
 
   /// 已注册到字体引擎的字体家族名，避免同一字体被重复注册
   final Set<String> _registeredFamilies = {};
@@ -64,47 +40,6 @@ class FontService {
 
   /// 用户导入的字体列表
   List<FontInfo> get userFonts => _userFonts;
-
-  /// 正在下载的推荐字体文件名，null 表示当前没有下载任务
-  String? get downloadingFileName => _downloadingFileName;
-
-  /// 当前下载进度（0~1），总大小未知时为 null
-  double? get downloadProgress => _downloadProgress;
-
-  /// 内置推荐的字体列表
-  static const List<RecommendedFont> recommendedFonts = [
-    RecommendedFont(
-      displayName: '霞鹜文楷',
-      fileName: 'LXGWWenKaiGB-Regular.ttf',
-      urls: [
-        'https://gitee.com/yic77455/quick-write/releases/download/v1.0.0/LXGWWenKaiGB-Regular.ttf',
-        'https://github.com/yic77455/QuickWrite/releases/download/v1.0.0/LXGWWenKaiGB-Regular.ttf',
-      ],
-    ),
-    RecommendedFont(
-      displayName: '思源宋体',
-      fileName: '思源宋体.otf',
-      urls: [
-        'https://gitee.com/yic77455/quick-write/releases/download/v1.0.0/%E6%80%9D%E6%BA%90%E5%AE%8B%E4%BD%93.otf',
-        'https://github.com/yic77455/QuickWrite/releases/download/v1.0.0/siyuansongti.otf',
-      ],
-    ),
-  ];
-
-  /// 除推荐字体外的用户导入字体列表
-  ///
-  /// 推荐字体下载后同样进入用户字体列表，此处将其剔除，避免重复展示
-  List<FontInfo> get importedFonts => _userFonts
-      .where((font) => !recommendedFonts.any((rec) => _baseName(font.filePath) == rec.fileName))
-      .toList();
-
-  /// 按下载文件名查找已安装的推荐字体，未安装时返回 null
-  FontInfo? userFontByFileName(String fileName) {
-    for (final font in _userFonts) {
-      if (_baseName(font.filePath) == fileName) return font;
-    }
-    return null;
-  }
 
   /// 用户字体存放目录（应用私有目录下的 fonts 文件夹）
   String get _userFontDir => '${AppPaths.instance.appRootPath}${Platform.pathSeparator}fonts';
@@ -194,76 +129,6 @@ class FontService {
     }
   }
 
-  /// 下载并安装推荐字体
-  ///
-  /// 下载进度通过 [downloadingFileName] 与 [downloadProgress] 对外暴露，
-  /// 因此关闭界面后再打开仍能恢复进度展示；
-  /// 下载完成后解析并注册到字体引擎，成功时返回字体信息；
-  /// 下载失败或文件无法解析时清理残留文件并返回 null
-  Future<FontInfo?> downloadFont(RecommendedFont font) async {
-    final dir = Directory(_userFontDir);
-    if (!await dir.exists()) await dir.create(recursive: true);
-
-    final target = File('$_userFontDir${Platform.pathSeparator}${font.fileName}');
-    final dio = Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(minutes: 2),
-      ),
-    );
-
-    _downloadingFileName = font.fileName;
-    _downloadProgress = null;
-    _notify();
-
-    // 按优先级依次尝试各下载源，任一成功即结束
-    var downloaded = false;
-    for (final url in font.urls) {
-      try {
-        await dio.download(
-          url,
-          target.path,
-          onReceiveProgress: (received, total) {
-            _downloadProgress = total > 0 ? received / total : null;
-            _notify();
-          },
-        );
-        downloaded = true;
-        break;
-      } catch (e) {
-        debugPrint('下载字体失败: ${font.displayName}, $url, $e');
-      }
-    }
-    if (!downloaded) {
-      _clearDownloadState();
-      return null;
-    }
-
-    final info = await _parseAndRegister(target);
-    if (info == null) {
-      // 下载得到的文件无法解析，清理以免残留
-      try {
-        if (await target.exists()) await target.delete();
-      } catch (e) {
-        debugPrint('清理无效字体文件失败: ${target.path}, $e');
-      }
-      _clearDownloadState();
-      return null;
-    }
-
-    _userFonts.removeWhere((existing) => existing.fontFamily == info.fontFamily);
-    _userFonts.add(info);
-    _clearDownloadState();
-    return info;
-  }
-
-  /// 清除下载状态并通知监听者
-  void _clearDownloadState() {
-    _downloadingFileName = null;
-    _downloadProgress = null;
-    _notify();
-  }
-
   /// 删除用户字体
   ///
   /// 移除字体文件与内存记录；已注册到字体引擎的字体无法即时注销，
@@ -283,9 +148,6 @@ class FontService {
     _notify();
     return true;
   }
-
-  /// 取路径中的文件名
-  String _baseName(String path) => path.split(Platform.pathSeparator).last;
 
   /// 判断文件是否为可解析的字体文件
   bool _isFontFile(File file) {

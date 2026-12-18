@@ -636,9 +636,9 @@ class MainActivity : FlutterActivity() {
 
         return try {
             val clip = if (!html.isNullOrEmpty()) {
-                ClipData.newHtmlText("quick_write", text ?: "", html)
+                ClipData.newHtmlText("yunmeng", text ?: "", html)
             } else {
-                ClipData.newPlainText("quick_write", text)
+                ClipData.newPlainText("yunmeng", text)
             }
             clipboardManager().setPrimaryClip(clip)
             true

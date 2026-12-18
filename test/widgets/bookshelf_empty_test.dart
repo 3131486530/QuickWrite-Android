@@ -5,7 +5,7 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:quick_write/pages/home/bookshelf/widgets/empty_bookshelf.dart';
+import 'package:yunmeng/pages/home/bookshelf/widgets/empty_bookshelf.dart';
 
 void main() {
   testWidgets('空书架展示引导文案与插画', (tester) async {

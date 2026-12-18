@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import 'package:quick_write/core/models/name_gen/name_dictionary.dart';
-import 'package:quick_write/core/models/name_gen/name_gen_options.dart';
+import 'package:yunmeng/core/models/name_gen/name_dictionary.dart';
+import 'package:yunmeng/core/models/name_gen/name_gen_options.dart';
 
 /// 名字生成器
 ///

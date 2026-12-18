@@ -4,9 +4,9 @@
 library;
 
 import 'dart:ui' show Color;
-import 'package:quick_write/core/models/outline_keyword.dart';
-import 'package:quick_write/core/models/outline_table.dart';
-import 'package:quick_write/core/utils/text_style_range.dart';
+import 'package:yunmeng/core/models/outline_keyword.dart';
+import 'package:yunmeng/core/models/outline_table.dart';
+import 'package:yunmeng/core/utils/text_style_range.dart';
 
 /// 大纲节点数据模型
 ///

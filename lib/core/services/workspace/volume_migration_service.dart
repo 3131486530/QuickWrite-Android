@@ -5,12 +5,12 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
-import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/models/volume.dart';
-import 'package:quick_write/core/utils/relative_path_utils.dart';
+import 'package:yunmeng/core/models/book.dart';
+import 'package:yunmeng/core/models/chapter.dart';
+import 'package:yunmeng/core/models/volume.dart';
+import 'package:yunmeng/core/utils/relative_path_utils.dart';
 import 'book_folder_service.dart';
-import 'package:quick_write/core/data/drift_store.dart';
+import 'package:yunmeng/core/data/drift_store.dart';
 
 /// 分卷数据迁移服务
 class VolumeMigrationService {

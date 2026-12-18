@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:quick_write/core/utils/android_native.dart';
+import 'package:yunmeng/core/utils/android_native.dart';
 
 /// 剪贴板内容快照
 class RichClipboardContent {

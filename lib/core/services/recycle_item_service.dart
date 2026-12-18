@@ -2,16 +2,16 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
-import 'package:quick_write/core/constants/constants.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/models/volume.dart';
-import 'package:quick_write/core/models/setting_group.dart';
-import 'package:quick_write/core/models/setting_item.dart';
-import 'package:quick_write/core/models/recycle_item.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/services/workspace/book_folder_service.dart';
-import 'package:quick_write/core/utils/relative_path_utils.dart';
-import 'package:quick_write/core/data/drift_store.dart';
+import 'package:yunmeng/core/constants/constants.dart';
+import 'package:yunmeng/core/models/chapter.dart';
+import 'package:yunmeng/core/models/volume.dart';
+import 'package:yunmeng/core/models/setting_group.dart';
+import 'package:yunmeng/core/models/setting_item.dart';
+import 'package:yunmeng/core/models/recycle_item.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
+import 'package:yunmeng/core/services/workspace/book_folder_service.dart';
+import 'package:yunmeng/core/utils/relative_path_utils.dart';
+import 'package:yunmeng/core/data/drift_store.dart';
 
 /// 章节回收站服务
 ///

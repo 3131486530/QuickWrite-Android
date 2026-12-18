@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:quick_write/core/utils/paragraph_formatter.dart';
+import 'package:yunmeng/core/utils/paragraph_formatter.dart';
 
 /// 断行、缩进、空行全关的基础选项
 const ParagraphFormatOptions _plain = ParagraphFormatOptions(

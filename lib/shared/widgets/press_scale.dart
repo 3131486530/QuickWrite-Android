@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/shared/widgets/qw_tooltip.dart';
+import 'package:yunmeng/shared/widgets/qw_tooltip.dart';
 
 /// 悬停 / 按下缩放组件
 ///

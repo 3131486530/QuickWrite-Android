@@ -1,15 +1,15 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/constants/punctuation_symbols.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
-import 'package:quick_write/core/services/settings_service.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/pages/workspace/editor/novel_editor.dart';
-import 'package:quick_write/pages/workspace/editor/outline_editor.dart';
-import 'package:quick_write/pages/workspace/right_sidebar/widgets/quick_input_symbols_dialog.dart';
-import 'package:quick_write/shared/widgets/qw_dialogs.dart';
-import 'package:quick_write/shared/widgets/qw_snackbar.dart';
+import 'package:yunmeng/core/constants/punctuation_symbols.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/workspace/editor/novel_editor.dart';
+import 'package:yunmeng/pages/workspace/editor/outline_editor.dart';
+import 'package:yunmeng/pages/workspace/right_sidebar/widgets/quick_input_symbols_dialog.dart';
+import 'package:yunmeng/shared/widgets/qw_dialogs.dart';
+import 'package:yunmeng/shared/widgets/qw_snackbar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/workspace_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/workspace_controller.dart';
 
 /// 显示插入符号面板
 ///

@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/services/writing_stats_service.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/core/utils/word_count_utils.dart';
+import 'package:yunmeng/core/services/writing_stats_service.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/utils/word_count_utils.dart';
 
 /// 数据总览卡片
 ///

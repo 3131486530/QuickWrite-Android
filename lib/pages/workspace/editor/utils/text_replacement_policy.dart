@@ -1,5 +1,5 @@
-import 'package:quick_write/core/models/text_replacement_rule.dart';
-import 'package:quick_write/core/services/settings_service.dart';
+import 'package:yunmeng/core/models/text_replacement_rule.dart';
+import 'package:yunmeng/core/services/settings_service.dart';
 import 'package:re_editor/re_editor.dart';
 
 /// 正文自动替换策略

@@ -15,11 +15,11 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_state_store.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_transfer.dart';
-import 'package:quick_write/core/services/cloud_sync/workspace_indexer.dart';
+import 'package:yunmeng/core/services/cloud_sync/remote_storage.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_state_store.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_transfer.dart';
+import 'package:yunmeng/core/services/cloud_sync/workspace_indexer.dart';
 
 /// 内存版远端存储
 ///

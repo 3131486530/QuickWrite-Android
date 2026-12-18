@@ -2,14 +2,14 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/providers/riverpod/chapter_word_count_controller.dart';
-import 'package:quick_write/core/providers/riverpod/writing_stats_controller.dart';
-import 'package:quick_write/core/providers/writing_session_tracker.dart';
-import 'package:quick_write/core/services/app_paths.dart';
-import 'package:quick_write/core/services/backup_service.dart';
-import 'package:quick_write/core/services/writing_stats_service.dart';
-import 'package:quick_write/pages/home/settings/setting_widgets.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/providers/riverpod/chapter_word_count_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/writing_stats_controller.dart';
+import 'package:yunmeng/core/providers/writing_session_tracker.dart';
+import 'package:yunmeng/core/services/app_paths.dart';
+import 'package:yunmeng/core/services/backup_service.dart';
+import 'package:yunmeng/core/services/writing_stats_service.dart';
+import 'package:yunmeng/pages/home/settings/setting_widgets.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 
 /// 目录体积统计结果
 class _DirUsage {

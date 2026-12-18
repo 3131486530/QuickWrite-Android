@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/models/outline_table.dart';
-import 'package:quick_write/core/utils/text_style_range.dart';
+import 'package:yunmeng/core/models/outline_table.dart';
+import 'package:yunmeng/core/utils/text_style_range.dart';
 
 /// 移动端快捷操作栏的样式操作目标
 ///

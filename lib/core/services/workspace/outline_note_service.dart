@@ -2,10 +2,10 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/models/outline_note.dart';
-import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
-import 'package:quick_write/core/services/workspace/book_folder_service.dart';
-import 'package:quick_write/core/services/workspace/outline_companion_store.dart';
+import 'package:yunmeng/core/models/outline_note.dart';
+import 'package:yunmeng/core/services/cloud_sync/cloud_sync_service.dart';
+import 'package:yunmeng/core/services/workspace/book_folder_service.dart';
+import 'package:yunmeng/core/services/workspace/outline_companion_store.dart';
 
 /// 大纲备注服务
 ///

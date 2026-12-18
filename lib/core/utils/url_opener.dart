@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:quick_write/core/utils/android_native.dart';
+import 'package:yunmeng/core/utils/android_native.dart';
 
 /// 外部链接工具类
 ///

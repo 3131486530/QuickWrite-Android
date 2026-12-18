@@ -4,10 +4,10 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/services/cloud_sync/remote_storage.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_models.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_request_counter.dart';
-import 'package:quick_write/core/services/cloud_sync/sync_traffic_counter.dart';
+import 'package:yunmeng/core/services/cloud_sync/remote_storage.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_models.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_request_counter.dart';
+import 'package:yunmeng/core/services/cloud_sync/sync_traffic_counter.dart';
 import 'package:webdav_client_plus/webdav_client_plus.dart' as webdav;
 
 /// WebDAV 客户端封装
@@ -79,7 +79,8 @@ class WebDavClient implements RemoteStorage {
 
   /// 不作为普通文件同步的远端内部目录
   static const Set<String> _internalDirNames = {
-    '.quickwrite', // 同步元数据
+    '.yunmeng', // 同步元数据
+    '.quickwrite', // 改名前的同步元数据，保留以免旧目录被当成书目录同步
     '.trash', // 软删除文件
     '.snapshots', // 首次同步前的整包快照
   };
@@ -582,7 +583,7 @@ class WebDavClient implements RemoteStorage {
       final key = path.substring(root.length + 1);
       return key.isEmpty ? null : key;
     }
-    // 兼容以远端绝对路径（/dav/QuickWrite/...）传入的写法，否则缓存补丁
+    // 兼容以远端绝对路径（/dav/Yunmeng/...）传入的写法，否则缓存补丁
     // 会因为前缀对不上而整批失效，每次都退化成一整轮 PROPFIND
     final marker = '/$root/';
     final index = path.indexOf(marker);

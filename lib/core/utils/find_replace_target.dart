@@ -1,5 +1,5 @@
 import 'package:flutter/widgets.dart';
-import 'package:quick_write/core/utils/code_line_selection_utils.dart';
+import 'package:yunmeng/core/utils/code_line_selection_utils.dart';
 import 'package:re_editor/re_editor.dart';
 
 /// 查找替换目标抽象接口

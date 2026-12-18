@@ -1,4 +1,4 @@
-name: Release QuickWrite
+name: Release Yunmeng
 
 # 打 v 开头的 tag 即触发发版；也支持在 Actions 页面手动指定已有 tag 重跑。
 # 产物先生成 GitHub 草稿 Release，人工确认文案后再 Publish；
@@ -108,7 +108,7 @@ jobs:
       - name: Download all platform artifacts
         uses: actions/download-artifact@v7
         with:
-          pattern: quick-write-*
+          pattern: Yunmeng-*
           path: release-assets
           merge-multiple: true
 
@@ -118,7 +118,7 @@ jobs:
         run: |
           set -euo pipefail
           # 仓库只保留安卓端，发版只需要一个可安装的 APK
-          name="quick-write-${VERSION}-android.apk"
+          name="Yunmeng-${VERSION}-android.apk"
           if [ ! -s "release-assets/${name}" ]; then
             echo "::error::缺少发布资产 ${name}"
             exit 1
@@ -130,7 +130,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.validate.outputs.tag }}
-          name: QuickWrite ${{ needs.validate.outputs.version }}
+          name: Yunmeng ${{ needs.validate.outputs.version }}
           body_path: release-prefix.md
           generate_release_notes: true
           draft: true

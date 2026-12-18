@@ -4,15 +4,15 @@ import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/constants/punctuation_symbols.dart';
-import 'package:quick_write/core/constants/quick_input_action.dart';
-import 'package:quick_write/core/constants/word_count_floating_mode.dart';
-import 'package:quick_write/core/models/app_settings.dart';
-import 'package:quick_write/core/models/quick_phrase.dart';
-import 'package:quick_write/core/models/text_replacement_rule.dart';
-import 'package:quick_write/core/theme/custom_theme.dart';
-import 'package:quick_write/core/theme/theme_store.dart';
-import 'package:quick_write/core/services/cloud_sync/cloud_sync_service.dart';
+import 'package:yunmeng/core/constants/punctuation_symbols.dart';
+import 'package:yunmeng/core/constants/quick_input_action.dart';
+import 'package:yunmeng/core/constants/word_count_floating_mode.dart';
+import 'package:yunmeng/core/models/app_settings.dart';
+import 'package:yunmeng/core/models/quick_phrase.dart';
+import 'package:yunmeng/core/models/text_replacement_rule.dart';
+import 'package:yunmeng/core/theme/custom_theme.dart';
+import 'package:yunmeng/core/theme/theme_store.dart';
+import 'package:yunmeng/core/services/cloud_sync/cloud_sync_service.dart';
 
 import 'app_paths.dart';
 import 'font_service.dart';
@@ -20,7 +20,7 @@ import 'font_service.dart';
 /// 设置服务类
 ///
 /// 负责管理应用的全局设置，包括：
-/// - 配置文件的读写（存储在 文档/QuickWrite 目录下）
+/// - 配置文件的读写（存储在 文档/Yunmeng 目录下）
 /// - 应用首次启动时创建配置目录
 /// - 提供设置的获取、更新、保存功能
 ///

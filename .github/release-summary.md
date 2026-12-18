@@ -25,4 +25,4 @@
 
 | 设备/平台 | 默认地址 | 备用地址 |
 |-------|-------|-------|
-| Android | [下载](https://github.com/yic77455/QuickWrite/releases/download/v{{VERSION}}/quick-write-{{VERSION}}-android.apk) | [下载](https://gitee.com/yic77455/quick-write/releases/download/v{{VERSION}}/quick-write-{{VERSION}}-android.apk) |
+| Android | [下载](https://github.com/3131486530/Yunmeng/releases/download/v{{VERSION}}/Yunmeng-{{VERSION}}-android-arm64.apk) | [下载](https://gitee.com/3131486530/Yunmeng/releases/download/v{{VERSION}}/Yunmeng-{{VERSION}}-android-arm64.apk) |

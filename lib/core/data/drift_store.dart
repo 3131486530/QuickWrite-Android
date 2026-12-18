@@ -1,16 +1,16 @@
 import 'package:drift/drift.dart';
-import 'package:quick_write/core/data/app_database.dart';
-import 'package:quick_write/core/services/database_service.dart';
-import 'package:quick_write/core/data/model_drift_mapper.dart';
-import 'package:quick_write/core/models/book.dart';
-import 'package:quick_write/core/models/chapter.dart';
-import 'package:quick_write/core/models/group.dart';
-import 'package:quick_write/core/models/recycle_bin.dart';
-import 'package:quick_write/core/models/recycle_item.dart';
-import 'package:quick_write/core/models/setting_group.dart';
-import 'package:quick_write/core/models/setting_item.dart';
-import 'package:quick_write/core/models/volume.dart';
-import 'package:quick_write/core/models/writing_stat.dart';
+import 'package:yunmeng/core/data/app_database.dart';
+import 'package:yunmeng/core/services/database_service.dart';
+import 'package:yunmeng/core/data/model_drift_mapper.dart';
+import 'package:yunmeng/core/models/book.dart';
+import 'package:yunmeng/core/models/chapter.dart';
+import 'package:yunmeng/core/models/group.dart';
+import 'package:yunmeng/core/models/recycle_bin.dart';
+import 'package:yunmeng/core/models/recycle_item.dart';
+import 'package:yunmeng/core/models/setting_group.dart';
+import 'package:yunmeng/core/models/setting_item.dart';
+import 'package:yunmeng/core/models/volume.dart';
+import 'package:yunmeng/core/models/writing_stat.dart';
 
 /// 全部业务域的数据库读写入口。
 ///

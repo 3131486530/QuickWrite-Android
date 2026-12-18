@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:quick_write/core/providers/riverpod/custom_highlight_controller.dart';
-import 'package:quick_write/core/providers/riverpod/outline_keyword_controller.dart';
-import 'package:quick_write/core/providers/workspace_provider.dart';
+import 'package:yunmeng/core/providers/riverpod/custom_highlight_controller.dart';
+import 'package:yunmeng/core/providers/riverpod/outline_keyword_controller.dart';
+import 'package:yunmeng/core/providers/workspace_provider.dart';
 
 /// 工作区状态快照（不可变）
 ///

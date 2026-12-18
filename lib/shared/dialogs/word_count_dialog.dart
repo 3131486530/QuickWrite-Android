@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/core/utils/word_count_utils.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/utils/word_count_utils.dart';
 
 /// 浮卡与屏幕边缘的最小留白，与工具卡片、目录卡片一致
 const double _cardFloatMargin = 16;

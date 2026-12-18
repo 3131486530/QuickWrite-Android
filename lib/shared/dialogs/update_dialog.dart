@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:quick_write/core/services/update_service.dart';
-import 'package:quick_write/core/utils/android_native.dart';
-import 'package:quick_write/core/utils/typography_extension.dart';
-import 'package:quick_write/core/utils/url_opener.dart';
-import 'package:quick_write/shared/widgets/release_notes_view.dart';
-import 'package:quick_write/shared/widgets/widgets.dart';
+import 'package:yunmeng/core/services/update_service.dart';
+import 'package:yunmeng/core/utils/android_native.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/core/utils/url_opener.dart';
+import 'package:yunmeng/shared/widgets/release_notes_view.dart';
+import 'package:yunmeng/shared/widgets/widgets.dart';
 
 /// 检查更新对话框
 ///
