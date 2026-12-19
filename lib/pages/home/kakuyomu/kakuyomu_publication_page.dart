@@ -244,7 +244,8 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     final int cursor = offset ~/ 130;
     final int end = cursor + 12;
     for (int i = cursor; i < end && i < items.length; i++) {
-      final String url = items[i].coverUrl;
+      // 预热必须用列表真正请求的那个规格，缓存键对不上就白下一遍
+      final String url = _listCoverUrl(items[i].coverUrl);
       if (url.isEmpty || _prewarmedCovers.contains(url)) continue;
       // 翻得深了把记录清掉，别让集合一直涨；图片缓存本身另有上限
       if (_prewarmedCovers.length > 160) _prewarmedCovers.clear();
@@ -256,6 +257,18 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
           onError: (Object error, StackTrace? stack) {},
         ),
       );
+      // fotolife 原图常有上兆，缩略那张只有几 KB，顺手一起备好，
+      // 滑过去先有画面，主图到了再盖上去
+      final String lowRes = _lowResCoverUrl(url);
+      if (lowRes.isNotEmpty) {
+        unawaited(
+          precacheImage(
+            ResizeImage(NetworkImage(lowRes), width: 480),
+            context,
+            onError: (Object error, StackTrace? stack) {},
+          ),
+        );
+      }
     }
   }
 
@@ -1384,7 +1397,10 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
               child: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
-                  _buildCover(context, publication.coverUrl),
+                  _PublicationCover(
+                    url: _listCoverUrl(publication.coverUrl),
+                    decodeWidth: 480,
+                  ),
                   Positioned(
                     left: 6,
                     top: 6,
@@ -1458,7 +1474,10 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
-                      _buildCover(context, publication.coverUrl),
+                      _PublicationCover(
+                        url: _listCoverUrl(publication.coverUrl),
+                        decodeWidth: 160,
+                      ),
                       Positioned(
                         left: 3,
                         top: 3,
@@ -1573,31 +1592,6 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     );
   }
 
-  Widget _buildCover(BuildContext context, String coverUrl) {
-    final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final Widget placeholder = Container(
-      color: colorScheme.surfaceContainerHighest,
-      alignment: Alignment.center,
-      child: Icon(
-        Icons.menu_book_outlined,
-        color: colorScheme.onSurfaceVariant,
-      ),
-    );
-    if (coverUrl.isEmpty) return placeholder;
-    return Container(
-      color: colorScheme.surfaceContainerHighest,
-      child: Image.network(
-        coverUrl,
-        fit: BoxFit.cover,
-        // 网格里封面只占一百多像素，按 480 解码够清晰又省内存
-        cacheWidth: 480,
-        gaplessPlayback: true,
-        errorBuilder: (BuildContext context, Object error, StackTrace? stack) =>
-            placeholder,
-      ),
-    );
-  }
-
   Widget _buildKindBadge(BuildContext context, KakuyomuPublicationKind kind) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -1670,4 +1664,149 @@ class _PublicationSnapshot {
   final int totalCount;
   final bool hasNextPage;
   final double offset;
+}
+
+/// 列表封面统一降到站点 CDN 的 500 宽规格
+///
+/// 站点默认给 cover_1000，一张十几万字节；网格一屏要铺十几张，手机上凑齐
+/// 很慢，没到的那几张就一直空着。500 宽解码出来跟格子宽度差不多，体积只剩
+/// 三分之一，先到的先显示，不会一屏卡在大图上。
+String _listCoverUrl(String url) {
+  if (url.isEmpty) return url;
+  return url.replaceFirst('/cover_1000/', '/cover_500/');
+}
+
+/// fotolife 缩略图：`xxx.jpg` 换成 `xxx_120.jpg`
+///
+/// 站点那批 fotolife 原图常有 1MB 以上，缩略只有 jpg 有（png 一律 403），
+/// 所以只给 jpg 生成，其余返回空串由调用方跳过。
+String _lowResCoverUrl(String url) {
+  if (!url.contains('cdn-ak.f.st-hatena.com')) return '';
+  final int query = url.indexOf('?');
+  final String path = query < 0 ? url : url.substring(0, query);
+  if (!path.toLowerCase().endsWith('.jpg')) return '';
+  return path.substring(0, path.length - 4) + '_120.jpg';
+}
+
+/// 列表封面：先垫一张几 KB 的缩略图，主图到了再盖上去，失败能自己重来一次
+///
+/// Image.network 失败不会自己重试，一张图卡住就永远是灰块；这里失败后自动
+/// 重来一次，还不行就给个点按重试的入口，不用退出页面再进。
+class _PublicationCover extends StatefulWidget {
+  const _PublicationCover({
+    required this.url,
+    required this.decodeWidth,
+    super.key,
+  });
+
+  /// 主图地址（已换成列表用的 500 宽规格）
+  final String url;
+
+  /// 解码宽度，按格子实际像素给，省内存
+  final int decodeWidth;
+
+  @override
+  State<_PublicationCover> createState() => _PublicationCoverState();
+}
+
+class _PublicationCoverState extends State<_PublicationCover> {
+  int _attempt = 0;
+
+  /// 自动重试只给一次，再失败就等用户点，免得网络不通时反复建连接
+  bool _autoRetried = false;
+
+  @override
+  void didUpdateWidget(_PublicationCover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 滚动复用后地址变了，重试机会得跟着重置
+    if (oldWidget.url != widget.url) {
+      _attempt = 0;
+      _autoRetried = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    if (widget.url.isEmpty) {
+      return Container(
+        color: colorScheme.surfaceContainerHighest,
+        alignment: Alignment.center,
+        child: Icon(
+          Icons.menu_book_outlined,
+          color: colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
+    final String lowRes = _lowResCoverUrl(widget.url);
+    return Container(
+      color: colorScheme.surfaceContainerHighest,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          if (lowRes.isNotEmpty)
+            Image.network(
+              lowRes,
+              fit: BoxFit.cover,
+              cacheWidth: widget.decodeWidth,
+              gaplessPlayback: true,
+              errorBuilder:
+                  (BuildContext context, Object error, StackTrace? stack) =>
+                      const SizedBox.shrink(),
+            ),
+          Image.network(
+            widget.url,
+            // 换 key 才会重新发起请求，同一个地址失败后不会自己再试
+            key: ValueKey<String>(widget.url + '#' + _attempt.toString()),
+            fit: BoxFit.cover,
+            cacheWidth: widget.decodeWidth,
+            gaplessPlayback: true,
+            errorBuilder:
+                (BuildContext context, Object error, StackTrace? stack) =>
+                    _buildRetry(context, colorScheme),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRetry(BuildContext context, ColorScheme colorScheme) {
+    if (!_autoRetried) {
+      _autoRetried = true;
+      // build 里不能直接 setState，排到本帧之后；隔一小会儿再试，别贴着失败重来
+      WidgetsBinding.instance.addPostFrameCallback((Duration _) {
+        if (!mounted) return;
+        unawaited(
+          Future<void>.delayed(const Duration(milliseconds: 700)).then((_) {
+            if (!mounted) return;
+            setState(() => _attempt++);
+          }),
+        );
+      });
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _attempt++),
+      child: Container(
+        color: colorScheme.surfaceContainerHighest,
+        alignment: Alignment.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.refresh_rounded,
+              size: 18,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '点按重试',
+              style: context.labelSmall
+                  ?.copyWith(color: colorScheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
