@@ -683,7 +683,7 @@ class KakuyomuParser {
     if (meta.isNotEmpty) {
       return meta;
     }
-    return _attributeOf(image, 'alt');
+    return image == null ? '' : _attributeOf(image, 'alt');
   }
 
   /// 卡片下那行「2025年10月17日 結果発表！」
