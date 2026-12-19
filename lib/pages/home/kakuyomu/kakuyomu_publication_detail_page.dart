@@ -477,7 +477,8 @@ class _KakuyomuPublicationDetailPageState
         ),
         const SizedBox(height: 10),
         SizedBox(
-          height: 196,
+          // 封面 + 两行书名 + 一行发售状态，比只放书名时高一些
+          height: 214,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: detail.relatedPublications.length,
@@ -540,6 +541,19 @@ class _KakuyomuPublicationDetailPageState
               overflow: TextOverflow.ellipsis,
               style: context.bodySmall?.copyWith(height: 1.3),
             ),
+            // 相关书籍里同系列前后卷的发售日差着几个月，横排里只有书名
+            // 分不出哪本是新出的、哪本还没上架，补一行发售状态
+            if (publication.releaseStateLabel.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 2),
+              Text(
+                publication.releaseStateLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.labelSmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ],
         ),
       ),

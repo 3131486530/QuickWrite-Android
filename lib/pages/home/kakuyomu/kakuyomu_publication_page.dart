@@ -84,6 +84,10 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   bool _loadMoreFailed = false;
   bool _loading = false;
   bool _loadingMore = false;
+
+  /// 关键词 / 发售状态筛选时正在往后翻页找：本地只筛已加载的条目，
+  /// 找的过程要在计数行里说一声，否则只看到转圈，分不清是在翻页还是没结果
+  bool _scanning = false;
   String? _error;
 
   /// 一页四十件，滚过去再想换分类要划很久，滚深了给个回顶按钮
@@ -700,37 +704,49 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   Future<void> _fillFilter() async {
     const int target = 24;
     int guard = 0;
-    while (mounted && _filtered && guard < 8) {
-      if (_visiblePublications.length >= target || !_hasNextPage) break;
-      if (_loading || _loadingMore || _loadMoreFailed) break;
-      guard++;
-      setState(() => _loadingMore = true);
-      try {
-        final KakuyomuPublicationFeed feed = await KakuyomuApi.instance
-            .fetchPublications(genre: _genre, kind: _kindFilter, page: _page + 1);
-        if (!mounted) return;
-        setState(() {
-          final Set<String> seen = _publications
-              .map((KakuyomuPublicationSummary item) => item.slug)
-              .toSet();
-          for (final KakuyomuPublicationSummary item in feed.publications) {
-            if (seen.add(item.slug)) _publications.add(item);
-          }
-          _page = feed.page;
-          _totalCount = feed.totalCount;
-          _hasNextPage = feed.hasNextPage;
-          _loadingMore = false;
-        });
-        _rememberSnapshot();
-      } on KakuyomuException {
-        if (!mounted) return;
-        setState(() {
-          _loadingMore = false;
-          _loadMoreFailed = true;
-        });
-        break;
+    _setScanning(true);
+    try {
+      while (mounted && _filtered && guard < 8) {
+        if (_visiblePublications.length >= target || !_hasNextPage) break;
+        if (_loading || _loadingMore || _loadMoreFailed) break;
+        guard++;
+        setState(() => _loadingMore = true);
+        try {
+          final KakuyomuPublicationFeed feed = await KakuyomuApi.instance
+              .fetchPublications(
+                  genre: _genre, kind: _kindFilter, page: _page + 1);
+          if (!mounted) return;
+          setState(() {
+            final Set<String> seen = _publications
+                .map((KakuyomuPublicationSummary item) => item.slug)
+                .toSet();
+            for (final KakuyomuPublicationSummary item in feed.publications) {
+              if (seen.add(item.slug)) _publications.add(item);
+            }
+            _page = feed.page;
+            _totalCount = feed.totalCount;
+            _hasNextPage = feed.hasNextPage;
+            _loadingMore = false;
+          });
+          _rememberSnapshot();
+        } on KakuyomuException {
+          if (!mounted) return;
+          setState(() {
+            _loadingMore = false;
+            _loadMoreFailed = true;
+          });
+          break;
+        }
       }
+    } finally {
+      _setScanning(false);
     }
+  }
+
+  /// 扫描标记只在状态真的变了才重建，翻页循环里会反复调用
+  void _setScanning(bool value) {
+    if (!mounted || _scanning == value) return;
+    setState(() => _scanning = value);
   }
 
   Future<void> _refresh() async {
@@ -1047,9 +1063,11 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     // 关键词与「只看已发售」都在已加载的条目里筛，所以把本类总数一并写出来，
     // 免得让人以为整个分类只有这么几本
     final String tag = _filterTag;
-    final String count = _filtered
+    final String base = _filtered
         ? '$tag 筛出 ${_visiblePublications.length} 件 · 本类共 $_totalCount 件'
         : loaded;
+    // 往后翻页找的时候把动作写出来，和「已加载」区分开
+    final String count = _scanning ? '正在往后翻找…' + base : base;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
       child: Row(
@@ -1262,6 +1280,8 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
           if (columns > 6) columns = 6;
           final double tileWidth =
               (gridWidth - (columns - 1) * spacing) / columns;
+          final List<_CompactRow> rows =
+              _compactView ? _compactRows(visible) : const <_CompactRow>[];
           return CustomScrollView(
             controller: _scrollController,
             slivers: <Widget>[
@@ -1271,18 +1291,31 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate(
                       (BuildContext context, int index) {
-                        // 隔行插一条细分割线，行与行之间不用再靠留白区分
-                        if (index.isOdd) {
-                          return const Divider(height: 1, thickness: 0.6);
+                        final _CompactRow row = rows[index];
+                        final int? itemIndex = row.index;
+                        if (itemIndex == null) {
+                          return _buildMonthHeader(
+                            context,
+                            row.label,
+                            row.count,
+                            first: index == 0,
+                          );
                         }
-                        final int itemIndex = index ~/ 2;
-                        return _buildCompactTile(
-                          context,
-                          visible[itemIndex],
-                          itemIndex,
+                        // 分组之后的第一条不再画线：分组头自己就把两段分开了
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            if (!row.firstInGroup)
+                              const Divider(height: 1, thickness: 0.6),
+                            _buildCompactTile(
+                              context,
+                              visible[itemIndex],
+                              itemIndex,
+                            ),
+                          ],
                         );
                       },
-                      childCount: visible.length * 2 - 1,
+                      childCount: rows.length,
                     ),
                   ),
                 )
@@ -1436,6 +1469,68 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
             _authorLine(publication),
             context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
             maxLines: 1,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 紧凑列表按月分组的行表
+  ///
+  /// 站点按发售日从新到旧排，几十上百行连成一片，想找某个月出的书只能
+  /// 靠作者行末尾那串日期一行行认。这里按发售月份插分组头，顺序仍照站点，
+  /// 只是把月份边界画出来；没给发售日的单独归到一组。
+  List<_CompactRow> _compactRows(List<KakuyomuPublicationSummary> visible) {
+    final Map<String, int> counts = <String, int>{};
+    for (final KakuyomuPublicationSummary item in visible) {
+      final String label = _monthLabelOf(item);
+      counts[label] = (counts[label] ?? 0) + 1;
+    }
+    final List<_CompactRow> rows = <_CompactRow>[];
+    String current = '';
+    for (int index = 0; index < visible.length; index++) {
+      final String label = _monthLabelOf(visible[index]);
+      final bool startsGroup = label != current;
+      if (startsGroup) {
+        current = label;
+        rows.add(_CompactRow.header(label, counts[label] ?? 0));
+      }
+      rows.add(_CompactRow.item(index, firstInGroup: startsGroup));
+    }
+    return rows;
+  }
+
+  /// 分组用的月份文案
+  String _monthLabelOf(KakuyomuPublicationSummary publication) {
+    final DateTime? date = publication.releasedDate;
+    if (date == null) return '发售日未定';
+    return date.year.toString() + '年' + date.month.toString() + '月';
+  }
+
+  /// 分组头：月份 + 这个月出了几本
+  Widget _buildMonthHeader(
+    BuildContext context,
+    String label,
+    int count, {
+    required bool first,
+  }) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(0, first ? 4 : 18, 0, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: <Widget>[
+          Text(
+            label,
+            style: context.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            count.toString() + ' 件',
+            style: context.labelSmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -1645,6 +1740,29 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       child: Center(child: child),
     );
   }
+}
+
+/// 紧凑列表的一行：月份分组头，或一件作品
+class _CompactRow {
+  const _CompactRow.header(this.label, this.count)
+      : index = null,
+        firstInGroup = true;
+
+  const _CompactRow.item(this.index, {required this.firstInGroup})
+      : label = '',
+        count = 0;
+
+  /// 分组头的月份文案，作品行为空
+  final String label;
+
+  /// 分组头下有几件
+  final int count;
+
+  /// 作品在可见列表里的下标，分组头为 null
+  final int? index;
+
+  /// 是否紧跟分组头
+  final bool firstInGroup;
 }
 
 /// 单个题材的加载结果快照
