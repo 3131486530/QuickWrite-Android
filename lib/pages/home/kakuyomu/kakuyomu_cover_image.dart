@@ -10,18 +10,33 @@ import 'package:yunmeng/core/utils/typography_extension.dart';
 /// 没到的那几张就一直空着。500 宽解码出来跟格子宽度差不多，体积只剩三分之
 /// 一，跟列表和详情页的小图都够用。
 String kakuyomuCoverThumbUrl(String url) {
-  if (url.isEmpty) return url;
-  return url.replaceFirst('/cover_1000/', '/cover_500/');
+  final String absolute = kakuyomuCoverAbsoluteUrl(url);
+  if (absolute.isEmpty) return absolute;
+  return absolute.replaceFirst('/cover_1000/', '/cover_500/');
+}
+
+/// 站内相对地址补成绝对地址
+///
+/// 老赛事的海报是 `/images/contests/xxx/main.jpg` 这种形式，没有主机名，交给
+/// 取图逻辑只会拿到一个取不到字节的地址，界面停在灰块加「点按重试」。
+String kakuyomuCoverAbsoluteUrl(String url) {
+  final String trimmed = url.trim();
+  if (trimmed.isEmpty) return trimmed;
+  if (trimmed.startsWith('//')) return 'https:$trimmed';
+  if (trimmed.startsWith('/')) return 'https://kakuyomu.jp$trimmed';
+  return trimmed;
 }
 
 /// fotolife 缩略图：`xxx.jpg` 换成 `xxx_120.jpg`
 ///
 /// 那批原图常有 1MB 以上，缩略只有 jpg 有（png 一律 403），所以只给 jpg
-/// 生成，其余返回空串由调用方跳过。
+/// 生成，其余返回空串由调用方跳过。站内 `/images/...` 的图没有缩略规格，
+/// 也返回空串。
 String kakuyomuCoverLowResUrl(String url) {
-  if (!url.contains('cdn-ak.f.st-hatena.com')) return '';
-  final int query = url.indexOf('?');
-  final String path = query < 0 ? url : url.substring(0, query);
+  final String absolute = kakuyomuCoverAbsoluteUrl(url);
+  if (!absolute.contains('cdn-ak.f.st-hatena.com')) return '';
+  final int query = absolute.indexOf('?');
+  final String path = query < 0 ? absolute : absolute.substring(0, query);
   if (!path.toLowerCase().endsWith('.jpg')) return '';
   return path.substring(0, path.length - 4) + '_120.jpg';
 }

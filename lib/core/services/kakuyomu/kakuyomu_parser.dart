@@ -1558,9 +1558,25 @@ class KakuyomuParser {
     }
     final String src = (image.attributes['src'] ?? '').trim();
     if (src.isNotEmpty) {
-      return src;
+      return _absoluteImageUrl(src);
     }
-    return (image.attributes['data-original'] ?? '').trim();
+    return _absoluteImageUrl((image.attributes['data-original'] ?? '').trim());
+  }
+
+  /// 老赛事的海报挂在站内，给的是 `/images/contests/xxx/main.jpg` 这种相对地
+  /// 址；直接当网络地址用会因为缺主机名取不到字节，界面上只剩一块灰和点按重
+  /// 试。这里统一补成绝对地址，取图逻辑不用再猜原始页面。
+  static String _absoluteImageUrl(String url) {
+    if (url.isEmpty) {
+      return '';
+    }
+    if (url.startsWith('//')) {
+      return 'https:$url';
+    }
+    if (url.startsWith('/')) {
+      return 'https://kakuyomu.jp$url';
+    }
+    return url;
   }
 
   static int _countOf(String text) {
