@@ -826,16 +826,68 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     );
   }
 
+  /// 标题下方的元信息行：作者名做成链接，点了看这位作者的其它作品
+  Widget _buildMetaLine(BuildContext context, KakuyomuWorkDetail detail) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final TextStyle? style =
+        context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant);
+    final String screenName = detail.authorScreenName.trim();
+    final List<Widget> children = <Widget>[];
+
+    void addText(String text) {
+      if (text.isEmpty) return;
+      if (children.isNotEmpty) children.add(Text('·', style: style));
+      children.add(Text(text, style: style));
+    }
+
+    // 从榜单点进来的带上名次，进详情页仍能看到这本书排在什么位置
+    if (widget.initialRank != null) addText('榜单第${widget.initialRank}名');
+    if (screenName.isEmpty) {
+      addText(kakuTranslate(detail.authorName, priority: true));
+    } else {
+      if (children.isNotEmpty) children.add(Text('·', style: style));
+      children.add(
+        InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: () => _openAuthorPage(detail),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Flexible(
+                child: Text(
+                  kakuTranslate(detail.authorName, priority: true),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style?.copyWith(
+                    color: colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 15,
+                color: colorScheme.primary,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    addText(kakuTranslate(detail.genreLabel, priority: true));
+    addText('共${detail.episodeCount}话');
+    addText('${detail.characterCount}字');
+    if (children.isEmpty) return const SizedBox.shrink();
+    return Wrap(
+      spacing: 6,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: children,
+    );
+  }
+
   Widget _buildIntro(BuildContext context, KakuyomuWorkDetail detail) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final List<String> metas = <String>[
-      // 从榜单点进来的带上名次，进详情页仍能看到这本书排在什么位置
-      if (widget.initialRank != null) '榜单第${widget.initialRank}名',
-      kakuTranslate(detail.authorName, priority: true),
-      kakuTranslate(detail.genreLabel, priority: true),
-      '共${detail.episodeCount}话',
-      '${detail.characterCount}字',
-    ];
     final String updatedAt = _formatDate(detail.updatedAt);
     final bool hasStatus = detail.serialStatusLabel.isNotEmpty && detail.serialStatusLabel != '状態不明';
     // 进度下标可能因为站点目录变化而越界，越界就退回第一话
@@ -857,10 +909,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
             ),
             const SizedBox(height: 8),
           ],
-          Text(
-            metas.where((String item) => item.isNotEmpty).join(' · '),
-            style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
-          ),
+          _buildMetaLine(context, detail),
           // 连载状态与最近更新单独占一行并放大加粗，进详情页第一眼就能看到
           if (hasStatus || updatedAt.isNotEmpty) ...<Widget>[
             const SizedBox(height: 10),
@@ -910,23 +959,6 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
                     child: const Text('从头开始'),
                   ),
               ],
-            ),
-          ],
-          // 作者入口：进站点上的作者主页看这位作者的其它作品
-          if (detail.authorScreenName.trim().isNotEmpty) ...<Widget>[
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => _openAuthorPage(detail),
-                icon: const Icon(Icons.person_outline_rounded, size: 18),
-                label: const Text('作者其它作品'),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 36),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-              ),
             ),
           ],
           if (detail.introduction.isNotEmpty) ...<Widget>[
