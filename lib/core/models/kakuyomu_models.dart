@@ -435,6 +435,7 @@ class KakuyomuPublicationSummary {
     required this.catchphrase,
     required this.coverUrl,
     required this.authors,
+    this.releasedAt = '',
   });
 
   final String id;
@@ -448,6 +449,32 @@ class KakuyomuPublicationSummary {
   /// 站点 CDN 上的封面地址，可能为空
   final String coverUrl;
   final List<KakuyomuPublicationAuthor> authors;
+
+  /// 发售日，站点给的是 ISO 时间串，展示走 [releasedDateLabel]。
+  /// 书籍化列表页不给这一项，只有作品页的书籍化情报里带。
+  final String releasedAt;
+
+  /// 发售日按站点写法「2026年12月28日」；站点给的是 UTC 零点，
+  /// 换算成本地时区会往前提一天，直接取 UTC 那天
+  String get releasedDateLabel {
+    final DateTime? date = DateTime.tryParse(releasedAt);
+    if (date == null) return '';
+    final DateTime utc = date.toUtc();
+    return '${utc.year}年${utc.month}月${utc.day}日';
+  }
+
+  /// 发售日，站点给的是 ISO 时间串，展示走 [releasedDateLabel]。
+  /// 书籍化列表页不给这一项，只有作品页的书籍化情报里带。
+  final String releasedAt;
+
+  /// 发售日按站点写法「2026年12月28日」；站点给的是 UTC 零点，
+  /// 换算成本地时区会往前提一天，直接取 UTC 那天
+  String get releasedDateLabel {
+    final DateTime? date = DateTime.tryParse(releasedAt);
+    if (date == null) return '';
+    final DateTime utc = date.toUtc();
+    return '${utc.year}年${utc.month}月${utc.day}日';
+  }
 
   /// 作者行：带担当，多作者用斜杠隔开
   String get authorsText {

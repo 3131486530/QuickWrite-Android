@@ -425,7 +425,54 @@ class KakuyomuParser {
       catchphrase: _asString(entry['catchphrase']) ?? '',
       coverUrl: coverUrl,
       authors: _publicationAuthorsOf(entry['authors']),
+      releasedAt: _asString(entry['releasedAt']) ?? '',
     );
+  }
+
+  /// 作品页顶部那块「書籍化情報」
+  ///
+  /// 这块只出现在页面 HTML 的 Apollo 缓存里：Work 实体带 hasPublication 与
+  /// publicMediaFranchisedWorks 的引用，实体本身的字段形状和书籍化列表一致，
+  /// 直接复用 [_toPublication]。没出过书的作品返回空列表。
+  static List<KakuyomuPublicationSummary> parseWorkPublications(
+    String html, {
+    String workId = '',
+  }) {
+    final Map<String, dynamic>? state = apolloStateOf(html);
+    if (state == null) return const <KakuyomuPublicationSummary>[];
+    Map<String, dynamic>? work;
+    if (workId.isNotEmpty) {
+      final Object? exact = state['Work:' + workId];
+      if (exact is Map<String, dynamic>) work = exact;
+    }
+    if (work == null) {
+      // 页面里只有一部作品时按类型兜底取
+      for (final MapEntry<String, dynamic> entry in state.entries) {
+        if (!entry.key.startsWith('Work:')) continue;
+        final Object? value = entry.value;
+        if (value is Map<String, dynamic> && value['hasPublication'] == true) {
+          work = value;
+          break;
+        }
+      }
+    }
+    if (work == null) return const <KakuyomuPublicationSummary>[];
+    final Object? paged = work['publicMediaFranchisedWorks'];
+    if (paged is! Map<String, dynamic>) {
+      return const <KakuyomuPublicationSummary>[];
+    }
+    final Object? nodes = paged['nodes'];
+    if (nodes is! List) return const <KakuyomuPublicationSummary>[];
+    final List<KakuyomuPublicationSummary> publications =
+        <KakuyomuPublicationSummary>[];
+    final Set<String> seen = <String>{};
+    for (final Object? node in nodes) {
+      final Map<String, dynamic>? entity = _deref(state, node);
+      final KakuyomuPublicationSummary? publication = _toPublication(entity);
+      if (publication == null || !seen.add(publication.slug)) continue;
+      publications.add(publication);
+    }
+    return publications;
   }
 
   /// 作者列表：列表页只有姓名，详情页多一个担当

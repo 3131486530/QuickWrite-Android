@@ -7,6 +7,7 @@ import 'package:yunmeng/core/services/kakuyomu/kakuyomu_progress.dart';
 import 'package:yunmeng/core/services/translation/translation_service.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_author_page.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_publication_detail_page.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_status_badge.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
 import 'package:yunmeng/pages/workspace/reader/reading_mode_page.dart';
@@ -47,6 +48,13 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
   KakuyomuWorkDetail? _detail;
   bool _loading = true;
   String? _error;
+
+  /// 这部作品的书籍化出版物，作品页顶部那块「書籍化情報」
+  ///
+  /// 站点把这块只放在作品页 HTML 的缓存里，接口没有对应字段，所以详情到了
+  /// 之后单独抓一次；没出过书就是空列表，界面上不出这一块。
+  List<KakuyomuPublicationSummary> _publications =
+      const <KakuyomuPublicationSummary>[];
 
   /// 本地记录的阅读进度，null 表示还没读过
   KakuyomuProgress? _progress;
@@ -165,6 +173,7 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
         _progress = progress;
         _loading = false;
       });
+      unawaited(_loadPublications());
     } on KakuyomuException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -172,6 +181,118 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
         _loading = false;
       });
     }
+  }
+
+  /// 书籍化情报：失败就当这部没出过书，不打扰目录
+  Future<void> _loadPublications() async {
+    final List<KakuyomuPublicationSummary> publications =
+        await KakuyomuApi.instance.fetchWorkPublications(widget.workId);
+    if (!mounted || publications.isEmpty) return;
+    setState(() => _publications = publications);
+  }
+
+  /// 打开书籍化详情页
+  Future<void> _openPublication(KakuyomuPublicationSummary publication) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => KakuyomuPublicationDetailPage(
+          slug: publication.slug,
+          initialTitle: publication.title,
+          initialCoverUrl: publication.coverUrl,
+          initialKind: publication.kind,
+        ),
+      ),
+    );
+  }
+
+  /// 书籍化作品：站点在作品页顶部横排这几本，这里改成竖排卡片，
+  /// 点进去就是书籍化详情页
+  Widget _buildPublications(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Text(
+              '书籍化作品',
+              style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '共 ${_publications.length} 本',
+              style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ..._publications.map(
+          (KakuyomuPublicationSummary item) => Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => _openPublication(item),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colorScheme.outlineVariant),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    SizedBox(
+                      width: 52,
+                      child: AspectRatio(
+                        aspectRatio: 0.703,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: item.coverUrl.isEmpty
+                              ? Container(color: colorScheme.surfaceContainerHighest)
+                              : Image.network(
+                                  item.coverUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (BuildContext context, Object error,
+                                          StackTrace? stackTrace) =>
+                                      Container(color: colorScheme.surfaceContainerHighest),
+                                ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            kakuTranslate(item.title, priority: true),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            <String>[
+                              item.kind.label,
+                              if (item.releasedDateLabel.isNotEmpty)
+                                '${item.releasedDateLabel}发售',
+                            ].join(' · '),
+                            style: context.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, size: 20, color: colorScheme.onSurfaceVariant),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   /// 用阅读模式打开指定话
@@ -991,6 +1112,10 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
                   )
                   .toList(),
             ),
+          ],
+          if (_publications.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 16),
+            _buildPublications(context),
           ],
           const SizedBox(height: 16),
           Row(

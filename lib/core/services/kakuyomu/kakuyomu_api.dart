@@ -198,6 +198,38 @@ class KakuyomuApi {
     });
   }
 
+  /// 作品页的书籍化情报：站点只在作品页 HTML 的缓存里给这块，
+  /// GraphQL 的 work 字段没有对应入口，所以单独抓一次页面。
+  ///
+  /// 同一部作品来回进出很常见，按作品 ID 记一份，避免每次都下一整页 HTML。
+  final Map<String, List<KakuyomuPublicationSummary>> _workPublicationCache =
+      <String, List<KakuyomuPublicationSummary>>{};
+
+  /// 读取某部作品的书籍化出版物
+  ///
+  /// 没出过书的作品返回空列表，抓取失败也返回空列表——这块只是附加信息，
+  /// 取不到不该影响目录与正文。
+  Future<List<KakuyomuPublicationSummary>> fetchWorkPublications(
+    String workId,
+  ) async {
+    final String key = workId.trim();
+    if (key.isEmpty) return const <KakuyomuPublicationSummary>[];
+    final List<KakuyomuPublicationSummary>? cached =
+        _workPublicationCache[key];
+    if (cached != null) return cached;
+    try {
+      final String html = await _getText('/works/' + key);
+      final List<KakuyomuPublicationSummary> publications =
+          KakuyomuParser.parseWorkPublications(html, workId: key);
+      // 缓存只留最近几十部，别让长会话一直涨
+      if (_workPublicationCache.length > 40) _workPublicationCache.clear();
+      _workPublicationCache[key] = publications;
+      return publications;
+    } catch (_) {
+      return const <KakuyomuPublicationSummary>[];
+    }
+  }
+
   /// 作者作品每页条数（站点固定 50 部，页尾不足即到底）
   static const int authorWorksPageSize = 50;
 

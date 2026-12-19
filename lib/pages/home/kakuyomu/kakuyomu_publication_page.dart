@@ -52,6 +52,12 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   /// 搜索历史的偏好键
   static const String _prefHistory = 'kakuyomu.publication.history';
 
+  /// 上次看的分类、介质与关键词：从别处切回这一页时按上次的样子摆，
+  /// 不用每次进来都从异世界幻想重新挑一遍
+  static const String _prefGenre = 'kakuyomu.publication.genre';
+  static const String _prefKind = 'kakuyomu.publication.kind';
+  static const String _prefKeyword = 'kakuyomu.publication.keyword';
+
   /// 每个题材的已加载结果。九个分类来回切是常见操作，
   /// 切回看过的分类直接出旧内容，不必再空屏等一次接口。
   final Map<KakuyomuPublicationGenre, _PublicationSnapshot> _snapshots =
@@ -138,7 +144,12 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     _revealSelectedGenre();
     _restoreViewMode();
     _restoreHistory();
-    _loadFirstPage();
+    // 筛选条件要先恢复到上次的样子再拉第一页，否则会先按默认分类拉一次
+    unawaited(_restoreFilters().then((_) async {
+      if (!mounted) return;
+      await _loadFirstPage();
+      if (mounted && _filtered) await _fillFilter();
+    }));
   }
 
   @override
@@ -209,6 +220,66 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       await prefs.setBool(_prefViewMode, next);
     } catch (_) {
       // 存不下只是下次回到默认视图，当前这次切换照常生效
+    }
+  }
+
+  /// 读回上次的分类、介质与关键词
+  ///
+  /// 带 [KakuyomuPublicationPage.initialGenre] 进来时以调用方为准，
+  /// 其余两项照旧恢复；偏好读不出来就按默认进来。
+  Future<void> _restoreFilters() async {
+    String genreName = '';
+    String kindName = '';
+    String keyword = '';
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      genreName = prefs.getString(_prefGenre) ?? '';
+      kindName = prefs.getString(_prefKind) ?? '';
+      keyword = prefs.getString(_prefKeyword) ?? '';
+    } catch (_) {
+      // 偏好读不出来不影响内容展示，按默认分类进来
+      return;
+    }
+    if (!mounted) return;
+    KakuyomuPublicationGenre? genre;
+    if (widget.initialGenre == null) {
+      for (final KakuyomuPublicationGenre item in KakuyomuPublicationGenre.values) {
+        if (item.name == genreName) {
+          genre = item;
+          break;
+        }
+      }
+    }
+    KakuyomuPublicationKind? kind;
+    for (final KakuyomuPublicationKind item in KakuyomuPublicationKind.values) {
+      if (item.name == kindName) {
+        kind = item;
+        break;
+      }
+    }
+    final String trimmed = keyword.trim();
+    if (genre == null && kind == null && trimmed.isEmpty) return;
+    setState(() {
+      if (genre != null) _genre = genre;
+      _kindFilter = kind;
+      if (trimmed.isNotEmpty) {
+        _keyword = trimmed;
+        _searchController.text = trimmed;
+        _searchController.selection = TextSelection.collapsed(offset: trimmed.length);
+      }
+    });
+    if (genre != null) _revealSelectedGenre();
+  }
+
+  /// 记下当前的分类、介质与关键词
+  Future<void> _saveFilters() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefGenre, _genre.name);
+      await prefs.setString(_prefKind, _kindFilter?.name ?? '');
+      await prefs.setString(_prefKeyword, _keyword);
+    } catch (_) {
+      // 存不下只是下次回到默认筛选，当前这次照常
     }
   }
 
@@ -397,6 +468,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
         _hasNextPage = cached.hasNextPage;
       }
     });
+    unawaited(_saveFilters());
     if (_scrollController.hasClients) {
       _scrollController.jumpTo(0);
     }
@@ -425,6 +497,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   Future<void> _selectKind(KakuyomuPublicationKind? kind) async {
     if (kind == _kindFilter) return;
     setState(() => _kindFilter = kind);
+    unawaited(_saveFilters());
     if (!_filtered) return;
     await _fillFilter();
   }
@@ -434,6 +507,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     final String next = value.trim();
     if (next == _keyword) return;
     setState(() => _keyword = next);
+    unawaited(_saveFilters());
     _searchThrottle?.cancel();
     if (next.isEmpty) return;
     _searchThrottle = Timer(const Duration(milliseconds: 400), () {
@@ -446,6 +520,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     if (_searchController.text.isNotEmpty) _searchController.clear();
     if (_keyword.isEmpty) return;
     setState(() => _keyword = '');
+    unawaited(_saveFilters());
   }
 
   /// 一键回到全部介质、全部关键词
@@ -453,6 +528,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     _clearKeyword();
     if (_kindFilter != null) {
       setState(() => _kindFilter = null);
+      unawaited(_saveFilters());
     }
   }
 
