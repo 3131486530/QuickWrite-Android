@@ -5,6 +5,7 @@ import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_author_page.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_cover_image.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_work_page.dart';
 
@@ -331,7 +332,7 @@ class _KakuyomuPublicationDetailPageState
                   aspectRatio: 0.703,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: _buildCover(context, widget.initialCoverUrl),
+                    child: _buildCover(widget.initialCoverUrl),
                   ),
                 ),
               ),
@@ -412,7 +413,7 @@ class _KakuyomuPublicationDetailPageState
               aspectRatio: 0.703,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: _buildCover(context, detail.coverUrl),
+                child: _buildCover(detail.coverUrl),
               ),
             ),
           ),
@@ -512,7 +513,7 @@ class _KakuyomuPublicationDetailPageState
                 children: <Widget>[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: _buildCover(context, publication.coverUrl),
+                    child: _buildCover(publication.coverUrl),
                   ),
                   // 相关书籍里小说和漫画混排，封面上标出介质省得点进去才知道
                   Positioned(
@@ -558,27 +559,14 @@ class _KakuyomuPublicationDetailPageState
     );
   }
 
-  Widget _buildCover(BuildContext context, String coverUrl) {
-    final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final Widget placeholder = Container(
-      color: colorScheme.surfaceContainerHighest,
-      alignment: Alignment.center,
-      child: Icon(
-        Icons.menu_book_outlined,
-        color: colorScheme.onSurfaceVariant,
-      ),
-    );
-    if (coverUrl.isEmpty) return placeholder;
-    return Container(
-      color: colorScheme.surfaceContainerHighest,
-      child: Image.network(
-        coverUrl,
-        fit: BoxFit.cover,
-        cacheWidth: 360,
-        gaplessPlayback: true,
-        errorBuilder: (BuildContext context, Object error, StackTrace? stack) =>
-            placeholder,
-      ),
+  /// 封面：与列表页同一套取图方式，走统一的字节缓存，带超时和重试
+  ///
+  /// 站点给的是 cover_1000，详情页这张显示得也不算宽，换成 500 宽规格就够，
+  /// 体积只剩三分之一。
+  Widget _buildCover(String coverUrl) {
+    return KakuyomuCoverImage(
+      url: kakuyomuCoverThumbUrl(coverUrl),
+      decodeWidth: 360,
     );
   }
 
