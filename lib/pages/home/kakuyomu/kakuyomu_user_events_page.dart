@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
@@ -25,6 +27,20 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
   final TextEditingController _searchController = TextEditingController();
   String _keyword = '';
 
+  /// 五百多条企划每敲一个字就重排一遍会卡手，打字停下来再筛
+  Timer? _searchTimer;
+  int _searchSeq = 0;
+
+  /// 開催中的企划一次给五百多条，快截止的混在中间看不出来，光排序不够，
+  /// 还要能直接只看这几天内结束的；0 表示不限
+  int _deadlineFilter = 0;
+
+  /// 排法：0 按剩余天数、1 按开企划时间、2 按参加作品数
+  int _sortMode = 0;
+
+  final ScrollController _scrollController = ScrollController();
+  bool _showBackTop = false;
+
   /// 全部已结束的企划，首页那一栏只给最近几条，其余的按页往站点取
   final List<KakuyomuUserEventSummary> _moreEnded =
       <KakuyomuUserEventSummary>[];
@@ -33,9 +49,6 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
   bool _endedHasMore = true;
   int _endedTotal = 0;
   String? _endedError;
-
-  /// 首屏只给前这么多条排翻译队，剩下的滚到视口再说
-  static const int _primeTitles = 12;
 
   late final KakuTranslationThrottle _translationThrottle =
       KakuTranslationThrottle(() {
@@ -46,6 +59,7 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
   void initState() {
     super.initState();
     kakuyomuTranslationRevision.addListener(_handleTranslationUpdated);
+    _scrollController.addListener(_handleScroll);
     _load();
   }
 
@@ -53,7 +67,9 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
   void dispose() {
     kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
     _translationThrottle.dispose();
+    _searchTimer?.cancel();
     _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -133,6 +149,80 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
     }
   }
 
+  void _handleScroll() {
+    if (!_scrollController.hasClients) {
+      return;
+    }
+    final ScrollPosition position = _scrollController.position;
+    final bool show = position.pixels > 600;
+    if (show != _showBackTop) {
+      setState(() {
+        _showBackTop = show;
+      });
+    }
+    // 快到底了就把下一页已结束企划顺手取回来，不用每次自己找按钮点
+    if (position.pixels >= position.maxScrollExtent - 320) {
+      unawaited(_loadMoreEnded());
+    }
+  }
+
+  Future<void> _backToTop() async {
+    if (!_scrollController.hasClients) {
+      return;
+    }
+    await _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  /// 搜索框每敲一个字就重排五百多条企划并重建整张列表，打字明显卡手；
+  /// 停下来 320ms 再筛，序号用来丢掉已经过期的回调
+  void _scheduleSearch(String value) {
+    _searchTimer?.cancel();
+    final int seq = ++_searchSeq;
+    _searchTimer = Timer(const Duration(milliseconds: 320), () {
+      if (!mounted || seq != _searchSeq) {
+        return;
+      }
+      setState(() {
+        _keyword = value;
+      });
+    });
+  }
+
+  void _clearSearch() {
+    _searchTimer?.cancel();
+    _searchSeq += 1;
+    _searchController.clear();
+    setState(() {
+      _keyword = '';
+    });
+  }
+
+  bool _matchesDeadline(KakuyomuUserEventSummary item) {
+    if (_deadlineFilter <= 0) {
+      return true;
+    }
+    final int? left = item.daysLeft;
+    if (left == null) {
+      return false;
+    }
+    return left <= _deadlineFilter;
+  }
+
+  int _countWithin(List<KakuyomuUserEventSummary> items, int days) {
+    int count = 0;
+    for (final KakuyomuUserEventSummary item in items) {
+      final int? left = item.daysLeft;
+      if (left != null && left <= days) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
   bool _matches(KakuyomuUserEventSummary item) {
     final String key = _keyword.trim().toLowerCase();
     if (key.isEmpty) {
@@ -146,15 +236,43 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
     return kakuCachedTranslation(item.title).toLowerCase().contains(key);
   }
 
-  List<KakuyomuUserEventSummary> _openedOf() {
+  List<KakuyomuUserEventSummary> _openedOf({bool applyDeadline = true}) {
     final List<KakuyomuUserEventSummary> items = <KakuyomuUserEventSummary>[];
     for (final KakuyomuUserEventSummary item
         in _feed?.opened ?? const <KakuyomuUserEventSummary>[]) {
-      if (_matches(item)) {
-        items.add(item);
+      if (!_matches(item)) {
+        continue;
       }
+      if (applyDeadline && !_matchesDeadline(item)) {
+        continue;
+      }
+      items.add(item);
     }
-    // 站点按开企划的时间排，快到期的混在中间看不出来；这里按剩余天数往前提
+    // 站点按开企划的时间排，快到期的混在中间看不出来；默认按剩余天数往前提，
+    // 想看刚开的或者人多的可以换一种排法
+    if (_sortMode == 1) {
+      items.sort((KakuyomuUserEventSummary a, KakuyomuUserEventSummary b) {
+        final DateTime? left = a.startedAt;
+        final DateTime? right = b.startedAt;
+        if (left == null && right == null) {
+          return 0;
+        }
+        if (left == null) {
+          return 1;
+        }
+        if (right == null) {
+          return -1;
+        }
+        return right.compareTo(left);
+      });
+      return items;
+    }
+    if (_sortMode == 2) {
+      items.sort((KakuyomuUserEventSummary a, KakuyomuUserEventSummary b) {
+        return b.workCount.compareTo(a.workCount);
+      });
+      return items;
+    }
     items.sort((KakuyomuUserEventSummary a, KakuyomuUserEventSummary b) {
       final int? left = a.daysLeft;
       final int? right = b.daysLeft;
@@ -214,6 +332,13 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
         ],
       ),
       body: _buildBody(context),
+      floatingActionButton: _showBackTop
+          ? FloatingActionButton.small(
+              onPressed: _backToTop,
+              tooltip: '回到顶部',
+              child: const Icon(Icons.arrow_upward_rounded, size: 18),
+            )
+          : null,
     );
   }
 
@@ -234,9 +359,11 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
     return RefreshIndicator(
       onRefresh: _load,
       child: CustomScrollView(
+        controller: _scrollController,
         slivers: <Widget>[
           SliverToBoxAdapter(child: _buildIntro(context, feed)),
           SliverToBoxAdapter(child: _buildSearch(context)),
+          SliverToBoxAdapter(child: _buildFilterBar(context)),
           SliverToBoxAdapter(
             child: _buildSectionHeader(
               context,
@@ -247,7 +374,17 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
           ),
           if (opened.isEmpty)
             SliverToBoxAdapter(
-              child: _buildEmpty(context, '没有匹配的进行中企划'),
+              child: _buildEmpty(
+                context,
+                _keyword.trim().isEmpty
+                    ? (_deadlineFilter == 0
+                        ? '现在没有開催中的企划'
+                        : '这 $_deadlineFilter 天内没有要结束的企划')
+                    : (_deadlineFilter == 0
+                        ? '没有匹配的进行中企划'
+                        : '没有匹配的、$_deadlineFilter 天内结束的企划'),
+                allowClear: _keyword.trim().isNotEmpty,
+              ),
             )
           else
             SliverList(
@@ -255,7 +392,6 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
                 (BuildContext context, int index) => _buildCard(
                   context,
                   opened[index],
-                  index,
                   opened: true,
                 ),
                 childCount: opened.length,
@@ -270,14 +406,19 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
             ),
           ),
           if (ended.isEmpty)
-            SliverToBoxAdapter(child: _buildEmpty(context, '没有匹配的已结束企划'))
+            SliverToBoxAdapter(
+              child: _buildEmpty(
+                context,
+                _keyword.trim().isEmpty ? '还没有取到已结束企划' : '没有匹配的已结束企划',
+                allowClear: _keyword.trim().isNotEmpty,
+              ),
+            )
           else
             SliverList(
               delegate: SliverChildBuilderDelegate(
                 (BuildContext context, int index) => _buildCard(
                   context,
                   ended[index],
-                  index,
                   opened: false,
                 ),
                 childCount: ended.length,
@@ -321,7 +462,8 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
             ),
             const SizedBox(height: 6),
             Text(
-              '開催中 ${feed.opened.length} 项 · 首页列出最近结束的 ${feed.ended.length} 项',
+              '開催中 ${feed.opened.length} 项 · 首页列出最近结束的 ${feed.ended.length} 项'
+              '${_endedTotal > 0 ? ' · 已结束共 $_endedTotal 项' : ''}',
               style: context.labelSmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -347,22 +489,118 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
               : IconButton(
                   icon: const Icon(Icons.close, size: 18),
                   tooltip: '清空',
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() {
-                      _keyword = '';
-                    });
-                  },
+                  onPressed: _clearSearch,
                 ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
           ),
         ),
-        onChanged: (String value) {
-          setState(() {
-            _keyword = value;
-          });
-        },
+        onChanged: _scheduleSearch,
+      ),
+    );
+  }
+
+  Widget _buildFilterBar(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    // 徽标按「只过关键词」的条数算，避免选了截止条件后各档数字互相吃掉
+    final List<KakuyomuUserEventSummary> keyed =
+        _openedOf(applyDeadline: false);
+    final List<int> windows = <int>[0, 3, 7, 30];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: <Widget>[
+            _buildChip(
+              context,
+              label: '截止最近',
+              selected: _sortMode == 0,
+              onTap: () {
+                setState(() {
+                  _sortMode = 0;
+                });
+              },
+            ),
+            const SizedBox(width: 6),
+            _buildChip(
+              context,
+              label: '最新开企划',
+              selected: _sortMode == 1,
+              onTap: () {
+                setState(() {
+                  _sortMode = 1;
+                });
+              },
+            ),
+            const SizedBox(width: 6),
+            _buildChip(
+              context,
+              label: '作品最多',
+              selected: _sortMode == 2,
+              onTap: () {
+                setState(() {
+                  _sortMode = 2;
+                });
+              },
+            ),
+            const SizedBox(width: 12),
+            Container(width: 1, height: 16, color: colorScheme.outlineVariant),
+            const SizedBox(width: 12),
+            for (final int days in windows) ...<Widget>[
+              _buildChip(
+                context,
+                label: days == 0
+                    ? '不限截止'
+                    : (days == 3 ? '3 天内' : (days == 7 ? '7 天内' : '30 天内')),
+                badge: days == 0 ? keyed.length : _countWithin(keyed, days),
+                selected: _deadlineFilter == days,
+                onTap: () {
+                  setState(() {
+                    _deadlineFilter = days;
+                  });
+                },
+              ),
+              if (days != windows.last) const SizedBox(width: 6),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChip(
+    BuildContext context, {
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+    int? badge,
+  }) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final String text = badge == null ? label : '$label $badge';
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          color: selected
+              ? colorScheme.secondaryContainer
+              : colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
+          border: Border.all(
+            color: selected ? colorScheme.secondary : colorScheme.outlineVariant,
+          ),
+        ),
+        child: Text(
+          text,
+          style: context.labelSmall?.copyWith(
+            color: selected
+                ? colorScheme.onSecondaryContainer
+                : colorScheme.onSurfaceVariant,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
       ),
     );
   }
@@ -407,14 +645,13 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
 
   Widget _buildCard(
     BuildContext context,
-    KakuyomuUserEventSummary item,
-    int index, {
+    KakuyomuUserEventSummary item, {
     required bool opened,
   }) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final String title = index < _primeTitles
-        ? kakuTranslate(item.title, priority: true)
-        : kakuCachedTranslation(item.title);
+    // 卡片滚进视口才排翻译：五百多条整页入队会把队列拉到上千段，当下看着的
+    // 这几条反而排在最后；队列积压时先显示原文，消化后重建时补上译文
+    final String title = kakuTranslateWhenQueueFree(item.title);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Material(
@@ -557,7 +794,7 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
                   : const Icon(Icons.expand_more, size: 18),
               label: Text(
                 _endedLoading
-                    ? '取已结束企划…'
+                    ? '正在取已结束企划…'
                     : _endedTotal > 0
                         ? '加载更多已结束企划（共 $_endedTotal 项）'
                         : '加载更多已结束企划',
@@ -576,14 +813,34 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
     );
   }
 
-  Widget _buildEmpty(BuildContext context, String message) {
+  Widget _buildEmpty(
+    BuildContext context,
+    String message, {
+    bool allowClear = false,
+  }) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-      child: Text(
-        message,
-        style: context.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            message,
+            style: context.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (allowClear)
+            TextButton(
+              onPressed: _clearSearch,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('清空搜索'),
+            ),
+        ],
       ),
     );
   }

@@ -45,9 +45,6 @@ class _KakuyomuUserEventDetailPageState
   /// 正文超过这个长度才给折叠按钮（按译文长度算，译文通常比原文长）
   static const int _collapseChars = 260;
 
-  /// 参加作品标题只有首屏前几条排队翻译，其余等滚进视口
-  static const int _primeWorkTitles = 10;
-
   late final KakuTranslationThrottle _translationThrottle =
       KakuTranslationThrottle(() {
     if (mounted) setState(() {});
@@ -149,44 +146,57 @@ class _KakuyomuUserEventDetailPageState
     if (detail == null) {
       return _buildError(context, '没有取到企划内容');
     }
+    // 参加过百部的企划不算少见，一次性铺开会把几百张卡片全建出来，
+    // 首屏就要等很久；头部照旧按顺序排，作品卡交给 builder 只建视口附近那些
+    final List<Widget> head = <Widget>[
+      _buildHeader(context, detail),
+      if (detail.hasDescription) ...<Widget>[
+        const SizedBox(height: 18),
+        _buildSectionTitle(context, '企划内容'),
+        const SizedBox(height: 8),
+        _buildDescription(context, detail),
+      ],
+      if (detail.hasHowToApply) ...<Widget>[
+        const SizedBox(height: 18),
+        _buildSectionTitle(context, '参加方法'),
+        const SizedBox(height: 8),
+        _buildHowToApply(context, detail),
+      ],
+      const SizedBox(height: 18),
+      _buildSectionTitle(context, '参加作品（${detail.workCount}）'),
+      const SizedBox(height: 8),
+      if (detail.works.isEmpty)
+        Text(
+          '还没有作品参加这条企划',
+          style: context.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+    ];
+    final List<Widget> tail = <Widget>[
+      if (detail.notices.isNotEmpty) ...<Widget>[
+        const SizedBox(height: 18),
+        _buildSectionTitle(context, '運営より'),
+        const SizedBox(height: 8),
+        _buildNotices(context, detail),
+      ],
+    ];
+    final int workCount = detail.works.length;
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView(
+      child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-        children: <Widget>[
-          _buildHeader(context, detail),
-          if (detail.hasDescription) ...<Widget>[
-            const SizedBox(height: 18),
-            _buildSectionTitle(context, '企划内容'),
-            const SizedBox(height: 8),
-            _buildDescription(context, detail),
-          ],
-          if (detail.hasHowToApply) ...<Widget>[
-            const SizedBox(height: 18),
-            _buildSectionTitle(context, '参加方法'),
-            const SizedBox(height: 8),
-            _buildHowToApply(context, detail),
-          ],
-          const SizedBox(height: 18),
-          _buildSectionTitle(context, '参加作品（${detail.workCount}）'),
-          const SizedBox(height: 8),
-          if (detail.works.isEmpty)
-            Text(
-              '还没有作品参加这条企划',
-              style: context.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            )
-          else
-            for (int index = 0; index < detail.works.length; index += 1)
-              _buildWorkCard(context, detail.works[index], index),
-          if (detail.notices.isNotEmpty) ...<Widget>[
-            const SizedBox(height: 18),
-            _buildSectionTitle(context, '運営より'),
-            const SizedBox(height: 8),
-            _buildNotices(context, detail),
-          ],
-        ],
+        itemCount: head.length + workCount + tail.length,
+        itemBuilder: (BuildContext context, int index) {
+          if (index < head.length) {
+            return head[index];
+          }
+          final int workIndex = index - head.length;
+          if (workIndex < workCount) {
+            return _buildWorkCard(context, detail.works[workIndex]);
+          }
+          return tail[workIndex - workCount];
+        },
       ),
     );
   }
@@ -389,12 +399,10 @@ class _KakuyomuUserEventDetailPageState
   Widget _buildWorkCard(
     BuildContext context,
     KakuyomuUserEventWork work,
-    int index,
   ) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final String title = index < _primeWorkTitles
-        ? kakuTranslate(work.title, priority: true)
-        : kakuCachedTranslation(work.title);
+    // 作品卡滚进视口才排翻译，队列积压时先显示原文，避免几百条一起把队列拉长
+    final String title = kakuTranslateWhenQueueFree(work.title);
     final List<String> meta = <String>[
       if (work.genreLabel.isNotEmpty)
         kakuTranslate(work.genreLabel, force: true),

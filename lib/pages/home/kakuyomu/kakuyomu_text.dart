@@ -71,6 +71,22 @@ bool primeKakuyomuWork(KakuyomuWorkSummary work) {
   return true;
 }
 
+/// 滚进视口才排队的译文
+///
+/// 列表和详情都可能挂着几百条待译标题。以前只在首屏固定给前十几条排队，其余
+/// 滚到深处一直是日文原文，越往下翻越像没做翻译；全量入队又会把队列拉到几千段，
+/// 用户正看着的那几条反而排在最后。这里按「构建到谁就排谁」处理：已经有译文直接
+/// 复用，队列积压超过上限就先返回原文，等队列消化后重建时再补。
+String kakuTranslateWhenQueueFree(String text, {bool force = false}) {
+  if (text.isEmpty) return text;
+  final String? cached = TranslationService.instance.peekTranslated(text);
+  if (cached != null && cached.isNotEmpty) return cached;
+  if (TranslationService.instance.pendingCount >= kakuyomuPrimeQueueLimit) {
+    return text;
+  }
+  return kakuTranslate(text, priority: true, force: force);
+}
+
 /// 只取已有译文，没有就原样返回，不排队列
 ///
 /// 作者名这类"每部作品各一份、跨作品几乎不复用"的短文本用它：详情页译过就
