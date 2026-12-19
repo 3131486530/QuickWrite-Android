@@ -274,8 +274,9 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
                           Text(
                             <String>[
                               item.kind.label,
-                              if (item.releasedDateLabel.isNotEmpty)
-                                '${item.releasedDateLabel}发售',
+                              // 预约中的书在日期后标出来，别让人以为已经上架
+                              if (item.releaseStateLabel.isNotEmpty)
+                                item.releaseStateLabel,
                             ].join(' · '),
                             style: context.bodySmall?.copyWith(
                               color: colorScheme.onSurfaceVariant,

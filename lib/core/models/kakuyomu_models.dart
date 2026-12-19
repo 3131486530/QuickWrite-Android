@@ -441,6 +441,34 @@ class KakuyomuPublicationAuthor {
   }
 }
 
+/// 站点的发售日是 UTC 零点，换算成本地时区会往前提一天，直接取 UTC 那天。
+/// 只留年月日，用来比较先后与拼文案。
+DateTime? kakuyomuReleaseDateOf(String releasedAt) {
+  final DateTime? date = DateTime.tryParse(releasedAt);
+  if (date == null) return null;
+  final DateTime utc = date.toUtc();
+  return DateTime.utc(utc.year, utc.month, utc.day);
+}
+
+/// 是否还没到发售日：站点按发售日从新到旧排，最前面混着一批预约中的新刊，
+/// 和已经能看的摆在一起容易让人以为都已发售。
+///
+/// 两边都按「日历日」比：站点日子取 UTC，今天取本地日期，跨时区最多差一天，
+/// 不影响预约/已发售的判定。
+bool kakuyomuIsUpcomingRelease(DateTime? date) {
+  if (date == null) return false;
+  final DateTime now = DateTime.now();
+  return date.isAfter(DateTime.utc(now.year, now.month, now.day));
+}
+
+/// 发售状态文案：已发售的给日期，预约中的在日期后面标「预定发售」
+String kakuyomuReleaseStateLabelOf(String releasedAt) {
+  final DateTime? date = kakuyomuReleaseDateOf(releasedAt);
+  if (date == null) return '';
+  final String label = '${date.year}年${date.month}月${date.day}日';
+  return kakuyomuIsUpcomingRelease(date) ? label + '预定发售' : label + '发售';
+}
+
 /// 书籍化作品的列表条目
 class KakuyomuPublicationSummary {
   const KakuyomuPublicationSummary({
@@ -467,17 +495,23 @@ class KakuyomuPublicationSummary {
   final List<KakuyomuPublicationAuthor> authors;
 
   /// 发售日，站点给的是 ISO 时间串，展示走 [releasedDateLabel]。
-  /// 书籍化列表页不给这一项，只有作品页的书籍化情报里带。
+  /// 列表接口与作品页的书籍化情报都会带，取不到时留空。
   final String releasedAt;
 
-  /// 发售日按站点写法「2026年12月28日」；站点给的是 UTC 零点，
-  /// 换算成本地时区会往前提一天，直接取 UTC 那天
+  DateTime? get releasedDate => kakuyomuReleaseDateOf(releasedAt);
+
+  /// 发售日按站点写法「2026年12月28日」
   String get releasedDateLabel {
-    final DateTime? date = DateTime.tryParse(releasedAt);
+    final DateTime? date = releasedDate;
     if (date == null) return '';
-    final DateTime utc = date.toUtc();
-    return '${utc.year}年${utc.month}月${utc.day}日';
+    return '${date.year}年${date.month}月${date.day}日';
   }
+
+  /// 还没到发售日，站点列表最前面那批预约中的新刊都算
+  bool get isUpcoming => kakuyomuIsUpcomingRelease(releasedDate);
+
+  /// 发售状态：已发售的给日期，预约中的在日期后标「预定发售」
+  String get releaseStateLabel => kakuyomuReleaseStateLabelOf(releasedAt);
 
   /// 作者行：带担当，多作者用斜杠隔开
   String get authorsText {
@@ -586,11 +620,16 @@ class KakuyomuPublicationDetail {
   /// 发售日按站点写法「2026年12月28日」；站点给的是 UTC 零点，日期直接取 UTC 那天，
   /// 换算成本地时区会往前提一天
   String get releasedDateLabel {
-    final DateTime? date = DateTime.tryParse(releasedAt);
+    final DateTime? date = kakuyomuReleaseDateOf(releasedAt);
     if (date == null) return '';
-    final DateTime utc = date.toUtc();
-    return '${utc.year}年${utc.month}月${utc.day}日';
+    return '${date.year}年${date.month}月${date.day}日';
   }
+
+  /// 还没到发售日：详情页要在发售日后面标出预约中，别让人以为已经上架
+  bool get isUpcoming => kakuyomuIsUpcomingRelease(kakuyomuReleaseDateOf(releasedAt));
+
+  /// 发售状态：已发售给日期，预约中的标「预定发售」
+  String get releaseStateLabel => kakuyomuReleaseStateLabelOf(releasedAt);
 
   /// 书目信息里任意一项有值就展示这块
   bool get hasProductInfo =>

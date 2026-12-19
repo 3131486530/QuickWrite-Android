@@ -621,7 +621,8 @@ class _KakuyomuPublicationDetailPageState
       );
     }
 
-    addRow('发售日', detail.releasedDateLabel);
+    // 预约中的那批要标出来，光看日期分不清出没出
+    addRow(detail.isUpcoming ? '发售日（预约中）' : '发售日', detail.releaseStateLabel);
     addRow('出版社', detail.publisherLabel);
     addRow('书系', detail.labelName);
     addRow('判型', detail.bookFormat);

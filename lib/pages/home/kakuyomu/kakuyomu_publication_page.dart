@@ -88,17 +88,25 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   /// 展示方式的偏好键
   static const String _prefViewMode = 'kakuyomu.publication.view';
 
+  /// 只看已发售：站点按发售日从新到旧排，最前面全是预约中的新刊，
+  /// 想找已经能看的书得先翻过一堆预约。默认不藏，开关与筛选条件一起记住。
+  bool _releasedOnly = false;
+
+  /// 只看已发售的偏好键
+  static const String _prefReleased = 'kakuyomu.publication.released';
+
   /// 译文是后台逐段回来的，合并成一次重建，避免整页反复刷
   Timer? _translationThrottle;
 
-  /// 只有关键词要本地匹配；介质已由服务端筛，件数以站点 totalCount 为准
-  bool get _filtered => _keyword.isNotEmpty;
+  /// 关键词与「只看已发售」都要本地过滤；介质已由服务端筛，件数以站点 totalCount 为准
+  bool get _filtered => _keyword.isNotEmpty || _releasedOnly;
 
   /// 当前筛选条件的简短描述，用在计数与空态文案里
   String get _filterTag {
     final List<String> parts = <String>[];
     final KakuyomuPublicationKind? kind = _kindFilter;
     if (kind != null) parts.add(kind.label);
+    if (_releasedOnly) parts.add('已发售的作品');
     if (_keyword.isNotEmpty) parts.add('「$_keyword」');
     return parts.join('·');
   }
@@ -111,6 +119,8 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   }
 
   bool _matches(KakuyomuPublicationSummary item) {
+    // 预约中的先挡掉：站点把它们排在已发售前面，本地筛掉比往后翻页划算
+    if (_releasedOnly && item.isUpcoming) return false;
     final String keyword = _keyword;
     if (keyword.isEmpty) return true;
     final String lower = keyword.toLowerCase();
@@ -232,11 +242,13 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     String genreName = '';
     String kindName = '';
     String keyword = '';
+    bool releasedOnly = false;
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       genreName = prefs.getString(_prefGenre) ?? '';
       kindName = prefs.getString(_prefKind) ?? '';
       keyword = prefs.getString(_prefKeyword) ?? '';
+      releasedOnly = prefs.getBool(_prefReleased) ?? false;
     } catch (_) {
       // 偏好读不出来不影响内容展示，按默认分类进来
       return;
@@ -259,10 +271,13 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       }
     }
     final String trimmed = keyword.trim();
-    if (genre == null && kind == null && trimmed.isEmpty) return;
+    if (genre == null && kind == null && trimmed.isEmpty && !releasedOnly) {
+      return;
+    }
     setState(() {
       if (genre != null) _genre = genre;
       _kindFilter = kind;
+      _releasedOnly = releasedOnly;
       if (trimmed.isNotEmpty) {
         _keyword = trimmed;
         _searchController.text = trimmed;
@@ -279,6 +294,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       await prefs.setString(_prefGenre, _genre.name);
       await prefs.setString(_prefKind, _kindFilter?.name ?? '');
       await prefs.setString(_prefKeyword, _keyword);
+      await prefs.setBool(_prefReleased, _releasedOnly);
     } catch (_) {
       // 存不下只是下次回到默认筛选，当前这次照常
     }
@@ -562,14 +578,27 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     unawaited(_saveFilters());
   }
 
-  /// 一键回到全部介质、全部关键词
+  /// 一键回到全部介质、全部关键词、含预约
   ///
   /// 介质交给服务端筛，清掉之后要重新拉一页，不能只改本地状态
   void _clearAllFilters() {
     _clearKeyword();
+    _toggleReleasedOnly(false);
     if (_kindFilter != null) {
       unawaited(_selectKind(null));
     }
+  }
+
+  /// 「只看已发售」开关：只改本地过滤，不用重新拉接口
+  ///
+  /// 站点按发售日从新到旧排，前几十条里预约中的新刊占了不少，
+  /// 关掉之后列表立刻回到完整顺序。
+  void _toggleReleasedOnly(bool value) {
+    if (value == _releasedOnly) return;
+    setState(() => _releasedOnly = value);
+    unawaited(_saveFilters());
+    // 打开时要确认当前已加载的条目够摆一屏，不够就往后补页
+    if (value) unawaited(_fillFilter());
   }
 
   /// 命中的条目太少时继续往后翻，最多补 8 页，避免一次筛出个空页面
@@ -703,6 +732,14 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
               selected: kind == _kindFilter,
               onTap: () => _selectKind(kind),
             ),
+          // 站点把预约中的新刊排在已发售前面，把还没出的先藏起来要单独一个开关；
+          // 这一栏本来就横向滚动，塞这里比占摘要行的地方合适
+          _buildGenreChip(
+            context,
+            label: '只看已发售',
+            selected: _releasedOnly,
+            onTap: () => _toggleReleasedOnly(!_releasedOnly),
+          ),
         ],
       ),
     );
@@ -899,12 +936,13 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
             _totalCount.toString() +
             ' 件 · 已加载 ' +
             _publications.length.toString() +
-            ' 件'
+            ' 件 · 发售日倒序'
         : scope + kindLabel + '：站点还没有作品';
-    // 关键词只在已加载的条目里匹配，所以把本类总数一并写出来，
+    // 关键词与「只看已发售」都在已加载的条目里筛，所以把本类总数一并写出来，
     // 免得让人以为整个分类只有这么几本
+    final String tag = _filterTag;
     final String count = _filtered
-        ? '「$_keyword」筛出 ${_visiblePublications.length} 件 · 本类共 $_totalCount 件'
+        ? '$tag 筛出 ${_visiblePublications.length} 件 · 本类共 $_totalCount 件'
         : loaded;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
@@ -989,7 +1027,11 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
-                '已加载的 ${_publications.length} 件里没有$_filterTag',
+                // 只看已发售时把原因说清楚：这一批全是预约中的新刊，
+                // 不是没搜到，往后翻或者关掉开关就有
+                _releasedOnly && _keyword.isEmpty
+                    ? '已加载的 ${_publications.length} 件都还没到发售日'
+                    : '已加载的 ${_publications.length} 件里没有$_filterTag',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
@@ -1078,12 +1120,13 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     );
   }
 
-  /// 作者行顺带带上发售日：书籍化列表里除了书名，最想知道的就是什么时候出
+  /// 作者行顺带带上发售状态：书籍化列表里除了书名，最想知道的就是什么时候出，
+  /// 预约中的那批要在日期后面标出来，否则光看日期分不清出没出
   ///
   /// 作者名走缓存译文，不额外排队；站点没给发售日时只显示作者。
   String _authorLine(KakuyomuPublicationSummary publication) {
     final String authors = kakuCachedTranslation(publication.authorsText);
-    final String date = publication.releasedDateLabel;
+    final String date = publication.releaseStateLabel;
     if (date.isEmpty) return authors;
     if (authors.isEmpty) return date;
     return authors + ' · ' + date;
