@@ -1199,6 +1199,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     int index,
   ) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final String releaseBadge = kakuyomuReleaseBadgeOf(publication.releasedAt);
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => _openDetail(publication),
@@ -1219,11 +1220,15 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
                     top: 6,
                     child: _buildKindBadge(context, publication.kind),
                   ),
-                  if (publication.isUpcoming)
+                  if (releaseBadge.isNotEmpty)
                     Positioned(
                       right: 6,
                       top: 6,
-                      child: _buildUpcomingBadge(context),
+                      child: _buildReleaseBadge(
+                        context,
+                        releaseBadge,
+                        upcoming: publication.isUpcoming,
+                      ),
                     ),
                 ],
               ),
@@ -1265,6 +1270,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   ) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final String catchphrase = kakuCachedTranslation(publication.catchphrase);
+    final String releaseBadge = kakuyomuReleaseBadgeOf(publication.releasedAt);
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: () => _openDetail(publication),
@@ -1299,14 +1305,34 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Text(
-                    kakuTranslate(publication.title, priority: index < 12),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      height: 1.25,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          kakuTranslate(publication.title, priority: index < 12),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                      // 封面墙上有角标，列表视图也摆一个，
+                      // 免得切过来还得靠作者行末尾那串日期分辨
+                      if (releaseBadge.isNotEmpty) ...<Widget>[
+                        const SizedBox(width: 6),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: _buildReleaseBadge(
+                            context,
+                            releaseBadge,
+                            upcoming: publication.isUpcoming,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 3),
                   Text(
@@ -1346,23 +1372,33 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     );
   }
 
-  /// 封面右上角的「预约」：列表按发售日倒序，开头一整屏都是还没出的书，
-  /// 光看作者行末尾那串日期容易看漏
-  Widget _buildUpcomingBadge(BuildContext context) {
+  /// 封面右上角的发售角标：列表按发售日倒序，开头一整屏都是还没出的书，
+  /// 光看作者行末尾那串日期容易看漏，预约中的直接把还剩几天写出来；
+  /// 刚上架不到一个月的标「新刊」，跟已经放了一两年的旧作区分开。
+  Widget _buildReleaseBadge(
+    BuildContext context,
+    String text, {
+    required bool upcoming,
+  }) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
-        color: colorScheme.tertiaryContainer.withValues(alpha: 0.92),
+        color: (upcoming
+                ? colorScheme.tertiaryContainer
+                : colorScheme.primaryContainer)
+            .withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
-        '预约',
+        text,
         style: context.bodySmall?.copyWith(
           fontSize: 9,
           height: 1.1,
           fontWeight: FontWeight.w600,
-          color: colorScheme.onTertiaryContainer,
+          color: upcoming
+              ? colorScheme.onTertiaryContainer
+              : colorScheme.onPrimaryContainer,
         ),
       ),
     );

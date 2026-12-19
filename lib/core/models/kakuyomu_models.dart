@@ -469,6 +469,26 @@ String kakuyomuReleaseStateLabelOf(String releasedAt) {
   return kakuyomuIsUpcomingRelease(date) ? label + '预定发售' : label + '发售';
 }
 
+/// 距发售还有多少天：预约中给正数，发售当天给 0，已经出过的给负数。
+/// 和 [kakuyomuIsUpcomingRelease] 一样按日历日算，跨时区最多差一天。
+int? kakuyomuDaysUntilRelease(DateTime? date) {
+  if (date == null) return null;
+  final DateTime now = DateTime.now();
+  return date.difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+}
+
+/// 封面上那个小角标：预约中的写还剩几天，刚出不到一个月的标「新刊」，
+/// 其余留空。书籍化列表按发售日从新到旧排，光看日期看不出哪本还没上架。
+String kakuyomuReleaseBadgeOf(String releasedAt) {
+  final int? days = kakuyomuDaysUntilRelease(kakuyomuReleaseDateOf(releasedAt));
+  if (days == null) return '';
+  if (days > 1) return '还有$days天';
+  if (days == 1) return '明天发售';
+  if (days == 0) return '今日发售';
+  if (days >= -30) return '新刊';
+  return '';
+}
+
 /// 书籍化作品的列表条目
 class KakuyomuPublicationSummary {
   const KakuyomuPublicationSummary({

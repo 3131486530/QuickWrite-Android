@@ -520,6 +520,14 @@ class _KakuyomuPublicationDetailPageState
                     top: 4,
                     child: _buildKindBadge(context, publication.kind),
                   ),
+                  // 相关书籍里也混着还没发售的，右上角标出来，
+                  // 省得点进去才发现这本还买不到
+                  if (publication.isUpcoming)
+                    Positioned(
+                      right: 4,
+                      top: 4,
+                      child: _buildUpcomingBadge(context),
+                    ),
                 ],
               ),
             ),
@@ -574,6 +582,25 @@ class _KakuyomuPublicationDetailPageState
     );
   }
 
+  /// 相关书籍右上角的「预约」，和列表页封面角标同一套说法
+  Widget _buildUpcomingBadge(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: colorScheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        '预约',
+        style: context.labelSmall?.copyWith(
+          color: colorScheme.onTertiaryContainer,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
   Widget _buildKindBadge(BuildContext context, KakuyomuPublicationKind kind) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Container(
@@ -621,8 +648,24 @@ class _KakuyomuPublicationDetailPageState
       );
     }
 
-    // 预约中的那批要标出来，光看日期分不清出没出
-    addRow(detail.isUpcoming ? '发售日（预约中）' : '发售日', detail.releaseStateLabel);
+    // 预约中的那批要标出来，光看日期分不清出没出；再补一句还有几天，
+    // 免得为了算日期去翻日历
+    final int? daysUntilRelease =
+        kakuyomuDaysUntilRelease(kakuyomuReleaseDateOf(detail.releasedAt));
+    String releaseCountdown = '';
+    if (daysUntilRelease != null) {
+      if (daysUntilRelease > 0) {
+        releaseCountdown = '（还有$daysUntilRelease天）';
+      } else if (daysUntilRelease == 0) {
+        releaseCountdown = '（今天发售）';
+      } else {
+        releaseCountdown = '（${-daysUntilRelease}天前发售）';
+      }
+    }
+    addRow(
+      detail.isUpcoming ? '发售日（预约中）' : '发售日',
+      detail.releaseStateLabel + releaseCountdown,
+    );
     addRow('出版社', detail.publisherLabel);
     addRow('书系', detail.labelName);
     addRow('判型', detail.bookFormat);
