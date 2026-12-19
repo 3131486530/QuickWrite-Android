@@ -29,6 +29,9 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
   int _closedPage = 1;
   bool _hasMoreClosed = false;
   bool _loadingMoreClosed = false;
+  final TextEditingController _closedSearchController =
+      TextEditingController();
+  String _closedKeyword = '';
 
   /// 译文进度的合并器：赛事名与宣传语在后台一批批翻，400ms 合并刷新一次
   late final KakuTranslationThrottle _translationThrottle =
@@ -46,7 +49,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
   @override
   void dispose() {
     kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
-    _translationThrottle.dispose();
+    _translationThrottle.dispose(); _closedSearchController.dispose();
     super.dispose();
   }
 
@@ -59,11 +62,9 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
       _loading = true;
       _error = null;
     });
-    // 两个请求先发出去再等，别串成两趟
+    // 进行中与已结束两趟先一起发出去，别串成两段等
     final Future<KakuyomuContestFeed> openedFuture =
         KakuyomuApi.instance.fetchContests();
-    final Future<KakuyomuContestClosedFeed> closedFuture =
-        KakuyomuApi.instance.fetchClosedContests();
     KakuyomuContestFeed? feed;
     String? error;
     List<KakuyomuContestSummary> closed = <KakuyomuContestSummary>[];
@@ -76,10 +77,32 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     }
     // 结果公布这一段取失败不该把进行中的赛事一起废掉，留空就行
     try {
-      final KakuyomuContestClosedFeed closedFeed = await closedFuture;
-      closed = closedFeed.contests;
-      closedPage = closedFeed.page;
-      hasMoreClosed = closedFeed.hasNextPage;
+      final KakuyomuContestClosedFeed first =
+          await KakuyomuApi.instance.fetchClosedContests();
+      closed = first.contests;
+      closedPage = first.page;
+      hasMoreClosed = first.hasNextPage;
+      // 这一栏本来就长，首屏顺手再翻一页，少让用户点一次
+      if (first.hasNextPage) {
+        try {
+          final KakuyomuContestClosedFeed second =
+              await KakuyomuApi.instance.fetchClosedContests(
+            page: first.page + 1,
+          );
+          final Set<String> seen =
+              closed.map((KakuyomuContestSummary e) => e.slug).toSet();
+          closed = <KakuyomuContestSummary>[
+            ...closed,
+            ...second.contests.where(
+              (KakuyomuContestSummary e) => seen.add(e.slug),
+            ),
+          ];
+          closedPage = second.page;
+          hasMoreClosed = second.hasNextPage;
+        } on KakuyomuException {
+          // 第二页没取到就维持一页，底部还有继续加载可用
+        }
+      }
     } on KakuyomuException {
       closed = <KakuyomuContestSummary>[];
     }
@@ -191,6 +214,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
       return _buildError(context, '没有取到赛事列表');
     }
     final List<KakuyomuContestSummary> closed = _closedContestsOf(feed);
+    final List<KakuyomuContestSummary> visible = _visibleClosedOf(closed);
     return RefreshIndicator(
       onRefresh: _load,
       child: CustomScrollView(
@@ -214,16 +238,162 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
             SliverToBoxAdapter(
               child: _buildSectionHeader(context, '结果公布', closed.length),
             ),
-            SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (BuildContext context, int index) =>
-                    _buildTicket(context, closed[index]),
-                childCount: closed.length,
-              ),
+            SliverToBoxAdapter(
+              child: _buildClosedSearchBar(context, closed.length),
             ),
+            if (visible.isEmpty)
+              SliverToBoxAdapter(child: _buildClosedEmpty(context))
+            else
+              for (final _ClosedYearGroup group in _closedYearGroupsOf(visible))
+                ...<Widget>[
+                  SliverPersistentHeader(
+                    pinned: true,
+                    delegate: _ClosedYearHeaderDelegate(
+                      label: '${group.year}年',
+                      count: group.contests.length,
+                    ),
+                  ),
+                  SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (BuildContext context, int index) =>
+                          _buildTicket(context, group.contests[index]),
+                      childCount: group.contests.length,
+                    ),
+                  ),
+                ],
             SliverToBoxAdapter(child: _buildClosedFooter(context)),
           ],
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
+        ],
+      ),
+    );
+  }
+
+  /// 关键词只在本机已加载的赛事里找，赛事名与结果文案都算
+  List<KakuyomuContestSummary> _visibleClosedOf(
+    List<KakuyomuContestSummary> closed,
+  ) {
+    final String keyword = _closedKeyword.trim().toLowerCase();
+    if (keyword.isEmpty) {
+      return closed;
+    }
+    return closed
+        .where((KakuyomuContestSummary contest) {
+          final String title = contest.title.toLowerCase();
+          final String note = contest.closedNote.toLowerCase();
+          return title.contains(keyword) || note.contains(keyword);
+        })
+        .toList(growable: false);
+  }
+
+  /// 结果公布这一栏按年份分段，段头吸顶，一百多场滑下来才知道自己在哪一年
+  List<_ClosedYearGroup> _closedYearGroupsOf(
+    List<KakuyomuContestSummary> closed,
+  ) {
+    final List<_ClosedYearGroup> groups = <_ClosedYearGroup>[];
+    final DateTime now = DateTime.now();
+    // 近一两年的结果文案常常省掉年份，只写「12月18日 結果発表！」；
+    // 列表是按发表日期倒序的，缺年份就按当前年份判断，月份比现在还大算上一年
+    int fallback = now.year;
+    for (final KakuyomuContestSummary contest in closed) {
+      final String note = contest.closedNote;
+      final int? explicitYear = _yearOfClosedNote(note);
+      final int month = _monthOfClosedNote(note);
+      int year = explicitYear ?? fallback;
+      if (explicitYear == null) {
+        // 月份比现在还大，说明是去年年底那批，站点连年份一起省了
+        year = month > now.month ? now.year - 1 : fallback;
+      }
+      fallback = year;
+      if (groups.isEmpty || groups.last.year != year) {
+        groups.add(_ClosedYearGroup(year, <KakuyomuContestSummary>[contest]));
+        continue;
+      }
+      groups.last.contests.add(contest);
+    }
+    return groups;
+  }
+
+  static int? _yearOfClosedNote(String note) {
+    final RegExpMatch? match = RegExp(r'(20\d{2})\s*年').firstMatch(note);
+    if (match == null) {
+      return null;
+    }
+    return int.tryParse(match.group(1) ?? '');
+  }
+
+  static int _monthOfClosedNote(String note) {
+    final RegExpMatch? match = RegExp(r'(\d{1,2})\s*月').firstMatch(note);
+    if (match == null) {
+      return 0;
+    }
+    return int.tryParse(match.group(1) ?? '') ?? 0;
+  }
+
+  Widget _buildClosedSearchBar(BuildContext context, int total) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: TextField(
+        controller: _closedSearchController,
+        textInputAction: TextInputAction.search,
+        onChanged: (String value) => setState(() {
+          _closedKeyword = value;
+        }),
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: '按赛事名找已公布结果（已加载 $total 场）',
+          prefixIcon: const Icon(Icons.search_rounded, size: 20),
+          suffixIcon: _closedKeyword.isEmpty
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  tooltip: '清除关键词',
+                  onPressed: () {
+                    _closedSearchController.clear();
+                    setState(() {
+                      _closedKeyword = '';
+                    });
+                  },
+                ),
+          filled: true,
+          fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none,
+          ),
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        ),
+        style: context.bodyMedium,
+      ),
+    );
+  }
+
+  Widget _buildClosedEmpty(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            '已加载的赛事里没有匹配「$_closedKeyword」的',
+            style: context.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (_hasMoreClosed) ...<Widget>[
+            const SizedBox(height: 8),
+            FilledButton.tonal(
+              onPressed: _loadingMoreClosed ? null : _loadMoreClosed,
+              child: Text(
+                _loadingMoreClosed
+                    ? '正在加载…'
+                    : '继续加载更早的赛事再搜（已加载 ${_closed.length} 场）',
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -491,4 +661,64 @@ String _thousandsOf(int value) {
     buffer.write(text[i]);
   }
   return buffer.toString();
+}
+
+/// 结果公布列表按年份分的段
+class _ClosedYearGroup {
+  _ClosedYearGroup(this.year, this.contests);
+
+  final int year;
+  final List<KakuyomuContestSummary> contests;
+}
+
+/// 年份段头：滑到哪一年就钉住哪一年的标题
+class _ClosedYearHeaderDelegate extends SliverPersistentHeaderDelegate {
+  _ClosedYearHeaderDelegate({required this.label, required this.count});
+
+  final String label;
+  final int count;
+
+  static const double _extent = 34;
+
+  @override
+  double get minExtent => _extent;
+
+  @override
+  double get maxExtent => _extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    // 吸顶后底层列表会透上来，得用页面底色铺一层
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: <Widget>[
+            Text(
+              label,
+              style: context.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              '$count 场',
+              style: context.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _ClosedYearHeaderDelegate oldDelegate) =>
+      oldDelegate.label != label || oldDelegate.count != count;
 }
