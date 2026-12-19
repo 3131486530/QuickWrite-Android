@@ -869,6 +869,29 @@ class KakuyomuContestFeed {
   bool get isEmpty => opened.isEmpty && closed.isEmpty;
 }
 
+/// 已结束赛事列表（/contests/closed）
+///
+/// 赛事总览只列还在跑的比赛，结果公布过的另开一页按发表日倒序排，
+/// 每页 40 场上下，页尾带 page=N 的翻页。
+class KakuyomuContestClosedFeed {
+  const KakuyomuContestClosedFeed({
+    required this.contests,
+    required this.page,
+    required this.hasNextPage,
+  });
+
+  /// 这一页的结果公布赛事
+  final List<KakuyomuContestSummary> contests;
+
+  /// 当前页码，从 1 开始
+  final int page;
+
+  /// 是否还有下一页
+  final bool hasNextPage;
+
+  bool get isEmpty => contests.isEmpty;
+}
+
 /// 赛事要项页页头的一条数据（応募数 / 受付期間…）
 class KakuyomuContestMeta {
   const KakuyomuContestMeta({

@@ -494,6 +494,25 @@ class KakuyomuApi {
     });
   }
 
+  /// 已结束赛事列表（/contests/closed）
+  ///
+  /// 总览页只列还在跑的比赛，结果公布过的另开一页，按结果发表日期倒序排，
+  /// 每页 40 场上下，传页码继续往下取。
+  Future<KakuyomuContestClosedFeed> fetchClosedContests({int page = 1}) {
+    return _guard<KakuyomuContestClosedFeed>(() async {
+      final String html = await _getText(
+        '/contests/closed',
+        query: page > 1 ? <String, dynamic>{'page': page} : null,
+      );
+      final KakuyomuContestClosedFeed feed =
+          KakuyomuParser.parseClosedContests(html, page: page);
+      if (feed.isEmpty) {
+        throw const KakuyomuException('没有取到已结束赛事，可能站点结构已调整');
+      }
+      return feed;
+    });
+  }
+
   /// 赛事作品榜每页条数（站点固定 100 个名次，第 2 页从 101 名接着排）
   static const int contestPageSize = 100;
 

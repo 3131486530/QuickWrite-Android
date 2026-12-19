@@ -24,6 +24,12 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
   bool _loading = true;
   String? _error;
 
+  /// 结果公布赛事单独一页，取到的第 1 页与后续追加的页都放这里
+  List<KakuyomuContestSummary> _closed = <KakuyomuContestSummary>[];
+  int _closedPage = 1;
+  bool _hasMoreClosed = false;
+  bool _loadingMoreClosed = false;
+
   /// 译文进度的合并器：赛事名与宣传语在后台一批批翻，400ms 合并刷新一次
   late final KakuTranslationThrottle _translationThrottle =
       KakuTranslationThrottle(() {
@@ -53,20 +59,81 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
       _loading = true;
       _error = null;
     });
+    // 两个请求先发出去再等，别串成两趟
+    final Future<KakuyomuContestFeed> openedFuture =
+        KakuyomuApi.instance.fetchContests();
+    final Future<KakuyomuContestClosedFeed> closedFuture =
+        KakuyomuApi.instance.fetchClosedContests();
+    KakuyomuContestFeed? feed;
+    String? error;
+    List<KakuyomuContestSummary> closed = <KakuyomuContestSummary>[];
+    int closedPage = 1;
+    bool hasMoreClosed = false;
     try {
-      final KakuyomuContestFeed feed =
-          await KakuyomuApi.instance.fetchContests();
+      feed = await openedFuture;
+    } on KakuyomuException catch (exception) {
+      error = exception.message;
+    }
+    // 结果公布这一段取失败不该把进行中的赛事一起废掉，留空就行
+    try {
+      final KakuyomuContestClosedFeed closedFeed = await closedFuture;
+      closed = closedFeed.contests;
+      closedPage = closedFeed.page;
+      hasMoreClosed = closedFeed.hasNextPage;
+    } on KakuyomuException {
+      closed = <KakuyomuContestSummary>[];
+    }
+    if (!mounted) return;
+    setState(() {
+      _feed = feed;
+      _closed = closed;
+      _closedPage = closedPage;
+      _hasMoreClosed = hasMoreClosed;
+      _loading = false;
+      _error = error;
+    });
+  }
+
+  /// 结果公布赛事：/contests/closed 取到的排前面，总览页若还带旧式結果発表段就并上
+  List<KakuyomuContestSummary> _closedContestsOf(KakuyomuContestFeed feed) {
+    if (_closed.isEmpty) return feed.closed;
+    if (feed.closed.isEmpty) return _closed;
+    final Set<String> seen = _closed.map((KakuyomuContestSummary e) => e.slug).toSet();
+    return <KakuyomuContestSummary>[
+      ..._closed,
+      ...feed.closed.where((KakuyomuContestSummary e) => seen.add(e.slug)),
+    ];
+  }
+
+  /// 往下翻一页结果公布赛事
+  Future<void> _loadMoreClosed() async {
+    if (_loadingMoreClosed || !_hasMoreClosed) return;
+    setState(() {
+      _loadingMoreClosed = true;
+    });
+    try {
+      final KakuyomuContestClosedFeed feed = await KakuyomuApi.instance
+          .fetchClosedContests(page: _closedPage + 1);
+      if (!mounted) return;
+      final Set<String> seen =
+          _closed.map((KakuyomuContestSummary e) => e.slug).toSet();
+      setState(() {
+        _closed = <KakuyomuContestSummary>[
+          ..._closed,
+          ...feed.contests.where((KakuyomuContestSummary e) => seen.add(e.slug)),
+        ];
+        _closedPage = feed.page;
+        _hasMoreClosed = feed.hasNextPage;
+        _loadingMoreClosed = false;
+      });
+    } on KakuyomuException {
       if (!mounted) return;
       setState(() {
-        _feed = feed;
-        _loading = false;
+        _loadingMoreClosed = false;
       });
-    } on KakuyomuException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = error.message;
-      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('没取到更多已结束赛事，稍后再点一次')),
+      );
     }
   }
 
@@ -123,11 +190,14 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     if (feed == null) {
       return _buildError(context, '没有取到赛事列表');
     }
+    final List<KakuyomuContestSummary> closed = _closedContestsOf(feed);
     return RefreshIndicator(
       onRefresh: _load,
       child: CustomScrollView(
         slivers: <Widget>[
-          SliverToBoxAdapter(child: _buildIntro(context, feed)),
+          SliverToBoxAdapter(
+            child: _buildIntro(context, feed, closed.length),
+          ),
           if (feed.opened.isNotEmpty) ...<Widget>[
             SliverToBoxAdapter(
               child: _buildSectionHeader(context, '进行中', feed.opened.length),
@@ -140,17 +210,18 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
               ),
             ),
           ],
-          if (feed.closed.isNotEmpty) ...<Widget>[
+          if (closed.isNotEmpty) ...<Widget>[
             SliverToBoxAdapter(
-              child: _buildSectionHeader(context, '结果公布', feed.closed.length),
+              child: _buildSectionHeader(context, '结果公布', closed.length),
             ),
             SliverList(
               delegate: SliverChildBuilderDelegate(
                 (BuildContext context, int index) =>
-                    _buildTicket(context, feed.closed[index]),
-                childCount: feed.closed.length,
+                    _buildTicket(context, closed[index]),
+                childCount: closed.length,
               ),
             ),
+            SliverToBoxAdapter(child: _buildClosedFooter(context)),
           ],
           const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ],
@@ -158,10 +229,14 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     );
   }
 
-  Widget _buildIntro(BuildContext context, KakuyomuContestFeed feed) {
+  Widget _buildIntro(
+    BuildContext context,
+    KakuyomuContestFeed feed,
+    int closedCount,
+  ) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final int opened = feed.opened.length;
-    final int closed = feed.closed.length;
+    final int closed = closedCount;
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
       padding: const EdgeInsets.all(12),
@@ -178,15 +253,47 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            '共 $opened 场进行中、$closed 场已公布结果。'
-            '点进去按部門看参赛作品的周间排名，名次是赛事内的位置，'
-            '和全站週間ランキング不是同一份榜。',
+            '共 $opened 场进行中、$closed 场已公布结果'
+            '${_hasMoreClosed ? '（还有更早的，列表底部可继续加载）' : ''}。'
+            '进行中的赛事点进去按部門看参赛作品的周间排名，名次是赛事内的位置，'
+            '和全站週間ランキング不是同一份榜；已公布结果的赛事换成一列受賞作，'
+            '条目上标着拿的是哪个奖。',
             style: context.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
               height: 1.5,
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// 结果公布列表底部：还有下一页就给按钮，取全了就说一句已到底
+  Widget _buildClosedFooter(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    if (!_hasMoreClosed) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: Text(
+          '已加载全部 ${_closed.length} 场已公布结果的赛事',
+          style: context.bodySmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.tonal(
+          onPressed: _loadingMoreClosed ? null : _loadMoreClosed,
+          child: Text(
+            _loadingMoreClosed
+                ? '正在加载…'
+                : '继续加载更早的赛事（已加载 ${_closed.length} 场）',
+          ),
+        ),
       ),
     );
   }

@@ -620,6 +620,107 @@ class KakuyomuParser {
     );
   }
 
+  /// 已结束赛事列表（/contests/closed）
+  ///
+  /// 这一页和 /contests 不是一套模板：站内改版后换成 CSS Modules 的卡片，
+  /// 没有 widget-contestUnit 这类稳定类名，能靠的只有三件事——链接指向
+  /// /contests/{slug}、卡片里有海报和 meta[itemprop=name]、下面一行写着
+  /// 「2025年10月17日 結果発表！」。类名带 hash 会变，所以一律按结构认。
+  /// 每页 40 场上下，页尾给 page=N 的翻页链接。
+  static KakuyomuContestClosedFeed parseClosedContests(
+    String html, {
+    int page = 1,
+  }) {
+    if (html.isEmpty) {
+      return KakuyomuContestClosedFeed(
+        contests: const <KakuyomuContestSummary>[],
+        page: page,
+        hasNextPage: false,
+      );
+    }
+    final dom.Document document = html_parser.parse(html);
+    final List<KakuyomuContestSummary> contests = <KakuyomuContestSummary>[];
+    final Set<String> seen = <String>{};
+    for (final dom.Element anchor in document.querySelectorAll(
+      'a[href*="/contests/"]',
+    )) {
+      final String slug = _contestSlugOf(anchor.attributes['href'] ?? '');
+      // 翻页链接也指向 /contests/closed?page=N，slug 会解出 closed，不是赛事
+      if (slug.isEmpty || slug == 'closed' || seen.contains(slug)) {
+        continue;
+      }
+      final dom.Element? image = anchor.querySelector('img');
+      final String title = _closedContestTitleOf(anchor, image);
+      if (title.isEmpty) {
+        // 既没有赛事名也没有海报的链接是版面里的其它入口，不是赛事卡片
+        continue;
+      }
+      seen.add(slug);
+      contests.add(
+        KakuyomuContestSummary(
+          slug: slug,
+          title: title,
+          catchphrase: '',
+          description: _metaContentOf(anchor, 'description'),
+          coverUrl: _imageSourceOf(image),
+          workCount: 0,
+          statusLabels: const <String>[],
+          closedNote: _closedNoteOf(anchor),
+          closed: true,
+        ),
+      );
+    }
+    return KakuyomuContestClosedFeed(
+      contests: contests,
+      page: page,
+      hasNextPage: _hasClosedNextPage(document, page),
+    );
+  }
+
+  /// 已结束赛事卡片的赛事名：先看 meta[itemprop=name]，没有就退回海报 alt
+  static String _closedContestTitleOf(dom.Element card, dom.Element? image) {
+    final String meta = _metaContentOf(card, 'name');
+    if (meta.isNotEmpty) {
+      return meta;
+    }
+    return _attributeOf(image, 'alt');
+  }
+
+  /// 卡片下那行「2025年10月17日 結果発表！」
+  ///
+  /// 取含結果発表且最短的一段文字，免得把整张卡片的文案都拖进来
+  static String _closedNoteOf(dom.Element card) {
+    String note = '';
+    for (final dom.Element element in card.querySelectorAll('div')) {
+      final String text = _elementText(element);
+      if (!text.contains('結果発表')) {
+        continue;
+      }
+      if (note.isEmpty || text.length < note.length) {
+        note = text;
+      }
+    }
+    return note;
+  }
+
+  /// 页尾是否有比当前页更大的 page 链接
+  static bool _hasClosedNextPage(dom.Document document, int page) {
+    for (final dom.Element anchor in document.querySelectorAll(
+      'a[href*="/contests/closed"]',
+    )) {
+      final String href = anchor.attributes['href'] ?? '';
+      final RegExpMatch? match = RegExp(r'[?&]page=(\d+)').firstMatch(href);
+      if (match == null) {
+        continue;
+      }
+      final int value = int.tryParse(match.group(1) ?? '') ?? 0;
+      if (value > page) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static List<KakuyomuContestSummary> _contestUnitsOf(
     List<dom.Element> units, {
     required bool closed,
@@ -879,22 +980,32 @@ class KakuyomuParser {
   }
 
   /// 受賞作页面按文档顺序走一遍：h2/h3/h4 换奖名，.prize-bumon 换部門，
-  /// 碰到 .prize 就收一条，奖项与部門拼成条目上的标签
+  /// 碰到 .prize 或 .block 就收一条，奖项与部門拼成条目上的标签
+  ///
+  /// 站点有两套受賞作排版，同一页里还会混着用：
+  /// 新的把一个奖排成 section.prize，作品名挂 .prize-title，一条一区块；
+  /// 旧的把奖名或部門名放在 h3，作品塞进 .block，一个 h3 底下连着好几部作品
+  /// （作品名挂 h4.title，宣传语 .catch，作者 .author）。只认 .prize-title
+  /// 会把旧排版整块漏掉——第10、11回カクヨムコンテスト的百来部受賞作就是
+  /// 这么丢的，页面上只剩几条新排版条目。
   static List<KakuyomuContestWork> _prizeWorksOf(dom.Element scope) {
     final List<KakuyomuContestWork> works = <KakuyomuContestWork>[];
     final Set<String> seen = <String>{};
     String award = '';
     String bumon = '';
-    // .prize 在页面上是 section，prize-bumon 是 div，所以不限定标签；
-    // 类选择器只认 class 里的完整 token，不会把 prize-title 那些一起捞进来
+    // .prize 在页面上是 section，prize-bumon 是 div，block 是旧排版的条目，
+    // 所以不限定标签；类选择器只认 class 里的完整 token
     final List<dom.Element> elements = scope.querySelectorAll(
-      'h2, h3, h4, .prize-bumon, .prize',
+      'h2, h3, h4, .prize-bumon, .block, .prize',
     );
     for (final dom.Element element in elements) {
       final String name = element.localName ?? '';
       if (name == 'h2' || name == 'h3' || name == 'h4') {
-        // 作品标题本身也是 h4，别把它当成奖名
-        if (element.classes.contains('prize-title')) {
+        // 作品标题本身也是 h4：新排版叫 prize-title，旧排版叫 title；
+        // 「結果発表」这类版块标题带 result-txt，都不是奖名
+        if (element.classes.contains('prize-title') ||
+            element.classes.contains('title') ||
+            element.classes.contains('result-txt')) {
           continue;
         }
         final String text = _elementText(element);
@@ -908,6 +1019,34 @@ class KakuyomuParser {
       if (element.classes.contains('prize-bumon')) {
         final String text = _elementText(element);
         if (text.isNotEmpty) bumon = text;
+        continue;
+      }
+      if (element.classes.contains('block')) {
+        final KakuyomuContestWork? work = _legacyPrizeWorkOf(
+          element,
+          award: award,
+          bumon: bumon,
+        );
+        if (work == null || !seen.add(work.id.isEmpty ? work.title : work.id)) {
+          continue;
+        }
+        works.add(
+          KakuyomuContestWork(
+            id: work.id,
+            title: work.title,
+            authorName: work.authorName,
+            authorScreenName: work.authorScreenName,
+            catchphrase: work.catchphrase,
+            reviewPoints: '',
+            genreLabel: '',
+            statusLabel: '',
+            episodeCount: 0,
+            rank: works.length + 1,
+            updatedAt: null,
+            freshNote: '',
+            awardLabel: work.awardLabel,
+          ),
+        );
         continue;
       }
       final String title = _elementText(element.querySelector('.prize-title'));
@@ -944,6 +1083,68 @@ class KakuyomuParser {
       );
     }
     return works;
+  }
+
+  /// 旧排版的一块受賞作（`.prize .block`）
+  ///
+  /// 作品名在 h4.title，宣传语在 .catch，作者在 .author 且文本带「著者＝」
+  /// 前缀，所以作者名只取链接本身。写着「該当なし」的区块没有作品标题，
+  /// 返回 null 让调用方跳过，别在榜上留一条空作品。
+  static KakuyomuContestWork? _legacyPrizeWorkOf(
+    dom.Element block, {
+    required String award,
+    required String bumon,
+  }) {
+    final dom.Element? titleElement =
+        block.querySelector('h4.title') ?? block.querySelector('.title');
+    final String title = _elementText(titleElement);
+    if (title.isEmpty) {
+      return null;
+    }
+    final dom.Element? link = _firstWorkAnchor(titleElement) ??
+        _firstWorkAnchor(block.querySelector('.catch')) ??
+        _firstWorkAnchor(block.querySelector('.readButton')) ??
+        _firstWorkAnchor(block);
+    final dom.Element? authorLink = block.querySelector('.author a');
+    final List<String> labels = <String>[
+      if (award.isNotEmpty) award,
+      if (bumon.isNotEmpty) bumon,
+    ];
+    return KakuyomuContestWork(
+      id: _workIdOf(link?.attributes['href']) ?? '',
+      title: title,
+      authorName: _elementText(authorLink),
+      authorScreenName: _userScreenNameOf(authorLink?.attributes['href']),
+      catchphrase: _elementText(block.querySelector('.catch')),
+      reviewPoints: '',
+      genreLabel: '',
+      statusLabel: '',
+      episodeCount: 0,
+      rank: 0,
+      updatedAt: null,
+      freshNote: '',
+      awardLabel: labels.join(' · '),
+    );
+  }
+
+  /// 区块里第一个能解出作品 id 的链接
+  ///
+  /// 宣传语、作品名、阅读按钮都指向同一部作品，但旧排版的宣传语常被注释掉，
+  /// 得逐个回退着找
+  static dom.Element? _firstWorkAnchor(dom.Element? scope) {
+    if (scope == null) {
+      return null;
+    }
+    if ((scope.localName ?? '') == 'a' &&
+        _workIdOf(scope.attributes['href']) != null) {
+      return scope;
+    }
+    for (final dom.Element anchor in scope.querySelectorAll('a')) {
+      if (_workIdOf(anchor.attributes['href']) != null) {
+        return anchor;
+      }
+    }
+    return null;
   }
 
   /// 受賞作里指的到作品页的链接
