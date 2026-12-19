@@ -331,6 +331,7 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
             tooltip: '赛事要项',
             onPressed: _openDetail,
           ),
+          if (_categories.isNotEmpty) _buildCategoryMenu(context),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: '刷新榜单',
@@ -520,6 +521,164 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
     return '$name · $count';
   }
 
+  /// 新着順下按更新时间分段，段名吸顶，翻着看能知道这批是哪天更的
+  bool get _groupByUpdate =>
+      _order == KakuyomuContestOrder.latest && _keyword.isEmpty;
+
+  String _updateBucketLabel(DateTime? time) {
+    if (time == null) return '更新时间未知';
+    final DateTime now = DateTime.now();
+    final Duration diff = DateTime(now.year, now.month, now.day)
+        .difference(DateTime(time.year, time.month, time.day));
+    final int days = diff.inDays;
+    if (days <= 0) return '今天更新';
+    if (days == 1) return '昨天更新';
+    if (days <= 3) return '三天内更新';
+    if (days <= 7) return '一周内更新';
+    if (days <= 30) return '一个月内更新';
+    return '更早更新';
+  }
+
+  List<_ContestWorkGroup> _visibleGroups(List<KakuyomuContestWork> works) {
+    final List<_ContestWorkGroup> groups = <_ContestWorkGroup>[];
+    for (int i = 0; i < works.length; i += 1) {
+      final String label = _updateBucketLabel(works[i].updatedAt);
+      if (groups.isEmpty || groups.last.label != label) {
+        groups.add(_ContestWorkGroup(label: label, start: i));
+      } else {
+        groups.last.count += 1;
+      }
+    }
+    return groups;
+  }
+
+  String _rankRangeNote() {
+    if (_works.isEmpty) return '';
+    final int first = _works.first.rank;
+    final int last = _works.last.rank;
+    if (first == last) return ' · 第 $first 名';
+    return ' · 第 $first–$last 名';
+  }
+
+  List<Widget> _buildWorkSlivers(
+    BuildContext context,
+    List<KakuyomuContestWork> works,
+  ) {
+    if (!_groupByUpdate) {
+      return <Widget>[
+        _buildWorkList(context, works, start: 0, count: works.length),
+      ];
+    }
+    final List<Widget> slivers = <Widget>[];
+    for (final _ContestWorkGroup group in _visibleGroups(works)) {
+      slivers.add(
+        SliverPersistentHeader(
+          pinned: true,
+          delegate: _ContestFilterHeaderDelegate(
+            extent: 30,
+            builder: (BuildContext context) =>
+                _buildGroupHeader(context, group),
+          ),
+        ),
+      );
+      slivers.add(
+        _buildWorkList(
+          context,
+          works,
+          start: group.start,
+          count: group.count,
+        ),
+      );
+    }
+    return slivers;
+  }
+
+  Widget _buildWorkList(
+    BuildContext context,
+    List<KakuyomuContestWork> works, {
+    required int start,
+    required int count,
+  }) {
+    return SliverList(
+      delegate: SliverChildBuilderDelegate(
+        (BuildContext context, int index) {
+          final int workIndex = start + index;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (workIndex > 0)
+                Divider(
+                  height: 1,
+                  thickness: 0.5,
+                  indent: 58,
+                  color: Theme.of(context)
+                      .colorScheme
+                      .outline
+                      .withValues(alpha: 0.25),
+                ),
+              _buildWorkTile(context, works[workIndex]),
+            ],
+          );
+        },
+        childCount: count,
+      ),
+    );
+  }
+
+  Widget _buildGroupHeader(BuildContext context, _ContestWorkGroup group) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      height: 30,
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Text(
+        '${group.label} · ${group.count} 部',
+        style: context.labelSmall?.copyWith(
+          color: colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryMenu(BuildContext context) {
+    final int current = _category?.number ?? 0;
+    return PopupMenuButton<int>(
+      icon: const Icon(Icons.tune_rounded),
+      tooltip: '切换部門',
+      onSelected: (int number) {
+        for (final KakuyomuContestCategory category in _categories) {
+          if (category.number == number) {
+            _selectCategory(category);
+            return;
+          }
+        }
+      },
+      itemBuilder: (BuildContext context) => <PopupMenuEntry<int>>[
+        for (final KakuyomuContestCategory category in _categories)
+          PopupMenuItem<int>(
+            value: category.number,
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    kakuTranslate(category.label, priority: true, force: true),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (category.number == current)
+                  const Padding(
+                    padding: EdgeInsets.only(left: 8),
+                    child: Icon(Icons.check_rounded, size: 16),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   String _displayTitle() {
     if (_title.isEmpty) return '赛事作品榜';
     if (widget.initialTranslatedTitle.isNotEmpty &&
@@ -559,27 +718,7 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
               if (visible.isEmpty)
                 SliverToBoxAdapter(child: _buildEmptyFilter(context))
               else
-                SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (BuildContext context, int index) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        if (index > 0)
-                          Divider(
-                            height: 1,
-                            thickness: 0.5,
-                            indent: 58,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .outline
-                                .withValues(alpha: 0.25),
-                          ),
-                        _buildWorkTile(context, visible[index]),
-                      ],
-                    ),
-                    childCount: visible.length,
-                  ),
-                ),
+                ..._buildWorkSlivers(context, visible),
               SliverToBoxAdapter(child: _buildFooter(context)),
             ],
           ),
@@ -832,15 +971,19 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
 
   Widget _buildFooter(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final String text;
+    final String range = _rankRangeNote();
+    String text;
     if (_loadingMore) {
-      text = '正在加载下一页…';
+      text = '正在加载下一页…$range';
     } else if (_loadMoreFailed) {
-      text = '加载失败，点这里重试';
+      text = '加载失败，点这里重试$range';
     } else if (!_hasNextPage) {
-      text = '已经到底了 · 共 ${_works.length} 部';
+      text = '已经到底了 · 共 ${_works.length} 部$range';
     } else {
-      text = '继续下拉加载更多';
+      text = '继续下拉加载更多$range';
+    }
+    if (_keyword.isNotEmpty && _hasNextPage) {
+      text = '$text · 还有未加载名次';
     }
     return InkWell(
       onTap: _hasNextPage ? _loadNextPage : null,
@@ -945,4 +1088,13 @@ class _ContestFilterHeaderDelegate extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(covariant _ContestFilterHeaderDelegate oldDelegate) {
     return oldDelegate.extent != extent || oldDelegate.builder != builder;
   }
+}
+
+/// 新着順下按更新时间切出来的连续段
+class _ContestWorkGroup {
+  _ContestWorkGroup({required this.label, required this.start});
+
+  final String label;
+  final int start;
+  int count = 1;
 }
