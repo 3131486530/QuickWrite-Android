@@ -105,6 +105,10 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   /// 上个版本只有「只看已发售」一个布尔开关，读一次做迁移
   static const String _prefReleased = 'kakuyomu.publication.released';
 
+  /// 已经预热过的封面地址：滑动时把下面十来条的图提前解码，
+  /// 快速滑动时不会一屏接一屏都是灰底
+  final Set<String> _prewarmedCovers = <String>{};
+
   /// 译文是后台逐段回来的，合并成一次重建，避免整页反复刷
   Timer? _translationThrottle;
 
@@ -224,6 +228,34 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
         _scrollController.position.maxScrollExtent - offset;
     if (remaining < 600) {
       _loadNextPage();
+    }
+    _prewarmCovers(offset);
+  }
+
+  /// 提前把当前视口后面十来条的封面解码好
+  ///
+  /// Image.network 带了 cacheWidth 时缓存键是 ResizeImage(NetworkImage, width: 480)，
+  /// 这里必须用同一个键预热，否则只是白下一遍图，滑过去照样是灰底。
+  void _prewarmCovers(double offset) {
+    if (!mounted) return;
+    final List<KakuyomuPublicationSummary> items = _visiblePublications;
+    if (items.isEmpty) return;
+    // 一行高度按 130 像素粗估，够把后面一两屏算进来
+    final int cursor = offset ~/ 130;
+    final int end = cursor + 12;
+    for (int i = cursor; i < end && i < items.length; i++) {
+      final String url = items[i].coverUrl;
+      if (url.isEmpty || _prewarmedCovers.contains(url)) continue;
+      // 翻得深了把记录清掉，别让集合一直涨；图片缓存本身另有上限
+      if (_prewarmedCovers.length > 160) _prewarmedCovers.clear();
+      _prewarmedCovers.add(url);
+      unawaited(
+        precacheImage(
+          ResizeImage(NetworkImage(url), width: 480),
+          context,
+          onError: (Object error, StackTrace? stack) {},
+        ),
+      );
     }
   }
 
@@ -1049,9 +1081,97 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     );
   }
 
+  /// 首屏骨架：封面墙铺一片格子、紧凑列表铺几行，形状和真内容一致，
+  /// 数据回来时版面不跳。占位块只用主题色，不画具体形状。
+  Widget _buildSkeleton(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final Color block = colorScheme.surfaceContainerHighest;
+    if (_compactView) {
+      return ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+        itemCount: 8,
+        itemBuilder: (BuildContext context, int index) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Container(
+                  width: 52,
+                  height: 74,
+                  decoration: BoxDecoration(
+                    color: block,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      _buildSkeletonBar(block, 0.72, 14),
+                      const SizedBox(height: 7),
+                      _buildSkeletonBar(block, 0.45, 12),
+                      const SizedBox(height: 7),
+                      _buildSkeletonBar(block, 0.9, 12),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    }
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 120,
+        mainAxisSpacing: 14,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.52,
+      ),
+      itemCount: 12,
+      itemBuilder: (BuildContext context, int index) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: block,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 7),
+            _buildSkeletonBar(block, 0.92, 12),
+            const SizedBox(height: 5),
+            _buildSkeletonBar(block, 0.58, 12),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildSkeletonBar(Color color, double widthFactor, double height) {
+    return FractionallySizedBox(
+      alignment: Alignment.centerLeft,
+      widthFactor: widthFactor,
+      child: Container(
+        height: height,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(4),
+        ),
+      ),
+    );
+  }
+
   Widget _buildBody(BuildContext context) {
     if (_loading && _publications.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      // 首屏别只放一个转圈：先按当前展示方式把格子铺出来，图回来了直接填进去
+      return _buildSkeleton(context);
     }
     final String? error = _error;
     if (error != null && _publications.isEmpty) {
@@ -1181,6 +1301,56 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     );
   }
 
+  /// 搜索命中处标出来：筛完只剩几行，光看缩略图还得自己逐字找是哪几个字对上了
+  ///
+  /// 匹配不区分大小写，显示仍用原文；标题是译文，译文里没命中就照原样整段显示，
+  /// 不会因为原文命中而把标题涂花。
+  Widget _highlightedText(
+    BuildContext context,
+    String text,
+    TextStyle? style, {
+    int? maxLines,
+  }) {
+    final TextOverflow overflow =
+        maxLines == null ? TextOverflow.clip : TextOverflow.ellipsis;
+    final String keyword = _keyword.trim().toLowerCase();
+    if (keyword.isEmpty || text.isEmpty) {
+      return Text(text, maxLines: maxLines, overflow: overflow, style: style);
+    }
+    final String lower = text.toLowerCase();
+    if (!lower.contains(keyword)) {
+      return Text(text, maxLines: maxLines, overflow: overflow, style: style);
+    }
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final TextStyle hit = TextStyle(
+      backgroundColor: colorScheme.primaryContainer,
+      color: colorScheme.onPrimaryContainer,
+      fontWeight: FontWeight.w600,
+    );
+    final List<TextSpan> spans = <TextSpan>[];
+    int start = 0;
+    while (start < text.length) {
+      final int at = lower.indexOf(keyword, start);
+      if (at < 0) {
+        spans.add(TextSpan(text: text.substring(start)));
+        break;
+      }
+      if (at > start) {
+        spans.add(TextSpan(text: text.substring(start, at)));
+      }
+      spans.add(
+        TextSpan(text: text.substring(at, at + keyword.length), style: hit),
+      );
+      start = at + keyword.length;
+    }
+    return Text.rich(
+      TextSpan(children: spans),
+      maxLines: maxLines,
+      overflow: overflow,
+      style: style,
+    );
+  }
+
   /// 作者行顺带带上发售状态：书籍化列表里除了书名，最想知道的就是什么时候出，
   /// 预约中的那批要在日期后面标出来，否则光看日期分不清出没出
   ///
@@ -1235,24 +1405,23 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
             ),
           ),
           const SizedBox(height: 6),
-          Text(
+          _highlightedText(
+            context,
             // 只有首屏这些插队翻：整页几十上百部作品都按优先排的话，
             // 队列每次重建都被搅一遍，反而谁都译不出来
             kakuTranslate(publication.title, priority: index < 12),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: context.titleSmall?.copyWith(
+            context.titleSmall?.copyWith(
               fontWeight: FontWeight.w600,
               height: 1.25,
             ),
+            maxLines: 2,
           ),
           const SizedBox(height: 2),
-          Text(
+          _highlightedText(
+            context,
             _authorLine(publication),
+            context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
             maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style:
-                context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
           ),
         ],
       ),
@@ -1309,14 +1478,14 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Expanded(
-                        child: Text(
+                        child: _highlightedText(
+                          context,
                           kakuTranslate(publication.title, priority: index < 12),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.titleSmall?.copyWith(
+                          context.titleSmall?.copyWith(
                             fontWeight: FontWeight.w600,
                             height: 1.25,
                           ),
+                          maxLines: 2,
                         ),
                       ),
                       // 封面墙上有角标，列表视图也摆一个，
@@ -1335,23 +1504,23 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
                     ],
                   ),
                   const SizedBox(height: 3),
-                  Text(
+                  _highlightedText(
+                    context,
                     _authorLine(publication),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.bodySmall
+                    context.bodySmall
                         ?.copyWith(color: colorScheme.onSurfaceVariant),
+                    maxLines: 1,
                   ),
                   if (catchphrase.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 3),
-                    Text(
+                    _highlightedText(
+                      context,
                       catchphrase,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.bodySmall?.copyWith(
+                      context.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant
                             .withValues(alpha: 0.85),
                       ),
+                      maxLines: 2,
                     ),
                   ],
                 ],
