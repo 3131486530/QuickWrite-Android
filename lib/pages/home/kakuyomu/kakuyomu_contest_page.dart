@@ -24,9 +24,14 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
   bool _loading = true;
   String? _error;
 
+  /// 结果公布这栏单独取失败时记一句，别让整段悄无声息地消失
+  String? _closedError;
+
   /// 结果公布赛事单独一页，取到的第 1 页与后续追加的页都放这里
   List<KakuyomuContestSummary> _closed = <KakuyomuContestSummary>[];
   int _closedPage = 1;
+  /// 年份快捷筛选，0 表示全部
+  int _closedYearFilter = 0;
   bool _hasMoreClosed = false;
   bool _loadingMoreClosed = false;
   /// 关键词在已加载的赛事里没命中，正在往下翻更早的页
@@ -70,6 +75,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     KakuyomuContestFeed? feed;
     String? error;
     List<KakuyomuContestSummary> closed = <KakuyomuContestSummary>[];
+    String? closedError;
     int closedPage = 1;
     bool hasMoreClosed = false;
     try {
@@ -105,8 +111,9 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
           // 第二页没取到就维持一页，底部还有继续加载可用
         }
       }
-    } on KakuyomuException {
+    } on KakuyomuException catch (exception) {
       closed = <KakuyomuContestSummary>[];
+      closedError = exception.message;
     }
     if (!mounted) return;
     setState(() {
@@ -116,6 +123,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
       _hasMoreClosed = hasMoreClosed;
       _loading = false;
       _error = error;
+      _closedError = closedError;
     });
   }
 
@@ -257,6 +265,21 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     }
     final List<KakuyomuContestSummary> closed = _closedContestsOf(feed);
     final List<KakuyomuContestSummary> visible = _visibleClosedOf(closed);
+    final List<_ClosedYearGroup> yearGroups = _closedYearGroupsOf(visible);
+    // 刷新后原来选的年份可能已经不在列表里，这时按全部算
+    final int activeYear =
+        _closedYearFilter == 0 ||
+            !yearGroups.any(
+              (_ClosedYearGroup group) => group.year == _closedYearFilter,
+            )
+        ? 0
+        : _closedYearFilter;
+    final List<_ClosedYearGroup> shownGroups = activeYear == 0
+        ? yearGroups
+        : yearGroups
+            .where((_ClosedYearGroup group) => group.year == activeYear)
+            .toList(growable: false);
+    final String? closedError = _closedError;
     return RefreshIndicator(
       onRefresh: _load,
       child: NotificationListener<ScrollNotification>(
@@ -278,6 +301,10 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
                 ),
               ),
             ],
+            if (closed.isEmpty && closedError != null)
+              SliverToBoxAdapter(
+                child: _buildClosedError(context, closedError),
+              ),
             if (closed.isNotEmpty) ...<Widget>[
               SliverToBoxAdapter(
                 child: _buildSectionHeader(context, '结果公布', closed.length),
@@ -286,26 +313,35 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
                 child: _buildClosedSearchBar(context, closed.length),
               ),
               if (visible.isEmpty)
-                SliverToBoxAdapter(child: _buildClosedEmpty(context))
-              else
-                for (final _ClosedYearGroup group in _closedYearGroupsOf(visible))
-                  ...<Widget>[
-                    SliverPersistentHeader(
-                      pinned: true,
-                      delegate: _ClosedYearHeaderDelegate(
-                        label: '${group.year}年',
-                        count: group.contests.length,
-                      ),
+              SliverToBoxAdapter(child: _buildClosedEmpty(context))
+            else ...<Widget>[
+              if (yearGroups.length > 1)
+                SliverToBoxAdapter(
+                  child: _buildClosedYearFilterBar(
+                    context,
+                    yearGroups,
+                    activeYear,
+                  ),
+                ),
+              for (final _ClosedYearGroup group in shownGroups)
+                ...<Widget>[
+                  SliverPersistentHeader(
+                    pinned: true,
+                    delegate: _ClosedYearHeaderDelegate(
+                      label: '${group.year}年',
+                      count: group.contests.length,
                     ),
-                    SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (BuildContext context, int index) =>
-                            _buildTicket(context, group.contests[index]),
-                        childCount: group.contests.length,
-                      ),
+                  ),
+                  SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (BuildContext context, int index) =>
+                          _buildTicket(context, group.contests[index]),
+                      childCount: group.contests.length,
                     ),
-                  ],
-              SliverToBoxAdapter(child: _buildClosedFooter(context)),
+                  ),
+                ],
+            ],
+            SliverToBoxAdapter(child: _buildClosedFooter(context)),
             ],
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
           ],
@@ -414,6 +450,106 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
               const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         ),
         style: context.bodyMedium,
+      ),
+    );
+  }
+
+  Widget _buildClosedYearChip(
+    BuildContext context,
+    String label,
+    bool selected,
+    VoidCallback onTap,
+  ) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          color: selected
+              ? colorScheme.secondaryContainer
+              : colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+          border: Border.all(
+            color: selected
+                ? colorScheme.secondary
+                : colorScheme.outlineVariant.withValues(alpha: 0.5),
+          ),
+        ),
+        child: Text(
+          label,
+          style: context.labelSmall?.copyWith(
+            color: selected
+                ? colorScheme.onSecondaryContainer
+                : colorScheme.onSurfaceVariant,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 年份快捷筛选：一百多场里只想看某一年，横着点一下就收窄
+  Widget _buildClosedYearFilterBar(
+    BuildContext context,
+    List<_ClosedYearGroup> groups,
+    int activeYear,
+  ) {
+    int total = 0;
+    for (final _ClosedYearGroup group in groups) {
+      total += group.contests.length;
+    }
+    return SizedBox(
+      height: 38,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+        itemCount: groups.length + 1,
+        separatorBuilder: (BuildContext context, int index) =>
+            const SizedBox(width: 8),
+        itemBuilder: (BuildContext context, int index) {
+          if (index == 0) {
+            return _buildClosedYearChip(
+              context,
+              '全部 · $total',
+              activeYear == 0,
+              () => setState(() {
+                _closedYearFilter = 0;
+              }),
+            );
+          }
+          final _ClosedYearGroup group = groups[index - 1];
+          return _buildClosedYearChip(
+            context,
+            '${group.year} · ${group.contests.length}',
+            activeYear == group.year,
+            () => setState(() {
+              _closedYearFilter = group.year;
+            }),
+          );
+        },
+      ),
+    );
+  }
+
+  /// 结果公布整段取失败时给一句原因与重试，别只留一个空栏
+  Widget _buildClosedError(BuildContext context, String message) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            '已公布结果的赛事没取到：$message',
+            style: context.bodySmall?.copyWith(color: colorScheme.error),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.tonal(
+            onPressed: _loading ? null : _load,
+            child: Text(_loading ? '正在重试…' : '重新取一次'),
+          ),
+        ],
       ),
     );
   }
