@@ -108,8 +108,23 @@ class UpdateCancelledException implements Exception {
 class UpdateCancelToken {
   final CancelToken _token = CancelToken();
 
+  /// 界面侧记录的中止标记
+  ///
+  /// 底层中止要等网络层把这一轮数据收完才反映到异常上，
+  /// 这里先自己记一份，供各处 await 之间即时判断，避免取消后还在写盘或改名
+  bool _cancelled = false;
+
+  /// 是否已被请求中止
+  bool get isCancelled => _cancelled || _token.isCancelled;
+
   /// 中止对应的下载任务
-  void cancel() => _token.cancel();
+  ///
+  /// 重复调用无副作用：取消按钮可能被连点，底层令牌重复中止没有意义
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    _token.cancel();
+  }
 
   /// 底层网络库的中止令牌
   CancelToken get raw => _token;
@@ -119,7 +134,7 @@ class UpdateCancelToken {
 ///
 /// 通过发布仓库 API 检查最新版本，并支持下载当前平台对应的安装包。
 /// 检查走 GitHub 接口（失败时用代理镜像转发同一个地址），
-/// 下载默认套用加速镜像并按实测速率排序，直连仅作兜底；
+/// 下载只走 gh-proxy.org 与 GitHub 直连两条通道，镜像失败或判慢后回落直连；
 /// 成品安装包按发布资产的 SHA-256 校验后才交给安装流程。
 class UpdateService {
   UpdateService._();
@@ -139,17 +154,13 @@ class UpdateService {
 
   /// GitHub 发布包的加速镜像前缀
   ///
-  /// GitHub 直连在部分网络下速度极慢甚至超时，下载前会并行探测各镜像
-  /// 是否可达，再按下面的优先级依次尝试，避免死等慢通道
+  /// 只保留实测长期稳定的 gh-proxy.org：其余镜像（gh-proxy.com、
+  /// hk.gh-proxy.com、ghfast.top）按时段经常限速、排队甚至域名解析失败，
+  /// 留着只会让下载在几条慢通道之间反复切换、越切越慢
   ///
-  /// 顺序即实测优先级：gh-proxy.com 单连接可达 20MB/s 左右，
-  /// hk.gh-proxy.com 峰值更高但对时段敏感，其余镜像依次递减，
-  /// 直连放在最后兜底。实际下载顺序还会按上次实测速率重新排
+  /// 通道总共两条：先走本镜像，失败或判慢后回落到 GitHub 直连
   static const List<String> _downloadMirrors = [
-    'https://gh-proxy.com/',
-    'https://hk.gh-proxy.com/',
     'https://gh-proxy.org/',
-    'https://ghfast.top/',
   ];
 
   /// 判为慢通道的阈值（512KB/s）
@@ -160,10 +171,10 @@ class UpdateService {
 
   /// 检查更新可用作兜底的代理前缀
   ///
-  /// 移动网络直连 api.github.com 偶发超时，代理可直接转发同一个 API 地址
+  /// 移动网络直连 api.github.com 偶发超时，代理可直接转发同一个 API 地址。
+  /// 与下载通道保持一致，只留 gh-proxy.org 一条，避免检查阶段在失效镜像上耗时间
   static const List<String> _apiMirrors = [
-    'https://gh-proxy.com/',
-    'https://hk.gh-proxy.com/',
+    'https://gh-proxy.org/',
   ];
 
   /// 多段并行下载的段数
@@ -316,20 +327,36 @@ class UpdateService {
         onChannel: onChannel,
         cancelToken: cancelToken,
       );
+      _throwIfCancelled(cancelToken);
       await _rememberPackage(path);
       return path;
     } on UpdateException {
+      // 已取消就不要再去找兜底源，否则取消后还会多打一次发布接口
+      _throwIfCancelled(cancelToken);
       // 当前源不可用时，改用其他源的同名资产重试
       final fallback = await _resolveFallbackAsset(asset);
       if (fallback == null) rethrow;
+      _throwIfCancelled(cancelToken);
       final String path = await _downloadToFile(
         fallback,
         onProgress: onProgress,
         onChannel: onChannel,
         cancelToken: cancelToken,
       );
+      _throwIfCancelled(cancelToken);
       await _rememberPackage(path);
       return path;
+    }
+  }
+
+  /// 在可中断的 await 之间确认是否已被取消
+  ///
+  /// 网络层只有收到下一个数据块时才会感知中止，而写盘、算摘要、改名
+  /// 这些阶段本身可能持续数秒；不主动判断的话，用户点了取消还会看到
+  /// 进度条继续走，甚至最后跳出「下载完成」
+  static void _throwIfCancelled(UpdateCancelToken? cancelToken) {
+    if (cancelToken?.isCancelled ?? false) {
+      throw const UpdateCancelledException();
     }
   }
 
@@ -431,12 +458,14 @@ class UpdateService {
     void Function(String channel)? onChannel,
     UpdateCancelToken? cancelToken,
   }) async {
+    _throwIfCancelled(cancelToken);
     final savePath = await _resolveSavePath(asset.name);
 
     // 已经下过同一个包（上次没装成或重复点了下载），校验通过就不再重下一遍。
     // 不带摘要时只能按长度判断，带摘要时必须过摘要校验，避免复用被替换的旧包
     final cached = await _reusablePackage(savePath, asset);
     if (cached) {
+      _throwIfCancelled(cancelToken);
       onChannel?.call('本地缓存');
       onProgress?.call(1);
       return savePath;
@@ -450,9 +479,7 @@ class UpdateService {
 
     String? lastMessage;
     for (final url in urls) {
-      if (cancelToken?.raw.isCancelled ?? false) {
-        throw const UpdateCancelledException();
-      }
+      _throwIfCancelled(cancelToken);
 
       onChannel?.call(channelLabel(url));
       try {
@@ -478,6 +505,7 @@ class UpdateService {
     // 多连接能叠加带宽；分段也没起色则放开限速用第一个通道跑完，
     // 避免明明能下却报错
     if (urls.isNotEmpty) {
+      _throwIfCancelled(cancelToken);
       final segmentedSuccess = await _downloadSegmented(
         asset: asset,
         urls: urls,
@@ -527,6 +555,7 @@ class UpdateService {
     UpdateCancelToken? cancelToken,
     bool enforceSpeed = true,
   }) async {
+    _throwIfCancelled(cancelToken);
     final partFile = File(partPath);
     final initialLength = await partFile.exists() ? await partFile.length() : 0;
     var existing = initialLength;
@@ -580,9 +609,7 @@ class UpdateService {
       final window = Stopwatch()..start();
 
       await for (final chunk in body.stream) {
-        if (cancelToken?.raw.isCancelled ?? false) {
-          throw const UpdateCancelledException();
-        }
+        _throwIfCancelled(cancelToken);
 
         await raf.writeFrom(chunk);
         received += chunk.length;
@@ -603,6 +630,8 @@ class UpdateService {
       await raf.close();
       raf = null;
 
+      // 收尾校验要读几十兆、算一遍摘要，期间点了取消就不该继续走完
+      _throwIfCancelled(cancelToken);
       final length = await partFile.length();
       if (asset.size > 0 && length != asset.size) {
         await partFile.writeAsBytes(const <int>[], flush: true);
@@ -616,6 +645,8 @@ class UpdateService {
         throw const UpdateException('安装包校验失败，正在切换通道重试');
       }
 
+      // 摘要算完到改名之间还可能被点取消，别让取消后仍把文件改名交付出去
+      _throwIfCancelled(cancelToken);
       onProgress?.call(1);
       await partFile.rename(targetPath);
     } on DioException catch (e) {
@@ -648,6 +679,7 @@ class UpdateService {
     // 体积太小或服务端未给出大小时分段没有意义
     if (total <= 0 || total < _segmentMinBytes || urls.isEmpty) return false;
 
+    _throwIfCancelled(cancelToken);
     final partFile = File(partPath);
 
     try {
@@ -677,14 +709,16 @@ class UpdateService {
       var aborted = false;
       onChannel?.call('多段并行 ${channelLabel(urls.first)}');
 
-      Future<void> runSegment(int index, List<int> segment) async {
+      Future<void> runSegment(List<int> segment) async {
         final start = segment[0];
         final end = segment[1];
-        // 段数多于通道时循环复用通道，让每条连接都跑在已知较快的镜像上
-        final url = urls[index % urls.length];
+        // 各段统一走当前最快的通道：两条通道只剩镜像与直连，
+        // 摊到直连上的那一段多半一个字节都拿不到，会把整体拖死
+        final url = urls.first;
         RandomAccessFile? handle;
 
         try {
+          _throwIfCancelled(cancelToken);
           final response = await dio.get<ResponseBody>(
             url,
             cancelToken: cancelToken?.raw,
@@ -713,9 +747,7 @@ class UpdateService {
           final window = Stopwatch()..start();
 
           await for (final chunk in body.stream) {
-            if (cancelToken?.raw.isCancelled ?? false) {
-              throw const UpdateCancelledException();
-            }
+            _throwIfCancelled(cancelToken);
 
             await handle.writeFrom(chunk);
             received += chunk.length;
@@ -743,10 +775,16 @@ class UpdateService {
         }
       }
 
-      await Future.wait<void>([
-        for (var i = 0; i < segments.length; i++) runSegment(i, segments[i]),
-      ]);
+      await Future.wait<void>(
+        [
+          for (final segment in segments) runSegment(segment),
+        ],
+        // 任一段失败立刻返回，不再等另一段把剩下的字节慢慢磨完，
+        // 否则取消或换通道都要等到最后一段收尾才生效
+        eagerError: true,
+      );
 
+      _throwIfCancelled(cancelToken);
       final length = await partFile.length();
       if (length != total) {
         await partFile.writeAsBytes(const <int>[], flush: true);
@@ -758,6 +796,7 @@ class UpdateService {
         return false;
       }
 
+      _throwIfCancelled(cancelToken);
       onProgress?.call(1);
       await partFile.rename(targetPath);
       return true;

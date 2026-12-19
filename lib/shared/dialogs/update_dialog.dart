@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:yunmeng/core/services/update_service.dart';
 import 'package:yunmeng/core/utils/android_native.dart';
@@ -70,6 +72,27 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
   /// 当前下载任务的中止令牌
   UpdateCancelToken? _cancelToken;
 
+  /// 下载任务代号
+  ///
+  /// 每次点下载都会递增。任务回来时只有代号仍然一致才允许改界面，
+  /// 否则被取消、或被新任务顶替的旧任务还会继续推进度、把阶段改回去，
+  /// 表现就是「点了取消，进度条还在动」
+  int _downloadSession = 0;
+
+  /// 已请求取消、正在等下载循环退出
+  bool _cancelling = false;
+
+  /// 取消看门狗
+  ///
+  /// 网络层要等这一轮数据收完才会把中止反映到上层，通道彻底卡死时可能
+  /// 迟迟不回来；到点直接把界面放回可重试状态，不让用户停在取消中干等
+  Timer? _cancelWatchdog;
+
+  /// 正在进行的下载任务
+  ///
+  /// 取消后立刻重下时先等它收尾，两个任务同时写同一个 `.part` 会把安装包写坏
+  Future<void>? _activeDownload;
+
   /// 当前使用的下载通道（镜像域名 / GitHub 直连 / 本地缓存）
   ///
   /// 由下载服务在切换线路时回调，界面据此提示实际走的线路，
@@ -86,6 +109,15 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
   void initState() {
     super.initState();
     _check();
+  }
+
+  @override
+  void dispose() {
+    // 关掉对话框就一并停掉下载，别让它在后台继续吃流量
+    _cancelWatchdog?.cancel();
+    _downloadSession++;
+    _cancelToken?.cancel();
+    super.dispose();
   }
 
   // ================= 业务流程 =================
@@ -128,11 +160,24 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
     final asset = _result?.asset;
     if (asset == null) return;
 
+    // 上一个任务（可能刚被取消）还在收尾时先等它退出，
+    // 否则两条链路会同时往同一个 .part 文件里写
+    final previous = _activeDownload;
+    if (previous != null) {
+      await previous;
+      if (!mounted) return;
+    }
+
+    final session = ++_downloadSession;
+    _cancelWatchdog?.cancel();
+    _cancelWatchdog = null;
+
     final cancelToken = UpdateCancelToken();
     setState(() {
       _stage = _UpdateStage.downloading;
       _progress = 0;
       _cancelToken = cancelToken;
+      _cancelling = false;
       _bytesPerSecond = 0;
       _lastProgressBytes = 0;
       _lastProgressAt = null;
@@ -140,42 +185,50 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
       _failedWhileDownloading = false;
     });
 
+    // 这一轮任务是否还有资格改界面：被取消或被新任务顶替后一律作废
+    bool isCurrent() => mounted && session == _downloadSession;
+
+    final task = UpdateService.downloadAsset(
+      asset,
+      cancelToken: cancelToken,
+      onChannel: (channel) {
+        if (!isCurrent() || _cancelling) return;
+        setState(() => _channel = channel);
+      },
+      onProgress: (progress) {
+        // 取消之后旧任务还可能吐一两个进度回调，丢掉，别让进度条继续走
+        if (!isCurrent() || _cancelling) return;
+        setState(() {
+          _progress = progress;
+          _trackSpeed(progress, asset.size);
+        });
+      },
+    );
+
+    final settled = task.then<void>((_) {}, onError: (Object _) {});
+    _activeDownload = settled;
+
     try {
-      final path = await UpdateService.downloadAsset(
-        asset,
-        cancelToken: cancelToken,
-        onChannel: (channel) {
-          if (!mounted) return;
-          setState(() => _channel = channel);
-        },
-        onProgress: (progress) {
-          if (!mounted) return;
-          setState(() {
-            _progress = progress;
-            _trackSpeed(progress, asset.size);
-          });
-        },
-      );
-      if (!mounted) return;
+      final path = await task;
+      if (!isCurrent()) return;
       setState(() {
         _stage = _UpdateStage.downloaded;
         _savedPath = path;
         _installerLaunched = false;
       });
-
     } on UpdateCancelledException {
-      if (!mounted) return;
-      setState(() {
-        _stage = _UpdateStage.available;
-        _channel = '';
-      });
+      if (!isCurrent()) return;
+      _finishCancel();
+      SnackBarService.show(context, '已取消下载');
     } on UpdateException catch (e) {
-      if (!mounted) return;
+      if (!isCurrent()) return;
       setState(() {
         _stage = _UpdateStage.failed;
         _errorMessage = e.message;
         _failedWhileDownloading = true;
       });
+    } finally {
+      if (identical(_activeDownload, settled)) _activeDownload = null;
     }
   }
 
@@ -258,8 +311,43 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
   }
 
   /// 中止正在进行的下载
+  ///
+  /// 点下去立刻给反馈：按钮与进度文案同时变成「正在取消…」，不再等网络层
+  /// 把当前这一轮数据收完才动界面。底层中止照旧交给下载服务，正常情况
+  /// 一两个数据块内就会抛中止异常；万一通道卡住一个字节都不回，看门狗
+  /// 到点直接把界面放回可重试状态，不让用户停在取消中干等
   void _cancelDownload() {
-    _cancelToken?.cancel();
+    if (_cancelling) return;
+    final token = _cancelToken;
+    if (token == null) return;
+
+    setState(() => _cancelling = true);
+    token.cancel();
+
+    _cancelWatchdog?.cancel();
+    _cancelWatchdog = Timer(const Duration(milliseconds: 1200), () {
+      if (!mounted || !_cancelling) return;
+      // 旧任务还卡在网络层里，先把它的结果作废，界面立刻可用
+      _downloadSession++;
+      _finishCancel();
+      SnackBarService.show(context, '已取消下载');
+    });
+  }
+
+  /// 取消收尾：停掉看门狗并回到可重新下载的界面
+  void _finishCancel() {
+    _cancelWatchdog?.cancel();
+    _cancelWatchdog = null;
+    if (!mounted) return;
+    setState(() {
+      _cancelling = false;
+      _stage = _UpdateStage.available;
+      _progress = null;
+      _channel = '';
+      _bytesPerSecond = 0;
+      _lastProgressBytes = 0;
+      _lastProgressAt = null;
+    });
   }
 
   /// 拉起安装程序安装已下载的安装包
@@ -304,7 +392,10 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
       canPop: _stage != _UpdateStage.downloading,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        SnackBarService.show(context, '安装包正在下载中，请稍候或点击「取消下载」');
+        SnackBarService.show(
+          context,
+          _cancelling ? '正在取消下载，稍等一下' : '安装包正在下载中，请稍候或点击「取消下载」',
+        );
       },
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -464,7 +555,7 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '正在下载安装包…',
+          _cancelling ? '正在取消下载…' : '正在下载安装包…',
           style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 6),
@@ -488,11 +579,15 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
           children: [
             Expanded(
               child: Text(
-                _downloadStatusText(progress),
+                _cancelling ? '正在取消…' : _downloadStatusText(progress),
                 style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
             ),
-            TextButton(onPressed: _cancelDownload, child: const Text('取消下载')),
+            // 取消请求已经发出去，按钮先失效，避免重复点造成状态来回跳
+            TextButton(
+              onPressed: _cancelling ? null : _cancelDownload,
+              child: Text(_cancelling ? '取消中…' : '取消下载'),
+            ),
           ],
         ),
         // 显示当前实际使用的线路：慢的时候能立刻分辨是镜像问题还是本机网络
