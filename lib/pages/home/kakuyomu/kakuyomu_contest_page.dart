@@ -36,9 +36,10 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
   bool _loadingMoreClosed = false;
   /// 关键词在已加载的赛事里没命中，正在往下翻更早的页
   bool _searchLoadingClosed = false;
-  final TextEditingController _closedSearchController =
+  final TextEditingController _searchController =
       TextEditingController();
-  String _closedKeyword = '';
+  /// 关键词两栏共用：进行中的赛事名与已公布的结果文案一起筛
+  String _keyword = '';
   /// 收起的年份：段头点一下折起来，一百多场里跳年不用一路滑
   final Set<int> _collapsedClosedYears = <int>{};
   final ScrollController _closedScrollController = ScrollController();
@@ -60,7 +61,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
   @override
   void dispose() {
     kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
-    _translationThrottle.dispose(); _closedSearchController.dispose();
+    _translationThrottle.dispose(); _searchController.dispose();
     _closedScrollController.dispose();
     super.dispose();
   }
@@ -195,7 +196,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
   /// 关键词在已加载的赛事里没命中时，自己往下翻，翻到命中或者取到底为止
   Future<void> _autoSearchClosed() async {
     if (_searchLoadingClosed || _loadingMoreClosed || _loading) return;
-    if (_closedKeyword.trim().isEmpty) return;
+    if (_keyword.trim().isEmpty) return;
     final KakuyomuContestFeed? feed = _feed;
     if (feed == null || !_hasMoreClosed) return;
     if (_visibleClosedOf(_closedContestsOf(feed)).isNotEmpty) return;
@@ -299,6 +300,8 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     if (feed == null) {
       return _buildError(context, '没有取到赛事列表');
     }
+    final List<KakuyomuContestSummary> opened = feed.opened;
+    final List<KakuyomuContestSummary> visibleOpened = _visibleOpenedOf(opened);
     final List<KakuyomuContestSummary> closed = _closedContestsOf(feed);
     final List<KakuyomuContestSummary> visible = _visibleClosedOf(closed);
     final List<_ClosedYearGroup> yearGroups = _closedYearGroupsOf(visible);
@@ -326,17 +329,31 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
             SliverToBoxAdapter(
               child: _buildIntro(context, feed, closed.length),
             ),
-            if (feed.opened.isNotEmpty) ...<Widget>[
+            if (opened.isNotEmpty || closed.isNotEmpty)
               SliverToBoxAdapter(
-                child: _buildSectionHeader(context, '进行中', feed.opened.length),
+                child: _buildSearchBar(context, closed.length, opened.length),
               ),
-              SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (BuildContext context, int index) =>
-                      _buildTicket(context, feed.opened[index]),
-                  childCount: feed.opened.length,
+            if (opened.isNotEmpty) ...<Widget>[
+              SliverToBoxAdapter(
+                child: _buildSectionHeader(
+                  context,
+                  '进行中',
+                  visibleOpened.length,
+                  total: opened.length,
                 ),
               ),
+              if (visibleOpened.isEmpty)
+                SliverToBoxAdapter(
+                  child: _buildNoMatchHint(context, '进行中', opened.length),
+                )
+              else
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (BuildContext context, int index) =>
+                        _buildTicket(context, visibleOpened[index]),
+                    childCount: visibleOpened.length,
+                  ),
+                ),
             ],
             if (closed.isEmpty && closedError != null)
               SliverToBoxAdapter(
@@ -344,10 +361,12 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
               ),
             if (closed.isNotEmpty) ...<Widget>[
               SliverToBoxAdapter(
-                child: _buildSectionHeader(context, '结果公布', closed.length),
-              ),
-              SliverToBoxAdapter(
-                child: _buildClosedSearchBar(context, closed.length),
+                child: _buildSectionHeader(
+                  context,
+                  '结果公布',
+                  visible.length,
+                  total: closed.length,
+                ),
               ),
               if (visible.isEmpty)
               SliverToBoxAdapter(child: _buildClosedEmpty(context))
@@ -393,21 +412,64 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     );
   }
 
-  /// 关键词只在本机已加载的赛事里找，赛事名与结果文案都算
+  /// 关键词只在本机已加载的赛事里找，两栏共用同一套命中规则
   List<KakuyomuContestSummary> _visibleClosedOf(
     List<KakuyomuContestSummary> closed,
   ) {
-    final String keyword = _closedKeyword.trim().toLowerCase();
+    final String keyword = _keyword.trim().toLowerCase();
     if (keyword.isEmpty) {
       return closed;
     }
     return closed
-        .where((KakuyomuContestSummary contest) {
-          final String title = contest.title.toLowerCase();
-          final String note = contest.closedNote.toLowerCase();
-          return title.contains(keyword) || note.contains(keyword);
-        })
+        .where(
+          (KakuyomuContestSummary contest) => _matchesKeyword(contest, keyword),
+        )
         .toList(growable: false);
+  }
+
+  /// 关键词命中：赛事名、宣传语、结果文案、已译名与 slug 都算，两栏共用
+  bool _matchesKeyword(KakuyomuContestSummary contest, String keyword) {
+    if (contest.title.toLowerCase().contains(keyword)) return true;
+    if (contest.slug.toLowerCase().contains(keyword)) return true;
+    if (contest.catchphrase.toLowerCase().contains(keyword)) return true;
+    if (contest.closedNote.toLowerCase().contains(keyword)) return true;
+    final String translated =
+        kakuCachedTranslation(contest.title).toLowerCase();
+    return translated.contains(keyword);
+  }
+
+  /// 进行中赛事同样按关键词筛，还能报名的排前面，选考中的靠后
+  List<KakuyomuContestSummary> _visibleOpenedOf(
+    List<KakuyomuContestSummary> opened,
+  ) {
+    final String keyword = _keyword.trim().toLowerCase();
+    final List<KakuyomuContestSummary> matched = keyword.isEmpty
+        ? opened
+        : opened
+            .where(
+              (KakuyomuContestSummary contest) =>
+                  _matchesKeyword(contest, keyword),
+            )
+            .toList(growable: false);
+    final Map<String, int> order = <String, int>{
+      for (int i = 0; i < matched.length; i += 1) matched[i].slug: i,
+    };
+    final List<KakuyomuContestSummary> sorted =
+        List<KakuyomuContestSummary>.of(matched)
+          ..sort((KakuyomuContestSummary a, KakuyomuContestSummary b) {
+            final int byRank = _openedRank(a).compareTo(_openedRank(b));
+            if (byRank != 0) return byRank;
+            return (order[a.slug] ?? 0).compareTo(order[b.slug] ?? 0);
+          });
+    return sorted;
+  }
+
+  /// 还能报名的排前面，其次是选考中的，没状态标签的垫底
+  static int _openedRank(KakuyomuContestSummary contest) {
+    for (final String label in contest.statusLabels) {
+      if (label.contains('応募受付中') || label.contains('募集中')) return 0;
+    }
+    return contest.statusLabels.isEmpty ? 2 : 1;
   }
 
   /// 结果公布这一栏按年份分段，段头吸顶，一百多场滑下来才知道自己在哪一年
@@ -454,33 +516,39 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     return int.tryParse(match.group(1) ?? '') ?? 0;
   }
 
-  Widget _buildClosedSearchBar(BuildContext context, int total) {
+  /// 搜索框放在两栏之前：进行中的赛事与已公布结果的赛事一起筛
+  Widget _buildSearchBar(
+    BuildContext context,
+    int closedTotal,
+    int openedTotal,
+  ) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       child: TextField(
-        controller: _closedSearchController,
+        controller: _searchController,
         textInputAction: TextInputAction.search,
         onChanged: (String value) {
           setState(() {
-            _closedKeyword = value;
+            _keyword = value;
             _collapsedClosedYears.clear();
           });
           _autoSearchClosed();
         },
         decoration: InputDecoration(
           isDense: true,
-          hintText: '按赛事名找已公布结果（已加载 $total 场）',
+          hintText: '搜赛事名或宣传语'
+              '（进行中 $openedTotal · 结果公布 $closedTotal）',
           prefixIcon: const Icon(Icons.search_rounded, size: 20),
-          suffixIcon: _closedKeyword.isEmpty
+          suffixIcon: _keyword.isEmpty
               ? null
               : IconButton(
                   icon: const Icon(Icons.close_rounded, size: 18),
                   tooltip: '清除关键词',
                   onPressed: () {
-                    _closedSearchController.clear();
+                    _searchController.clear();
                     setState(() {
-                      _closedKeyword = '';
+                      _keyword = '';
                     });
                   },
                 ),
@@ -609,8 +677,8 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
         children: <Widget>[
           Text(
             _searchLoadingClosed
-                ? '正在更早的赛事里找「$_closedKeyword」…'
-                : '已加载的赛事里没有匹配「$_closedKeyword」的',
+                ? '正在更早的赛事里找「$_keyword」…'
+                : '已加载的赛事里没有匹配「$_keyword」的',
             style: context.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
@@ -724,8 +792,29 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     );
   }
 
-  Widget _buildSectionHeader(BuildContext context, String title, int count) {
+  /// 关键词把某一栏筛空时给一句说明，别让整栏凭空消失
+  Widget _buildNoMatchHint(BuildContext context, String title, int total) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Text(
+        '$title这栏共 $total 场，没有命中关键词的',
+        style: context.bodySmall?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+
+  /// 栏头计数：有关键词时显示「命中 / 总数」，让用户知道筛掉了多少
+  Widget _buildSectionHeader(
+    BuildContext context,
+    String title,
+    int count, {
+    int? total,
+  }) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final int overall = total ?? count;
+    final String countLabel = overall == count ? '$count' : '$count / $overall';
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
       child: Row(
@@ -736,7 +825,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
           ),
           const SizedBox(width: 6),
           Text(
-            '$count',
+            countLabel,
             style: context.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
