@@ -51,7 +51,10 @@ class KakuyomuStatusBadge extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Text(
-        kakuTranslate(label, priority: true),
+        // 「連載中」「完結」这类状态词全汉字、没有假名，默认的假名判定会
+        // 一直返回原文；它们全站只有四种取值，按 [force] 走一次在线翻译
+        // 之后全部命中缓存，不再占用额度。
+        kakuTranslate(label, priority: true, force: true),
         style: baseStyle?.copyWith(
           color: color,
           fontWeight: FontWeight.w600,

@@ -665,7 +665,10 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
             ),
           ),
           child: Text(
-            label,
+            // 题材、周期、篇幅、排序的文案都是站点上的日文原词（総合、日間、
+            // 長編、新着），统一交给在线翻译，命中缓存后不再花额度；[force]
+            // 是因为这些词全汉字、无假名，走默认的假名判定永远进不了队列。
+            kakuTranslate(label, priority: true, force: true),
             style: context.bodySmall?.copyWith(
               color: selected ? colorScheme.onSecondaryContainer : colorScheme.onSurfaceVariant,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
@@ -842,7 +845,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
       // 作者名跨作品几乎不复用，只吃已有译文，不占列表页的额度
       kakuCachedTranslation(work.authorName),
       if (work.genreLabel.isNotEmpty)
-        kakuTranslate(work.genreLabel, priority: true),
+        kakuTranslate(work.genreLabel, priority: true, force: true),
       '共${work.episodeCount}话',
       '${work.characterCount}字',
       if (work.updatedAt != null) _updatedText(work.updatedAt!),

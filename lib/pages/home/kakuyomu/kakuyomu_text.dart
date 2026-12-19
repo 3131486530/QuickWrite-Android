@@ -12,10 +12,18 @@ final RegExp _kanaPattern = RegExp(r'[\u3040-\u309F\u30A0-\u30FF]');
 /// [kakuyomuTranslationRevision] 通知页面重建。
 /// [priority] 给书名、简介、标签、目录标题这类骨架文本用，它们会插到
 /// 正文段落前面先翻：每分钟只有 7 次请求，先让页面整体变成中文。
-String kakuTranslate(String text, {bool priority = false}) {
+///
+/// [force] 给「総合」「恋愛」「連載中」这类全汉字、但没有假名的日文词用。
+/// 默认的假名判定是为了避开数字、英文名和已经是中文的文本，这些词因此
+/// 从来进不了队列；它们数量有限、几十次就全部翻完，命中缓存后不再花额度。
+String kakuTranslate(
+  String text, {
+  bool priority = false,
+  bool force = false,
+}) {
   if (text.isEmpty) return text;
   // 不含假名的文本（数字、英文名、已经是中文的）不必占用请求额度
-  if (!_kanaPattern.hasMatch(text)) return text;
+  if (!force && !_kanaPattern.hasMatch(text)) return text;
   return TranslationService.instance.translateSync(text, priority: priority);
 }
 
