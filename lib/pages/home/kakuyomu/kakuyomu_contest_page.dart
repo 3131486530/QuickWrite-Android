@@ -39,6 +39,10 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
   final TextEditingController _closedSearchController =
       TextEditingController();
   String _closedKeyword = '';
+  /// 收起的年份：段头点一下折起来，一百多场里跳年不用一路滑
+  final Set<int> _collapsedClosedYears = <int>{};
+  final ScrollController _closedScrollController = ScrollController();
+  bool _showBackToTop = false;
 
   /// 译文进度的合并器：赛事名与宣传语在后台一批批翻，400ms 合并刷新一次
   late final KakuTranslationThrottle _translationThrottle =
@@ -57,6 +61,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
   void dispose() {
     kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
     _translationThrottle.dispose(); _closedSearchController.dispose();
+    _closedScrollController.dispose();
     super.dispose();
   }
 
@@ -173,6 +178,12 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
   /// 结果公布这栏滑到接近底部就自己接着取更早的一页，不用再点按钮
   bool _handleScrollNotification(ScrollNotification notification) {
     if (notification.depth != 0) return false;
+    final bool farEnough = notification.metrics.pixels > 600;
+    if (farEnough != _showBackToTop) {
+      setState(() {
+        _showBackToTop = farEnough;
+      });
+    }
     if (_loading || _loadingMoreClosed || _searchLoadingClosed) return false;
     if (!_hasMoreClosed) return false;
     if (notification.metrics.axis != Axis.vertical) return false;
@@ -208,6 +219,24 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     setState(() {
       _searchLoadingClosed = false;
     });
+  }
+
+  /// 段头点一下收起该年，再点展开
+  void _toggleClosedYear(int year) {
+    setState(() {
+      if (!_collapsedClosedYears.remove(year)) {
+        _collapsedClosedYears.add(year);
+      }
+    });
+  }
+
+  Future<void> _scrollClosedToTop() async {
+    if (!_closedScrollController.hasClients) return;
+    await _closedScrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   void _openContest(KakuyomuContestSummary contest) {
@@ -248,6 +277,13 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
         ],
       ),
       body: _buildBody(context),
+      floatingActionButton: _showBackToTop
+          ? FloatingActionButton.small(
+              onPressed: _scrollClosedToTop,
+              tooltip: '回到顶部',
+              child: const Icon(Icons.arrow_upward_rounded, size: 18),
+            )
+          : null,
     );
   }
 
@@ -285,6 +321,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
       child: NotificationListener<ScrollNotification>(
         onNotification: _handleScrollNotification,
         child: CustomScrollView(
+          controller: _closedScrollController,
           slivers: <Widget>[
             SliverToBoxAdapter(
               child: _buildIntro(context, feed, closed.length),
@@ -330,13 +367,19 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
                     delegate: _ClosedYearHeaderDelegate(
                       label: '${group.year}年',
                       count: group.contests.length,
+                      collapsed: _collapsedClosedYears.contains(
+                        group.year,
+                      ),
+                      onToggle: () => _toggleClosedYear(group.year),
                     ),
                   ),
                   SliverList(
                     delegate: SliverChildBuilderDelegate(
                       (BuildContext context, int index) =>
                           _buildTicket(context, group.contests[index]),
-                      childCount: group.contests.length,
+                      childCount: _collapsedClosedYears.contains(group.year)
+                          ? 0
+                          : group.contests.length,
                     ),
                   ),
                 ],
@@ -421,6 +464,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
         onChanged: (String value) {
           setState(() {
             _closedKeyword = value;
+            _collapsedClosedYears.clear();
           });
           _autoSearchClosed();
         },
@@ -515,6 +559,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
               activeYear == 0,
               () => setState(() {
                 _closedYearFilter = 0;
+                _collapsedClosedYears.clear();
               }),
             );
           }
@@ -525,6 +570,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
             activeYear == group.year,
             () => setState(() {
               _closedYearFilter = group.year;
+              _collapsedClosedYears.clear();
             }),
           );
         },
@@ -883,52 +929,52 @@ class _ClosedYearGroup {
 
 /// 年份段头：滑到哪一年就钉住哪一年的标题
 class _ClosedYearHeaderDelegate extends SliverPersistentHeaderDelegate {
-  _ClosedYearHeaderDelegate({required this.label, required this.count});
-
+  _ClosedYearHeaderDelegate({
+    required this.label,
+    required this.count,
+    required this.collapsed,
+    required this.onToggle,
+  });
   final String label;
   final int count;
-
+  final bool collapsed;
+  final VoidCallback onToggle;
   static const double _extent = 34;
-
   @override
   double get minExtent => _extent;
-
   @override
   double get maxExtent => _extent;
-
   @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    // 吸顶后底层列表会透上来，得用页面底色铺一层
     return ColoredBox(
       color: Theme.of(context).scaffoldBackgroundColor,
-      child: Container(
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: <Widget>[
-            Text(
-              label,
-              style: context.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(width: 6),
-            Text(
-              '$count 场',
-              style: context.bodySmall?.copyWith(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onToggle,
+        child: Container(
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: <Widget>[
+              Text(label, style: context.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(width: 6),
+              Text('$count 场', style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
+              const Spacer(),
+              Icon(
+                collapsed ? Icons.expand_more_rounded : Icons.expand_less_rounded,
+                size: 18,
                 color: colorScheme.onSurfaceVariant,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
-
   @override
   bool shouldRebuild(covariant _ClosedYearHeaderDelegate oldDelegate) =>
-      oldDelegate.label != label || oldDelegate.count != count;
+      oldDelegate.label != label ||
+      oldDelegate.count != count ||
+      oldDelegate.collapsed != collapsed;
 }
