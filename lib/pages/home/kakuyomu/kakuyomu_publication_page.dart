@@ -1090,9 +1090,9 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Text(
-                // 只看已发售时把原因说清楚：这一批全是预约中的新刊，
-                // 不是没搜到，往后翻或者关掉开关就有
-\1_emptyHint,
+                // 筛成一边时把原因说清楚：是还没到发售日，还是这批里没有预约的，
+                // 不是没搜到，往后翻或者点回全部就有
+                _emptyHint,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
