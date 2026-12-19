@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_contest_detail_page.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_contest_works_page.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_cover_image.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
@@ -73,6 +74,18 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext context) => KakuyomuContestWorksPage(
+          slug: contest.slug,
+          initialTitle: contest.title,
+          initialTranslatedTitle: kakuTranslate(contest.title, priority: true),
+        ),
+      ),
+    );
+  }
+
+  void _openDetail(KakuyomuContestSummary contest) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => KakuyomuContestDetailPage(
           slug: contest.slug,
           initialTitle: contest.title,
           initialTranslatedTitle: kakuTranslate(contest.title, priority: true),
@@ -283,6 +296,23 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
                           ),
                         ),
                     ],
+                  ),
+                ],
+                if (!contest.closed) ...<Widget>[
+                  const SizedBox(height: 2),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () => _openDetail(contest),
+                      icon: const Icon(Icons.article_outlined, size: 16),
+                      label: const Text('赛事要项'),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
                   ),
                 ],
               ],

@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_contest_detail_page.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_work_page.dart';
 
@@ -17,6 +18,8 @@ class KakuyomuContestWorksPage extends StatefulWidget {
     required this.slug,
     this.initialTitle = '',
     this.initialTranslatedTitle = '',
+    this.initialCategoryNumber = 0,
+    this.initialCategoryLabel = '',
   });
 
   /// 赛事地址的最后一段，/contests/{slug}
@@ -27,6 +30,12 @@ class KakuyomuContestWorksPage extends StatefulWidget {
 
   /// 上一页那份赛事名的译文，避免进页面先闪一下日文
   final String initialTranslatedTitle;
+
+  /// 从要项页点部門进来时先按这个编号筛，0 表示総合
+  final int initialCategoryNumber;
+
+  /// 要项页那份部門名，用来核对编号有没有对错人；空表示不校验
+  final String initialCategoryLabel;
 
   @override
   State<KakuyomuContestWorksPage> createState() =>
@@ -55,6 +64,9 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
 
   /// 切换部門 / 排序时可能连着点，旧响应回来得晚就丢掉，别把新榜覆盖掉
   int _requestId = 0;
+
+  /// 从要项页带着部門编号进来时，第一页要按这个编号取；选项表回来后再对齐
+  late int _pendingCategoryNumber = widget.initialCategoryNumber;
 
   /// 译文进度的合并器：一页上百条标题，翻完一批统一刷新一次
   late final KakuTranslationThrottle _translationThrottle =
@@ -123,6 +135,7 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
 
   Future<void> _loadFirstPage() async {
     final int requestId = ++_requestId;
+    bool reloadAsOverall = false;
     setState(() {
       _loading = true;
       _error = null;
@@ -132,7 +145,7 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
       final KakuyomuContestWorkFeed feed =
           await KakuyomuApi.instance.fetchContestWorks(
         slug: widget.slug,
-        categoryNumber: _category?.number ?? 0,
+        categoryNumber: _category?.number ?? _pendingCategoryNumber,
         order: _order,
         page: 1,
       );
@@ -143,7 +156,31 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
           ..addAll(feed.works);
         _categories = feed.categories;
         if (_category == null && feed.categories.isNotEmpty) {
-          _category = feed.categories.first;
+          final String wanted = _normalizeContestLabel(widget.initialCategoryLabel);
+          KakuyomuContestCategory? matched;
+          if (wanted.isEmpty) {
+            for (final KakuyomuContestCategory category in feed.categories) {
+              if (category.number == _pendingCategoryNumber) {
+                matched = category;
+                break;
+              }
+            }
+          } else {
+            // 部門名对得上才认这个编号，站点加了不上页签的部門时会错位
+            for (final KakuyomuContestCategory category in feed.categories) {
+              if (category.number == _pendingCategoryNumber &&
+                  _normalizeContestLabel(category.label) == wanted) {
+                matched = category;
+                break;
+              }
+            }
+          }
+          _category = matched ?? feed.categories.first;
+          // 要项页按部门顺序给编号，站点若改过顺序就对不上，退回総合重取一次
+          if (matched == null && _pendingCategoryNumber > 0) {
+            _pendingCategoryNumber = 0;
+            reloadAsOverall = true;
+          }
         } else if (_category != null) {
           // 换过部門后返回的选项表不变，仍按编号找到自己那一项，别引用旧对象
           for (final KakuyomuContestCategory category in feed.categories) {
@@ -161,6 +198,9 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
         _hasNextPage = feed.hasNextPage;
         _loading = false;
       });
+      if (reloadAsOverall && mounted) {
+        await _loadFirstPage();
+      }
     } on KakuyomuException catch (error) {
       if (!mounted || requestId != _requestId) return;
       setState(() {
@@ -220,6 +260,20 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
     _loadFirstPage();
   }
 
+  void _openDetail() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => KakuyomuContestDetailPage(
+          slug: widget.slug,
+          initialTitle: _title,
+          initialTranslatedTitle: _title.isNotEmpty && _title == widget.initialTitle
+              ? widget.initialTranslatedTitle
+              : kakuCachedTranslation(_title),
+        ),
+      ),
+    );
+  }
+
   void _openWork(KakuyomuContestWork work) {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -259,6 +313,11 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
           ],
         ),
         actions: <Widget>[
+          IconButton(
+            icon: const Icon(Icons.article_outlined),
+            tooltip: '赛事要项',
+            onPressed: _openDetail,
+          ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: '刷新榜单',
@@ -625,4 +684,13 @@ String _groupedCount(int value) {
     buffer.write(text[i]);
   }
   return buffer.toString();
+}
+
+/// 部門名比对用：去掉空白与末尾的「部門」，页签与要项页的写法不完全一致
+String _normalizeContestLabel(String text) {
+  String value = text.replaceAll(RegExp(r'\s+'), '').trim();
+  if (value.endsWith('部門') && value.length > 2) {
+    value = value.substring(0, value.length - 2);
+  }
+  return value;
 }

@@ -537,4 +537,26 @@ class KakuyomuApi {
       return result;
     });
   }
+
+  /// 读取赛事要项
+  ///
+  /// 要项挂在 /contests/{slug}/detail，是纯服务端渲染的 HTML 页，
+  /// 一次就能取到页头数据、募集部門与全部章节。
+  Future<KakuyomuContestDetail> fetchContestDetail({required String slug}) async {
+    return _guard<KakuyomuContestDetail>(() async {
+      final String trimmed = slug.trim();
+      if (trimmed.isEmpty) {
+        throw const KakuyomuException('没有取到赛事地址');
+      }
+      final String html = await _getText('/contests/' + trimmed + '/detail');
+      final KakuyomuContestDetail detail = KakuyomuParser.parseContestDetail(
+        html,
+        slug: trimmed,
+      );
+      if (detail.isEmpty) {
+        throw const KakuyomuException('没有取到赛事要项，可能站点结构已调整');
+      }
+      return detail;
+    });
+  }
 }

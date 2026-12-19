@@ -834,3 +834,124 @@ class KakuyomuContestFeed {
 
   bool get isEmpty => opened.isEmpty && closed.isEmpty;
 }
+
+/// 赛事要项页页头的一条数据（応募数 / 受付期間…）
+class KakuyomuContestMeta {
+  const KakuyomuContestMeta({
+    required this.label,
+    required this.value,
+    this.note = '',
+  });
+
+  /// 站点原文标签，如「応募数」
+  final String label;
+
+  /// 站点原文数值，如「12,231 作品」
+  final String value;
+
+  /// 悬停提示里的绝对时间，如受付期間的「2027年2月1日 12:00」
+  final String note;
+
+  bool get hasNote => note.trim().isNotEmpty;
+}
+
+/// 要项页募集部門里的一项
+class KakuyomuContestDepartment {
+  const KakuyomuContestDepartment({
+    required this.name,
+    required this.description,
+    required this.categoryNumber,
+  });
+
+  /// 站点原名的部門名，如「エンタメ総合部門」
+  final String name;
+
+  /// 募集内容说明（含 ※ 补充说明）
+  final String description;
+
+  /// 对应作品榜的 contest_category_number，総合记 0
+  final int categoryNumber;
+
+  bool get hasDescription => description.trim().isNotEmpty;
+
+  /// 页签名去掉了「部門」二字，这里跟着对齐，免得标题看着重复
+  String get shortName {
+    final String trimmed = name.trim();
+    if (trimmed.endsWith('部門') && trimmed.length > 2) {
+      return trimmed.substring(0, trimmed.length - 2);
+    }
+    return trimmed;
+  }
+}
+
+/// 要项页的一个章节（賞・賞金等 / 応募資格 / スケジュール…）
+///
+/// 站点没有固定章节数也没有固定顺序，只能照页面给的顺序搬；正文按段落、
+/// 列表、表格压成一行一条，表格行用「：」连接单元格。
+class KakuyomuContestSection {
+  const KakuyomuContestSection({required this.title, required this.lines});
+
+  final String title;
+  final List<String> lines;
+
+  bool get isEmpty => title.isEmpty && lines.isEmpty;
+}
+
+/// 赛事要项（/contests/{slug}/detail）
+class KakuyomuContestDetail {
+  const KakuyomuContestDetail({
+    required this.slug,
+    required this.title,
+    required this.headline,
+    required this.coverUrl,
+    required this.intro,
+    required this.statusLabels,
+    required this.metas,
+    required this.departments,
+    required this.sections,
+  });
+
+  const KakuyomuContestDetail.empty({required this.slug})
+      : title = '',
+        headline = '',
+        coverUrl = '',
+        intro = const <String>[],
+        statusLabels = const <String>[],
+        metas = const <KakuyomuContestMeta>[],
+        departments = const <KakuyomuContestDepartment>[],
+        sections = const <KakuyomuContestSection>[];
+
+  final String slug;
+  final String title;
+
+  /// 页头大标题下面的宣传语
+  final String headline;
+  final String coverUrl;
+
+  /// 开头的两段引言
+  final List<String> intro;
+  final List<String> statusLabels;
+  final List<KakuyomuContestMeta> metas;
+  final List<KakuyomuContestDepartment> departments;
+  final List<KakuyomuContestSection> sections;
+
+  bool get isEmpty =>
+      title.isEmpty && sections.isEmpty && departments.isEmpty;
+
+  bool get hasHeadline => headline.trim().isNotEmpty;
+
+  bool get hasIntro => intro.isNotEmpty;
+
+  /// 有编号的部門才能点进作品榜
+  List<KakuyomuContestDepartment> get linkedDepartments =>
+      departments.where((KakuyomuContestDepartment item) => item.categoryNumber > 0).toList();
+
+  KakuyomuContestMeta? metaOf(String label) {
+    for (final KakuyomuContestMeta meta in metas) {
+      if (meta.label.trim() == label) {
+        return meta;
+      }
+    }
+    return null;
+  }
+}

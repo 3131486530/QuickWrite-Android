@@ -659,6 +659,11 @@ class KakuyomuParser {
         statusLabels.add(text);
       }
     }
+    // 応募受付中的比赛同时挂着 応募受付中 与 選考中 两行，站点靠样式只显示
+    // 前者，这里也只留第一条，别在卡片上并排挂两个状态
+    if (statusLabels.length > 1) {
+      statusLabels.removeRange(1, statusLabels.length);
+    }
     return KakuyomuContestSummary(
       slug: slug,
       title: title,
@@ -759,20 +764,309 @@ class KakuyomuParser {
     );
   }
 
+  /// 赛事要项（/contests/{slug}/detail）
+  ///
+  /// 这一页是完整的応募要項，不再是列表页：页头有応募数、受付期間与状态标签，
+  /// 正文先给募集部門的表，再按 h3 一段段排章节（賞・賞金等、スケジュール…）。
+  /// 章节既没有固定顺序也没有固定数量，只能照页面给的顺序搬。
+  static KakuyomuContestDetail parseContestDetail(
+    String html, {
+    String slug = '',
+  }) {
+    if (html.isEmpty) {
+      return KakuyomuContestDetail.empty(slug: slug);
+    }
+    final dom.Document document = html_parser.parse(html);
+    final String title = _elementText(
+      document.querySelector('#contestHeader-title'),
+    );
+
+    final List<String> statusLabels = <String>[];
+    for (final dom.Element label in document.querySelectorAll(
+      '.widget-eventStatusLabel-inApplication, .widget-eventStatusLabel-inSelection',
+    )) {
+      final String text = _elementText(label);
+      if (text.isNotEmpty && !statusLabels.contains(text)) {
+        statusLabels.add(text);
+      }
+    }
+    if (statusLabels.length > 1) {
+      statusLabels.removeRange(1, statusLabels.length);
+    }
+
+    final List<KakuyomuContestMeta> metas = <KakuyomuContestMeta>[];
+    for (final dom.Element row in document.querySelectorAll(
+      '#contestHeader-data > div',
+    )) {
+      final String label = _elementText(row.querySelector('dt'));
+      final String value = _spacedChildTextOf(row.querySelector('dd'));
+      if (label.isEmpty || value.isEmpty) {
+        continue;
+      }
+      final dom.Element? tooltip = row.querySelector(
+        'dd b[data-ui-tooltip-label]',
+      );
+      metas.add(
+        KakuyomuContestMeta(
+          label: label,
+          value: value,
+          // 受付期間正文写「44日後 終了」，绝对截止时间挂在悬停提示里
+          note: tooltip == null
+              ? ''
+              : (tooltip.attributes['data-ui-tooltip-label'] ?? '').trim(),
+        ),
+      );
+    }
+
+    // 正文都包在 #contest-body 里，#contestMain-inner 只是外层，章节要按内层切
+    final dom.Element? main =
+        document.querySelector('#contest-body') ??
+        document.querySelector('#contestMain-inner');
+    final String headline = _elementText(
+      document.querySelector('#contestMain-inner h2'),
+    ).replaceAll('\n', ' ');
+
+    final List<String> intro = <String>[];
+    for (final dom.Element paragraph
+        in document.querySelectorAll('#contestMain-inner p.lead-message')) {
+      final String text = _blockTextOf(paragraph);
+      if (text.isNotEmpty) {
+        intro.add(text);
+      }
+    }
+
+    final List<KakuyomuContestDepartment> departments =
+        <KakuyomuContestDepartment>[];
+    int departmentIndex = 0;
+    for (final dom.Element item
+        in document.querySelectorAll('#recruitmentDepartment-list dl')) {
+      final String name = _elementText(item.querySelector('dt'));
+      if (name.isEmpty) {
+        continue;
+      }
+      departmentIndex += 1;
+      departments.add(
+        KakuyomuContestDepartment(
+          name: name,
+          description: _blockTextOf(item.querySelector('dd')),
+          // 部門顺序就是作品榜下拉里 contest_category_number 的顺序（総合记 0），
+          // 页面上没有直接写出编号，只能按顺序对
+          categoryNumber: departmentIndex,
+        ),
+      );
+    }
+
+    // 章节按 h3 切，h4 与段落、列表、表格都算本章正文；
+    // 第一个 h3 之前的募集部門、合作方链接这些块不计入章节
+    final List<KakuyomuContestSection> sections = <KakuyomuContestSection>[];
+    String sectionTitle = '';
+    List<String> sectionLines = <String>[];
+    if (main != null) {
+      for (final dom.Element child in main.children) {
+        final String tag = child.localName ?? '';
+        if (tag == 'h3') {
+          if (sectionTitle.isNotEmpty) {
+            sections.add(
+              KakuyomuContestSection(title: sectionTitle, lines: sectionLines),
+            );
+          }
+          sectionTitle = _elementText(child);
+          sectionLines = <String>[];
+          continue;
+        }
+        if (sectionTitle.isEmpty) {
+          continue;
+        }
+        sectionLines.addAll(_blockLinesOf(child));
+      }
+      if (sectionTitle.isNotEmpty) {
+        sections.add(
+          KakuyomuContestSection(title: sectionTitle, lines: sectionLines),
+        );
+      }
+    }
+
+    return KakuyomuContestDetail(
+      slug: slug,
+      title: title,
+      headline: headline,
+      coverUrl: _imageSourceOf(
+        document.querySelector('#contestHeader-mainImage img'),
+      ),
+      intro: intro,
+      statusLabels: statusLabels,
+      metas: metas,
+      departments: departments,
+      sections: sections,
+    );
+  }
+
+  /// 要项正文的一个块压成若干行
+  ///
+  /// 列表一项一行并加「・」，表格一行一条、单元格用「：」连起来，
+  /// 其余按段落走；这样界面里一行行排下去不用再猜结构。
+  static List<String> _blockLinesOf(dom.Element element) {
+    final String tag = element.localName ?? '';
+    final List<String> lines = <String>[];
+    if (tag == 'ul' || tag == 'ol') {
+      for (final dom.Element item in element.querySelectorAll('li')) {
+        final String text = _blockTextOf(item);
+        if (text.isNotEmpty) {
+          lines.add('・' + text.replaceAll('\n', ' '));
+        }
+      }
+      return lines;
+    }
+    if (tag == 'table') {
+      for (final dom.Element row in element.querySelectorAll('tr')) {
+        final List<String> cells = <String>[];
+        for (final dom.Element cell in row.querySelectorAll('th, td')) {
+          final String text = _blockTextOf(cell).replaceAll('\n', ' ').trim();
+          if (text.isNotEmpty) {
+            cells.add(text);
+          }
+        }
+        if (cells.isNotEmpty) {
+          lines.add(cells.join('：'));
+        }
+      }
+      return lines;
+    }
+    final String text = _blockTextOf(element);
+    if (text.isNotEmpty) {
+      lines.add(text);
+    }
+    return lines;
+  }
+
+  /// 把节点按块级标签切成多行文本
+  ///
+  /// 和 _nodeText 的区别是这里 p、div、li 这些块级元素前后都断开，
+  /// 否则整段要项会挤成一行。
+  static String _blockTextOf(dom.Element? element) {
+    if (element == null) {
+      return '';
+    }
+    final StringBuffer buffer = StringBuffer();
+    _writeBlockText(element, buffer);
+    final List<String> lines = <String>[];
+    for (final String raw in buffer.toString().split('\n')) {
+      final String line = raw
+          .replaceAll(RegExp(r'[\t\u3000 ]+'), ' ')
+          .replaceAll('\u00a0', ' ')
+          .trim();
+      if (line.isNotEmpty) {
+        lines.add(line);
+      }
+    }
+    return lines.join('\n');
+  }
+
+  static void _writeBlockText(dom.Node node, StringBuffer buffer) {
+    if (node is dom.Text) {
+      buffer.write(node.text);
+      return;
+    }
+    if (node is! dom.Element) {
+      for (final dom.Node child in node.nodes) {
+        _writeBlockText(child, buffer);
+      }
+      return;
+    }
+    final String tag = node.localName ?? '';
+    // 注音与脚本读起来是重复或噪声，直接丢
+    if (tag == 'rt' || tag == 'rp' || tag == 'script' || tag == 'style') {
+      return;
+    }
+    if (tag == 'br') {
+      buffer.write('\n');
+      return;
+    }
+    final bool block = _blockTags.contains(tag);
+    if (block) {
+      buffer.write('\n');
+    }
+    for (final dom.Node child in node.nodes) {
+      _writeBlockText(child, buffer);
+    }
+    if (block) {
+      buffer.write('\n');
+    }
+  }
+
+  static const Set<String> _blockTags = <String>{
+    'p',
+    'div',
+    'li',
+    'dt',
+    'dd',
+    'tr',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'ul',
+    'ol',
+    'dl',
+    'table',
+    'section',
+    'blockquote',
+    'aside',
+  };
+
+  /// 子节点文本按空格拼起来
+  ///
+  /// 页头数据是「12,231<span>作品</span>」这种拆开的写法，直接取整段文本会粘成
+  /// 「12,231作品」，按子节点拼一下更像话。
+  static String _spacedChildTextOf(dom.Element? element) {
+    if (element == null) {
+      return '';
+    }
+    final List<String> parts = <String>[];
+    for (final dom.Node node in element.nodes) {
+      final String raw;
+      if (node is dom.Text) {
+        raw = node.text;
+      } else if (node is dom.Element) {
+        raw = _elementText(node);
+      } else {
+        raw = '';
+      }
+      final String text = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (text.isNotEmpty) {
+        parts.add(text);
+      }
+    }
+    if (parts.isEmpty) {
+      return _elementText(element);
+    }
+    return parts.join(' ');
+  }
+
   /// 部門选项
   ///
-  /// 站点把部門做成页签而不是下拉：#filter-categories 里是一串 li > a，
-  /// 地址带 contest_category_number=N，総合 那一项不带参数记成 0，
-  /// 当前所在部門的 li 挂 isActive。页签顺序就是编号顺序。
+  /// 站点现在把部門做成下拉：#filter-categories 里是 select > option，地址带
+  /// contest_category_number=N 挂在 value 上，総合 那一项不带参数记成 0；
+  /// 老版本是一串 li > a 页签，两种都认。顺序就是编号顺序。
   static List<KakuyomuContestCategory> _contestCategoriesOf(dom.Document document) {
     final List<KakuyomuContestCategory> categories = <KakuyomuContestCategory>[];
-    for (final dom.Element anchor
-        in document.querySelectorAll('#filter-categories ul li a')) {
+    // 部門现在是 select 下拉，文案在 option 里、地址在 value 上；老版本是
+    // ul > li > a 页签。两套都认，否则改版后只剩一个総合。
+    final List<dom.Element> options = <dom.Element>[
+      ...document.querySelectorAll('#filter-categories select option'),
+      ...document.querySelectorAll('#filter-categories ul li a'),
+    ];
+    for (final dom.Element anchor in options) {
       final String label = _elementText(anchor);
       if (label.isEmpty) {
         continue;
       }
-      final int number = _categoryNumberOf(_attributeOf(anchor, 'href'));
+      final String href = _attributeOf(anchor, 'href');
+      final int number = _categoryNumberOf(
+        href.isNotEmpty ? href : _attributeOf(anchor, 'value'),
+      );
       bool duplicated = false;
       for (final KakuyomuContestCategory existing in categories) {
         if (existing.number == number) {
