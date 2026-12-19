@@ -62,6 +62,13 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
   bool _loadMoreFailed = false;
   String? _error;
 
+  /// 榜单一页一百条，跨页加载后靠关键词在本机筛，别再往站点要一次
+  final TextEditingController _searchController = TextEditingController();
+  String _keyword = '';
+
+  /// 滚过一屏才出回顶按钮，短榜单不占地方
+  bool _showBackToTop = false;
+
   /// 切换部門 / 排序时可能连着点，旧响应回来得晚就丢掉，别把新榜覆盖掉
   int _requestId = 0;
 
@@ -93,6 +100,7 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
     _translationThrottle.dispose();
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -103,6 +111,10 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
   void _handleScroll() {
     if (!_scrollController.hasClients) return;
     final ScrollPosition position = _scrollController.position;
+    final bool shouldShow = position.pixels > 420;
+    if (shouldShow != _showBackToTop) {
+      setState(() => _showBackToTop = shouldShow);
+    }
     if (position.maxScrollExtent - position.pixels < 600) {
       _loadNextPage();
     }
@@ -290,6 +302,7 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
   @override
   Widget build(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final String subtitle = _appBarSubtitle();
     return Scaffold(
       appBar: AppBar(
         title: Column(
@@ -302,10 +315,10 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
               overflow: TextOverflow.ellipsis,
               style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
-            if (_workCount > 0)
+            if (subtitle.isNotEmpty)
               Text(
-                // 这是赛事全部部門的参赛数，筛了部門也不变，别写成当前榜的数量
-                '赛事共 ${_groupedCount(_workCount)} 部参赛',
+                // 参赛数是赛事全部部門的总数，筛了部門也不变，别写成当前榜的数量
+                subtitle,
                 style: context.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -329,6 +342,184 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
     );
   }
 
+  List<KakuyomuContestWork> get _visibleWorks {
+    final String keyword = _keyword.toLowerCase();
+    if (keyword.isEmpty) return _works;
+    final List<KakuyomuContestWork> hits = <KakuyomuContestWork>[];
+    for (final KakuyomuContestWork work in _works) {
+      bool matched = work.title.toLowerCase().contains(keyword) ||
+          work.authorName.toLowerCase().contains(keyword) ||
+          work.authorScreenName.toLowerCase().contains(keyword) ||
+          work.catchphrase.toLowerCase().contains(keyword);
+      if (!matched) {
+        // 译名与译好的宣传语也参与匹配，中文输入时不用切回日文原字
+        matched = kakuCachedTranslation(work.title).toLowerCase().contains(
+                  keyword,
+                ) ||
+            kakuCachedTranslation(work.catchphrase).toLowerCase().contains(
+                  keyword,
+                );
+      }
+      if (matched) hits.add(work);
+    }
+    return hits;
+  }
+
+  String _filterNote() =>
+      _keyword.isEmpty ? '' : ' · 关键词筛出 ${_visibleWorks.length} 条';
+
+  void _applyKeyword(String value) {
+    final String keyword = value.trim();
+    if (keyword == _keyword) return;
+    setState(() => _keyword = keyword);
+  }
+
+  void _clearKeyword() {
+    _searchController.clear();
+    if (_keyword.isEmpty) return;
+    setState(() => _keyword = '');
+  }
+
+  void _scrollToTop() {
+    if (!_scrollController.hasClients) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Widget _buildSearchBar(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: SizedBox(
+        height: 40,
+        child: TextField(
+          controller: _searchController,
+          onChanged: _applyKeyword,
+          textInputAction: TextInputAction.search,
+          style: context.bodyMedium,
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: '搜书名、作者或参赛宣传语',
+            hintStyle: context.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+            prefixIconConstraints: const BoxConstraints(
+              minWidth: 34,
+              minHeight: 34,
+            ),
+            suffixIcon: _keyword.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 16),
+                    tooltip: '清除关键词',
+                    onPressed: _clearKeyword,
+                    visualDensity: VisualDensity.compact,
+                  ),
+            filled: true,
+            fillColor: colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.5,
+            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 8),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(20),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyFilter(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 36, 16, 24),
+      child: Column(
+        children: <Widget>[
+          Icon(
+            Icons.search_off_rounded,
+            size: 26,
+            color: colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _keyword.isEmpty
+                ? '这个部門暂时没有作品'
+                : '已加载的 ${_works.length} 条里没有匹配「$_keyword」的作品',
+            textAlign: TextAlign.center,
+            style: context.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (_keyword.isNotEmpty)
+            TextButton(
+              onPressed: _clearKeyword,
+              child: const Text('清除关键词'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBackToTop(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Positioned(
+      right: 16,
+      bottom: 24,
+      child: IgnorePointer(
+        ignoring: !_showBackToTop,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 180),
+          opacity: _showBackToTop ? 1 : 0,
+          child: FloatingActionButton.small(
+            heroTag: null,
+            onPressed: _scrollToTop,
+            tooltip: '回到顶部',
+            backgroundColor: colorScheme.secondaryContainer,
+            foregroundColor: colorScheme.onSecondaryContainer,
+            child: const Icon(Icons.vertical_align_top_rounded, size: 20),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFreshBadge(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(4),
+        color: colorScheme.tertiaryContainer,
+      ),
+      child: Text(
+        '最新',
+        style: context.labelSmall?.copyWith(
+          color: colorScheme.onTertiaryContainer,
+          fontSize: 10,
+          height: 1.3,
+        ),
+      ),
+    );
+  }
+
+  /// 副标题带上当前部門名，翻到一百名以后也能知道在看哪个榜
+  String _appBarSubtitle() {
+    final KakuyomuContestCategory? category = _category;
+    final String name = category == null
+        ? ''
+        : kakuTranslate(category.label, priority: true, force: true);
+    final String count =
+        _workCount > 0 ? '赛事共 ${_groupedCount(_workCount)} 部' : '';
+    if (name.isEmpty) return count;
+    if (count.isEmpty) return name;
+    return '$name · $count';
+  }
+
   String _displayTitle() {
     if (_title.isEmpty) return '赛事作品榜';
     if (widget.initialTranslatedTitle.isNotEmpty &&
@@ -346,37 +537,55 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
     if (error != null && _works.isEmpty) {
       return _buildError(context, error);
     }
-    return RefreshIndicator(
-      onRefresh: _loadFirstPage,
-      child: CustomScrollView(
-        controller: _scrollController,
-        slivers: <Widget>[
-          SliverToBoxAdapter(child: _buildFilterBar(context)),
-          SliverToBoxAdapter(child: _buildHint(context)),
-          SliverList(
-            delegate: SliverChildBuilderDelegate(
-              (BuildContext context, int index) => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  if (index > 0)
-                    Divider(
-                      height: 1,
-                      thickness: 0.5,
-                      indent: 58,
-                      color: Theme.of(context)
-                          .colorScheme
-                          .outline
-                          .withValues(alpha: 0.25),
-                    ),
-                  _buildWorkTile(context, _works[index]),
-                ],
+    final List<KakuyomuContestWork> visible = _visibleWorks;
+    return Stack(
+      children: <Widget>[
+        RefreshIndicator(
+          onRefresh: _loadFirstPage,
+          child: CustomScrollView(
+            controller: _scrollController,
+            slivers: <Widget>[
+              SliverToBoxAdapter(child: _buildSearchBar(context)),
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _ContestFilterHeaderDelegate(
+                  // 部門行 34 + 间隔 8 + 排序行 34 + 顶部 10，高度要卡准
+                  extent: _categories.isEmpty ? 52 : 86,
+                  builder: (BuildContext context) =>
+                      _buildFilterBar(context),
+                ),
               ),
-              childCount: _works.length,
-            ),
+              SliverToBoxAdapter(child: _buildHint(context)),
+              if (visible.isEmpty)
+                SliverToBoxAdapter(child: _buildEmptyFilter(context))
+              else
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (BuildContext context, int index) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        if (index > 0)
+                          Divider(
+                            height: 1,
+                            thickness: 0.5,
+                            indent: 58,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .outline
+                                .withValues(alpha: 0.25),
+                          ),
+                        _buildWorkTile(context, visible[index]),
+                      ],
+                    ),
+                    childCount: visible.length,
+                  ),
+                ),
+              SliverToBoxAdapter(child: _buildFooter(context)),
+            ],
           ),
-          SliverToBoxAdapter(child: _buildFooter(context)),
-        ],
-      ),
+        ),
+        _buildBackToTop(context),
+      ],
     );
   }
 
@@ -551,15 +760,26 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
                       ),
                     ),
                   ],
-                  if (meta.isNotEmpty) ...<Widget>[
+                  if (meta.isNotEmpty || work.hasFresh) ...<Widget>[
                     const SizedBox(height: 6),
-                    Text(
-                      meta,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.labelSmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                    Row(
+                      children: <Widget>[
+                        if (work.hasFresh) ...<Widget>[
+                          _buildFreshBadge(context),
+                          const SizedBox(width: 6),
+                        ],
+                        if (meta.isNotEmpty)
+                          Expanded(
+                            child: Text(
+                              meta,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.labelSmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ],
@@ -628,7 +848,7 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
         padding: const EdgeInsets.symmetric(vertical: 18),
         child: Center(
           child: Text(
-            text,
+            text + _filterNote(),
             style: context.bodySmall?.copyWith(
               color: _loadMoreFailed
                   ? colorScheme.error
@@ -693,4 +913,36 @@ String _normalizeContestLabel(String text) {
     value = value.substring(0, value.length - 2);
   }
   return value;
+}
+
+/// 部門与排序的筛选条吸顶：往下翻一百条名次时也能直接换部門
+class _ContestFilterHeaderDelegate extends SliverPersistentHeaderDelegate {
+  _ContestFilterHeaderDelegate({required this.extent, required this.builder});
+
+  final double extent;
+  final WidgetBuilder builder;
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    // 吸顶后底层列表会透上来，得用页面底色铺一层
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: builder(context),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _ContestFilterHeaderDelegate oldDelegate) {
+    return oldDelegate.extent != extent || oldDelegate.builder != builder;
+  }
 }

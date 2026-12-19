@@ -764,6 +764,7 @@ class KakuyomuContestWork {
     required this.episodeCount,
     required this.rank,
     this.updatedAt,
+    this.freshNote = '',
   });
 
   final String id;
@@ -788,6 +789,10 @@ class KakuyomuContestWork {
 
   final DateTime? updatedAt;
 
+  /// 站点给刚更新作品挂的「最新」提示原文，取不到为空
+  final String freshNote;
+
+  bool get hasFresh => freshNote.trim().isNotEmpty;
   bool get hasCatchphrase => catchphrase.trim().isNotEmpty;
   bool get hasReviewPoints => reviewPoints.trim().isNotEmpty;
   bool get hasAuthorPage => authorScreenName.isNotEmpty;

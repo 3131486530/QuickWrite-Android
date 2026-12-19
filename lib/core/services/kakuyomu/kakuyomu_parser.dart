@@ -732,6 +732,9 @@ class KakuyomuParser {
       lastRank = rank;
       final dom.Element? authorLink =
           box.querySelector('.widget-workBox-authorLabel');
+      // 「最新」角标挂在标题旁，提示原文放在 data-ui-tooltip-label
+      final dom.Element? freshTag =
+          box.querySelector('.widget-workIcons-update');
       works.add(
         KakuyomuContestWork(
           id: id,
@@ -747,7 +750,11 @@ class KakuyomuParser {
             _elementText(box.querySelector('.widget-workBox-episodeCount')),
           ),
           rank: rank,
-          updatedAt: _dateTimeOf(box.querySelector('time[itemprop="dateModified"]')),
+          updatedAt:
+              _dateTimeOf(box.querySelector('time[itemprop="dateModified"]')),
+          freshNote: freshTag == null
+              ? ''
+              : _attributeOf(freshTag, 'data-ui-tooltip-label'),
         ),
       );
     }
