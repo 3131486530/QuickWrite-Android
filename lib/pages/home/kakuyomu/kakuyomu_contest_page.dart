@@ -29,6 +29,8 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
   int _closedPage = 1;
   bool _hasMoreClosed = false;
   bool _loadingMoreClosed = false;
+  /// 关键词在已加载的赛事里没命中，正在往下翻更早的页
+  bool _searchLoadingClosed = false;
   final TextEditingController _closedSearchController =
       TextEditingController();
   String _closedKeyword = '';
@@ -160,6 +162,46 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     }
   }
 
+  /// 结果公布这栏滑到接近底部就自己接着取更早的一页，不用再点按钮
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    if (_loading || _loadingMoreClosed || _searchLoadingClosed) return false;
+    if (!_hasMoreClosed) return false;
+    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification.metrics.extentAfter > 480) return false;
+    _loadMoreClosed();
+    return false;
+  }
+
+  /// 关键词在已加载的赛事里没命中时，自己往下翻，翻到命中或者取到底为止
+  Future<void> _autoSearchClosed() async {
+    if (_searchLoadingClosed || _loadingMoreClosed || _loading) return;
+    if (_closedKeyword.trim().isEmpty) return;
+    final KakuyomuContestFeed? feed = _feed;
+    if (feed == null || !_hasMoreClosed) return;
+    if (_visibleClosedOf(_closedContestsOf(feed)).isNotEmpty) return;
+    setState(() {
+      _searchLoadingClosed = true;
+    });
+    // 站点这栏一共就几页，但别让一个关键词把整份列表全卷进来
+    int guard = 0;
+    while (mounted && guard < 8 && _hasMoreClosed) {
+      final int before = _closed.length;
+      await _loadMoreClosed();
+      guard += 1;
+      if (!mounted) break;
+      final KakuyomuContestFeed? latest = _feed;
+      if (latest == null) break;
+      if (_visibleClosedOf(_closedContestsOf(latest)).isNotEmpty) break;
+      // 这一页没带来新赛事（取失败或者全是重复），别再空转
+      if (_closed.length == before) break;
+    }
+    if (!mounted) return;
+    setState(() {
+      _searchLoadingClosed = false;
+    });
+  }
+
   void _openContest(KakuyomuContestSummary contest) {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -217,54 +259,57 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     final List<KakuyomuContestSummary> visible = _visibleClosedOf(closed);
     return RefreshIndicator(
       onRefresh: _load,
-      child: CustomScrollView(
-        slivers: <Widget>[
-          SliverToBoxAdapter(
-            child: _buildIntro(context, feed, closed.length),
-          ),
-          if (feed.opened.isNotEmpty) ...<Widget>[
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _handleScrollNotification,
+        child: CustomScrollView(
+          slivers: <Widget>[
             SliverToBoxAdapter(
-              child: _buildSectionHeader(context, '进行中', feed.opened.length),
+              child: _buildIntro(context, feed, closed.length),
             ),
-            SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (BuildContext context, int index) =>
-                    _buildTicket(context, feed.opened[index]),
-                childCount: feed.opened.length,
+            if (feed.opened.isNotEmpty) ...<Widget>[
+              SliverToBoxAdapter(
+                child: _buildSectionHeader(context, '进行中', feed.opened.length),
               ),
-            ),
-          ],
-          if (closed.isNotEmpty) ...<Widget>[
-            SliverToBoxAdapter(
-              child: _buildSectionHeader(context, '结果公布', closed.length),
-            ),
-            SliverToBoxAdapter(
-              child: _buildClosedSearchBar(context, closed.length),
-            ),
-            if (visible.isEmpty)
-              SliverToBoxAdapter(child: _buildClosedEmpty(context))
-            else
-              for (final _ClosedYearGroup group in _closedYearGroupsOf(visible))
-                ...<Widget>[
-                  SliverPersistentHeader(
-                    pinned: true,
-                    delegate: _ClosedYearHeaderDelegate(
-                      label: '${group.year}年',
-                      count: group.contests.length,
+              SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (BuildContext context, int index) =>
+                      _buildTicket(context, feed.opened[index]),
+                  childCount: feed.opened.length,
+                ),
+              ),
+            ],
+            if (closed.isNotEmpty) ...<Widget>[
+              SliverToBoxAdapter(
+                child: _buildSectionHeader(context, '结果公布', closed.length),
+              ),
+              SliverToBoxAdapter(
+                child: _buildClosedSearchBar(context, closed.length),
+              ),
+              if (visible.isEmpty)
+                SliverToBoxAdapter(child: _buildClosedEmpty(context))
+              else
+                for (final _ClosedYearGroup group in _closedYearGroupsOf(visible))
+                  ...<Widget>[
+                    SliverPersistentHeader(
+                      pinned: true,
+                      delegate: _ClosedYearHeaderDelegate(
+                        label: '${group.year}年',
+                        count: group.contests.length,
+                      ),
                     ),
-                  ),
-                  SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (BuildContext context, int index) =>
-                          _buildTicket(context, group.contests[index]),
-                      childCount: group.contests.length,
+                    SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (BuildContext context, int index) =>
+                            _buildTicket(context, group.contests[index]),
+                        childCount: group.contests.length,
+                      ),
                     ),
-                  ),
-                ],
-            SliverToBoxAdapter(child: _buildClosedFooter(context)),
+                  ],
+              SliverToBoxAdapter(child: _buildClosedFooter(context)),
+            ],
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
           ],
-          const SliverToBoxAdapter(child: SizedBox(height: 24)),
-        ],
+        ),
       ),
     );
   }
@@ -337,9 +382,12 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
       child: TextField(
         controller: _closedSearchController,
         textInputAction: TextInputAction.search,
-        onChanged: (String value) => setState(() {
-          _closedKeyword = value;
-        }),
+        onChanged: (String value) {
+          setState(() {
+            _closedKeyword = value;
+          });
+          _autoSearchClosed();
+        },
         decoration: InputDecoration(
           isDense: true,
           hintText: '按赛事名找已公布结果（已加载 $total 场）',
@@ -378,12 +426,17 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            '已加载的赛事里没有匹配「$_closedKeyword」的',
+            _searchLoadingClosed
+                ? '正在更早的赛事里找「$_closedKeyword」…'
+                : '已加载的赛事里没有匹配「$_closedKeyword」的',
             style: context.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
           ),
-          if (_hasMoreClosed) ...<Widget>[
+          if (_searchLoadingClosed) ...<Widget>[
+            const SizedBox(height: 10),
+            const LinearProgressIndicator(minHeight: 2),
+          ] else if (_hasMoreClosed) ...<Widget>[
             const SizedBox(height: 8),
             FilledButton.tonal(
               onPressed: _loadingMoreClosed ? null : _loadMoreClosed,
@@ -424,7 +477,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
           const SizedBox(height: 4),
           Text(
             '共 $opened 场进行中、$closed 场已公布结果'
-            '${_hasMoreClosed ? '（还有更早的，列表底部可继续加载）' : ''}。'
+            '${_hasMoreClosed ? '（滑到列表底部会自动加载更早的）' : ''}。'
             '进行中的赛事点进去按部門看参赛作品的周间排名，名次是赛事内的位置，'
             '和全站週間ランキング不是同一份榜；已公布结果的赛事换成一列受賞作，'
             '条目上标着拿的是哪个奖。',
@@ -441,6 +494,27 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
   /// 结果公布列表底部：还有下一页就给按钮，取全了就说一句已到底
   Widget _buildClosedFooter(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    if (_loadingMoreClosed) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: Row(
+          children: <Widget>[
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '正在加载更早的赛事…',
+              style: context.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     if (!_hasMoreClosed) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
