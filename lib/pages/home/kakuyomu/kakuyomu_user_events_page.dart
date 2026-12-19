@@ -762,7 +762,7 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
     final int? current = _endedYearFilter;
     return PopupMenuButton<int>(
       tooltip: '按结束年份筛选',
-      padding: const EdgeInsets.zero,
+      padding: EdgeInsets.zero,
       onSelected: (int value) {
         setState(() {
           _endedYearFilter = value < 0 ? null : value;
