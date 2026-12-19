@@ -16,7 +16,8 @@ import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
 /// 切分类，滚到底自动翻页。封面直接取站点 CDN 的图，按卡片宽度解码，不落盘。
 /// 发售状态筛选
 ///
-/// 站点按发售日倒序排，开头一整段是还没上架的预约新刊，后面才是已经能看的书。
+/// 站点按发售日倒序排，开头一整段是还没上架的预约新刊，后面才是已经能看的书；
+/// 页面在本地把预约段按发售日由近及远重排，已发售段仍照站点的发售日倒序。
 /// 只想看已经出的、或者只想惦记还没出的，得能分开；只改本地过滤，不重新拉接口。
 enum _ReleaseFilter { all, released, upcoming }
 
@@ -105,6 +106,11 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   /// 默认都显示，筛选条件与别的条件一起记住。
   _ReleaseFilter _releaseFilter = _ReleaseFilter.all;
 
+  /// 重排后的可见条目：每次重建都要拿它算计数、列表和底部文案，
+  /// 几百件逐次排序太浪费，按「已加载件数 + 筛选条件」缓存一份
+  List<KakuyomuPublicationSummary>? _visibleCache;
+  String _visibleCacheKey = '';
+
   /// 发售状态筛选的偏好键
   static const String _prefRelease = 'kakuyomu.publication.release';
 
@@ -149,10 +155,78 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   }
 
   List<KakuyomuPublicationSummary> get _visiblePublications {
-    if (!_filtered) return _publications;
-    return _publications
-        .where((KakuyomuPublicationSummary item) => _matches(item))
-        .toList();
+    final String cacheKey = _publications.length.toString() +
+        '|' +
+        _keyword +
+        '|' +
+        _releaseFilter.name +
+        '|' +
+        (_kindFilter?.name ?? '');
+    final List<KakuyomuPublicationSummary>? cached = _visibleCache;
+    if (cached != null && _visibleCacheKey == cacheKey) return cached;
+    final List<KakuyomuPublicationSummary> base = _filtered
+        ? _publications
+            .where((KakuyomuPublicationSummary item) => _matches(item))
+            .toList()
+        : List<KakuyomuPublicationSummary>.of(_publications);
+    final List<KakuyomuPublicationSummary> ordered = _orderedByRelease(base);
+    _visibleCache = ordered;
+    _visibleCacheKey = cacheKey;
+    return ordered;
+  }
+
+  /// 预约段按发售日由近及远排在前面，已发售段沿用站点的发售日倒序跟在后面：
+  /// 站点把预约书一股脑堆在开头、日期还是从远到近，越早要出的反而翻得越靠下。
+  /// 同一发售日保持站点原有先后，没有发售日的沉到各自段末。
+  List<KakuyomuPublicationSummary> _orderedByRelease(
+    List<KakuyomuPublicationSummary> items,
+  ) {
+    if (items.length < 2) return items;
+    final List<DateTime?> dates = <DateTime?>[];
+    for (final KakuyomuPublicationSummary item in items) {
+      dates.add(item.releasedDate);
+    }
+    final List<int> order = List<int>.generate(
+      items.length,
+      (int index) => index,
+    );
+    order.sort((int a, int b) {
+      final bool upcomingA = items[a].isUpcoming;
+      final bool upcomingB = items[b].isUpcoming;
+      // 预约中的整段在前，免得混在已发售里跳来跳去
+      if (upcomingA != upcomingB) return upcomingA ? -1 : 1;
+      final DateTime? dateA = dates[a];
+      final DateTime? dateB = dates[b];
+      if (dateA == null || dateB == null) {
+        if (dateA != null) return -1;
+        if (dateB != null) return 1;
+        return a - b;
+      }
+      final int cmp =
+          upcomingA ? dateA.compareTo(dateB) : dateB.compareTo(dateA);
+      return cmp != 0 ? cmp : a - b;
+    });
+    final List<KakuyomuPublicationSummary> result =
+        <KakuyomuPublicationSummary>[];
+    for (final int index in order) {
+      result.add(items[index]);
+    }
+    return result;
+  }
+
+  /// 只看预约时把最近一本的倒计时带到计数行：预约段已按由近及远排，
+  /// 第一条就是最快上架的那本，顺手把还有几天说出来
+  String _soonestUpcomingHint() {
+    if (_releaseFilter != _ReleaseFilter.upcoming) return '';
+    for (final KakuyomuPublicationSummary item in _visiblePublications) {
+      if (!item.isUpcoming) break;
+      final int? days = kakuyomuDaysUntilRelease(item.releasedDate);
+      if (days == null) continue;
+      if (days <= 0) return ' · 最近一本今天发售';
+      if (days == 1) return ' · 最近一本明天发售';
+      return ' · 最近一本还有 $days 天';
+    }
+    return '';
   }
 
   bool _matches(KakuyomuPublicationSummary item) {
@@ -222,6 +296,8 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   void _handleTranslationUpdated() {
     _translationThrottle?.cancel();
     _translationThrottle = Timer(const Duration(milliseconds: 400), () {
+      // 译文会改变关键词命中结果，排序缓存一并作废
+      _visibleCache = null;
       if (mounted) setState(() {});
     });
   }
@@ -1058,14 +1134,16 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
             _totalCount.toString() +
             ' 件 · 已加载 ' +
             _publications.length.toString() +
-            ' 件 · 发售日倒序'
+            ' 件 · 预约近的在前'
         : scope + kindLabel + '：站点还没有作品';
     // 关键词与「只看已发售」都在已加载的条目里筛，所以把本类总数一并写出来，
     // 免得让人以为整个分类只有这么几本
     final String tag = _filterTag;
+    final String upcomingHint = _soonestUpcomingHint();
     final String base = _filtered
-        ? '$tag 筛出 ${_visiblePublications.length} 件 · 本类共 $_totalCount 件'
-        : loaded;
+        ? '$tag 筛出 ${_visiblePublications.length} 件 · 本类共 $_totalCount 件' +
+            upcomingHint
+        : loaded + upcomingHint;
     // 往后翻页找的时候把动作写出来，和「已加载」区分开
     final String count = _scanning ? '正在往后翻找…' + base : base;
     return Padding(
@@ -1477,19 +1555,19 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
 
   /// 紧凑列表按月分组的行表
   ///
-  /// 站点按发售日从新到旧排，几十上百行连成一片，想找某个月出的书只能
-  /// 靠作者行末尾那串日期一行行认。这里按发售月份插分组头，顺序仍照站点，
-  /// 只是把月份边界画出来；没给发售日的单独归到一组。
+  /// 按发售月份插分组头，把月份边界画出来，不用再靠作者行末尾那串日期
+  /// 一行行认。预约段与已发售段的方向相反，同一个月可能两头各出现一次，
+  /// 所以标签前面带上预约/已发售，避免看见两个一模一样的月份头。
   List<_CompactRow> _compactRows(List<KakuyomuPublicationSummary> visible) {
     final Map<String, int> counts = <String, int>{};
     for (final KakuyomuPublicationSummary item in visible) {
-      final String label = _monthLabelOf(item);
+      final String label = _groupLabelOf(item);
       counts[label] = (counts[label] ?? 0) + 1;
     }
     final List<_CompactRow> rows = <_CompactRow>[];
     String current = '';
     for (int index = 0; index < visible.length; index++) {
-      final String label = _monthLabelOf(visible[index]);
+      final String label = _groupLabelOf(visible[index]);
       final bool startsGroup = label != current;
       if (startsGroup) {
         current = label;
@@ -1498,6 +1576,14 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       rows.add(_CompactRow.item(index, firstInGroup: startsGroup));
     }
     return rows;
+  }
+
+  /// 分组标签：全部题材下把预约/已发售写进标签，
+  /// 已经按状态筛过就只剩一种，只留月份免得每行都重复一遍
+  String _groupLabelOf(KakuyomuPublicationSummary publication) {
+    final String month = _monthLabelOf(publication);
+    if (_releaseFilter != _ReleaseFilter.all) return month;
+    return (publication.isUpcoming ? '预约 · ' : '已发售 · ') + month;
   }
 
   /// 分组用的月份文案
@@ -1653,7 +1739,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     );
   }
 
-  /// 封面右上角的发售角标：列表按发售日倒序，开头一整屏都是还没出的书，
+  /// 封面右上角的发售角标：预约段整段排在前面，一屏看下去几乎都是还没出的书，
   /// 光看作者行末尾那串日期容易看漏，预约中的直接把还剩几天写出来；
   /// 刚上架不到一个月的标「新刊」，跟已经放了一两年的旧作区分开。
   Widget _buildReleaseBadge(
