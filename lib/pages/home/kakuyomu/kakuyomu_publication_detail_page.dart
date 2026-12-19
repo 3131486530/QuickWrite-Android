@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
@@ -143,28 +142,8 @@ class _KakuyomuPublicationDetailPageState
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        actions: <Widget>[
-          // 分享一本书的常用做法是先拿到链接：复制站点地址，粘到聊天里即可
-          IconButton(
-            tooltip: '复制链接',
-            icon: const Icon(Icons.link_rounded),
-            onPressed: _copyLink,
-          ),
-        ],
       ),
       body: _buildBody(context),
-    );
-  }
-
-  /// 复制这本书在站点上的地址
-  Future<void> _copyLink() async {
-    final String slug = (_detail?.slug ?? widget.slug).trim();
-    if (slug.isEmpty) return;
-    final String url = 'https://kakuyomu.jp/publication/entry/$slug';
-    await Clipboard.setData(ClipboardData(text: url));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('链接已复制'), duration: Duration(seconds: 2)),
     );
   }
 

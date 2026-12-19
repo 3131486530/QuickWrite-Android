@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
@@ -396,28 +395,8 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        actions: <Widget>[
-          // 复制作品在站点上的地址：想分享给不在用这个 App 的人时只认链接
-          IconButton(
-            tooltip: '复制链接',
-            icon: const Icon(Icons.link_rounded),
-            onPressed: _copyLink,
-          ),
-        ],
       ),
       body: _buildBody(context),
-    );
-  }
-
-  /// 复制作品在站点上的地址
-  Future<void> _copyLink() async {
-    final String workId = (_detail?.id ?? widget.workId).trim();
-    if (workId.isEmpty) return;
-    final String url = 'https://kakuyomu.jp/works/$workId';
-    await Clipboard.setData(ClipboardData(text: url));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('链接已复制'), duration: Duration(seconds: 2)),
     );
   }
 

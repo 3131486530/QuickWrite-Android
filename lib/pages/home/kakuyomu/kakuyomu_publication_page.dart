@@ -42,6 +42,16 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   /// 边打字边补页会把请求打乱，隔一小会儿没有新输入再补
   Timer? _searchThrottle;
 
+  /// 搜索框聚焦时才把最近搜过的词铺出来，平时不占高度
+  final FocusNode _searchFocus = FocusNode();
+
+  /// 书籍化这边单独一套搜索历史，不和轻小说的混在一起：
+  /// 书名、作者名两边几乎没有交集，混用只会互相挤掉位置
+  List<String> _history = <String>[];
+
+  /// 搜索历史的偏好键
+  static const String _prefHistory = 'kakuyomu.publication.history';
+
   /// 每个题材的已加载结果。九个分类来回切是常见操作，
   /// 切回看过的分类直接出旧内容，不必再空屏等一次接口。
   final Map<KakuyomuPublicationGenre, _PublicationSnapshot> _snapshots =
@@ -124,8 +134,10 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       if (mounted) setState(() {});
     });
     kakuyomuTranslationRevision.addListener(_handleTranslationUpdated);
+    _searchFocus.addListener(_handleSearchFocus);
     _revealSelectedGenre();
     _restoreViewMode();
+    _restoreHistory();
     _loadFirstPage();
   }
 
@@ -134,6 +146,8 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     _translationThrottle?.cancel();
     _searchThrottle?.cancel();
     _searchController.dispose();
+    _searchFocus.removeListener(_handleSearchFocus);
+    _searchFocus.dispose();
     kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
@@ -196,6 +210,82 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     } catch (_) {
       // 存不下只是下次回到默认视图，当前这次切换照常生效
     }
+  }
+
+  /// 搜索框聚焦状态变了要重绘，历史区块跟着聚焦出现与收起
+  void _handleSearchFocus() {
+    if (mounted) setState(() {});
+  }
+
+  /// 读回上次留下的书籍化搜索历史
+  Future<void> _restoreHistory() async {
+    List<String> history;
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      history = prefs.getStringList(_prefHistory) ?? <String>[];
+    } catch (_) {
+      // 读不出来只是少了个快捷入口，不影响搜索本身
+      return;
+    }
+    if (!mounted || history.isEmpty) return;
+    setState(() => _history = history);
+  }
+
+  Future<void> _saveHistory(List<String> value) async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_prefHistory, value);
+    } catch (_) {
+      // 存不下只是下次进来没有历史，当前这次搜索照常可用
+    }
+  }
+
+  /// 记一条搜索历史：同一个词只留最近一次，最多留八个
+  Future<void> _rememberKeyword(String value) async {
+    if (value.isEmpty) return;
+    final List<String> next = <String>[
+      value,
+      ..._history.where((String item) => item != value),
+    ].take(8).toList();
+    if (!mounted) return;
+    setState(() => _history = next);
+    await _saveHistory(next);
+  }
+
+  /// 从历史里移掉一条
+  Future<void> _forgetKeyword(String keyword) async {
+    final List<String> next =
+        _history.where((String item) => item != keyword).toList();
+    if (!mounted) return;
+    setState(() => _history = next);
+    await _saveHistory(next);
+  }
+
+  /// 清空整段历史
+  Future<void> _clearHistory() async {
+    if (!mounted) return;
+    setState(() => _history = <String>[]);
+    await _saveHistory(const <String>[]);
+  }
+
+  /// 点历史或按键盘搜索键提交：先落库、收起键盘，再立刻补页
+  void _submitKeyword(String value) {
+    final String next = value.trim();
+    _searchController.text = next;
+    _searchController.selection = TextSelection.collapsed(offset: next.length);
+    _searchFocus.unfocus();
+    if (next.isEmpty) {
+      _clearKeyword();
+      return;
+    }
+    _rememberKeyword(next);
+    if (next == _keyword) {
+      _fillFilter();
+      return;
+    }
+    setState(() => _keyword = next);
+    _searchThrottle?.cancel();
+    _fillFilter();
   }
 
   Future<void> _loadFirstPage({bool showLoading = true}) async {
@@ -443,6 +533,8 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
           _buildGenreBar(context),
           _buildKindBar(context),
           _buildSearchBar(context),
+          if (_history.isNotEmpty && _keyword.isEmpty && _searchFocus.hasFocus)
+            _buildHistory(context),
           _buildSummaryRow(context),
           Expanded(child: _buildBody(context)),
         ],
@@ -499,6 +591,97 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     );
   }
 
+  /// 最近搜过的书名与作者：点一下再搜一次，右侧一键清空
+  ///
+  /// 只露最近四条，多了会把下面的列表顶走；完整历史仍在本地存着，
+  /// 被挤下去的词下次搜索时会被重新提到第一位。
+  Widget _buildHistory(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Text(
+                '最近搜索',
+                style:
+                    context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: _clearHistory,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 30),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text('清空', style: context.bodySmall),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: _history
+                .take(4)
+                .map((String keyword) => _buildHistoryChip(context, keyword))
+                .toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 单条历史：点主体回填并立刻搜，点右侧叉号从历史里移掉
+  Widget _buildHistoryChip(BuildContext context, String keyword) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colorScheme.outline.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          InkWell(
+            borderRadius:
+                const BorderRadius.horizontal(left: Radius.circular(16)),
+            onTap: () => _submitKeyword(keyword),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 140),
+                child: Text(
+                  keyword,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.bodySmall,
+                ),
+              ),
+            ),
+          ),
+          InkWell(
+            borderRadius:
+                const BorderRadius.horizontal(right: Radius.circular(16)),
+            onTap: () => _forgetKeyword(keyword),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(2, 6, 8, 6),
+              child: Icon(
+                Icons.close_rounded,
+                size: 14,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSearchBar(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Padding(
@@ -507,8 +690,10 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
         height: 38,
         child: TextField(
           controller: _searchController,
+          focusNode: _searchFocus,
           textInputAction: TextInputAction.search,
           onChanged: _applyKeyword,
+          onSubmitted: _submitKeyword,
           style: context.bodySmall,
           decoration: InputDecoration(
             isDense: true,
