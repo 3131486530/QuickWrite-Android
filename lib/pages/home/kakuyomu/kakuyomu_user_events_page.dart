@@ -50,6 +50,9 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
   int _endedTotal = 0;
   String? _endedError;
 
+  /// 已结束区按结束年份筛：null 表示不筛，0 表示站点没给日期那一批
+  int? _endedYearFilter;
+
   late final KakuTranslationThrottle _translationThrottle =
       KakuTranslationThrottle(() {
     if (mounted) setState(() {});
@@ -298,11 +301,11 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
   List<KakuyomuUserEventSummary>? _openedAnyCache;
   List<KakuyomuUserEventSummary>? _openedFilteredCache;
   List<KakuyomuUserEventSummary>? _endedCache;
-  List<_EndedRow>? _endedRowCache;
+  List<_YearGroup>? _yearGroupCache;
 
   void _ensureItemsCache() {
     // 译文也算过滤依据（中文关键词能命中已译标题），译文进度变了就得重算
-    final String key = '$_keyword|$_sortMode|$_deadlineFilter|'
+    final String key = '$_keyword|$_sortMode|$_deadlineFilter|$_endedYearFilter|'
         '${_feed?.opened.length}|${_feed?.ended.length}|${_moreEnded.length}|'
         '${kakuyomuTranslationVersion()}';
     if (key == _itemsCacheKey) {
@@ -312,7 +315,7 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
     _openedAnyCache = _openedOf(applyDeadline: false);
     _openedFilteredCache = _openedOf();
     _endedCache = _endedOf();
-    _endedRowCache = _endedRowsOf(_endedCache!);
+    _yearGroupCache = _yearGroupsOf(_endedCache!);
   }
 
   List<KakuyomuUserEventSummary> _openedItems({bool applyDeadline = true}) {
@@ -328,15 +331,18 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
     return _endedCache ?? const <KakuyomuUserEventSummary>[];
   }
 
-  List<_EndedRow> _endedRowList() {
+  List<_YearGroup> _yearGroups() {
     _ensureItemsCache();
-    return _endedRowCache ?? const <_EndedRow>[];
+    return _yearGroupCache ?? const <_YearGroup>[];
   }
 
   /// 已结束的企划在站点上按结束时间倒序给，首页那几条和翻页结果接起来顺序仍然
-  /// 连续，所以在换年份的位置插一个段头就够了，不必重新排序
-  List<_EndedRow> _endedRowsOf(List<KakuyomuUserEventSummary> items) {
-    final List<_EndedRow> rows = <_EndedRow>[];
+  /// 连续，所以在换年份的位置断一个组就够了，不必重新排序
+  ///
+  /// 每组自带一段列表，段头才能单独钉在顶部；早先做成一个扁平列表再插段头行，
+  /// 段头只能跟着滚走，翻到几十条之后就看不出这是哪一年了。
+  List<_YearGroup> _yearGroupsOf(List<KakuyomuUserEventSummary> items) {
+    final List<_YearGroup> groups = <_YearGroup>[];
     int i = 0;
     while (i < items.length) {
       final int year = _endedYearOf(items[i]);
@@ -344,13 +350,10 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
       while (j < items.length && _endedYearOf(items[j]) == year) {
         j += 1;
       }
-      rows.add(_EndedRow.header(year, j - i));
-      for (int k = i; k < j; k += 1) {
-        rows.add(_EndedRow.item(items[k]));
-      }
+      groups.add(_YearGroup(year, items.sublist(i, j)));
       i = j;
     }
-    return rows;
+    return groups;
   }
 
   /// 0 表示站点没给日期，段头显示为「日期不明」
@@ -372,17 +375,48 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
     final List<KakuyomuUserEventSummary> items = <KakuyomuUserEventSummary>[];
     for (final KakuyomuUserEventSummary item
         in _feed?.ended ?? const <KakuyomuUserEventSummary>[]) {
-      if (_matches(item)) {
+      if (_matches(item) && _matchesYear(item)) {
         items.add(item);
       }
     }
     for (final KakuyomuUserEventSummary item in _moreEnded) {
-      if (_matches(item)) {
+      if (_matches(item) && _matchesYear(item)) {
         items.add(item);
       }
     }
     return items;
   }
+
+  bool _matchesYear(KakuyomuUserEventSummary item) {
+    final int? year = _endedYearFilter;
+    if (year == null) return true;
+    return _endedYearOf(item) == year;
+  }
+
+  /// 年份下拉的选项：只列已取到的那批企划里出现过的年份，取不到的不给选
+  List<int> _endedYears() {
+    final Set<int> years = <int>{};
+    for (final KakuyomuUserEventSummary item
+        in _feed?.ended ?? const <KakuyomuUserEventSummary>[]) {
+      years.add(_endedYearOf(item));
+    }
+    for (final KakuyomuUserEventSummary item in _moreEnded) {
+      years.add(_endedYearOf(item));
+    }
+    final List<int> sorted = years.toList()
+      ..sort((int left, int right) {
+        if (left == right) return 0;
+        // 没日期的排最后
+        if (left == 0) return 1;
+        if (right == 0) return -1;
+        return right.compareTo(left);
+      });
+    return sorted;
+  }
+
+  /// 已经取到本地的已结束企划条数，搜索和年份筛选都只在这批里生效
+  int _endedLoadedCount() =>
+      (_feed?.ended.length ?? 0) + _moreEnded.length;
 
   void _openDetail(KakuyomuUserEventSummary item) {
     Navigator.of(context).push<void>(
@@ -434,7 +468,7 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
     }
     final List<KakuyomuUserEventSummary> opened = _openedItems();
     final List<KakuyomuUserEventSummary> ended = _endedItems();
-    final List<_EndedRow> endedRows = _endedRowList();
+    final List<_YearGroup> yearGroups = _yearGroups();
     return RefreshIndicator(
       onRefresh: _load,
       child: CustomScrollView(
@@ -462,7 +496,9 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
                     : (_deadlineFilter == 0
                         ? '没有匹配的进行中企划'
                         : '没有匹配的、$_deadlineFilter 天内结束的企划'),
-                allowClear: _keyword.trim().isNotEmpty,
+                actions: _keyword.trim().isEmpty
+                    ? null
+                    : <Widget>[_emptyButton('清空搜索', _clearSearch)],
               ),
             )
           else
@@ -482,34 +518,13 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
               '終了',
               ended.length,
               opened: false,
+              trailing: _buildYearFilter(context),
             ),
           ),
           if (ended.isEmpty)
-            SliverToBoxAdapter(
-              child: _buildEmpty(
-                context,
-                _keyword.trim().isEmpty ? '还没有取到已结束企划' : '没有匹配的已结束企划',
-                allowClear: _keyword.trim().isNotEmpty,
-              ),
-            )
+            SliverToBoxAdapter(child: _buildEndedEmpty(context))
           else
-            SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (BuildContext context, int index) {
-                  final _EndedRow row = endedRows[index];
-                  final int? year = row.year;
-                  if (year != null) {
-                    return _buildYearHeader(context, year, row.count);
-                  }
-                  final KakuyomuUserEventSummary? item = row.item;
-                  if (item == null) {
-                    return const SizedBox.shrink();
-                  }
-                  return _buildCard(context, item, opened: false);
-                },
-                childCount: endedRows.length,
-              ),
-            ),
+            ..._buildEndedSlivers(context, yearGroups),
           SliverToBoxAdapter(child: _buildMoreEnded(context)),
           const SliverToBoxAdapter(child: SizedBox(height: 28)),
         ],
@@ -696,6 +711,7 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
     String title,
     int count, {
     required bool opened,
+    Widget? trailing,
   }) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Padding(
@@ -724,7 +740,78 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
               color: colorScheme.onSurfaceVariant,
             ),
           ),
+          if (trailing != null) ...<Widget>[
+            const Spacer(),
+            trailing,
+          ],
         ],
+      ),
+    );
+  }
+
+  /// 已结束区的年份筛选
+  ///
+  /// 已结束的企划有三万多条，本地只按页取到一部分；年份选项只列已取到过的，
+  /// 让读者能在已加载的范围内锁定某一年，配合吸顶段头看更清楚。
+  Widget _buildYearFilter(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final List<int> years = _endedYears();
+    if (years.length < 2) {
+      return const SizedBox.shrink();
+    }
+    final int? current = _endedYearFilter;
+    return PopupMenuButton<int>(
+      tooltip: '按结束年份筛选',
+      padding: const EdgeInsets.zero,
+      onSelected: (int value) {
+        setState(() {
+          _endedYearFilter = value < 0 ? null : value;
+        });
+      },
+      itemBuilder: (BuildContext context) => <PopupMenuEntry<int>>[
+        const PopupMenuItem<int>(value: -1, child: Text('全部年份')),
+        for (final int year in years)
+          PopupMenuItem<int>(
+            value: year,
+            child: Text(year == 0 ? '日期不明' : '$year 年'),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          color: current == null
+              ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.25)
+              : colorScheme.secondaryContainer,
+          border: Border.all(
+            color: current == null
+                ? colorScheme.outlineVariant
+                : colorScheme.secondary,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              current == null
+                  ? '全部年份'
+                  : (current == 0 ? '日期不明' : '$current 年'),
+              style: context.labelSmall?.copyWith(
+                color: current == null
+                    ? colorScheme.onSurfaceVariant
+                    : colorScheme.onSecondaryContainer,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Icon(
+              Icons.arrow_drop_down,
+              size: 16,
+              color: current == null
+                  ? colorScheme.onSurfaceVariant
+                  : colorScheme.onSecondaryContainer,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -853,6 +940,80 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
     );
   }
 
+  /// 每年一段列表，段头钉在顶部
+  List<Widget> _buildEndedSlivers(
+    BuildContext context,
+    List<_YearGroup> groups,
+  ) {
+    final List<Widget> slivers = <Widget>[];
+    for (final _YearGroup group in groups) {
+      slivers.add(
+        SliverPersistentHeader(
+          pinned: true,
+          delegate: _YearHeaderDelegate(
+            year: group.year,
+            count: group.items.length,
+          ),
+        ),
+      );
+      slivers.add(
+        SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (BuildContext context, int index) => _buildCard(
+              context,
+              group.items[index],
+              opened: false,
+            ),
+            childCount: group.items.length,
+          ),
+        ),
+      );
+    }
+    return slivers;
+  }
+
+  /// 已结束区没有结果时，把「只搜了已加载的那部分」讲明白，并给继续加载的入口
+  Widget _buildEndedEmpty(BuildContext context) {
+    final bool hasKeyword = _keyword.trim().isNotEmpty;
+    final int? year = _endedYearFilter;
+    final String message;
+    if (hasKeyword && year != null) {
+      message = year == 0
+          ? '日期不明的那批里没有匹配的已结束企划'
+          : '$year 年没有匹配的已结束企划';
+    } else if (hasKeyword) {
+      message = '没有匹配的已结束企划';
+    } else if (year != null) {
+      message = year == 0
+          ? '已加载的企划里没有日期不明的那批'
+          : '已加载的企划里没有 $year 年结束的';
+    } else {
+      message = '还没有取到已结束企划';
+    }
+    final List<Widget> actions = <Widget>[
+      if (hasKeyword) _emptyButton('清空搜索', _clearSearch),
+      if (year != null)
+        _emptyButton('看全部年份', () {
+          setState(() {
+            _endedYearFilter = null;
+          });
+        }),
+      if (_endedHasMore)
+        _emptyButton(
+          _endedLoading ? '正在加载…' : '继续加载更早的企划',
+          _endedLoading ? null : _loadMoreEnded,
+        ),
+    ];
+    return _buildEmpty(
+      context,
+      message,
+      hint: _endedHasMore && (hasKeyword || year != null)
+          ? '搜索与年份筛选只在已加载的 ${_endedLoadedCount()} 项里生效'
+          : null,
+      actions: actions.isEmpty ? null : actions,
+    );
+  }
+
   Widget _buildMoreEnded(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final String? error = _endedError;
@@ -899,35 +1060,11 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
     );
   }
 
-  Widget _buildYearHeader(BuildContext context, int year, int count) {
-    final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-      child: Row(
-        children: <Widget>[
-          Text(
-            year == 0 ? '日期不明' : '$year 年',
-            style: context.labelMedium?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            '$count 项',
-            style: context.labelSmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildEmpty(
     BuildContext context,
     String message, {
-    bool allowClear = false,
+    String? hint,
+    List<Widget>? actions,
   }) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Padding(
@@ -941,18 +1078,34 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
               color: colorScheme.onSurfaceVariant,
             ),
           ),
-          if (allowClear)
-            TextButton(
-              onPressed: _clearSearch,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                minimumSize: const Size(0, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          if (hint != null) ...<Widget>[
+            const SizedBox(height: 4),
+            Text(
+              hint,
+              style: context.labelSmall?.copyWith(
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
               ),
-              child: const Text('清空搜索'),
+            ),
+          ],
+          if (actions != null)
+            Wrap(
+              spacing: 4,
+              children: actions,
             ),
         ],
       ),
+    );
+  }
+
+  Widget _emptyButton(String label, VoidCallback? onPressed) {
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        minimumSize: const Size(0, 32),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: Text(label),
     );
   }
 
@@ -989,20 +1142,77 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
   }
 }
 
-/// 已结束列表的一行：要么是年份段头，要么是一条企划
-class _EndedRow {
-  const _EndedRow({this.year, this.count = 0, this.item});
+/// 已结束企划的一年：段头加该年的企划
+class _YearGroup {
+  const _YearGroup(this.year, this.items);
 
-  factory _EndedRow.header(int year, int count) =>
-      _EndedRow(year: year, count: count);
+  /// 0 表示站点没给日期
+  final int year;
 
-  factory _EndedRow.item(KakuyomuUserEventSummary item) => _EndedRow(item: item);
+  final List<KakuyomuUserEventSummary> items;
+}
 
-  /// 段头所在年份，0 表示站点没给日期；为空说明这是一条企划
-  final int? year;
+/// 已结束企划的年份段头
+///
+/// 已结束能翻到上千条，段头跟着滚走之后就看不出翻到哪一年了；改成钉在顶部，
+/// 背景用页面底色盖住下面滚上来的卡片。
+class _YearHeaderDelegate extends SliverPersistentHeaderDelegate {
+  const _YearHeaderDelegate({required this.year, required this.count});
 
-  /// 段内条数
+  final int year;
   final int count;
 
-  final KakuyomuUserEventSummary? item;
+  static const double _extent = 38;
+
+  @override
+  double get minExtent => _extent;
+
+  @override
+  double get maxExtent => _extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      height: _extent,
+      color: Theme.of(context).scaffoldBackgroundColor,
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 7),
+      alignment: Alignment.bottomLeft,
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 3,
+            height: 12,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(2),
+              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            year == 0 ? '日期不明' : '$year 年',
+            style: context.labelMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '$count 项',
+            style: context.labelSmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(_YearHeaderDelegate oldDelegate) =>
+      oldDelegate.year != year || oldDelegate.count != count;
 }
