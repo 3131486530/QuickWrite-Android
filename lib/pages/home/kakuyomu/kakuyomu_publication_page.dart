@@ -12,6 +12,12 @@ import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
 ///
 /// 对应站点的 /publication/category/{分类}：整页是带封面的书籍卡片，顶部按题材
 /// 切分类，滚到底自动翻页。封面直接取站点 CDN 的图，按卡片宽度解码，不落盘。
+/// 发售状态筛选
+///
+/// 站点按发售日倒序排，开头一整段是还没上架的预约新刊，后面才是已经能看的书。
+/// 只想看已经出的、或者只想惦记还没出的，得能分开；只改本地过滤，不重新拉接口。
+enum _ReleaseFilter { all, released, upcoming }
+
 class KakuyomuPublicationPage extends StatefulWidget {
   const KakuyomuPublicationPage({super.key, this.initialGenre});
 
@@ -88,27 +94,45 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   /// 展示方式的偏好键
   static const String _prefViewMode = 'kakuyomu.publication.view';
 
-  /// 只看已发售：站点按发售日从新到旧排，最前面全是预约中的新刊，
-  /// 想找已经能看的书得先翻过一堆预约。默认不藏，开关与筛选条件一起记住。
-  bool _releasedOnly = false;
+  /// 发售状态筛选：站点按发售日从新到旧排，最前面全是预约中的新刊，
+  /// 想找已经能看的书得先翻过一堆预约，想追还没出的又找不到一起看的地方。
+  /// 默认都显示，筛选条件与别的条件一起记住。
+  _ReleaseFilter _releaseFilter = _ReleaseFilter.all;
 
-  /// 只看已发售的偏好键
+  /// 发售状态筛选的偏好键
+  static const String _prefRelease = 'kakuyomu.publication.release';
+
+  /// 上个版本只有「只看已发售」一个布尔开关，读一次做迁移
   static const String _prefReleased = 'kakuyomu.publication.released';
 
   /// 译文是后台逐段回来的，合并成一次重建，避免整页反复刷
   Timer? _translationThrottle;
 
-  /// 关键词与「只看已发售」都要本地过滤；介质已由服务端筛，件数以站点 totalCount 为准
-  bool get _filtered => _keyword.isNotEmpty || _releasedOnly;
+  /// 关键词与发售状态都要本地过滤；介质已由服务端筛，件数以站点 totalCount 为准
+  bool get _filtered =>
+      _keyword.isNotEmpty || _releaseFilter != _ReleaseFilter.all;
 
   /// 当前筛选条件的简短描述，用在计数与空态文案里
   String get _filterTag {
     final List<String> parts = <String>[];
     final KakuyomuPublicationKind? kind = _kindFilter;
     if (kind != null) parts.add(kind.label);
-    if (_releasedOnly) parts.add('已发售的作品');
+    if (_releaseFilter == _ReleaseFilter.released) parts.add('已发售的作品');
+    if (_releaseFilter == _ReleaseFilter.upcoming) parts.add('预约中的作品');
     if (_keyword.isNotEmpty) parts.add('「$_keyword」');
     return parts.join('·');
+  }
+
+  /// 筛完一件不剩时把话说清楚：是还没到发售日，还是这个分类里真没有
+  String get _emptyHint {
+    if (_keyword.isNotEmpty) {
+      return '已加载的 ${_publications.length} 件里没有$_filterTag';
+    }
+    return switch (_releaseFilter) {
+      _ReleaseFilter.all => '已加载的 ${_publications.length} 件里没有$_filterTag',
+      _ReleaseFilter.released => '已加载的 ${_publications.length} 件都还没到发售日',
+      _ReleaseFilter.upcoming => '已加载的 ${_publications.length} 件里没有预约中的书',
+    };
   }
 
   List<KakuyomuPublicationSummary> get _visiblePublications {
@@ -120,7 +144,12 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
 
   bool _matches(KakuyomuPublicationSummary item) {
     // 预约中的先挡掉：站点把它们排在已发售前面，本地筛掉比往后翻页划算
-    if (_releasedOnly && item.isUpcoming) return false;
+    if (_releaseFilter == _ReleaseFilter.released && item.isUpcoming) {
+      return false;
+    }
+    if (_releaseFilter == _ReleaseFilter.upcoming && !item.isUpcoming) {
+      return false;
+    }
     final String keyword = _keyword;
     if (keyword.isEmpty) return true;
     final String lower = keyword.toLowerCase();
@@ -242,13 +271,16 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     String genreName = '';
     String kindName = '';
     String keyword = '';
-    bool releasedOnly = false;
+    String releaseName = '';
     try {
       final SharedPreferences prefs = await SharedPreferences.getInstance();
       genreName = prefs.getString(_prefGenre) ?? '';
       kindName = prefs.getString(_prefKind) ?? '';
       keyword = prefs.getString(_prefKeyword) ?? '';
-      releasedOnly = prefs.getBool(_prefReleased) ?? false;
+      releaseName = prefs.getString(_prefRelease) ?? '';
+      if (releaseName.isEmpty && (prefs.getBool(_prefReleased) ?? false)) {
+        releaseName = _ReleaseFilter.released.name;
+      }
     } catch (_) {
       // 偏好读不出来不影响内容展示，按默认分类进来
       return;
@@ -271,13 +303,17 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       }
     }
     final String trimmed = keyword.trim();
-    if (genre == null && kind == null && trimmed.isEmpty && !releasedOnly) {
+    final _ReleaseFilter release = _releaseFilterOf(releaseName);
+    if (genre == null &&
+        kind == null &&
+        trimmed.isEmpty &&
+        release == _ReleaseFilter.all) {
       return;
     }
     setState(() {
       if (genre != null) _genre = genre;
       _kindFilter = kind;
-      _releasedOnly = releasedOnly;
+      _releaseFilter = release;
       if (trimmed.isNotEmpty) {
         _keyword = trimmed;
         _searchController.text = trimmed;
@@ -294,7 +330,12 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       await prefs.setString(_prefGenre, _genre.name);
       await prefs.setString(_prefKind, _kindFilter?.name ?? '');
       await prefs.setString(_prefKeyword, _keyword);
-      await prefs.setBool(_prefReleased, _releasedOnly);
+      await prefs.setString(_prefRelease, _releaseFilter.name);
+      // 顺手写旧键，回退到上个版本时还能认出「只看已发售」
+      await prefs.setBool(
+        _prefReleased,
+        _releaseFilter == _ReleaseFilter.released,
+      );
     } catch (_) {
       // 存不下只是下次回到默认筛选，当前这次照常
     }
@@ -578,27 +619,35 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     unawaited(_saveFilters());
   }
 
-  /// 一键回到全部介质、全部关键词、含预约
+  /// 一键回到全部介质、全部关键词、全部发售状态
   ///
   /// 介质交给服务端筛，清掉之后要重新拉一页，不能只改本地状态
   void _clearAllFilters() {
     _clearKeyword();
-    _toggleReleasedOnly(false);
+    _selectReleaseFilter(_ReleaseFilter.all);
     if (_kindFilter != null) {
       unawaited(_selectKind(null));
     }
   }
 
-  /// 「只看已发售」开关：只改本地过滤，不用重新拉接口
+  /// 发售状态筛选：只改本地过滤，不用重新拉接口
   ///
   /// 站点按发售日从新到旧排，前几十条里预约中的新刊占了不少，
-  /// 关掉之后列表立刻回到完整顺序。
-  void _toggleReleasedOnly(bool value) {
-    if (value == _releasedOnly) return;
-    setState(() => _releasedOnly = value);
+  /// 筛成哪一边，列表立刻只留那边的书。
+  void _selectReleaseFilter(_ReleaseFilter value) {
+    if (value == _releaseFilter) return;
+    setState(() => _releaseFilter = value);
     unawaited(_saveFilters());
-    // 打开时要确认当前已加载的条目够摆一屏，不够就往后补页
-    if (value) unawaited(_fillFilter());
+    // 筛下去之后要确认当前已加载的条目够摆一屏，不够就往后补页
+    if (value != _ReleaseFilter.all) unawaited(_fillFilter());
+  }
+
+  /// 偏好里存的是枚举名，认不出来就当没筛过
+  static _ReleaseFilter _releaseFilterOf(String name) {
+    for (final _ReleaseFilter item in _ReleaseFilter.values) {
+      if (item.name == name) return item;
+    }
+    return _ReleaseFilter.all;
   }
 
   /// 命中的条目太少时继续往后翻，最多补 8 页，避免一次筛出个空页面
@@ -732,13 +781,27 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
               selected: kind == _kindFilter,
               onTap: () => _selectKind(kind),
             ),
-          // 站点把预约中的新刊排在已发售前面，把还没出的先藏起来要单独一个开关；
+          // 站点把预约中的新刊排在已发售前面，两种书各给一个开关；
           // 这一栏本来就横向滚动，塞这里比占摘要行的地方合适
           _buildGenreChip(
             context,
             label: '只看已发售',
-            selected: _releasedOnly,
-            onTap: () => _toggleReleasedOnly(!_releasedOnly),
+            selected: _releaseFilter == _ReleaseFilter.released,
+            onTap: () => _selectReleaseFilter(
+              _releaseFilter == _ReleaseFilter.released
+                  ? _ReleaseFilter.all
+                  : _ReleaseFilter.released,
+            ),
+          ),
+          _buildGenreChip(
+            context,
+            label: '只看预约',
+            selected: _releaseFilter == _ReleaseFilter.upcoming,
+            onTap: () => _selectReleaseFilter(
+              _releaseFilter == _ReleaseFilter.upcoming
+                  ? _ReleaseFilter.all
+                  : _ReleaseFilter.upcoming,
+            ),
           ),
         ],
       ),
@@ -1029,9 +1092,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
               Text(
                 // 只看已发售时把原因说清楚：这一批全是预约中的新刊，
                 // 不是没搜到，往后翻或者关掉开关就有
-                _releasedOnly && _keyword.isEmpty
-                    ? '已加载的 ${_publications.length} 件都还没到发售日'
-                    : '已加载的 ${_publications.length} 件里没有$_filterTag',
+\1_emptyHint,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
@@ -1158,6 +1219,12 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
                     top: 6,
                     child: _buildKindBadge(context, publication.kind),
                   ),
+                  if (publication.isUpcoming)
+                    Positioned(
+                      right: 6,
+                      top: 6,
+                      child: _buildUpcomingBadge(context),
+                    ),
                 ],
               ),
             ),
@@ -1274,6 +1341,28 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// 封面右上角的「预约」：列表按发售日倒序，开头一整屏都是还没出的书，
+  /// 光看作者行末尾那串日期容易看漏
+  Widget _buildUpcomingBadge(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(
+        color: colorScheme.tertiaryContainer.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        '预约',
+        style: context.bodySmall?.copyWith(
+          fontSize: 9,
+          height: 1.1,
+          fontWeight: FontWeight.w600,
+          color: colorScheme.onTertiaryContainer,
         ),
       ),
     );
