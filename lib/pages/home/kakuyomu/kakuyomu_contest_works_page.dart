@@ -330,8 +330,13 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
   }
 
   void _openWork(KakuyomuContestWork work) {
-    // 受賞作里有一部分条目站点没给作品链接（只有书名与作者），别跳空页
-    if (work.id.isEmpty) return;
+    // 受賞作里有一部分条目站点没给作品页（只有书名与作者）：不跳空页，也不能点了没动静
+    if (work.id.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('站点没给这部作品的可读页面，暂时打不开')),
+      );
+      return;
+    }
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext context) => KakuyomuWorkPage(
@@ -1068,12 +1073,15 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
                 ],
               ),
             ),
-            const SizedBox(width: 4),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: colorScheme.onSurfaceVariant,
-            ),
+            // 没有作品页的条目点不进详情，别留个箭头让人以为能点
+            if (work.id.isNotEmpty) ...<Widget>[
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ],
           ],
         ),
       ),

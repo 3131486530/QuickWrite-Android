@@ -117,7 +117,9 @@ class KakuyomuParser {
 
   static String? _workIdOf(String? href) {
     if (href == null) return null;
-    final RegExpMatch? match = RegExp(r'^/works/(\d+)').firstMatch(href);
+    // 応募榜给相对路径 /works/…，受賞作区块给绝对地址 https://kakuyomu.jp/works/…，
+    // 两种都要认，否则受賞作拿不到 id，点进去没反应
+    final RegExpMatch? match = RegExp(r'/works/(\d+)').firstMatch(href);
     return match?.group(1);
   }
 
@@ -912,7 +914,7 @@ class KakuyomuParser {
       if (title.isEmpty) {
         continue;
       }
-      final dom.Element? link = element.querySelector('.prize-catchphrase a');
+      final dom.Element? link = _prizeWorkLinkOf(element);
       final String? id = _workIdOf(link?.attributes['href']);
       if (!seen.add(id ?? title)) {
         continue;
@@ -942,6 +944,28 @@ class KakuyomuParser {
       );
     }
     return works;
+  }
+
+  /// 受賞作里指的到作品页的链接
+  ///
+  /// 宣传语、作品名、阅读按钮通常都指向同一部作品，但不同赛事只给其中一两处，
+  /// 按顺序取第一个能解出作品 id 的，避免拿到 /users/ 这类非作品链接
+  static dom.Element? _prizeWorkLinkOf(dom.Element element) {
+    const List<String> selectors = <String>[
+      '.prize-catchphrase a',
+      '.prize-title a',
+      '.prize-readButton a',
+      '.prize-workInfo a',
+    ];
+    for (final String selector in selectors) {
+      for (final dom.Element anchor in element.querySelectorAll(selector)) {
+        if (_workIdOf(anchor.attributes['href']) != null) {
+          return anchor;
+        }
+      }
+    }
+    return element.querySelector('.prize-catchphrase a') ??
+        element.querySelector('.prize-title a');
   }
 
   /// 赛事要项（/contests/{slug}/detail）
@@ -1375,7 +1399,13 @@ class KakuyomuParser {
     if (index < 0) {
       return '';
     }
-    return href.substring(index + key.length).trim();
+    String rest = href.substring(index + key.length).trim();
+    // 绝对地址或带查询串时只留账号名本身
+    final RegExpMatch? cut = RegExp(r'[/?#]').firstMatch(rest);
+    if (cut != null) {
+      rest = rest.substring(0, cut.start);
+    }
+    return rest;
   }
 
   static DateTime? _dateTimeOf(dom.Element? element) {
