@@ -516,6 +516,18 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     return int.tryParse(match.group(1) ?? '') ?? 0;
   }
 
+  /// 一键清空关键词：栏头、无命中提示与搜索框右侧都用它，
+  /// 顺带把「已收起年份」摊开，避免清空后仍只看到半份列表
+  void _clearKeyword() {
+    _searchController.clear();
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _keyword = '';
+      _collapsedClosedYears.clear();
+    });
+    _autoSearchClosed();
+  }
+
   /// 搜索框放在两栏之前：进行中的赛事与已公布结果的赛事一起筛
   Widget _buildSearchBar(
     BuildContext context,
@@ -528,6 +540,8 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
       child: TextField(
         controller: _searchController,
         textInputAction: TextInputAction.search,
+        // 手机上敲完回车就收键盘，别让键盘常驻挡掉半屏赛事
+        onSubmitted: (String value) => FocusScope.of(context).unfocus(),
         onChanged: (String value) {
           setState(() {
             _keyword = value;
@@ -545,12 +559,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
               : IconButton(
                   icon: const Icon(Icons.close_rounded, size: 18),
                   tooltip: '清除关键词',
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() {
-                      _keyword = '';
-                    });
-                  },
+                  onPressed: _clearKeyword,
                 ),
           filled: true,
           fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
@@ -696,6 +705,18 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
                     : '继续加载更早的赛事再搜（已加载 ${_closed.length} 场）',
               ),
             ),
+          ] else ...<Widget>[
+            const SizedBox(height: 6),
+            TextButton(
+              onPressed: _clearKeyword,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+              child: const Text('全部赛事都翻过了，清空关键词看全部'),
+            ),
           ],
         ],
       ),
@@ -794,13 +815,30 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
 
   /// 关键词把某一栏筛空时给一句说明，别让整栏凭空消失
   Widget _buildNoMatchHint(BuildContext context, String title, int total) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-      child: Text(
-        '$title这栏共 $total 场，没有命中关键词的',
-        style: context.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              '$title这栏共 $total 场，没有命中关键词的',
+              style: context.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: _clearKeyword,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+            ),
+            child: const Text('清空关键词'),
+          ),
+        ],
       ),
     );
   }
@@ -947,17 +985,51 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
 
   Widget _buildStatusLabel(BuildContext context, String label) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    // 状态分三档着色，一眼分得清还能不能报名：
+    // 受付中 / 募集中 用强调色，选考中这类等待态用中性色，其余用主色
+    final bool open = label.contains('受付中') || label.contains('募集中');
+    final bool waiting = !open && label.contains('選考');
+    final Color background = open
+        ? colorScheme.tertiaryContainer
+        : waiting
+            ? colorScheme.surfaceContainerHighest
+            : colorScheme.primaryContainer.withValues(alpha: 0.7);
+    final Color foreground = open
+        ? colorScheme.onTertiaryContainer
+        : waiting
+            ? colorScheme.onSurfaceVariant
+            : colorScheme.onPrimaryContainer;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
-        color: colorScheme.primaryContainer.withValues(alpha: 0.7),
+        color: background,
+        border: open
+            ? Border.all(color: colorScheme.tertiary.withValues(alpha: 0.5))
+            : null,
       ),
-      child: Text(
-        kakuTranslate(label, priority: true, force: true),
-        style: context.labelSmall?.copyWith(
-          color: colorScheme.onPrimaryContainer,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (open) ...<Widget>[
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colorScheme.tertiary,
+              ),
+            ),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            kakuTranslate(label, priority: true, force: true),
+            style: context.labelSmall?.copyWith(
+              color: foreground,
+              fontWeight: open ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ],
       ),
     );
   }

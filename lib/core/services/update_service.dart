@@ -177,17 +177,6 @@ class UpdateService {
     'https://gh-proxy.org/',
   ];
 
-  /// 多段并行下载的段数
-  ///
-  /// 只在全部单路通道都被判慢后才会用到。镜像侧对单来源常有限速与排队，
-  /// 段数开太多反而更容易触顶，取 2 段作为最后的补救手段
-  static const int _segmentCount = 2;
-
-  /// 启用多段并行下载的最小包体（4MB）
-  ///
-  /// 太小的包分段握手开销占比过高，不如单路直接下完
-  static const int _segmentMinBytes = 4 * 1024 * 1024;
-
   /// 更新源列表
   ///
   /// 只保留自建安卓构建仓库的固定 tag，避免误报上游版本
@@ -451,6 +440,7 @@ class UpdateService {
   ///
   /// 本地已有同名完整安装包时直接复用，省掉一次几十兆的重复下载；
   /// 否则按历史实测速率排出通道顺序后直接开下，慢通道由限速判定淘汰；
+  /// 全程单连接下载，任何时刻只有一路数据在写 `.part`，
   /// 下载过程写入 `.part` 临时文件，换通道或中断后可断点续传
   static Future<String> _downloadToFile(
     UpdateAsset asset, {
@@ -501,21 +491,11 @@ class UpdateService {
       }
     }
 
-    // 所有通道都被判慢时先试多段并行：弱网下单连接往往被限速，
-    // 多连接能叠加带宽；分段也没起色则放开限速用第一个通道跑完，
-    // 避免明明能下却报错
+    // 所有通道都被判慢时，别再拆成多段并行：一段出错整包要重来，
+    // 弱网下反而更容易卡死，还要求镜像稳定支持 Range。
+    // 这里放开限速，用第一个通道接着已下载的部分续传跑完。
     if (urls.isNotEmpty) {
       _throwIfCancelled(cancelToken);
-      final segmentedSuccess = await _downloadSegmented(
-        asset: asset,
-        urls: urls,
-        partPath: partPath,
-        targetPath: savePath,
-        onProgress: onProgress,
-        onChannel: onChannel,
-        cancelToken: cancelToken,
-      );
-      if (segmentedSuccess) return savePath;
 
       onChannel?.call(channelLabel(urls.first));
       try {
@@ -655,163 +635,6 @@ class UpdateService {
     } finally {
       await raf?.close();
       _recordSpeed(url, received - initialLength, overall.elapsedMilliseconds);
-    }
-  }
-
-  /// 多段并行下载（弱网兜底）
-  ///
-  /// 单连接在移动网络下常被限速，此时把安装包切成若干段、
-  /// 用多条连接同时抓取，往往能把总吞吐拉起来。
-  /// 分段会清空已有的 `.part` 文件，因此只在单路通道全部被判慢后才调用。
-  ///
-  /// 返回 true 表示已下载完成并改名为正式文件；
-  /// 返回 false 表示分段方案不适用或失败（半成品已清理，调用方可回退单路续传）。
-  static Future<bool> _downloadSegmented({
-    required UpdateAsset asset,
-    required List<String> urls,
-    required String partPath,
-    required String targetPath,
-    void Function(double? progress)? onProgress,
-    void Function(String channel)? onChannel,
-    UpdateCancelToken? cancelToken,
-  }) async {
-    final total = asset.size;
-    // 体积太小或服务端未给出大小时分段没有意义
-    if (total <= 0 || total < _segmentMinBytes || urls.isEmpty) return false;
-
-    _throwIfCancelled(cancelToken);
-    final partFile = File(partPath);
-
-    try {
-      // 分段需要整块重写，先丢掉单路阶段留下的半截文件
-      if (await partFile.exists()) {
-        await partFile.delete();
-      }
-
-      final placeholder = await partFile.open(mode: FileMode.write);
-      await placeholder.truncate(total);
-      await placeholder.close();
-
-      final per = (total + _segmentCount - 1) ~/ _segmentCount;
-      final segments = <List<int>>[];
-      for (var i = 0; i < _segmentCount; i++) {
-        final start = i * per;
-        if (start >= total) break;
-        var end = start + per - 1;
-        if (end >= total) end = total - 1;
-        segments.add([start, end]);
-      }
-      if (segments.length < 2) return false;
-
-      final dio = _downloadClientFor();
-      final overall = Stopwatch()..start();
-      var received = 0;
-      var aborted = false;
-      onChannel?.call('多段并行 ${channelLabel(urls.first)}');
-
-      Future<void> runSegment(List<int> segment) async {
-        final start = segment[0];
-        final end = segment[1];
-        // 各段统一走当前最快的通道：两条通道只剩镜像与直连，
-        // 摊到直连上的那一段多半一个字节都拿不到，会把整体拖死
-        final url = urls.first;
-        RandomAccessFile? handle;
-
-        try {
-          _throwIfCancelled(cancelToken);
-          final response = await dio.get<ResponseBody>(
-            url,
-            cancelToken: cancelToken?.raw,
-            options: Options(
-              responseType: ResponseType.stream,
-              headers: {'Range': 'bytes=$start-$end'},
-              receiveTimeout: const Duration(minutes: 30),
-              validateStatus: (status) => status != null && status < 400,
-            ),
-          );
-
-          // 镜像忽略 Range 时会返回 200 和整包内容，继续写会写坏文件，直接放弃分段
-          if (response.statusCode != 206) {
-            throw const UpdateException('当前通道不支持分段下载');
-          }
-
-          final body = response.data;
-          if (body == null) {
-            throw const UpdateException('下载响应为空，请稍后重试');
-          }
-
-          handle = await partFile.open(mode: FileMode.writeOnly);
-          await handle.setPosition(start);
-
-          var windowBytes = 0;
-          final window = Stopwatch()..start();
-
-          await for (final chunk in body.stream) {
-            _throwIfCancelled(cancelToken);
-
-            await handle.writeFrom(chunk);
-            received += chunk.length;
-            windowBytes += chunk.length;
-            onProgress?.call(received / total);
-
-            // 每 3 秒结一次速：整体平均速率仍上不去就说明并行也没用，
-            // 尽快退出交给单路放开限速跑完
-            if (window.elapsedMilliseconds >= 3000) {
-              final windowRate = windowBytes * 1000 / window.elapsedMilliseconds;
-              final averageRate = received * 1000 / overall.elapsedMilliseconds;
-              if (aborted ||
-                  (overall.elapsedMilliseconds > 6000 &&
-                      windowRate < _slowChannelBytesPerSecond &&
-                      averageRate < _slowChannelBytesPerSecond)) {
-                aborted = true;
-                throw const UpdateException('多段并行下载仍然过慢');
-              }
-              windowBytes = 0;
-              window.reset();
-            }
-          }
-        } finally {
-          await handle?.close();
-        }
-      }
-
-      await Future.wait<void>(
-        [
-          for (final segment in segments) runSegment(segment),
-        ],
-        // 任一段失败立刻返回，不再等另一段把剩下的字节慢慢磨完，
-        // 否则取消或换通道都要等到最后一段收尾才生效
-        eagerError: true,
-      );
-
-      _throwIfCancelled(cancelToken);
-      final length = await partFile.length();
-      if (length != total) {
-        await partFile.writeAsBytes(const <int>[], flush: true);
-        return false;
-      }
-
-      if (!await _digestMatches(partPath, asset)) {
-        await partFile.writeAsBytes(const <int>[], flush: true);
-        return false;
-      }
-
-      _throwIfCancelled(cancelToken);
-      onProgress?.call(1);
-      await partFile.rename(targetPath);
-      return true;
-    } on UpdateCancelledException {
-      rethrow;
-    } catch (_) {
-      // 分段不可用：清掉半成品，交回单路续传逻辑重下
-      try {
-        if (await partFile.exists()) {
-          await partFile.delete();
-        }
-      } catch (_) {
-        // 清理失败不影响后续重试
-      }
-      return false;
     }
   }
 
