@@ -497,12 +497,31 @@ class _KakuyomuUserEventDetailPageState
   ///
   /// 主办方把条规一条条写着，用站点原文的换行排下来，不做列表化改写——
   /// 「・」和空行都是主办方自己打的，改成统一样式反而会看漏。
+  /// 规约这类长正文：折叠时只翻看得到的开头，展开后补齐剩余段落
+  ///
+  /// 企划规约经常上千字，整段塞进一次请求，失败的段落重试到底也只是原文；
+  /// 切成小段翻，读者能一段一段看到中文，命中缓存也只按段复用。
+  String _longText(String text, {required bool expanded}) {
+    if (expanded) {
+      return kakuTranslateLongText(text);
+    }
+    return kakuTranslatePreview(text);
+  }
+
+  /// 运营公告：首条优先翻，其余等队列有空再补
+  String _noticeText(String notice, {required bool first}) {
+    if (first) {
+      return kakuTranslate(notice, priority: true);
+    }
+    return kakuTranslateWhenQueueFree(notice);
+  }
+
   Widget _buildDescription(
     BuildContext context,
     KakuyomuUserEventDetail detail,
   ) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final String text = kakuTranslate(detail.description);
+    final String text = _longText(detail.description, expanded: _bodyExpanded);
     final bool collapsible = text.length > _collapseChars;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -545,7 +564,7 @@ class _KakuyomuUserEventDetailPageState
     KakuyomuUserEventDetail detail,
   ) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
-    final String text = kakuTranslate(detail.howToApply);
+    final String text = _longText(detail.howToApply, expanded: _howToExpanded);
     final bool collapsible = text.length > _collapseChars;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -645,7 +664,7 @@ class _KakuyomuUserEventDetailPageState
                 if (work.hasIntroduction) ...<Widget>[
                   const SizedBox(height: 6),
                   Text(
-                    kakuIntroPreview(work.introduction),
+                    kakuTranslateIntroExcerpt(work.introduction),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: context.bodySmall?.copyWith(
@@ -679,11 +698,11 @@ class _KakuyomuUserEventDetailPageState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        for (final String notice in detail.notices)
+        for (int i = 0; i < detail.notices.length; i += 1)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Text(
-              '・${kakuCachedTranslation(notice)}',
+              '・${_noticeText(detail.notices[i], first: i == 0)}',
               style: context.labelSmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
                 height: 1.6,

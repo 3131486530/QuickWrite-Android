@@ -152,3 +152,127 @@ class KakuTranslationThrottle {
 /// 译文版本号：页面把过滤结果缓存起来时，要跟着它一起失效
 int kakuyomuTranslationVersion() =>
     TranslationService.instance.revision.value;
+
+/// 长文翻译的单段长度上限
+///
+/// 企划规约动辄上千字，整段塞进一次请求：一旦超时或被判成没译出来，重试几次
+/// 后这段就进了放弃列表，读者只能一直看日文。切成小段翻，单段更容易成功，
+/// 译文也能一段一段显示出来，缓存也按段复用。
+const int kakuLongTextChunkChars = 300;
+
+/// 是否高位代理：按长度硬切时不能把表情符号切成两半
+bool _kakuIsHighSurrogate(int unit) => unit >= 0xD800 && unit <= 0xDBFF;
+
+/// 把一行长文切成适合单次翻译的小段
+///
+/// 优先在句读处下刀，找不到句读再按长度硬断；段与段之间不改写、不补空格，
+/// 拼回去还是主办方原来那段话。
+List<String> kakuTranslationPieces(
+  String line, {
+  int maxChars = kakuLongTextChunkChars,
+}) {
+  final String source = line.trim();
+  if (source.isEmpty) return const <String>[];
+  if (source.length <= maxChars) return <String>[source];
+  final List<String> pieces = <String>[];
+  int start = 0;
+  while (start < source.length) {
+    int end = start + maxChars;
+    if (end >= source.length) {
+      pieces.add(source.substring(start));
+      break;
+    }
+    int cut = -1;
+    for (int i = end; i > start + (maxChars ~/ 3); i -= 1) {
+      if ('。．！？!?'.contains(source[i - 1])) {
+        cut = i;
+        break;
+      }
+    }
+    if (cut <= start) {
+      cut = end;
+      if (_kakuIsHighSurrogate(source.codeUnitAt(cut - 1))) {
+        cut -= 1;
+      }
+    }
+    if (cut <= start) cut = end;
+    pieces.add(source.substring(start, cut));
+    start = cut;
+  }
+  return pieces;
+}
+
+/// 长文逐段翻译：企划规约、参加方法这类正文用它
+///
+/// [priorityLimit] 只把开头几段提到队首，其余按普通优先级排队，避免一进企划页
+/// 就把上千字全塞到书名、标签前面，让标题迟迟出不来中文。
+String kakuTranslateLongText(
+  String text, {
+  bool priority = true,
+  int priorityLimit = 3,
+  int maxChars = kakuLongTextChunkChars,
+}) {
+  if (text.trim().isEmpty) return text;
+  final StringBuffer buffer = StringBuffer();
+  int primed = 0;
+  final List<String> lines = text.split('\n');
+  for (int i = 0; i < lines.length; i += 1) {
+    if (i > 0) buffer.write('\n');
+    for (final String piece
+        in kakuTranslationPieces(lines[i], maxChars: maxChars)) {
+      final bool hot = priority && primed < priorityLimit;
+      if (hot) primed += 1;
+      buffer.write(kakuTranslate(piece, priority: hot));
+    }
+  }
+  return buffer.toString();
+}
+
+/// 折叠态的长文：只翻读者看得到的开头，其余用已有译文顶着
+///
+/// 折叠时屏幕上只有十几行，把剩下的几千字一起排队并不划算；展开后由
+/// [kakuTranslateLongText] 补齐，缓存已经存过前几段，不会重译。
+String kakuTranslatePreview(
+  String text, {
+  int previewChars = 240,
+  int priorityLimit = 2,
+  int maxChars = kakuLongTextChunkChars,
+}) {
+  if (text.trim().isEmpty) return text;
+  final StringBuffer buffer = StringBuffer();
+  int consumed = 0;
+  int primed = 0;
+  final List<String> lines = text.split('\n');
+  for (int i = 0; i < lines.length; i += 1) {
+    if (i > 0) buffer.write('\n');
+    for (final String piece
+        in kakuTranslationPieces(lines[i], maxChars: maxChars)) {
+      if (consumed < previewChars) {
+        final bool hot = primed < priorityLimit;
+        if (hot) primed += 1;
+        buffer.write(kakuTranslate(piece, priority: hot));
+      } else {
+        buffer.write(kakuCachedTranslation(piece));
+      }
+      consumed += piece.length;
+    }
+  }
+  return buffer.toString();
+}
+
+/// 企划列表卡片的简介：截到两三行再翻
+///
+/// 列表一次几十上百条，整段简介会把字符预算吃光。这里先截断再翻这一段，
+/// 队列已经积压时就先显示原文或已有译文，等队列消化后重建自然补上；
+/// 用普通优先级排队，不跟书名抢队首。
+String kakuTranslateIntroExcerpt(String text, {int maxChars = 120}) {
+  final String source = text.trim();
+  if (source.isEmpty) return source;
+  final String excerpt = kakuIntroExcerpt(source, maxChars: maxChars);
+  final String? cached = TranslationService.instance.peekTranslated(excerpt);
+  if (cached != null && cached.isNotEmpty) return cached;
+  if (TranslationService.instance.pendingCount >= kakuyomuPrimeQueueLimit) {
+    return excerpt;
+  }
+  return kakuTranslate(excerpt);
+}

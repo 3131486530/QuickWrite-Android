@@ -810,7 +810,7 @@ class _KakuyomuUserEventsPageState extends State<KakuyomuUserEventsPage> {
                 if (item.hasDescription) ...<Widget>[
                   const SizedBox(height: 8),
                   Text(
-                    kakuCachedTranslation(item.briefDescription),
+                    kakuTranslateIntroExcerpt(item.briefDescription),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: context.bodySmall?.copyWith(
