@@ -1012,3 +1012,210 @@ class KakuyomuContestDetail {
     return null;
   }
 }
+
+
+/// 自主企划（/user_events）里的一条企划
+///
+/// 官方赛事由站点编辑挑，自主企划是普通用户自己开的，卡片上只有标题、主办方
+/// 写的说明、参加作品数、状态与截止时间；征集规则全在详情页的正文里。
+class KakuyomuUserEventSummary {
+  const KakuyomuUserEventSummary({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.workCount,
+    required this.statusLabel,
+    required this.deadlineNote,
+    required this.deadlineAt,
+    required this.startedAt,
+    required this.ended,
+  });
+
+  /// 企划地址的最后一段（/user_events/{id}）
+  final String id;
+
+  final String title;
+
+  /// 主办方写的说明，取自页面 meta，是没被「…」截断的全文
+  final String description;
+
+  /// 参加作品数，卡片上显示为「4 作品」
+  final int workCount;
+
+  /// 状态标签：開催中 / 終了
+  final String statusLabel;
+
+  /// 站点原文的截止文案，如「2026年12月31日（木） 23:59まで」；已结束的企划为空
+  final String deadlineNote;
+
+  /// 受付終了时间（站点 endDate，已换成本地时区）
+  final DateTime? deadlineAt;
+
+  /// 企划创建时间（站点 startDate）
+  final DateTime? startedAt;
+
+  /// 是否已结束：站点把结束的企划换成另一套标签，不再给截止文案
+  final bool ended;
+
+  String get path => '/user_events/' + id;
+
+  String get briefDescription =>
+      description.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  bool get hasDescription => briefDescription.isNotEmpty;
+
+  bool get hasDeadline => deadlineNote.trim().isNotEmpty;
+
+  String get workCountLabel => workCount > 0 ? '$workCount 作品' : '';
+
+  /// 距离截止还有几天，已结束或没有截止时间时为 null
+  ///
+  /// 只用站点 endDate 与本地时钟粗算，供排序和「还有几天」提示；
+  /// 精确到分钟的截止时间照 [deadlineNote] 显示，不由这里推算。
+  int? get daysLeft {
+    final DateTime? at = deadlineAt;
+    if (ended || at == null) {
+      return null;
+    }
+    final Duration left = at.difference(DateTime.now());
+    return left.isNegative ? 0 : left.inDays;
+  }
+}
+
+/// 自主企划总览（/user_events）
+///
+/// 開催中一次给全（几百条，不分页），終了段只放最近几条，
+/// 想翻全部已结束的企划要走 /user_events/closed。
+class KakuyomuUserEventFeed {
+  const KakuyomuUserEventFeed({required this.opened, required this.ended});
+
+  final List<KakuyomuUserEventSummary> opened;
+
+  final List<KakuyomuUserEventSummary> ended;
+
+  bool get isEmpty => opened.isEmpty && ended.isEmpty;
+
+  int get total => opened.length + ended.length;
+}
+
+/// 已结束的自主企划（/user_events/closed?page=N）
+///
+/// 站点每页 150 条，页头给的是全部已结束企划的总数。
+class KakuyomuUserEventClosedFeed {
+  const KakuyomuUserEventClosedFeed({
+    required this.items,
+    required this.page,
+    required this.total,
+    required this.hasMore,
+  });
+
+  final List<KakuyomuUserEventSummary> items;
+
+  final int page;
+
+  /// 全部已结束企划数，取自页头「1078イベント」
+  final int total;
+
+  final bool hasMore;
+
+  bool get isEmpty => items.isEmpty;
+}
+
+/// 自主企划里挂着的参加作品
+///
+/// 站点用的是作品卡片那套结构，字段比作品榜少名次与获奖标记，
+/// 多一句主办方或读者写的宣传语。
+class KakuyomuUserEventWork {
+  const KakuyomuUserEventWork({
+    required this.id,
+    required this.title,
+    required this.authorName,
+    required this.catchphrase,
+    required this.introduction,
+    required this.genreLabel,
+    required this.statusLabel,
+    required this.episodeCount,
+    required this.characterCount,
+    required this.reviewPoints,
+    this.updatedAt,
+  });
+
+  final String id;
+
+  final String title;
+
+  final String authorName;
+
+  /// 卡片右上角的宣传语，没有就是空串
+  final String catchphrase;
+
+  final String introduction;
+
+  final String genreLabel;
+
+  /// 完結済 / 連載中
+  final String statusLabel;
+
+  final int episodeCount;
+
+  final int characterCount;
+
+  /// 站点写的「★12」
+  final String reviewPoints;
+
+  final DateTime? updatedAt;
+
+  String get path => '/works/' + id;
+
+  String get briefIntroduction =>
+      introduction.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  bool get hasCatchphrase => catchphrase.trim().isNotEmpty;
+
+  bool get hasIntroduction => briefIntroduction.isNotEmpty;
+}
+
+/// 自主企划详情（/user_events/{id}）
+class KakuyomuUserEventDetail {
+  const KakuyomuUserEventDetail({
+    required this.event,
+    required this.organizerName,
+    required this.organizerScreenName,
+    required this.createdNote,
+    required this.description,
+    required this.howToApply,
+    required this.notices,
+    required this.works,
+  });
+
+  final KakuyomuUserEventSummary event;
+
+  final String organizerName;
+
+  /// 主办者的站内 ID，/users/{screenName}，空串表示页面上没给
+  final String organizerScreenName;
+
+  /// 站点原文的建企划时间，如「2026年12月20日 01:27 作成」
+  final String createdNote;
+
+  /// 企划内容：主办方写的征集规则，保留原文换行
+  final String description;
+
+  /// 参加方法，站点固定文案
+  final String howToApply;
+
+  /// 運営より那一段的条目
+  final List<String> notices;
+
+  final List<KakuyomuUserEventWork> works;
+
+  bool get isEmpty => event.title.isEmpty;
+
+  bool get hasDescription => description.trim().isNotEmpty;
+
+  bool get hasHowToApply => howToApply.trim().isNotEmpty;
+
+  int get workCount => works.length;
+
+  bool get hasOrganizer => organizerName.trim().isNotEmpty;
+}

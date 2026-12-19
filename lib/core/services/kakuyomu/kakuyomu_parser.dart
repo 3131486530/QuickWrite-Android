@@ -1635,4 +1635,383 @@ class KakuyomuParser {
     }
     return DateTime.tryParse(raw)?.toLocal();
   }
+
+  /// 自主企划总览（/user_events）
+  ///
+  /// 页面分两段：`#userEvents-inProgress` 是開催中，一次给全几百条；
+  /// `#userEvents-ended` 在首页只放最近的几条，全部已结束的企划要走
+  /// /user_events/closed。两段卡片结构一样，只有状态标签和截止行不同。
+  static KakuyomuUserEventFeed parseUserEvents(String html) {
+    if (html.isEmpty) {
+      return const KakuyomuUserEventFeed(
+        opened: <KakuyomuUserEventSummary>[],
+        ended: <KakuyomuUserEventSummary>[],
+      );
+    }
+    final dom.Document document = html_parser.parse(html);
+    return KakuyomuUserEventFeed(
+      opened: _userEventUnitsOf(
+        document.querySelector('#userEvents-inProgress'),
+        ended: false,
+      ),
+      ended: _userEventUnitsOf(
+        document.querySelector('#userEvents-ended'),
+        ended: true,
+      ),
+    );
+  }
+
+  /// 已结束的自主企划（/user_events/closed?page=N）
+  ///
+  /// 站点每页 150 条，页头写全部已结束企划的总数，页尾给 page=N 的链接。
+  static KakuyomuUserEventClosedFeed parseClosedUserEvents(
+    String html, {
+    int page = 1,
+  }) {
+    if (html.isEmpty) {
+      return KakuyomuUserEventClosedFeed(
+        items: const <KakuyomuUserEventSummary>[],
+        page: page,
+        total: 0,
+        hasMore: false,
+      );
+    }
+    final dom.Document document = html_parser.parse(html);
+    return KakuyomuUserEventClosedFeed(
+      items: _userEventUnitsOf(
+        document.querySelector('#userEvents-ended'),
+        ended: true,
+      ),
+      page: page,
+      total: _userEventTotalOf(document),
+      hasMore: _hasNextUserEventPage(document, page),
+    );
+  }
+
+  /// 自主企划详情（/user_events/{id}）
+  ///
+  /// 页头给企划名、主办者与参加数，`#userEvent-description` 是主办方写的征集
+  /// 规则（原文用 br 断行，这里按块保留换行），`#enteredWorks` 下面挂参加作品
+  /// 卡片。规则与参加方法都照原文搬，不做改写。
+  static KakuyomuUserEventDetail? parseUserEventDetail(
+    String html, {
+    required String id,
+  }) {
+    if (html.isEmpty) {
+      return null;
+    }
+    final dom.Document document = html_parser.parse(html);
+    final String title = _elementText(document.querySelector('#userEvent-title'));
+    if (title.isEmpty) {
+      return null;
+    }
+    final dom.Element? organizer =
+        document.querySelector('#userEvent-meta a[itemprop="organizer"]') ??
+        document.querySelector('#userEvent-meta a[href^="/users/"]');
+    final String organizerName = _elementText(organizer);
+    final String organizerScreenName = _userScreenNameOf(
+      organizer?.attributes['href'],
+    );
+    final dom.Element? summary = document.querySelector('#userEvent-summary');
+    final dom.Element? body = document.querySelector('#userEvent-body');
+    final dom.Element? countElement = document.querySelector(
+      '[data-entered-work-count]',
+    );
+    final String rawCount = countElement == null
+        ? ''
+        : _attributeOf(countElement, 'data-entered-work-count');
+    final int workCount = rawCount.isNotEmpty
+        ? _countOf(rawCount)
+        : _countOf(
+            _elementText(summary?.querySelector('.js-entered-works-count')),
+          );
+    final String statusLabel = _elementText(
+      summary?.querySelector('.widget-eventStatusLabel span'),
+    );
+    // 结束与否先看状态标签的类名，退回文案判断：站点给结束的企划换成 closed 那套标签
+    final bool ended = summary?.querySelector('.widget-eventStatusLabel-closed') !=
+            null ||
+        statusLabel.trim() == '終了';
+    final String deadlineNote = _userEventDeadlineNoteOf(
+      summary?.querySelector('.widget-userEvents-unit-dateClosed'),
+    );
+    final DateTime? deadlineAt = _endDateOf(document.documentElement);
+    final DateTime? startedAt = _startDateOf(document.documentElement);
+    final String createdNote = _userEventCreatedNoteOf(document);
+    final dom.Element? header = document.querySelector('#userEvent-mainHeader');
+    final String metaDescription = header == null
+        ? ''
+        : _metaContentOf(header, 'description');
+    // 企划内容只在 itemprop=description 那个 p 里，section 还带着「企画内容」
+    // 这个小标题，取 section 会把标题算进正文
+    final dom.Element? descriptionBody = document.querySelector(
+      '#userEvent-description [itemprop="description"]',
+    );
+    final String description = descriptionBody == null
+        ? ''
+        : _blockTextOf(descriptionBody);
+    final dom.Element? howToApplyBody = document.querySelector(
+      '#howToApplication p',
+    );
+    final String howToApply = howToApplyBody == null
+        ? ''
+        : _blockTextOf(howToApplyBody);
+    final List<String> notices = <String>[];
+    for (final dom.Element item in document.querySelectorAll(
+      '#messageFromAdmin li',
+    )) {
+      final String text = _elementText(item);
+      if (text.isNotEmpty) {
+        notices.add(text);
+      }
+    }
+    return KakuyomuUserEventDetail(
+      event: KakuyomuUserEventSummary(
+        id: id,
+        title: title,
+        description: metaDescription,
+        workCount: workCount,
+        statusLabel: statusLabel,
+        deadlineNote: deadlineNote,
+        deadlineAt: deadlineAt,
+        startedAt: startedAt,
+        ended: ended,
+      ),
+      organizerName: organizerName,
+      organizerScreenName: organizerScreenName,
+      createdNote: createdNote,
+      description: description,
+      howToApply: howToApply,
+      notices: notices,
+      works: _userEventWorksOf(document),
+    );
+  }
+
+  /// 列表里的一段企划卡片
+  static List<KakuyomuUserEventSummary> _userEventUnitsOf(
+    dom.Element? scope, {
+    required bool ended,
+  }) {
+    if (scope == null) {
+      return const <KakuyomuUserEventSummary>[];
+    }
+    final List<KakuyomuUserEventSummary> items = <KakuyomuUserEventSummary>[];
+    final Set<String> seen = <String>{};
+    for (final dom.Element unit in scope.querySelectorAll(
+      'section.widget-userEvents-unit',
+    )) {
+      final KakuyomuUserEventSummary? item = _toUserEvent(unit, ended: ended);
+      if (item == null || seen.contains(item.id)) {
+        continue;
+      }
+      seen.add(item.id);
+      items.add(item);
+    }
+    return items;
+  }
+
+  static KakuyomuUserEventSummary? _toUserEvent(
+    dom.Element unit, {
+    required bool ended,
+  }) {
+    final dom.Element? link =
+        unit.querySelector('a[itemprop="url"]') ??
+        unit.querySelector('a[href^="/user_events/"]');
+    final String id = _userEventIdOf(link?.attributes['href']);
+    if (id.isEmpty) {
+      return null;
+    }
+    final String metaDescription = _metaContentOf(unit, 'description');
+    final String description = metaDescription.isNotEmpty
+        ? metaDescription
+        : _elementText(unit.querySelector('.widget-userEvents-unit-description'));
+    // 截止行拆两截：粗体是「11日後終了」这类倒计时，后面的 span 是准确时间
+    final String deadlineNote = _userEventDeadlineNoteOf(
+      unit.querySelector('.widget-userEvents-unit-dateClosed'),
+    );
+    final bool isClosed =
+        unit.querySelector('.widget-eventStatusLabel-closed') != null;
+    return KakuyomuUserEventSummary(
+      id: id,
+      title: _elementText(unit.querySelector('.widget-userEvents-unit-title')),
+      description: description,
+      workCount: _countOf(
+        _elementText(
+          unit.querySelector('.widget-userEvents-unit-header-entryCount-count'),
+        ),
+      ),
+      statusLabel: _elementText(
+        unit.querySelector('.widget-eventStatusLabel span'),
+      ),
+      deadlineNote: deadlineNote,
+      deadlineAt: _endDateOf(unit),
+      startedAt: _startDateOf(unit),
+      ended: isClosed || ended,
+    );
+  }
+
+  /// 详情页参加作品一覧
+  ///
+  /// 站点把作品卡片包在 `#enterdWorksList`（站点自己的拼写，少了个 e）里的
+  /// `div.enterdWork` 中，改版后这块也可能直接换成 `#enteredWorks` 的直系
+  /// 子节点，两个位置都认。
+  static List<KakuyomuUserEventWork> _userEventWorksOf(
+    dom.Document document,
+  ) {
+    final dom.Element? scope =
+        document.querySelector('#enterdWorksList') ??
+        document.querySelector('#enteredWorks');
+    if (scope == null) {
+      return const <KakuyomuUserEventWork>[];
+    }
+    final List<KakuyomuUserEventWork> works = <KakuyomuUserEventWork>[];
+    final Set<String> seen = <String>{};
+    for (final dom.Element card in scope.querySelectorAll('.widget-work')) {
+      final dom.Element? titleAnchor =
+          card.querySelector('.widget-workCard-titleLabel') ??
+          card.querySelector('a[itemprop="name"]');
+      final String? id = _workIdOf(titleAnchor?.attributes['href']);
+      if (id == null || id.isEmpty || seen.contains(id)) {
+        continue;
+      }
+      seen.add(id);
+      works.add(
+        KakuyomuUserEventWork(
+          id: id,
+          title: _elementText(titleAnchor),
+          authorName: _elementText(
+            card.querySelector('.widget-workCard-authorLabel'),
+          ),
+          catchphrase: _elementText(card.querySelector('.widget-catchphrase-title')),
+          introduction: _elementText(
+            card.querySelector('.widget-workCard-introduction'),
+          ),
+          genreLabel: _elementText(card.querySelector('.widget-workCard-genre')),
+          statusLabel: _elementText(
+            card.querySelector('.widget-workCard-statusLabel'),
+          ),
+          episodeCount: _countOf(
+            _elementText(card.querySelector('.widget-workCard-episodeCount')),
+          ),
+          characterCount: _countOf(
+            _elementText(card.querySelector('.widget-workCard-characterCount')),
+          ),
+          reviewPoints: _elementText(
+            card.querySelector('.widget-workCard-reviewPoints'),
+          ),
+          updatedAt: _dateTimeOf(card.querySelector('[itemprop="dateModified"]')),
+        ),
+      );
+    }
+    return works;
+  }
+
+  /// 企划地址里最后一段的数字 id
+  ///
+  /// /user_events/closed、/user_events/new 这些是列表与新建入口，不是企划，
+  /// 只有全数字的最后一段才算。
+  static String _userEventIdOf(String? href) {
+    if (href == null || href.isEmpty) {
+      return '';
+    }
+    final String path = href.split('?').first.split('#').first;
+    final List<String> parts = path
+        .split('/')
+        .where((String part) => part.trim().isNotEmpty)
+        .toList();
+    if (parts.length < 2) {
+      return '';
+    }
+    final String last = parts.last;
+    return RegExp(r'^\d+$').hasMatch(last) ? last : '';
+  }
+
+  /// 已结束段头那句「37078イベント」里的总数
+  ///
+  /// 只认 #userEvents-ended 段头：整页第一个数字是開催中的条数（571），
+  /// 拿全页去匹配会把開催中的数当成已结束的总数。
+  static int _userEventTotalOf(dom.Document document) {
+    final dom.Element? ended = document.querySelector('#userEvents-ended');
+    if (ended == null) {
+      return 0;
+    }
+    for (final dom.Element paragraph in ended.querySelectorAll('p')) {
+      final RegExpMatch? match = RegExp(
+        r'([\d,]+)\s*イベント',
+      ).firstMatch(_elementText(paragraph));
+      if (match != null) {
+        return _countOf(match.group(1) ?? '');
+      }
+    }
+    return 0;
+  }
+
+  /// 页尾有没有下一页（翻页链接写成 /user_events/closed?page=N）
+  static bool _hasNextUserEventPage(dom.Document document, int page) {
+    final String needle = 'page=' + (page + 1).toString();
+    for (final dom.Element anchor in document.querySelectorAll(
+      'a[href*="/user_events/closed"]',
+    )) {
+      final String href = anchor.attributes['href'] ?? '';
+      if (href.contains(needle)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// 截止行那串准确时间
+  ///
+  /// 列表页写成「<b>11日後終了</b><span>2026年12月31日（木） 23:59まで</span>」，
+  /// 详情页没有 span 那段、倒计时和准确时间挤在同一个 li 里，所以先取 span，
+  /// 没有再按「YYYY年…まで」从整段里截。
+  static String _userEventDeadlineNoteOf(dom.Element? dateClosed) {
+    if (dateClosed == null) {
+      return '';
+    }
+    final String spanText = _elementText(dateClosed.querySelector('span'));
+    if (spanText.isNotEmpty) {
+      return spanText;
+    }
+    final String all = _elementText(dateClosed);
+    final RegExpMatch? match = RegExp(r'\d{4}年.*?まで').firstMatch(all);
+    return match == null ? all : (match.group(0) ?? all);
+  }
+
+  /// 企划卡片上的结束时间（meta itemprop=endDate）
+  static DateTime? _endDateOf(dom.Element? scope) {
+    if (scope == null) {
+      return null;
+    }
+    final String raw = _metaContentOf(scope, 'endDate');
+    if (raw.isEmpty) {
+      return null;
+    }
+    return DateTime.tryParse(raw)?.toLocal();
+  }
+
+  /// 企划卡片上的开始时间（meta itemprop=startDate）
+  static DateTime? _startDateOf(dom.Element? scope) {
+    if (scope == null) {
+      return null;
+    }
+    final String raw = _metaContentOf(scope, 'startDate');
+    if (raw.isEmpty) {
+      return null;
+    }
+    return DateTime.tryParse(raw)?.toLocal();
+  }
+
+  /// 详情页那行「2026年12月20日 01:27 作成」
+  static String _userEventCreatedNoteOf(dom.Document document) {
+    for (final dom.Element item in document.querySelectorAll(
+      '#userEvent-meta li',
+    )) {
+      final String text = _elementText(item);
+      if (text.contains('作成')) {
+        return text;
+      }
+    }
+    return '';
+  }
 }

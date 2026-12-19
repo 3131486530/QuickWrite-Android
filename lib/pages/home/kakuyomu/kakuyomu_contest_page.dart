@@ -6,6 +6,7 @@ import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_contest_detail_page.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_contest_works_page.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_cover_image.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_user_events_page.dart';
 
 /// 小说赛事总览
 ///
@@ -254,6 +255,14 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     );
   }
 
+  void _openUserEvents() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => const KakuyomuUserEventsPage(),
+      ),
+    );
+  }
+
   void _openContest(KakuyomuContestSummary contest) {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -284,6 +293,12 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
       appBar: AppBar(
         title: const Text('小说赛事'),
         actions: <Widget>[
+          // 自主企划和官方赛事都是征集活动，放在同一个入口下面，省得再占一个首页按钮
+          IconButton(
+            icon: const Icon(Icons.groups_outlined),
+            tooltip: '自主企划',
+            onPressed: _openUserEvents,
+          ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
             tooltip: '刷新赛事',

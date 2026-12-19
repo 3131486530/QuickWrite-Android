@@ -578,4 +578,64 @@ class KakuyomuApi {
       return detail;
     });
   }
+
+  /// 自主企划总览（/user_events）
+  ///
+  /// 開催中几百条一次给全，終了段只带最近几条；想翻全部已结束的企划要走
+  /// [fetchClosedUserEvents]。
+  Future<KakuyomuUserEventFeed> fetchUserEvents() {
+    return _guard<KakuyomuUserEventFeed>(() async {
+      final String html = await _getText('/user_events');
+      final KakuyomuUserEventFeed feed = KakuyomuParser.parseUserEvents(html);
+      if (feed.isEmpty) {
+        throw const KakuyomuException('没有取到自主企划，可能站点结构已调整');
+      }
+      return feed;
+    });
+  }
+
+  /// 已结束的自主企划每页条数（站点固定 150 条一页）
+  static const int userEventClosedPageSize = 150;
+
+  /// 已结束的自主企划（/user_events/closed）
+  ///
+  /// 总览页的終了段只放最近几条，全部已结束的企划另开一页，按每页 150 条
+  /// 往下翻，传页码继续取。
+  Future<KakuyomuUserEventClosedFeed> fetchClosedUserEvents({int page = 1}) {
+    return _guard<KakuyomuUserEventClosedFeed>(() async {
+      final String html = await _getText(
+        '/user_events/closed',
+        query: page > 1 ? <String, dynamic>{'page': page} : null,
+      );
+      final KakuyomuUserEventClosedFeed feed =
+          KakuyomuParser.parseClosedUserEvents(html, page: page);
+      if (feed.isEmpty) {
+        throw const KakuyomuException('没有取到已结束的自主企划，可能站点结构已调整');
+      }
+      return feed;
+    });
+  }
+
+  /// 自主企划详情（/user_events/{id}）
+  ///
+  /// 征集规则、参加方法与参加作品一覧都在这一页，作品卡点进去就是作品页。
+  Future<KakuyomuUserEventDetail> fetchUserEventDetail({
+    required String id,
+  }) async {
+    return _guard<KakuyomuUserEventDetail>(() async {
+      final String trimmed = id.trim();
+      if (trimmed.isEmpty || !RegExp(r'^\d+$').hasMatch(trimmed)) {
+        throw const KakuyomuException('没有取到企划地址');
+      }
+      final String html = await _getText('/user_events/' + trimmed);
+      final KakuyomuUserEventDetail? detail = KakuyomuParser.parseUserEventDetail(
+        html,
+        id: trimmed,
+      );
+      if (detail == null || detail.isEmpty) {
+        throw const KakuyomuException('没有取到企划内容，可能站点结构已调整');
+      }
+      return detail;
+    });
+  }
 }
