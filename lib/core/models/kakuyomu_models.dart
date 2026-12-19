@@ -370,25 +370,41 @@ KakuyomuPublicationKind kakuyomuPublicationKindOf(Object? value) {
   return KakuyomuPublicationKind.other;
 }
 
-/// 书籍化作品的分类
+/// 书籍化作品的题材分类
 ///
-/// 分类直接对应站点的 /publication/category/{value} 页面。[japaneseLabel] 是站点
-/// 给这个分类起的日文名，[label] 是界面上的中文名。影像化不属于题材轴，站点把它
-/// 放在同一个入口下，这里一并列出来。
+/// 站点把书籍化作品分成两套轴：题材走 /publication/category/{value}（fantasy、
+/// sf 这些页面），介质走 novel / comic / movie 三个页面。题材轴站点一共 14 个
+/// 值，其中 criticism 现在一件作品都没有，也照样列出来，免得以后上架时界面上
+/// 找不到入口；「全部题材」不对应任何分类页，走 GraphQL 时不传 genre 参数。
 enum KakuyomuPublicationGenre {
-  fantasy('fantasy', '异世界幻想', '異世界ファンタジー'),
-  action('action', '现代幻想', '現代ファンタジー'),
-  sf('sf', '科幻', 'SF'),
-  loveStory('love_story', '恋爱', '恋愛'),
-  romance('romance', '恋爱喜剧', 'ラブコメ'),
-  drama('drama', '现代剧情', '現代ドラマ'),
-  horror('horror', '恐怖', 'ホラー'),
-  mystery('mystery', '悬疑', 'ミステリー'),
-  movie('movie', '影像化', '映像');
+  all('all', null, '全部题材', 'すべてのジャンル'),
+  fantasy('fantasy', 'FANTASY', '异世界幻想', '異世界ファンタジー'),
+  action('action', 'ACTION', '现代幻想', '現代ファンタジー'),
+  sf('sf', 'SF', '科幻', 'SF'),
+  loveStory('love_story', 'LOVE_STORY', '恋爱', '恋愛'),
+  romance('romance', 'ROMANCE', '恋爱喜剧', 'ラブコメ'),
+  drama('drama', 'DRAMA', '现代剧情', '現代ドラマ'),
+  horror('horror', 'HORROR', '恐怖', 'ホラー'),
+  mystery('mystery', 'MYSTERY', '悬疑', 'ミステリー'),
+  nonfiction('nonfiction', 'NONFICTION', '随笔·纪实', 'エッセイ・ノンフィクション'),
+  history('history', 'HISTORY', '历史·时代·传奇', '歴史・時代・伝奇'),
+  criticism('criticism', 'CRITICISM', '创作论·评论', '創作論・評論'),
+  others('others', 'OTHERS', '诗·童话·其他', '詩・童話・その他'),
+  maho('maho', 'MAHO', '魔法i乐园', '魔法のiらんど'),
+  fanFiction('fan_fiction', 'FAN_FICTION', '二次创作', '二次創作');
 
-  const KakuyomuPublicationGenre(this.value, this.label, this.japaneseLabel);
+  const KakuyomuPublicationGenre(
+    this.value,
+    this.graphqlValue,
+    this.label,
+    this.japaneseLabel,
+  );
 
+  /// 站点分类页路径里的那一段
   final String value;
+
+  /// 站点 GraphQL 的 Work_Genre 取值，「全部题材」为 null 表示不传
+  final String? graphqlValue;
   final String label;
   final String japaneseLabel;
 }

@@ -60,8 +60,8 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
 
   /// 每个题材的已加载结果。九个分类来回切是常见操作，
   /// 切回看过的分类直接出旧内容，不必再空屏等一次接口。
-  final Map<KakuyomuPublicationGenre, _PublicationSnapshot> _snapshots =
-      <KakuyomuPublicationGenre, _PublicationSnapshot>{};
+  /// 快照按「题材 + 介质」存：两条轴都参与筛选，只按题材存会串内容
+  final Map<String, _PublicationSnapshot> _snapshots = <String, _PublicationSnapshot>{};
 
   /// 分类栏每个 chip 的定位锚点，用来把当前分类滚进可见范围
   final Map<KakuyomuPublicationGenre, GlobalKey> _genreKeys =
@@ -91,7 +91,8 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   /// 译文是后台逐段回来的，合并成一次重建，避免整页反复刷
   Timer? _translationThrottle;
 
-  bool get _filtered => _kindFilter != null || _keyword.isNotEmpty;
+  /// 只有关键词要本地匹配；介质已由服务端筛，件数以站点 totalCount 为准
+  bool get _filtered => _keyword.isNotEmpty;
 
   /// 当前筛选条件的简短描述，用在计数与空态文案里
   String get _filterTag {
@@ -110,8 +111,6 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   }
 
   bool _matches(KakuyomuPublicationSummary item) {
-    final KakuyomuPublicationKind? kind = _kindFilter;
-    if (kind != null && item.kind != kind) return false;
     final String keyword = _keyword;
     if (keyword.isEmpty) return true;
     final String lower = keyword.toLowerCase();
@@ -133,7 +132,9 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   @override
   void initState() {
     super.initState();
-    _genre = widget.initialGenre ?? KakuyomuPublicationGenre.fantasy;
+    // 默认落在「全部题材」：站点有 78 件书籍化作品没归进任何题材，
+    // 只按某个题材进来永远看不到它们
+    _genre = widget.initialGenre ?? KakuyomuPublicationGenre.all;
     _scrollController.addListener(_handleScroll);
     // 译文缓存是异步读出来的，加载完再刷一次，译过的书名首屏就是中文
     warmUpKakuyomuTranslation().then((_) {
@@ -369,7 +370,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     }
     try {
       final KakuyomuPublicationFeed feed = await KakuyomuApi.instance
-          .fetchPublications(genre: _genre, page: 1);
+          .fetchPublications(genre: _genre, kind: _kindFilter, page: 1);
       if (!mounted) return;
       setState(() {
         _publications
@@ -397,7 +398,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     setState(() => _loadingMore = true);
     try {
       final KakuyomuPublicationFeed feed = await KakuyomuApi.instance
-          .fetchPublications(genre: _genre, page: _page + 1);
+          .fetchPublications(genre: _genre, kind: _kindFilter, page: _page + 1);
       if (!mounted) return;
       setState(() {
         // 站点翻页偶尔会重复返回上一页尾部，按 slug 去重
@@ -425,7 +426,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
 
   void _rememberSnapshot() {
     if (_publications.isEmpty) return;
-    _snapshots[_genre] = _PublicationSnapshot(
+    _snapshots[_snapshotKeyOf(_genre, _kindFilter)] = _PublicationSnapshot(
       publications: List<KakuyomuPublicationSummary>.of(_publications),
       page: _page,
       totalCount: _totalCount,
@@ -452,7 +453,8 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   Future<void> _selectGenre(KakuyomuPublicationGenre genre) async {
     if (genre == _genre) return;
     _rememberSnapshot();
-    final _PublicationSnapshot? cached = _snapshots[genre];
+    final _PublicationSnapshot? cached =
+        _snapshots[_snapshotKeyOf(genre, _kindFilter)];
     setState(() {
       _genre = genre;
       _publications.clear();
@@ -493,13 +495,50 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     }
   }
 
-  /// 切换介质筛选。站点不带这个参数，切完先按已加载的条目筛出结果
+  /// 快照键：题材与介质两条轴都要带上，否则切了介质会拿回别的题材的旧内容
+  String _snapshotKeyOf(
+    KakuyomuPublicationGenre genre,
+    KakuyomuPublicationKind? kind,
+  ) {
+    return genre.value + '|' + (kind?.value ?? '');
+  }
+
+  /// 切换介质筛选
+  ///
+  /// 站点 GraphQL 直接支持 kind，切完重新拉第一页：这样底部件数就是这个介质的
+  /// 真实件数（漫画 1259、影像 19），而不是本地从已加载条目里筛出来的残缺结果。
   Future<void> _selectKind(KakuyomuPublicationKind? kind) async {
     if (kind == _kindFilter) return;
-    setState(() => _kindFilter = kind);
+    _rememberSnapshot();
+    final _PublicationSnapshot? cached =
+        _snapshots[_snapshotKeyOf(_genre, kind)];
+    setState(() {
+      _kindFilter = kind;
+      _publications.clear();
+      _page = 1;
+      _totalCount = 0;
+      _hasNextPage = true;
+      _loadMoreFailed = false;
+      _error = null;
+      if (cached != null) {
+        _publications.addAll(cached.publications);
+        _page = cached.page;
+        _totalCount = cached.totalCount;
+        _hasNextPage = cached.hasNextPage;
+      }
+    });
     unawaited(_saveFilters());
-    if (!_filtered) return;
-    await _fillFilter();
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+    if (cached != null) {
+      if (_filtered) await _fillFilter();
+      return;
+    }
+    await _loadFirstPage();
+    if (_filtered) {
+      await _fillFilter();
+    }
   }
 
   /// 关键词变化：先按已加载条目立即筛，停手一会儿再往后补页
@@ -524,11 +563,12 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   }
 
   /// 一键回到全部介质、全部关键词
+  ///
+  /// 介质交给服务端筛，清掉之后要重新拉一页，不能只改本地状态
   void _clearAllFilters() {
     _clearKeyword();
     if (_kindFilter != null) {
-      setState(() => _kindFilter = null);
-      unawaited(_saveFilters());
+      unawaited(_selectKind(null));
     }
   }
 
@@ -546,7 +586,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
       setState(() => _loadingMore = true);
       try {
         final KakuyomuPublicationFeed feed = await KakuyomuApi.instance
-            .fetchPublications(genre: _genre, page: _page + 1);
+            .fetchPublications(genre: _genre, kind: _kindFilter, page: _page + 1);
         if (!mounted) return;
         setState(() {
           final Set<String> seen = _publications
@@ -642,12 +682,13 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   }
 
   Widget _buildKindBar(BuildContext context) {
+    // 站点只认 NOVEL / COMIC / MOVIE 三种介质，枚举里那个 OTHER 是解析未知值
+    // 时的兜底，不能拿来当筛选条件，传上去服务端会直接报枚举不存在
     const List<KakuyomuPublicationKind?> kinds = <KakuyomuPublicationKind?>[
       null,
       KakuyomuPublicationKind.novel,
       KakuyomuPublicationKind.comic,
       KakuyomuPublicationKind.movie,
-      KakuyomuPublicationKind.other,
     ];
     return SizedBox(
       height: 40,
@@ -847,12 +888,23 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
 
   Widget _buildSummaryRow(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    // 件数一律用站点给的 totalCount：本地只加载了几十件，不能拿来当分类总数
+    final String scope =
+        _genre == KakuyomuPublicationGenre.all ? '全部题材' : _genre.label;
+    final String kindLabel = _kindFilter == null ? '' : '·' + _kindFilter!.label;
     final String loaded = _totalCount > 0
-        ? '共 $_totalCount 件 · 已加载 ${_publications.length} 件'
-        : '书籍化作品';
+        ? scope +
+            kindLabel +
+            '：共 ' +
+            _totalCount.toString() +
+            ' 件 · 已加载 ' +
+            _publications.length.toString() +
+            ' 件'
+        : scope + kindLabel + '：站点还没有作品';
+    // 关键词只在已加载的条目里匹配，所以把本类总数一并写出来，
+    // 免得让人以为整个分类只有这么几本
     final String count = _filtered
-        ? '筛出 ${_visiblePublications.length} 件'
-            '${_filterTag.isEmpty ? '' : '· $_filterTag'}'
+        ? '「$_keyword」筛出 ${_visiblePublications.length} 件 · 本类共 $_totalCount 件'
         : loaded;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
@@ -921,7 +973,13 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     }
     final List<KakuyomuPublicationSummary> visible = _visiblePublications;
     if (_publications.isEmpty) {
-      return const Center(child: Text('这个分类下还没有书籍化作品'));
+      // 创作论·评论在站点上确实是 0 件，这里照实说，不要提示成加载失败
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text('这个分类下还没有书籍化作品', textAlign: TextAlign.center),
+        ),
+      );
     }
     if (visible.isEmpty && _filtered) {
       return Center(
@@ -1020,6 +1078,17 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     );
   }
 
+  /// 作者行顺带带上发售日：书籍化列表里除了书名，最想知道的就是什么时候出
+  ///
+  /// 作者名走缓存译文，不额外排队；站点没给发售日时只显示作者。
+  String _authorLine(KakuyomuPublicationSummary publication) {
+    final String authors = kakuCachedTranslation(publication.authorsText);
+    final String date = publication.releasedDateLabel;
+    if (date.isEmpty) return authors;
+    if (authors.isEmpty) return date;
+    return authors + ' · ' + date;
+  }
+
   Widget _buildTile(
     BuildContext context,
     KakuyomuPublicationSummary publication,
@@ -1064,7 +1133,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
           ),
           const SizedBox(height: 2),
           Text(
-            kakuCachedTranslation(publication.authorsText),
+            _authorLine(publication),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style:
@@ -1131,7 +1200,7 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    kakuCachedTranslation(publication.authorsText),
+                    _authorLine(publication),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.bodySmall
@@ -1229,10 +1298,16 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
         style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
       );
     } else {
+      // 站点 totalCount 偶尔比能翻到的多一两条（影像 19 件只列出 18 件），
+      // 到底时把两个数都写出来，不留下对不上的空格
+      final int shown = _publications.length;
+      final String tail = _totalCount > shown && !_filtered
+          ? '站点共 $_totalCount 件，可浏览 $shown 件，已到底'
+          : '共 $shown 件，已到底';
       child = Text(
         _filtered
-            ? '$_filterTag 共 ${_visiblePublications.length} 件，已到底'
-            : '共 ${_publications.length} 件，已到底',
+            ? '$_filterTag 筛出 ${_visiblePublications.length} 件，已到底'
+            : tail,
         style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
       );
     }

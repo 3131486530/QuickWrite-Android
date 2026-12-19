@@ -157,29 +157,101 @@ class KakuyomuApi {
     });
   }
 
-  /// 书籍化作品列表每页条数（站点固定 40 条，页尾不足即到底）
+  /// 书籍化作品列表每页条数
   static const int publicationPageSize = 40;
 
   /// 读取书籍化作品列表
   ///
-  /// 站点把书籍化作品单独放在 /publication/category/{分类} 下，分类不是查询参数，
-  /// 只能按路径切换；[page] 从 1 开始，站点每页 40 条。
+  /// 站点 /publication 下的列表页把题材和介质拆成两条路径（题材走
+  /// /publication/category/{分类}，介质走 novel / comic / movie），每页固定 40 条，
+  /// 只能整页解析 HTML；GraphQL 的 mediaFranchisedWorks 既能按题材又能按介质筛，
+  /// 还直接给 totalCount，所以列表改走这里。游标是「偏移量」的 base64，
+  /// 传 "0" 会被拒，必须从 40、80 这样实际翻页位置开始。
   Future<KakuyomuPublicationFeed> fetchPublications({
-    KakuyomuPublicationGenre genre = KakuyomuPublicationGenre.fantasy,
+    KakuyomuPublicationGenre genre = KakuyomuPublicationGenre.all,
+    KakuyomuPublicationKind? kind,
     int page = 1,
   }) {
     return _guard<KakuyomuPublicationFeed>(() async {
-      final String html = await _getText(
-        '/publication/category/' + genre.value,
-        query: <String, dynamic>{'page': page},
+      final int safePage = page < 1 ? 1 : page;
+      final String after = base64Encode(
+        utf8.encode(((safePage - 1) * publicationPageSize).toString()),
       );
-      final KakuyomuPublicationFeed feed =
-          KakuyomuParser.parsePublicationList(html, page: page);
-      if (feed.publications.isEmpty) {
+      final List<String> args = <String>[
+        'first: ' + publicationPageSize.toString(),
+        'after: "' + after + '"',
+        if (genre.graphqlValue != null) 'genre: ' + genre.graphqlValue!,
+        // 介质筛给服务端做，totalCount 才是这个介质的真实件数
+        if (kind != null) 'kind: ' + kind.value,
+      ];
+      const String fields = ' totalCount pageInfo { hasNextPage }'
+          ' nodes { slug kind title catchphrase releasedAt'
+          ' thumbnail { src } authors { name } work { id } }';
+      final Map<String, dynamic> data = await _postGraphql(
+        'query { mediaFranchisedWorks(' + args.join(', ') + ') {' + fields + ' } }',
+        <String, dynamic>{},
+      );
+      final Object? connection = data['mediaFranchisedWorks'];
+      if (connection is! Map<String, dynamic>) {
         throw const KakuyomuException('没有取到书籍化作品，可能站点结构已调整');
       }
-      return feed;
+      final List<KakuyomuPublicationSummary> list =
+          _publicationsOf(connection['nodes']);
+      final Object? pageInfo = connection['pageInfo'];
+      final bool hasNextPage = pageInfo is Map<String, dynamic> &&
+          pageInfo['hasNextPage'] == true &&
+          list.isNotEmpty;
+      final int totalCount = _number(connection['totalCount']);
+      // 空分类（比如创作论·评论现在 0 件）不报错，界面按 0 件展示
+      return KakuyomuPublicationFeed(
+        publications: list,
+        page: safePage,
+        totalCount: totalCount > 0 ? totalCount : list.length,
+        hasNextPage: hasNextPage,
+      );
     });
+  }
+
+  /// 把 GraphQL 的节点列表收成书籍化作品条目
+  ///
+  /// 站点这份数据里没有 id，slug（ISBN 一类的数字串）本身就是详情页路径，
+  /// 直接拿来当条目标识。
+  List<KakuyomuPublicationSummary> _publicationsOf(Object? nodes) {
+    if (nodes is! List) return <KakuyomuPublicationSummary>[];
+    final List<KakuyomuPublicationSummary> list = <KakuyomuPublicationSummary>[];
+    for (final Object? node in nodes) {
+      if (node is! Map<String, dynamic>) continue;
+      final String slug = _text(node['slug']) ?? '';
+      if (slug.isEmpty) continue;
+      final List<KakuyomuPublicationAuthor> authors =
+          <KakuyomuPublicationAuthor>[];
+      final Object? rawAuthors = node['authors'];
+      if (rawAuthors is List) {
+        for (final Object? author in rawAuthors) {
+          if (author is! Map<String, dynamic>) continue;
+          final String name = _text(author['name']) ?? '';
+          if (name.isEmpty) continue;
+          authors.add(KakuyomuPublicationAuthor(name: name));
+        }
+      }
+      final Object? thumbnail = node['thumbnail'];
+      final String coverUrl = thumbnail is Map<String, dynamic>
+          ? (_text(thumbnail['src']) ?? '')
+          : '';
+      list.add(
+        KakuyomuPublicationSummary(
+          id: slug,
+          slug: slug,
+          kind: kakuyomuPublicationKindOf(node['kind']),
+          title: _text(node['title']) ?? '無題',
+          catchphrase: _text(node['catchphrase']) ?? '',
+          coverUrl: coverUrl,
+          authors: authors,
+          releasedAt: _text(node['releasedAt']) ?? '',
+        ),
+      );
+    }
+    return list;
   }
 
   /// 读取书籍化作品详情
