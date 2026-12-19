@@ -188,7 +188,21 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     final List<KakuyomuPublicationSummary> publications =
         await KakuyomuApi.instance.fetchWorkPublications(widget.workId);
     if (!mounted || publications.isEmpty) return;
-    setState(() => _publications = publications);
+    final List<KakuyomuPublicationSummary> ordered =
+        List<KakuyomuPublicationSummary>.of(publications);
+    // 站点默认发售日倒序，这里改成正序：旧作在上，最新那一本压在最下面
+    ordered.sort(_comparePublicationRelease);
+    setState(() => _publications = ordered);
+  }
+
+  /// 发售日升序；取不到发售日的排到最后，不让脏数据顶掉正常顺序
+  static int _comparePublicationRelease(KakuyomuPublicationSummary a, KakuyomuPublicationSummary b) {
+    final DateTime? left = a.releasedDate;
+    final DateTime? right = b.releasedDate;
+    if (left == null && right == null) return 0;
+    if (left == null) return 1;
+    if (right == null) return -1;
+    return left.compareTo(right);
   }
 
   /// 打开书籍化详情页
@@ -745,17 +759,6 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
     });
   }
 
-  /// 手动跳回上次读到那一话
-  ///
-  /// 目录筛选会把目标话挡在外面，先清掉筛选再重新走一次自动对齐。
-  void _jumpToResume() {
-    _catalogController.clear();
-    _catalogQuery = '';
-    _unreadOnly = false;
-    _pendingScrollToResume = true;
-    setState(() {});
-  }
-
   /// 目录筛选框：话数够多才出现，短篇没必要占位置
   Widget _buildCatalogFilter(BuildContext context, KakuyomuWorkDetail detail) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
@@ -1068,6 +1071,11 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: <Widget>[
+                if (hasProgress && resumeIndex > 0)
+                  OutlinedButton(
+                    onPressed: () => _openReader(detail, 0),
+                    child: const Text('从头开始'),
+                  ),
                 FilledButton.icon(
                   onPressed: () => _openReader(detail, resumeIndex),
                   icon: const Icon(Icons.play_arrow_rounded, size: 20),
@@ -1075,11 +1083,6 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
                     hasProgress ? '继续阅读 · 第${resumeIndex + 1}话' : '开始阅读',
                   ),
                 ),
-                if (hasProgress && resumeIndex > 0)
-                  OutlinedButton(
-                    onPressed: () => _openReader(detail, 0),
-                    child: const Text('从头开始'),
-                  ),
               ],
             ),
           ],
@@ -1166,15 +1169,6 @@ class _KakuyomuWorkPageState extends State<KakuyomuWorkPage> {
                   '已读 $readUntil / 共 ${detail.episodes.length} 话',
                   style: context.bodySmall
                       ?.copyWith(color: colorScheme.onSurfaceVariant),
-                ),
-                IconButton(
-                  onPressed: _jumpToResume,
-                  tooltip: '回到上次读到',
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                  iconSize: 18,
-                  icon: const Icon(Icons.my_location_rounded),
                 ),
               ],
             ),
