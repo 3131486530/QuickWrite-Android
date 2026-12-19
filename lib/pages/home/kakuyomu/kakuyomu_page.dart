@@ -4,6 +4,7 @@ import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_progress.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_contest_page.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_publication_page.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_status_badge.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
@@ -516,6 +517,8 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
           ),
           const SizedBox(height: 12),
           _buildPublicationEntry(context),
+          const SizedBox(height: 8),
+          _buildContestEntry(context),
           const SizedBox(height: 12),
           TextField(
             controller: _searchController,
@@ -617,6 +620,68 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext context) => const KakuyomuPublicationPage(),
+      ),
+    );
+  }
+
+  /// 赛事入口
+  ///
+  /// 赛事作品榜在 /contests/{赛事} 里，按部門单独排名，作品搜索与排行榜都
+  /// 到不了，所以和书籍化作品并排放一行入口。
+  Widget _buildContestEntry(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: _openContests,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          color: colorScheme.tertiaryContainer.withValues(alpha: 0.45),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(
+              Icons.emoji_events_outlined,
+              size: 20,
+              color: colorScheme.onTertiaryContainer,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    '小说赛事',
+                    style: context.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onTertiaryContainer,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '大赛参赛作品榜，按部門看周间排名',
+                    style: context.bodySmall?.copyWith(
+                      color: colorScheme.onTertiaryContainer.withValues(alpha: 0.8),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: colorScheme.onTertiaryContainer,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openContests() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => const KakuyomuContestPage(),
       ),
     );
   }

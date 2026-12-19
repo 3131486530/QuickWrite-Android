@@ -480,4 +480,61 @@ class KakuyomuApi {
     }
     return chapters;
   }
+  /// 赛事总览（/contests）
+  ///
+  /// 页面把赛事分成開催中与結果発表两段，没有翻页，一次就能取全。
+  Future<KakuyomuContestFeed> fetchContests() {
+    return _guard<KakuyomuContestFeed>(() async {
+      final String html = await _getText('/contests');
+      final KakuyomuContestFeed feed = KakuyomuParser.parseContestFeed(html);
+      if (feed.isEmpty) {
+        throw const KakuyomuException('没有取到赛事列表，可能站点结构已调整');
+      }
+      return feed;
+    });
+  }
+
+  /// 赛事作品榜每页条数（站点固定 100 个名次，第 2 页从 101 名接着排）
+  static const int contestPageSize = 100;
+
+  /// 读取赛事作品榜
+  ///
+  /// [slug] 是 /contests/{slug} 的最后一段；[categoryNumber] 为 0 表示总合，
+  /// 传其它值等于筛某个部門；[order] 决定周间排名还是新着順。
+  Future<KakuyomuContestWorkFeed> fetchContestWorks({
+    required String slug,
+    int categoryNumber = 0,
+    KakuyomuContestOrder order = KakuyomuContestOrder.weekly,
+    int page = 1,
+  }) {
+    return _guard<KakuyomuContestWorkFeed>(() async {
+      final String trimmed = slug.trim();
+      if (trimmed.isEmpty) {
+        throw const KakuyomuException('没有取到赛事地址');
+      }
+      final Map<String, dynamic> query = <String, dynamic>{};
+      if (categoryNumber > 0) {
+        query['contest_category_number'] = categoryNumber;
+      }
+      if (order.value.isNotEmpty) {
+        query['order'] = order.value;
+      }
+      if (page > 1) {
+        query['page'] = page;
+      }
+      final String html = await _getText(
+        '/contests/' + trimmed,
+        query: query.isEmpty ? null : query,
+      );
+      final KakuyomuContestWorkFeed result = KakuyomuParser.parseContestWorks(
+        html,
+        slug: trimmed,
+        page: page,
+      );
+      if (result.works.isEmpty) {
+        throw const KakuyomuException('这个部門还没有作品，或站点结构已调整');
+      }
+      return result;
+    });
+  }
 }

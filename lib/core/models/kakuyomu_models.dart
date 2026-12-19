@@ -664,3 +664,173 @@ class KakuyomuPublicationDetail {
 
   bool get hasRelated => relatedPublications.isNotEmpty;
 }
+
+
+/// 赛事的部門选项
+///
+/// 站点把部門写在筛选下拉里，选项值就是地址（?contest_category_number=N），
+/// 每个赛事的部門都不一样，只能照页面给的选项原样搬过来。総合不带参数，
+/// 统一记成 0。
+class KakuyomuContestCategory {
+  const KakuyomuContestCategory({required this.number, required this.label});
+
+  /// 地址里的 contest_category_number，0 表示总合（不按部門筛）
+  final int number;
+
+  /// 下拉里的文案，日文原样，展示时再翻
+  final String label;
+
+  bool get isOverall => number <= 0;
+}
+
+/// 赛事作品榜的排序
+///
+/// 站点只给两种：默认的周间排名，以及按最新話更新时间排的「新着順」。
+enum KakuyomuContestOrder {
+  weekly('', '週間ランキング'),
+  latest('last_episode_published_at', '新着順');
+
+  const KakuyomuContestOrder(this.value, this.label);
+
+  /// 地址里的 order 参数，空串表示站点默认排序
+  final String value;
+
+  final String label;
+}
+
+/// 赛事总览里的一张卡片
+///
+/// 開催中与已结束共用同一套结构：已结束的多一行结果发表日期，也没有
+/// 応募受付中 / 選考中 这类状态标签。
+class KakuyomuContestSummary {
+  const KakuyomuContestSummary({
+    required this.slug,
+    required this.title,
+    required this.catchphrase,
+    required this.description,
+    required this.coverUrl,
+    required this.workCount,
+    required this.statusLabels,
+    required this.closedNote,
+    required this.closed,
+  });
+
+  /// 赛事地址的最后一段（/contests/{slug}）
+  final String slug;
+  final String title;
+
+  /// 卡片上的一句话宣传语
+  final String catchphrase;
+
+  /// 赛事简介，来自页面 meta
+  final String description;
+
+  /// 赛事海报，站点 CDN 上的原图
+  final String coverUrl;
+
+  /// 参赛作品数，页面显示为「12,211 作品」
+  final int workCount;
+
+  /// 開催中的状态标签，如「応募受付中」「選考中」；已结束的赛事为空
+  final List<String> statusLabels;
+
+  /// 已结束赛事的结果发表文案，如「12月18日 結果発表！」，没结束的为空
+  final String closedNote;
+
+  /// 是否已结束（结果发表）
+  final bool closed;
+
+  String get path => '/contests/' + slug;
+  bool get hasCover => coverUrl.isNotEmpty;
+  bool get hasCatchphrase => catchphrase.trim().isNotEmpty;
+  bool get hasStatus => statusLabels.isNotEmpty;
+  String get workCountLabel => workCount > 0 ? '$workCount 作品' : '';
+}
+
+/// 赛事作品榜里的一条
+///
+/// 名次来自页面条目上的排名数字；[catchphrase] 是参赛时作者填的宣传语，
+/// 榜单上比作品简介更抢眼，列表里优先展示它。
+class KakuyomuContestWork {
+  const KakuyomuContestWork({
+    required this.id,
+    required this.title,
+    required this.authorName,
+    required this.authorScreenName,
+    required this.catchphrase,
+    required this.reviewPoints,
+    required this.genreLabel,
+    required this.statusLabel,
+    required this.episodeCount,
+    required this.rank,
+    this.updatedAt,
+  });
+
+  final String id;
+  final String title;
+  final String authorName;
+
+  /// 作者主页地址里的账号名，为空表示没解析到
+  final String authorScreenName;
+
+  /// 参赛宣传语，可能为空
+  final String catchphrase;
+
+  /// 评价点数，页面显示为「★3,150」，原样保留便于展示
+  final String reviewPoints;
+
+  final String genreLabel;
+  final String statusLabel;
+  final int episodeCount;
+
+  /// 周间榜名次，分页时接着往下排（101、102…）
+  final int rank;
+
+  final DateTime? updatedAt;
+
+  bool get hasCatchphrase => catchphrase.trim().isNotEmpty;
+  bool get hasReviewPoints => reviewPoints.trim().isNotEmpty;
+  bool get hasAuthorPage => authorScreenName.isNotEmpty;
+  String get episodeLabel => episodeCount > 0 ? '$episodeCount 話' : '';
+}
+
+/// 赛事作品榜的一页
+class KakuyomuContestWorkFeed {
+  const KakuyomuContestWorkFeed({
+    required this.slug,
+    required this.title,
+    required this.categories,
+    required this.works,
+    required this.page,
+    required this.hasNextPage,
+    this.workCount = 0,
+  });
+
+  final String slug;
+
+  /// 赛事名，取自页面标题
+  final String title;
+
+  /// 部門选项，第一项是总合
+  final List<KakuyomuContestCategory> categories;
+
+  final List<KakuyomuContestWork> works;
+  final int page;
+  final bool hasNextPage;
+
+  /// 赛事总作品数，取自页头，取不到为 0
+  final int workCount;
+}
+
+/// 赛事总览
+class KakuyomuContestFeed {
+  const KakuyomuContestFeed({required this.opened, required this.closed});
+
+  /// 開催中的赛事
+  final List<KakuyomuContestSummary> opened;
+
+  /// 已公布结果的赛事
+  final List<KakuyomuContestSummary> closed;
+
+  bool get isEmpty => opened.isEmpty && closed.isEmpty;
+}

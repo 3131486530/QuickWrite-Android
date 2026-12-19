@@ -1,0 +1,628 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yunmeng/core/models/kakuyomu_models.dart';
+import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
+import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_work_page.dart';
+
+/// 赛事作品榜
+///
+/// 对应 /contests/{slug}：顶部两个下拉，一个选部門，一个选排序（周间排名 /
+/// 新着順），下面是参赛作品的名次表。名次是站点给的，跨页连续（第二页从
+/// 101 名接着排），所以这里不重排行，只按页面顺序铺。
+class KakuyomuContestWorksPage extends StatefulWidget {
+  const KakuyomuContestWorksPage({
+    super.key,
+    required this.slug,
+    this.initialTitle = '',
+    this.initialTranslatedTitle = '',
+  });
+
+  /// 赛事地址的最后一段，/contests/{slug}
+  final String slug;
+
+  /// 上一页带过来的赛事名，详情加载完成后用页面上的标题替换
+  final String initialTitle;
+
+  /// 上一页那份赛事名的译文，避免进页面先闪一下日文
+  final String initialTranslatedTitle;
+
+  @override
+  State<KakuyomuContestWorksPage> createState() =>
+      _KakuyomuContestWorksPageState();
+}
+
+class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
+  /// 排序偏好：周间排名是站点默认，新着順按最新話更新时间排
+  static const String _orderKey = 'kakuyomu.contest.order';
+
+  final ScrollController _scrollController = ScrollController();
+  final List<KakuyomuContestWork> _works = <KakuyomuContestWork>[];
+
+  List<KakuyomuContestCategory> _categories = <KakuyomuContestCategory>[];
+  KakuyomuContestCategory? _category;
+  KakuyomuContestOrder _order = KakuyomuContestOrder.weekly;
+
+  String _title = '';
+  int _workCount = 0;
+  int _page = 1;
+  bool _hasNextPage = false;
+  bool _loading = true;
+  bool _loadingMore = false;
+  bool _loadMoreFailed = false;
+  String? _error;
+
+  /// 切换部門 / 排序时可能连着点，旧响应回来得晚就丢掉，别把新榜覆盖掉
+  int _requestId = 0;
+
+  /// 译文进度的合并器：一页上百条标题，翻完一批统一刷新一次
+  late final KakuTranslationThrottle _translationThrottle =
+      KakuTranslationThrottle(() {
+    if (mounted) setState(() {});
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _title = widget.initialTitle;
+    _scrollController.addListener(_handleScroll);
+    kakuyomuTranslationRevision.addListener(_handleTranslationUpdated);
+    // 先读排序偏好再取第一页，省得先按周间排名取一遍、再按新着重取一遍
+    _restoreOrder().then((_) {
+      if (!mounted) return;
+      _loadFirstPage();
+    });
+  }
+
+  @override
+  void dispose() {
+    kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
+    _translationThrottle.dispose();
+    _scrollController.removeListener(_handleScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _handleTranslationUpdated() {
+    _translationThrottle.schedule();
+  }
+
+  void _handleScroll() {
+    if (!_scrollController.hasClients) return;
+    final ScrollPosition position = _scrollController.position;
+    if (position.maxScrollExtent - position.pixels < 600) {
+      _loadNextPage();
+    }
+  }
+
+  Future<void> _restoreOrder() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      final String raw = prefs.getString(_orderKey) ?? '';
+      for (final KakuyomuContestOrder order in KakuyomuContestOrder.values) {
+        if (order.name == raw) {
+          if (!mounted) return;
+          setState(() => _order = order);
+          break;
+        }
+      }
+    } catch (_) {
+      // 读失败就用站点默认的周间排名，不影响内容
+    }
+  }
+
+  Future<void> _saveOrder() async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_orderKey, _order.name);
+    } catch (_) {
+      // 写失败只影响下次进页面时的默认排序
+    }
+  }
+
+  Future<void> _loadFirstPage() async {
+    final int requestId = ++_requestId;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _loadMoreFailed = false;
+    });
+    try {
+      final KakuyomuContestWorkFeed feed =
+          await KakuyomuApi.instance.fetchContestWorks(
+        slug: widget.slug,
+        categoryNumber: _category?.number ?? 0,
+        order: _order,
+        page: 1,
+      );
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _works
+          ..clear()
+          ..addAll(feed.works);
+        _categories = feed.categories;
+        if (_category == null && feed.categories.isNotEmpty) {
+          _category = feed.categories.first;
+        } else if (_category != null) {
+          // 换过部門后返回的选项表不变，仍按编号找到自己那一项，别引用旧对象
+          for (final KakuyomuContestCategory category in feed.categories) {
+            if (category.number == _category!.number) {
+              _category = category;
+              break;
+            }
+          }
+        }
+        if (feed.title.isNotEmpty) {
+          _title = feed.title;
+        }
+        _workCount = feed.workCount;
+        _page = 1;
+        _hasNextPage = feed.hasNextPage;
+        _loading = false;
+      });
+    } on KakuyomuException catch (error) {
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _loading = false;
+        _error = error.message;
+      });
+    }
+  }
+
+  Future<void> _loadNextPage() async {
+    if (_loading || _loadingMore || !_hasNextPage) return;
+    final int requestId = _requestId;
+    setState(() {
+      _loadingMore = true;
+      _loadMoreFailed = false;
+    });
+    try {
+      final KakuyomuContestWorkFeed feed =
+          await KakuyomuApi.instance.fetchContestWorks(
+        slug: widget.slug,
+        categoryNumber: _category?.number ?? 0,
+        order: _order,
+        page: _page + 1,
+      );
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _works.addAll(feed.works);
+        _page = feed.page;
+        _hasNextPage = feed.hasNextPage;
+        _loadingMore = false;
+      });
+    } on KakuyomuException {
+      if (!mounted || requestId != _requestId) return;
+      setState(() {
+        _loadingMore = false;
+        _loadMoreFailed = true;
+      });
+    }
+  }
+
+  void _selectCategory(KakuyomuContestCategory category) {
+    if ((_category?.number ?? 0) == category.number) return;
+    setState(() => _category = category);
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+    _loadFirstPage();
+  }
+
+  void _selectOrder(KakuyomuContestOrder order) {
+    if (_order == order) return;
+    setState(() => _order = order);
+    _saveOrder();
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+    _loadFirstPage();
+  }
+
+  void _openWork(KakuyomuContestWork work) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => KakuyomuWorkPage(
+          workId: work.id,
+          initialTitle: work.title,
+          initialTranslatedTitle: kakuCachedTranslation(work.title),
+          initialRank: work.rank,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              _displayTitle(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            if (_workCount > 0)
+              Text(
+                // 这是赛事全部部門的参赛数，筛了部門也不变，别写成当前榜的数量
+                '赛事共 ${_groupedCount(_workCount)} 部参赛',
+                style: context.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+          ],
+        ),
+        actions: <Widget>[
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: '刷新榜单',
+            onPressed: _loading ? null : _loadFirstPage,
+          ),
+        ],
+      ),
+      body: _buildBody(context),
+    );
+  }
+
+  String _displayTitle() {
+    if (_title.isEmpty) return '赛事作品榜';
+    if (widget.initialTranslatedTitle.isNotEmpty &&
+        _title == widget.initialTitle) {
+      return widget.initialTranslatedTitle;
+    }
+    return kakuTranslate(_title, priority: true);
+  }
+
+  Widget _buildBody(BuildContext context) {
+    if (_loading && _works.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final String? error = _error;
+    if (error != null && _works.isEmpty) {
+      return _buildError(context, error);
+    }
+    return RefreshIndicator(
+      onRefresh: _loadFirstPage,
+      child: CustomScrollView(
+        controller: _scrollController,
+        slivers: <Widget>[
+          SliverToBoxAdapter(child: _buildFilterBar(context)),
+          SliverToBoxAdapter(child: _buildHint(context)),
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (BuildContext context, int index) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  if (index > 0)
+                    Divider(
+                      height: 1,
+                      thickness: 0.5,
+                      indent: 58,
+                      color: Theme.of(context)
+                          .colorScheme
+                          .outline
+                          .withValues(alpha: 0.25),
+                    ),
+                  _buildWorkTile(context, _works[index]),
+                ],
+              ),
+              childCount: _works.length,
+            ),
+          ),
+          SliverToBoxAdapter(child: _buildFooter(context)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterBar(BuildContext context) {
+    final List<Widget> categoryChips = <Widget>[];
+    for (final KakuyomuContestCategory category in _categories) {
+      categoryChips.add(
+        _buildFilterChip(
+          context,
+          label: category.label,
+          selected: (_category?.number ?? 0) == category.number,
+          onTap: () => _selectCategory(category),
+        ),
+      );
+    }
+    final List<Widget> orderChips = <Widget>[];
+    for (final KakuyomuContestOrder order in KakuyomuContestOrder.values) {
+      orderChips.add(
+        _buildFilterChip(
+          context,
+          label: order.label,
+          selected: _order == order,
+          onTap: () => _selectOrder(order),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (categoryChips.isNotEmpty)
+            SizedBox(
+              height: 34,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: categoryChips),
+              ),
+            ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 34,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: orderChips),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChip(
+    BuildContext context, {
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            color: selected ? colorScheme.secondaryContainer : null,
+            border: Border.all(
+              color: selected
+                  ? colorScheme.secondaryContainer
+                  : colorScheme.outline.withValues(alpha: 0.4),
+            ),
+          ),
+          child: Text(
+            // 部門名与排序都是站点上的日文原词，全汉字无假名的也照样要翻，
+            // 所以这里统一 force
+            kakuTranslate(label, priority: true, force: true),
+            style: context.bodySmall?.copyWith(
+              color: selected
+                  ? colorScheme.onSecondaryContainer
+                  : colorScheme.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHint(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+      child: Text(
+        _order == KakuyomuContestOrder.weekly
+            ? '周间排名是赛事内的位置，与全站週間ランキング不是同一份榜。'
+            : '新着順按各作品最新話的更新时间排。',
+        style: context.labelSmall?.copyWith(
+          color: colorScheme.onSurfaceVariant,
+          height: 1.5,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWorkTile(BuildContext context, KakuyomuContestWork work) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final bool leading = work.rank <= 3;
+    final String meta = _metaLineOf(work);
+    return InkWell(
+      onTap: () => _openWork(work),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            SizedBox(
+              // 名次跨页连续往上排，四位数也要放得下，别挤成两行
+              width: 44,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  '${work.rank}',
+                  textAlign: TextAlign.center,
+                  style: context.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: leading
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    // 一页一百条，只让首屏前几行先翻，其余滚进来再入队
+                    kakuTranslate(work.title, priority: work.rank <= 12),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                    ),
+                  ),
+                  if (work.authorName.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 4),
+                    Text(
+                      work.authorName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  if (work.hasCatchphrase) ...<Widget>[
+                    const SizedBox(height: 4),
+                    Text(
+                      // 参赛宣传语数量多，只用已有译文，不单独排队
+                      kakuCachedTranslation(work.catchphrase),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                  if (meta.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 6),
+                    Text(
+                      meta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _metaLineOf(KakuyomuContestWork work) {
+    final List<String> parts = <String>[];
+    if (work.genreLabel.isNotEmpty) {
+      parts.add(kakuTranslate(work.genreLabel, priority: true, force: true));
+    }
+    if (work.statusLabel.isNotEmpty) {
+      parts.add(kakuTranslate(work.statusLabel, priority: true, force: true));
+    }
+    if (work.episodeLabel.isNotEmpty) {
+      parts.add(work.episodeLabel);
+    }
+    if (work.hasReviewPoints) {
+      parts.add(work.reviewPoints);
+    }
+    final String updated = _updatedLabelOf(work.updatedAt);
+    if (updated.isNotEmpty) {
+      parts.add(updated);
+    }
+    return parts.join(' · ');
+  }
+
+  String _updatedLabelOf(DateTime? time) {
+    if (time == null) return '';
+    final Duration diff = DateTime.now().difference(time);
+    if (diff.inMinutes < 60) {
+      final int minutes = diff.inMinutes < 1 ? 1 : diff.inMinutes;
+      return '$minutes 分钟前更新';
+    }
+    if (diff.inHours < 24) return '${diff.inHours} 小时前更新';
+    if (diff.inDays < 30) return '${diff.inDays} 天前更新';
+    return '${time.year}/${time.month}/${time.day} 更新';
+  }
+
+  Widget _buildFooter(BuildContext context) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final String text;
+    if (_loadingMore) {
+      text = '正在加载下一页…';
+    } else if (_loadMoreFailed) {
+      text = '加载失败，点这里重试';
+    } else if (!_hasNextPage) {
+      text = '已经到底了 · 共 ${_works.length} 部';
+    } else {
+      text = '继续下拉加载更多';
+    }
+    return InkWell(
+      onTap: _hasNextPage ? _loadNextPage : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 18),
+        child: Center(
+          child: Text(
+            text,
+            style: context.bodySmall?.copyWith(
+              color: _loadMoreFailed
+                  ? colorScheme.error
+                  : colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildError(BuildContext context, String message) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(
+              Icons.cloud_off_rounded,
+              size: 40,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: context.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            FilledButton.tonal(
+              onPressed: _loadFirstPage,
+              child: const Text('重试'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 给作品数加千分位：12211 → 12,211
+String _groupedCount(int value) {
+  final String text = value.toString();
+  final StringBuffer buffer = StringBuffer();
+  for (int i = 0; i < text.length; i += 1) {
+    if (i > 0 && (text.length - i) % 3 == 0) {
+      buffer.write(',');
+    }
+    buffer.write(text[i]);
+  }
+  return buffer.toString();
+}

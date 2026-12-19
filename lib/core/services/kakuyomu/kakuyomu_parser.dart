@@ -593,4 +593,325 @@ class KakuyomuParser {
     }
     return result;
   }
+  /// 赛事总览（/contests）
+  ///
+  /// 页面把赛事分成两段：開催中在 #inSelectionContests，結果発表在
+  /// #closedContestsList，两段卡片结构一样，只是已结束的多一行结果发表日期。
+  /// 段内没有翻页。
+  static KakuyomuContestFeed parseContestFeed(String html) {
+    if (html.isEmpty) {
+      return const KakuyomuContestFeed(
+        opened: <KakuyomuContestSummary>[],
+        closed: <KakuyomuContestSummary>[],
+      );
+    }
+    final dom.Document document = html_parser.parse(html);
+    return KakuyomuContestFeed(
+      opened: _contestUnitsOf(
+        document.querySelectorAll('#inSelectionContests .widget-contestUnit'),
+        closed: false,
+      ),
+      closed: _contestUnitsOf(
+        document.querySelectorAll('#closedContestsList .widget-contestUnit'),
+        closed: true,
+      ),
+    );
+  }
+
+  static List<KakuyomuContestSummary> _contestUnitsOf(
+    List<dom.Element> units, {
+    required bool closed,
+  }) {
+    final List<KakuyomuContestSummary> result = <KakuyomuContestSummary>[];
+    final Set<String> seen = <String>{};
+    for (final dom.Element unit in units) {
+      final KakuyomuContestSummary? contest = _toContest(unit, closed: closed);
+      if (contest == null || !seen.add(contest.slug)) {
+        continue;
+      }
+      result.add(contest);
+    }
+    return result;
+  }
+
+  static KakuyomuContestSummary? _toContest(
+    dom.Element unit, {
+    required bool closed,
+  }) {
+    final String slug = _contestSlugOf(_metaContentOf(unit, 'location'));
+    if (slug.isEmpty) {
+      return null;
+    }
+    final String metaTitle = _metaContentOf(unit, 'name');
+    final String title = metaTitle.isNotEmpty
+        ? metaTitle
+        : _elementText(unit.querySelector('.widget-contestUnit-title'));
+    if (title.isEmpty) {
+      return null;
+    }
+    final List<String> statusLabels = <String>[];
+    final List<dom.Element> labelNodes = unit.querySelectorAll(
+      '.widget-eventStatusLabel-inApplication, .widget-eventStatusLabel-inSelection',
+    );
+    for (final dom.Element label in labelNodes) {
+      final String text = _elementText(label);
+      if (text.isNotEmpty) {
+        statusLabels.add(text);
+      }
+    }
+    return KakuyomuContestSummary(
+      slug: slug,
+      title: title,
+      catchphrase:
+          _elementText(unit.querySelector('.widget-contestUnit-message-catchphrase')),
+      description: _metaContentOf(unit, 'description'),
+      coverUrl: _imageSourceOf(unit.querySelector('img[itemprop="image"]')),
+      workCount: _countOf(
+        _elementText(unit.querySelector('.widget-contestUnit-appliedWorkCount-count')),
+      ),
+      statusLabels: statusLabels,
+      closedNote: _elementText(unit.querySelector('.widget-contestUnit-closedAt')),
+      closed: closed,
+    );
+  }
+
+  /// 赛事作品榜
+  ///
+  /// 这一页不是 Next.js 的数据页，作品条目就是普通 HTML：名次在
+  /// widget-workBox-rank，书名在标题链接的 title 属性里（页面文本会被省略号
+  /// 截断），参赛宣传语在 widget-workBox-catchphrase。部門与排序是两个下拉，
+  /// 每页固定 100 个名次。
+  static KakuyomuContestWorkFeed parseContestWorks(
+    String html, {
+    String slug = '',
+    int page = 1,
+  }) {
+    if (html.isEmpty) {
+      return KakuyomuContestWorkFeed(
+        slug: slug,
+        title: '',
+        categories: <KakuyomuContestCategory>[],
+        works: <KakuyomuContestWork>[],
+        page: page,
+        hasNextPage: false,
+      );
+    }
+    final dom.Document document = html_parser.parse(html);
+    final List<KakuyomuContestWork> works = <KakuyomuContestWork>[];
+    final Set<String> seen = <String>{};
+    int lastRank = 0;
+    // 名次表都挂在 #appliedWorksList 里，先按容器取，取不到再退回全页
+    List<dom.Element> boxes =
+        document.querySelectorAll('#appliedWorksList .widget-workBox');
+    if (boxes.isEmpty) {
+      boxes = document.querySelectorAll('.widget-workBox');
+    }
+    for (final dom.Element box in boxes) {
+      final dom.Element? link =
+          box.querySelector('.widget-workBox-work .widget-workBox-titleLabel');
+      if (link == null) {
+        continue;
+      }
+      final String? id = _workIdOf(link.attributes['href']);
+      if (id == null || !seen.add(id)) {
+        continue;
+      }
+      final String rawTitle = _attributeOf(link, 'title');
+      final String title = rawTitle.isNotEmpty ? rawTitle : _elementText(link);
+      if (title.isEmpty) {
+        continue;
+      }
+      final int rank =
+          int.tryParse(_elementText(box.querySelector('.widget-workBox-rank'))) ??
+              (lastRank + 1);
+      lastRank = rank;
+      final dom.Element? authorLink =
+          box.querySelector('.widget-workBox-authorLabel');
+      works.add(
+        KakuyomuContestWork(
+          id: id,
+          title: title,
+          authorName: _elementText(authorLink),
+          authorScreenName: _userScreenNameOf(authorLink?.attributes['href']),
+          catchphrase:
+              _elementText(box.querySelector('.widget-workBox-catchphrase-title')),
+          reviewPoints: _elementText(box.querySelector('.widget-work-reviewPoints')),
+          genreLabel: _elementText(box.querySelector('.widget-workBox-genre')),
+          statusLabel: _elementText(box.querySelector('.widget-workBox-statusLabel')),
+          episodeCount: _countOf(
+            _elementText(box.querySelector('.widget-workBox-episodeCount')),
+          ),
+          rank: rank,
+          updatedAt: _dateTimeOf(box.querySelector('time[itemprop="dateModified"]')),
+        ),
+      );
+    }
+    return KakuyomuContestWorkFeed(
+      slug: slug,
+      title: _contestTitleOf(document),
+      categories: _contestCategoriesOf(document),
+      works: works,
+      page: page,
+      hasNextPage: document.querySelector('.widget-pagerNext') != null,
+      workCount: _countOf(
+        _elementText(document.querySelector('#contestHeader-appliedWorkCount-count')),
+      ),
+    );
+  }
+
+  /// 部門选项
+  ///
+  /// 站点把部門做成页签而不是下拉：#filter-categories 里是一串 li > a，
+  /// 地址带 contest_category_number=N，総合 那一项不带参数记成 0，
+  /// 当前所在部門的 li 挂 isActive。页签顺序就是编号顺序。
+  static List<KakuyomuContestCategory> _contestCategoriesOf(dom.Document document) {
+    final List<KakuyomuContestCategory> categories = <KakuyomuContestCategory>[];
+    for (final dom.Element anchor
+        in document.querySelectorAll('#filter-categories ul li a')) {
+      final String label = _elementText(anchor);
+      if (label.isEmpty) {
+        continue;
+      }
+      final int number = _categoryNumberOf(_attributeOf(anchor, 'href'));
+      bool duplicated = false;
+      for (final KakuyomuContestCategory existing in categories) {
+        if (existing.number == number) {
+          duplicated = true;
+          break;
+        }
+      }
+      if (duplicated) {
+        continue;
+      }
+      categories.add(KakuyomuContestCategory(number: number, label: label));
+    }
+    if (categories.isEmpty) {
+      categories.add(const KakuyomuContestCategory(number: 0, label: '総合'));
+    }
+    categories.sort(
+      (KakuyomuContestCategory a, KakuyomuContestCategory b) =>
+          a.number.compareTo(b.number),
+    );
+    return categories;
+  }
+
+  static int _categoryNumberOf(String value) {
+    if (value.isEmpty) {
+      return 0;
+    }
+    const String key = 'contest_category_number=';
+    final int index = value.indexOf(key);
+    if (index < 0) {
+      return 0;
+    }
+    final String rest = value.substring(index + key.length);
+    final RegExpMatch? match = RegExp(r'^\d+').firstMatch(rest);
+    if (match == null) {
+      return 0;
+    }
+    return int.tryParse(match.group(0) ?? '') ?? 0;
+  }
+
+  static String _contestTitleOf(dom.Document document) {
+    final String header = _elementText(document.querySelector('#contestHeader-title'));
+    if (header.isNotEmpty) {
+      return header;
+    }
+    String title = _elementText(document.querySelector('title'));
+    if (title.isEmpty) {
+      return '';
+    }
+    // 页面标题形如「カクヨムコンテスト12 週間ランキング - カクヨム」，只留赛事名
+    final int dash = title.lastIndexOf(' - ');
+    if (dash > 0) {
+      title = title.substring(0, dash);
+    }
+    for (final String suffix in <String>[' 週間ランキング', ' 新着順']) {
+      if (title.endsWith(suffix)) {
+        title = title.substring(0, title.length - suffix.length);
+      }
+    }
+    return title.trim();
+  }
+
+  static String _elementText(dom.Element? element) {
+    if (element == null) {
+      return '';
+    }
+    return _nodeText(element).replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
+  static String _attributeOf(dom.Element element, String name) {
+    return (element.attributes[name] ?? '').trim();
+  }
+
+  static String _metaContentOf(dom.Element scope, String property) {
+    final dom.Element? meta = scope.querySelector('meta[itemprop="$property"]');
+    if (meta == null) {
+      return '';
+    }
+    return (meta.attributes['content'] ?? '').trim();
+  }
+
+  static String _imageSourceOf(dom.Element? image) {
+    if (image == null) {
+      return '';
+    }
+    final String src = (image.attributes['src'] ?? '').trim();
+    if (src.isNotEmpty) {
+      return src;
+    }
+    return (image.attributes['data-original'] ?? '').trim();
+  }
+
+  static int _countOf(String text) {
+    if (text.isEmpty) {
+      return 0;
+    }
+    return int.tryParse(text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+  }
+
+  static String _contestSlugOf(String url) {
+    if (url.isEmpty) {
+      return '';
+    }
+    const String key = '/contests/';
+    final int index = url.indexOf(key);
+    if (index < 0) {
+      return '';
+    }
+    String rest = url.substring(index + key.length);
+    final int query = rest.indexOf('?');
+    if (query >= 0) {
+      rest = rest.substring(0, query);
+    }
+    final int slash = rest.indexOf('/');
+    if (slash >= 0) {
+      rest = rest.substring(0, slash);
+    }
+    return rest.trim();
+  }
+
+  static String _userScreenNameOf(String? href) {
+    if (href == null || href.isEmpty) {
+      return '';
+    }
+    const String key = '/users/';
+    final int index = href.indexOf(key);
+    if (index < 0) {
+      return '';
+    }
+    return href.substring(index + key.length).trim();
+  }
+
+  static DateTime? _dateTimeOf(dom.Element? element) {
+    if (element == null) {
+      return null;
+    }
+    final String raw = (element.attributes['datetime'] ?? '').trim();
+    if (raw.isEmpty) {
+      return null;
+    }
+    return DateTime.tryParse(raw)?.toLocal();
+  }
 }
