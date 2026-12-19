@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
+import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_author_page.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_contest_detail_page.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_text.dart';
 import 'package:yunmeng/pages/home/kakuyomu/kakuyomu_work_page.dart';
@@ -75,6 +76,12 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
   /// 从要项页带着部門编号进来时，第一页要按这个编号取；选项表回来后再对齐
   late int _pendingCategoryNumber = widget.initialCategoryNumber;
 
+  /// 编号要配着部門名一起核对，站点调过顺序时才不会认错榜
+  late String _pendingCategoryLabel = widget.initialCategoryLabel;
+
+  /// 上次看的是哪个部門，下次进来接着看，不用每次从総合翻起
+  static const String _categoryKey = 'kakuyomu.contest.category';
+
   /// 译文进度的合并器：一页上百条标题，翻完一批统一刷新一次
   late final KakuTranslationThrottle _translationThrottle =
       KakuTranslationThrottle(() {
@@ -131,8 +138,35 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
           break;
         }
       }
+      _restoreCategory(prefs);
     } catch (_) {
       // 读失败就用站点默认的周间排名，不影响内容
+    }
+  }
+
+  /// 只有上一页没指定部門时才接上次的选择，从要项页点进来的部門优先
+  void _restoreCategory(SharedPreferences prefs) {
+    if (widget.initialCategoryNumber > 0) return;
+    final String raw = prefs.getString(_categoryKey) ?? '';
+    final int split = raw.indexOf('|');
+    if (split <= 0) return;
+    final int? number = int.tryParse(raw.substring(0, split));
+    if (number == null || number < 0) return;
+    _pendingCategoryNumber = number;
+    final String label = raw.substring(split + 1);
+    // 站点改过部門顺序时这条记录就对不上了，交给名字核对挡掉
+    if (label.isNotEmpty) _pendingCategoryLabel = label;
+  }
+
+  Future<void> _saveCategory(KakuyomuContestCategory category) async {
+    try {
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _categoryKey,
+        '${category.number}|${category.label}',
+      );
+    } catch (_) {
+      // 写失败只影响下次进页面时的默认部門
     }
   }
 
@@ -168,7 +202,7 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
           ..addAll(feed.works);
         _categories = feed.categories;
         if (_category == null && feed.categories.isNotEmpty) {
-          final String wanted = _normalizeContestLabel(widget.initialCategoryLabel);
+          final String wanted = _normalizeContestLabel(_pendingCategoryLabel);
           KakuyomuContestCategory? matched;
           if (wanted.isEmpty) {
             for (final KakuyomuContestCategory category in feed.categories) {
@@ -210,6 +244,11 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
         _hasNextPage = feed.hasNextPage;
         _loading = false;
       });
+      final KakuyomuContestCategory? applied = _category;
+      // 站点没给出这个编号时不记，免得把不存在的榜写进偏好
+      if (applied != null && applied.number == _pendingCategoryNumber) {
+        _saveCategory(applied);
+      }
       if (reloadAsOverall && mounted) {
         await _loadFirstPage();
       }
@@ -294,6 +333,20 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
           initialTitle: work.title,
           initialTranslatedTitle: kakuCachedTranslation(work.title),
           initialRank: work.rank,
+        ),
+      ),
+    );
+  }
+
+  void _openAuthor(KakuyomuContestWork work) {
+    if (!work.hasAuthorPage) return;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => KakuyomuAuthorPage(
+          screenName: work.authorScreenName,
+          authorName: work.authorName,
+          // 作者清单里滤掉刚点进来这一部，不用用户自己找
+          currentWorkId: work.id,
         ),
       ),
     );
@@ -456,11 +509,23 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
               color: colorScheme.onSurfaceVariant,
             ),
           ),
-          if (_keyword.isNotEmpty)
+          if (_keyword.isNotEmpty) ...<Widget>[
+            // 名单一页一百条，没命中时别让用户以为全榜没有，直接给后续名次
+            if (_hasNextPage)
+              FilledButton.tonal(
+                onPressed: _loadingMore ? null : _loadNextPage,
+                child: Text(
+                  _loadingMore
+                      ? '正在加载下一页…'
+                      : '已搜到第 ${_loadedRankRange()}，继续加载再搜',
+                ),
+              ),
+            const SizedBox(height: 4),
             TextButton(
               onPressed: _clearKeyword,
               child: const Text('清除关键词'),
             ),
+          ],
         ],
       ),
     );
@@ -552,6 +617,15 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
     return groups;
   }
 
+  /// 已加载名次的区间，空态提示与页脚共用一套数字
+  String _loadedRankRange() {
+    if (_works.isEmpty) return '0';
+    final int first = _works.first.rank;
+    final int last = _works.last.rank;
+    if (first == last) return '$first';
+    return '$first–$last';
+  }
+
   String _rankRangeNote() {
     if (_works.isEmpty) return '';
     final int first = _works.first.rank;
@@ -577,7 +651,7 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
           delegate: _ContestFilterHeaderDelegate(
             extent: 30,
             builder: (BuildContext context) =>
-                _buildGroupHeader(context, group),
+                _buildGroupHeader(context, works, group),
           ),
         ),
       );
@@ -625,14 +699,24 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
     );
   }
 
-  Widget _buildGroupHeader(BuildContext context, _ContestWorkGroup group) {
+  Widget _buildGroupHeader(
+    BuildContext context,
+    List<KakuyomuContestWork> works,
+    _ContestWorkGroup group,
+  ) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    // 段头顺带标出这一段覆盖的名次，滚到中间也能对上位置
+    final int first = works[group.start].rank;
+    final int last = works[group.start + group.count - 1].rank;
+    final String range = first == last ? '第 $first 名' : '第 $first–$last 名';
     return Container(
       height: 30,
       alignment: Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Text(
-        '${group.label} · ${group.count} 部',
+        '${group.label} · ${group.count} 部 · $range',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: context.labelSmall?.copyWith(
           color: colorScheme.onSurfaceVariant,
           fontWeight: FontWeight.w600,
@@ -877,12 +961,26 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
                   ),
                   if (work.authorName.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 4),
-                    Text(
-                      work.authorName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                    // 名单里点作者名直接看这位作者的参赛作，不必先进作品页
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: work.hasAuthorPage
+                          ? () => _openAuthor(work)
+                          : null,
+                      child: Text(
+                        work.authorName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.bodySmall?.copyWith(
+                          color: work.hasAuthorPage
+                              ? colorScheme.primary
+                              : colorScheme.onSurfaceVariant,
+                          decoration: work.hasAuthorPage
+                              ? TextDecoration.underline
+                              : null,
+                          decorationColor:
+                              colorScheme.primary.withValues(alpha: 0.4),
+                        ),
                       ),
                     ),
                   ],
