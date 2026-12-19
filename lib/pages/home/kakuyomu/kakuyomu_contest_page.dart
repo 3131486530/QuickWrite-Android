@@ -43,6 +43,8 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
   /// 收起的年份：段头点一下折起来，一百多场里跳年不用一路滑
   final Set<int> _collapsedClosedYears = <int>{};
   final ScrollController _closedScrollController = ScrollController();
+  /// 搜索防抖序号：只让最后一次输入触发自动翻页
+  int _searchSeq = 0;
   bool _showBackToTop = false;
 
   /// 译文进度的合并器：赛事名与宣传语在后台一批批翻，400ms 合并刷新一次
@@ -191,6 +193,18 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
     if (notification.metrics.extentAfter > 480) return false;
     _loadMoreClosed();
     return false;
+  }
+
+  /// 关键词输入后隔一小段再自动翻页找
+  ///
+  /// 每敲一个字都直接跑 [_autoSearchClosed]，一次连打会串出好几轮翻页请求，
+  /// 既费流量又容易和手输的关键词打架；这里只认最后一次输入
+  void _scheduleAutoSearchClosed() {
+    final int seq = ++_searchSeq;
+    Future<void>.delayed(const Duration(milliseconds: 320), () {
+      if (!mounted || seq != _searchSeq) return;
+      _autoSearchClosed();
+    });
   }
 
   /// 关键词在已加载的赛事里没命中时，自己往下翻，翻到命中或者取到底为止
@@ -372,11 +386,17 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
               SliverToBoxAdapter(child: _buildClosedEmpty(context))
             else ...<Widget>[
               if (yearGroups.length > 1)
-                SliverToBoxAdapter(
-                  child: _buildClosedYearFilterBar(
-                    context,
-                    yearGroups,
-                    activeYear,
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _ClosedYearFilterDelegate(
+                    // 年份集合、当前筛选与折叠状态一变就重建，其余滚动帧不重建
+                    rebuildKey: '${yearGroups.length}|$activeYear|'
+                        '${_collapsedClosedYears.length}|$_keyword',
+                    child: _buildClosedYearFilterBar(
+                      context,
+                      yearGroups,
+                      activeYear,
+                    ),
                   ),
                 ),
               for (final _ClosedYearGroup group in shownGroups)
@@ -547,7 +567,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
             _keyword = value;
             _collapsedClosedYears.clear();
           });
-          _autoSearchClosed();
+          _scheduleAutoSearchClosed();
         },
         decoration: InputDecoration(
           isDense: true,
@@ -625,7 +645,7 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-        itemCount: groups.length + 1,
+        itemCount: groups.length + 2,
         separatorBuilder: (BuildContext context, int index) =>
             const SizedBox(width: 8),
         itemBuilder: (BuildContext context, int index) {
@@ -637,6 +657,29 @@ class _KakuyomuContestPageState extends State<KakuyomuContestPage> {
               () => setState(() {
                 _closedYearFilter = 0;
                 _collapsedClosedYears.clear();
+              }),
+            );
+          }
+          if (index == groups.length + 1) {
+            // 一百多场全收起来后想一次摊开，或反过来一次收起跳年份
+            final bool allCollapsed = groups.every(
+              (_ClosedYearGroup group) =>
+                  _collapsedClosedYears.contains(group.year),
+            );
+            return _buildClosedYearChip(
+              context,
+              allCollapsed ? '全部展开' : '全部收起',
+              false,
+              () => setState(() {
+                if (allCollapsed) {
+                  _collapsedClosedYears.clear();
+                } else {
+                  _collapsedClosedYears
+                    ..clear()
+                    ..addAll(
+                      groups.map((_ClosedYearGroup group) => group.year),
+                    );
+                }
               }),
             );
           }
@@ -1086,6 +1129,29 @@ class _ClosedYearGroup {
 
   final int year;
   final List<KakuyomuContestSummary> contests;
+}
+
+/// 年份快捷筛选条：滑到列表中部也钉在栏头下面，随时能换年份
+class _ClosedYearFilterDelegate extends SliverPersistentHeaderDelegate {
+  _ClosedYearFilterDelegate({required this.child, required this.rebuildKey});
+
+  final Widget child;
+  final String rebuildKey;
+  static const double _extent = 38;
+  @override
+  double get minExtent => _extent;
+  @override
+  double get maxExtent => _extent;
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    return ColoredBox(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: child,
+    );
+  }
+  @override
+  bool shouldRebuild(covariant _ClosedYearFilterDelegate oldDelegate) =>
+      oldDelegate.rebuildKey != rebuildKey;
 }
 
 /// 年份段头：滑到哪一年就钉住哪一年的标题
