@@ -1358,63 +1358,67 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
           if (columns > 6) columns = 6;
           final double tileWidth =
               (gridWidth - (columns - 1) * spacing) / columns;
-          final List<_CompactRow> rows =
-              _compactView ? _compactRows(visible) : const <_CompactRow>[];
+          final List<_CompactGroup> groups = _compactView
+              ? _compactGroups(visible)
+              : const <_CompactGroup>[];
           return CustomScrollView(
             controller: _scrollController,
             slivers: <Widget>[
               if (_compactView)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (BuildContext context, int index) {
-                        final _CompactRow row = rows[index];
-                        final int? itemIndex = row.index;
-                        if (itemIndex == null) {
-                          return _buildMonthHeader(
-                            context,
-                            row.label,
-                            row.count,
-                            first: index == 0,
+                // 分组头吸顶：四百多件一路翻下去，当前落在哪个月、哪一段
+                // 得一直摆在顶上，不然每次都得滑回去认
+                for (final _CompactGroup group in groups) ...<Widget>[
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: group.start == 0 ? 4 : 12),
+                  ),
+                  SliverPersistentHeader(
+                    pinned: true,
+                    delegate: _PinnedHeaderDelegate(
+                      extent: _monthHeaderExtent,
+                      child: _buildMonthHeader(
+                        context,
+                        group.label,
+                        group.count,
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (BuildContext context, int index) {
+                          final int itemIndex = group.start + index;
+                          // 分组之后的第一条不再画线：分组头自己就把两段分开了
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              if (index > 0)
+                                const Divider(height: 1, thickness: 0.6),
+                              _buildCompactTile(
+                                context,
+                                visible[itemIndex],
+                                itemIndex,
+                              ),
+                            ],
                           );
-                        }
-                        // 分组之后的第一条不再画线：分组头自己就把两段分开了
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            if (!row.firstInGroup)
-                              const Divider(height: 1, thickness: 0.6),
-                            _buildCompactTile(
-                              context,
-                              visible[itemIndex],
-                              itemIndex,
-                            ),
-                          ],
-                        );
-                      },
-                      childCount: rows.length,
+                        },
+                        childCount: group.count,
+                      ),
                     ),
                   ),
-                )
+                ]
               else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  sliver: SliverGrid(
-                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: maxExtent,
-                      mainAxisSpacing: 14,
-                      crossAxisSpacing: spacing,
-                      // 封面按 0.703 占高，再留 72 给两行书名和一行作者
-                      mainAxisExtent: tileWidth / 0.703 + 72,
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      (BuildContext context, int index) =>
-                          _buildTile(context, visible[index], index),
-                      childCount: visible.length,
-                    ),
-                  ),
+                // 预约段与已发售段方向相反，交界处插一条说明，
+                // 免得封面墙滑到一半忽然从未来跳回过去
+                ..._buildGridSections(
+                  context,
+                  visible,
+                  maxExtent: maxExtent,
+                  spacing: spacing,
+                  tileWidth: tileWidth,
                 ),
+              if (_compactView)
+                const SliverToBoxAdapter(child: SizedBox(height: 8)),
               SliverToBoxAdapter(child: _buildFooter(context)),
             ],
           );
@@ -1553,29 +1557,36 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     );
   }
 
-  /// 紧凑列表按月分组的行表
+  /// 紧凑列表按月分组的连续段
   ///
   /// 按发售月份插分组头，把月份边界画出来，不用再靠作者行末尾那串日期
   /// 一行行认。预约段与已发售段的方向相反，同一个月可能两头各出现一次，
   /// 所以标签前面带上预约/已发售，避免看见两个一模一样的月份头。
-  List<_CompactRow> _compactRows(List<KakuyomuPublicationSummary> visible) {
-    final Map<String, int> counts = <String, int>{};
-    for (final KakuyomuPublicationSummary item in visible) {
-      final String label = _groupLabelOf(item);
-      counts[label] = (counts[label] ?? 0) + 1;
-    }
-    final List<_CompactRow> rows = <_CompactRow>[];
-    String current = '';
-    for (int index = 0; index < visible.length; index++) {
+  /// 返回连续段而不是扁平行表：吸顶头要按组各切一个 Sliver。
+  List<_CompactGroup> _compactGroups(
+    List<KakuyomuPublicationSummary> visible,
+  ) {
+    final List<_CompactGroup> groups = <_CompactGroup>[];
+    if (visible.isEmpty) return groups;
+    String current = _groupLabelOf(visible.first);
+    int start = 0;
+    for (int index = 1; index < visible.length; index++) {
       final String label = _groupLabelOf(visible[index]);
-      final bool startsGroup = label != current;
-      if (startsGroup) {
-        current = label;
-        rows.add(_CompactRow.header(label, counts[label] ?? 0));
-      }
-      rows.add(_CompactRow.item(index, firstInGroup: startsGroup));
+      if (label == current) continue;
+      groups.add(
+        _CompactGroup(label: current, start: start, count: index - start),
+      );
+      current = label;
+      start = index;
     }
-    return rows;
+    groups.add(
+      _CompactGroup(
+        label: current,
+        start: start,
+        count: visible.length - start,
+      ),
+    );
+    return groups;
   }
 
   /// 分组标签：全部题材下把预约/已发售写进标签，
@@ -1593,30 +1604,114 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
     return date.year.toString() + '年' + date.month.toString() + '月';
   }
 
+  /// 分组头固定高度：吸顶要先知道高度，不能让它随内容伸缩
+  static const double _monthHeaderExtent = 34;
+
   /// 分组头：月份 + 这个月出了几本
-  Widget _buildMonthHeader(
+  ///
+  /// 底色用页面背景色，吸顶时底下的行不会从字缝里透出来
+  Widget _buildMonthHeader(BuildContext context, String label, int count) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      height: _monthHeaderExtent,
+      color: Theme.of(context).scaffoldBackgroundColor,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: <Widget>[
+              Text(
+                label,
+                style:
+                    context.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                count.toString() + ' 件',
+                style: context.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 封面墙按预约、已发售切成两段，交界处给一条说明
+  ///
+  /// 排序反转之后，封面墙从前面的未来日期直接跳回过去，中间没有任何提示，
+  /// 只能靠发售角标自己数。两段各切一个 Sliver，中间插分隔说明。
+  List<Widget> _buildGridSections(
     BuildContext context,
-    String label,
-    int count, {
-    required bool first,
+    List<KakuyomuPublicationSummary> visible, {
+    required double maxExtent,
+    required double spacing,
+    required double tileWidth,
   }) {
+    Widget gridSlice(int start, int end) {
+      return SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        sliver: SliverGrid(
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: maxExtent,
+            mainAxisSpacing: 14,
+            crossAxisSpacing: spacing,
+            // 封面按 0.703 占高，再留 72 给两行书名和一行作者
+            mainAxisExtent: tileWidth / 0.703 + 72,
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (BuildContext context, int index) =>
+                _buildTile(context, visible[start + index], start + index),
+            childCount: end - start,
+          ),
+        ),
+      );
+    }
+
+    int upcoming = 0;
+    while (upcoming < visible.length && visible[upcoming].isUpcoming) {
+      upcoming++;
+    }
+    // 筛选到只剩一种状态时不需要分段说明
+    if (upcoming == 0 || upcoming == visible.length) {
+      return <Widget>[gridSlice(0, visible.length)];
+    }
+    return <Widget>[
+      gridSlice(0, upcoming),
+      SliverToBoxAdapter(
+        child: _buildReleaseSplitHint(context, visible.length - upcoming),
+      ),
+      gridSlice(upcoming, visible.length),
+    ];
+  }
+
+  /// 两段之间的分隔说明：一条细线夹一行小字
+  Widget _buildReleaseSplitHint(BuildContext context, int count) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: EdgeInsets.fromLTRB(0, first ? 4 : 18, 0, 6),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
         children: <Widget>[
-          Text(
-            label,
-            style: context.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+          Expanded(
+            child: Divider(height: 1, color: colorScheme.outlineVariant),
           ),
-          const SizedBox(width: 6),
-          Text(
-            count.toString() + ' 件',
-            style: context.labelSmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              '以下为已发售 · ' + count.toString() + ' 件',
+              style: context.labelSmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
+          ),
+          Expanded(
+            child: Divider(height: 1, color: colorScheme.outlineVariant),
           ),
         ],
       ),
@@ -1828,27 +1923,50 @@ class _KakuyomuPublicationPageState extends State<KakuyomuPublicationPage> {
   }
 }
 
-/// 紧凑列表的一行：月份分组头，或一件作品
-class _CompactRow {
-  const _CompactRow.header(this.label, this.count)
-      : index = null,
-        firstInGroup = true;
+/// 紧凑列表的一组：一个分组头 + 组内作品
+class _CompactGroup {
+  const _CompactGroup({
+    required this.label,
+    required this.start,
+    required this.count,
+  });
 
-  const _CompactRow.item(this.index, {required this.firstInGroup})
-      : label = '',
-        count = 0;
-
-  /// 分组头的月份文案，作品行为空
+  /// 分组头文案，全部题材下带预约/已发售前缀
   final String label;
 
-  /// 分组头下有几件
+  /// 组内第一件在可见列表里的下标
+  final int start;
+
+  /// 组内有几件
   final int count;
+}
 
-  /// 作品在可见列表里的下标，分组头为 null
-  final int? index;
+/// 吸顶的分组头：高度固定，底下滑过去的内容不会透出来
+class _PinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
+  const _PinnedHeaderDelegate({required this.extent, required this.child});
 
-  /// 是否紧跟分组头
-  final bool firstInGroup;
+  final double extent;
+  final Widget child;
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return child;
+  }
+
+  @override
+  bool shouldRebuild(covariant _PinnedHeaderDelegate oldDelegate) {
+    return oldDelegate.child != child || oldDelegate.extent != extent;
+  }
 }
 
 /// 单个题材的加载结果快照
