@@ -531,9 +531,9 @@ class KakuyomuApi {
         slug: trimmed,
         page: page,
       );
-      if (result.works.isEmpty) {
-        throw const KakuyomuException('这个部門还没有作品，或站点结构已调整');
-      }
+      // 空榜不抛异常：选考中的赛事本来就只放提名作品，公布结果后放受賞作，
+      // 解析器已经把这两种页面认下来了；真的一条都没有时交给界面空态说明，
+      // 不该再用「站点结构已调整」这种把页面判死的话。
       return result;
     });
   }

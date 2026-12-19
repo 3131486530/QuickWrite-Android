@@ -765,6 +765,7 @@ class KakuyomuContestWork {
     required this.rank,
     this.updatedAt,
     this.freshNote = '',
+    this.awardLabel = '',
   });
 
   final String id;
@@ -792,11 +793,32 @@ class KakuyomuContestWork {
   /// 站点给刚更新作品挂的「最新」提示原文，取不到为空
   final String freshNote;
 
+  /// 受賞作榜上的奖项与部門（如「大 賞 · ロング部門」），其它榜为空
+  final String awardLabel;
+
+  bool get hasAwardLabel => awardLabel.trim().isNotEmpty;
+
   bool get hasFresh => freshNote.trim().isNotEmpty;
   bool get hasCatchphrase => catchphrase.trim().isNotEmpty;
   bool get hasReviewPoints => reviewPoints.trim().isNotEmpty;
   bool get hasAuthorPage => authorScreenName.isNotEmpty;
   String get episodeLabel => episodeCount > 0 ? '$episodeCount 話' : '';
+}
+
+/// 赛事页面上公开的是哪一种榜
+///
+/// 站点对不同阶段的赛事给的东西不一样：还在応募的给参赛作品名次榜，
+/// 选考中的只放ノミネート作品，公布结果后放的是按奖项排的受賞作名单。
+/// 三种页面的 DOM 完全不同，解析时分别回退，展示层按这里换文案。
+enum KakuyomuContestBoardKind {
+  /// 参赛作品名次榜
+  applied,
+
+  /// 提名作品，站点按応募順列出，没有名次
+  nominated,
+
+  /// 受賞作名单
+  awarded,
 }
 
 /// 赛事作品榜的一页
@@ -809,6 +831,7 @@ class KakuyomuContestWorkFeed {
     required this.page,
     required this.hasNextPage,
     this.workCount = 0,
+    this.boardKind = KakuyomuContestBoardKind.applied,
   });
 
   final String slug;
@@ -825,6 +848,12 @@ class KakuyomuContestWorkFeed {
 
   /// 赛事总作品数，取自页头，取不到为 0
   final int workCount;
+
+  /// 这一页是名次榜、提名作品还是受賞作名单
+  final KakuyomuContestBoardKind boardKind;
+
+  /// 只有名次榜才该讲名次
+  bool get isRanked => boardKind == KakuyomuContestBoardKind.applied;
 }
 
 /// 赛事总览

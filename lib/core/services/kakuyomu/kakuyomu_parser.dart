@@ -711,6 +711,12 @@ class KakuyomuParser {
     if (boxes.isEmpty) {
       boxes = document.querySelectorAll('.widget-workBox');
     }
+    // 応募作品榜只有还在応募的赛事才有：选考中的赛事放的是ノミネート作品，
+    // 公布结果后放的是受賞作名单，两种页面一个 widget-workBox 都没有。
+    // 不认这两种结构，页面就整屏空白，只剩一句「站点结构已调整」。
+    if (boxes.isEmpty) {
+      return _nominatedOrAwardedFeed(document, slug: slug, page: page);
+    }
     for (final dom.Element box in boxes) {
       final dom.Element? link =
           box.querySelector('.widget-workBox-work .widget-workBox-titleLabel');
@@ -769,6 +775,173 @@ class KakuyomuParser {
         _elementText(document.querySelector('#contestHeader-appliedWorkCount-count')),
       ),
     );
+  }
+
+  /// 应募作品榜缺席时，按站点实际给的页面回退解析
+  ///
+  /// 选考中的赛事只放提名作品（#nominatedWorksList 里一列 widget-workCatchphrase），
+  /// 公布结果的赛事放的是按奖项排的 .prize 区块。两种都没有名次，序号只代表
+  /// 页面顺序，所以不能按名次榜那套文案展示。
+  static KakuyomuContestWorkFeed _nominatedOrAwardedFeed(
+    dom.Document document, {
+    required String slug,
+    required int page,
+  }) {
+    // 公布结果的赛事页往往还留着当初的提名列表，受賞作才是这一页的主角，
+    // 所以先收受賞作，收不到再看提名作品
+    List<KakuyomuContestWork> works = _awardedWorksOf(document);
+    KakuyomuContestBoardKind kind = KakuyomuContestBoardKind.awarded;
+    if (works.isEmpty) {
+      works = _nominatedWorksOf(document);
+      kind = KakuyomuContestBoardKind.nominated;
+    }
+    return KakuyomuContestWorkFeed(
+      slug: slug,
+      title: _contestTitleOf(document),
+      categories: _contestCategoriesOf(document),
+      works: works,
+      page: page,
+      hasNextPage: document.querySelector('.widget-pagerNext') != null,
+      workCount: _countOf(
+        _elementText(document.querySelector('#contestHeader-appliedWorkCount-count')),
+      ),
+      // 两种结构都没解析到时退回名次榜口径，交给界面走空态，别乱标类型
+      boardKind: works.isEmpty ? KakuyomuContestBoardKind.applied : kind,
+    );
+  }
+
+  /// ノミネート作品列表（选考中的赛事页）
+  static List<KakuyomuContestWork> _nominatedWorksOf(dom.Document document) {
+    List<dom.Element> boxes =
+        document.querySelectorAll('#nominatedWorksList .widget-workCatchphrase');
+    if (boxes.isEmpty) {
+      boxes = document.querySelectorAll('.widget-workCatchphrase');
+    }
+    final List<KakuyomuContestWork> works = <KakuyomuContestWork>[];
+    final Set<String> seen = <String>{};
+    for (final dom.Element box in boxes) {
+      final dom.Element? link =
+          box.querySelector('.widget-workCatchphrase-titleLabel');
+      if (link == null) {
+        continue;
+      }
+      final String? id = _workIdOf(link.attributes['href']);
+      if (id == null || !seen.add(id)) {
+        continue;
+      }
+      // 书名前后带空白的情况不少，空标题不进列表
+      final String title = _elementText(link).trim();
+      if (title.isEmpty) {
+        continue;
+      }
+      final dom.Element? authorLink =
+          box.querySelector('.widget-workCatchphrase-authorLabel');
+      works.add(
+        KakuyomuContestWork(
+          id: id,
+          title: title,
+          authorName: _elementText(authorLink),
+          authorScreenName: _userScreenNameOf(authorLink?.attributes['href']),
+          catchphrase:
+              _elementText(box.querySelector('.widget-catchphrase-title')),
+          reviewPoints: '',
+          genreLabel: '',
+          statusLabel: '',
+          episodeCount: 0,
+          // 站点写明「掲載の並びは応募順」，序号就按页面顺序给
+          rank: works.length + 1,
+          updatedAt: null,
+          freshNote: '',
+        ),
+      );
+    }
+    return works;
+  }
+
+  /// 受賞作名单（公布结果的赛事页）
+  static List<KakuyomuContestWork> _awardedWorksOf(dom.Document document) {
+    // 受賞作区块要么在 #result 里，要么直接挂在 #contest-body 下，都试一遍
+    final List<dom.Element?> scopes = <dom.Element?>[
+      document.querySelector('#result'),
+      document.querySelector('#contest-body'),
+      document.body,
+    ];
+    for (final dom.Element? scope in scopes) {
+      if (scope == null) {
+        continue;
+      }
+      final List<KakuyomuContestWork> works = _prizeWorksOf(scope);
+      if (works.isNotEmpty) return works;
+    }
+    return <KakuyomuContestWork>[];
+  }
+
+  /// 受賞作页面按文档顺序走一遍：h2/h3/h4 换奖名，.prize-bumon 换部門，
+  /// 碰到 .prize 就收一条，奖项与部門拼成条目上的标签
+  static List<KakuyomuContestWork> _prizeWorksOf(dom.Element scope) {
+    final List<KakuyomuContestWork> works = <KakuyomuContestWork>[];
+    final Set<String> seen = <String>{};
+    String award = '';
+    String bumon = '';
+    // .prize 在页面上是 section，prize-bumon 是 div，所以不限定标签；
+    // 类选择器只认 class 里的完整 token，不会把 prize-title 那些一起捞进来
+    final List<dom.Element> elements = scope.querySelectorAll(
+      'h2, h3, h4, .prize-bumon, .prize',
+    );
+    for (final dom.Element element in elements) {
+      final String name = element.localName ?? '';
+      if (name == 'h2' || name == 'h3' || name == 'h4') {
+        // 作品标题本身也是 h4，别把它当成奖名
+        if (element.classes.contains('prize-title')) {
+          continue;
+        }
+        final String text = _elementText(element);
+        if (text.isNotEmpty) {
+          award = text;
+          // 换奖名时部門跟着清掉，免得串到上一个奖的部門
+          bumon = '';
+        }
+        continue;
+      }
+      if (element.classes.contains('prize-bumon')) {
+        final String text = _elementText(element);
+        if (text.isNotEmpty) bumon = text;
+        continue;
+      }
+      final String title = _elementText(element.querySelector('.prize-title'));
+      if (title.isEmpty) {
+        continue;
+      }
+      final dom.Element? link = element.querySelector('.prize-catchphrase a');
+      final String? id = _workIdOf(link?.attributes['href']);
+      if (!seen.add(id ?? title)) {
+        continue;
+      }
+      final dom.Element? authorLink = element.querySelector('.prize-author a');
+      final List<String> labels = <String>[
+        if (award.isNotEmpty) award,
+        if (bumon.isNotEmpty) bumon,
+      ];
+      works.add(
+        KakuyomuContestWork(
+          id: id ?? '',
+          title: title,
+          authorName: _elementText(authorLink),
+          authorScreenName: _userScreenNameOf(authorLink?.attributes['href']),
+          catchphrase:
+              _elementText(element.querySelector('.prize-catchphrase')),
+          reviewPoints: '',
+          genreLabel: '',
+          statusLabel: '',
+          episodeCount: 0,
+          rank: works.length + 1,
+          updatedAt: null,
+          freshNote: '',
+          awardLabel: labels.join(' · '),
+        ),
+      );
+    }
+    return works;
   }
 
   /// 赛事要项（/contests/{slug}/detail）

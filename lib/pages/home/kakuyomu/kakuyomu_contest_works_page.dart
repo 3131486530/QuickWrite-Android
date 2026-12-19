@@ -63,6 +63,9 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
   bool _loadMoreFailed = false;
   String? _error;
 
+  /// 这一页公开的是参赛名次榜、提名作品还是受賞作名单
+  KakuyomuContestBoardKind _boardKind = KakuyomuContestBoardKind.applied;
+
   /// 榜单一页一百条，跨页加载后靠关键词在本机筛，别再往站点要一次
   final TextEditingController _searchController = TextEditingController();
   String _keyword = '';
@@ -239,6 +242,7 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
         if (feed.title.isNotEmpty) {
           _title = feed.title;
         }
+        _boardKind = feed.boardKind;
         _workCount = feed.workCount;
         _page = 1;
         _hasNextPage = feed.hasNextPage;
@@ -326,6 +330,8 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
   }
 
   void _openWork(KakuyomuContestWork work) {
+    // 受賞作里有一部分条目站点没给作品链接（只有书名与作者），别跳空页
+    if (work.id.isEmpty) return;
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (BuildContext context) => KakuyomuWorkPage(
@@ -358,13 +364,15 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
     final String subtitle = _appBarSubtitle();
     return Scaffold(
       appBar: AppBar(
+        // 赛事名普遍很长，一行只会剩个括号，副标题在时再抬一点高度
+        toolbarHeight: subtitle.isEmpty ? 64 : 78,
         title: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(
               _displayTitle(),
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: context.titleMedium?.copyWith(fontWeight: FontWeight.w600),
             ),
@@ -488,6 +496,17 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
     );
   }
 
+  /// 空态文案分两种：本机筛不出命中，还是站点这页确实没给作品名单
+  String _emptyFilterText() {
+    if (_keyword.isNotEmpty) {
+      return '已加载的 ${_works.length} 条里没有匹配「$_keyword」的作品';
+    }
+    if (_boardKind == KakuyomuContestBoardKind.applied) {
+      return '这个部門暂时没有作品';
+    }
+    return '站点这个赛事页上没有解析到作品名单，可以先去赛事要项看募集部門与日程。';
+  }
+
   Widget _buildEmptyFilter(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Padding(
@@ -501,14 +520,19 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
           ),
           const SizedBox(height: 8),
           Text(
-            _keyword.isEmpty
-                ? '这个部門暂时没有作品'
-                : '已加载的 ${_works.length} 条里没有匹配「$_keyword」的作品',
+            _emptyFilterText(),
             textAlign: TextAlign.center,
             style: context.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
           ),
+          if (_keyword.isEmpty) ...<Widget>[
+            const SizedBox(height: 4),
+            FilledButton.tonal(
+              onPressed: _openDetail,
+              child: const Text('查看赛事要项'),
+            ),
+          ],
           if (_keyword.isNotEmpty) ...<Widget>[
             // 名单一页一百条，没命中时别让用户以为全榜没有，直接给后续名次
             if (_hasNextPage)
@@ -588,7 +612,9 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
 
   /// 新着順下按更新时间分段，段名吸顶，翻着看能知道这批是哪天更的
   bool get _groupByUpdate =>
-      _order == KakuyomuContestOrder.latest && _keyword.isEmpty;
+      _boardKind == KakuyomuContestBoardKind.applied &&
+      _order == KakuyomuContestOrder.latest &&
+      _keyword.isEmpty;
 
   String _updateBucketLabel(DateTime? time) {
     if (time == null) return '更新时间未知';
@@ -628,6 +654,10 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
 
   String _rankRangeNote() {
     if (_works.isEmpty) return '';
+    // 提名与受賞作页面没有名次，序号只是页面顺序，这里只说已列出多少条
+    if (_boardKind != KakuyomuContestBoardKind.applied) {
+      return ' · 已列出 ${_works.length} 项';
+    }
     final int first = _works.first.rank;
     final int last = _works.last.rank;
     if (first == last) return ' · 第 $first 名';
@@ -793,7 +823,9 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
                 pinned: true,
                 delegate: _ContestFilterHeaderDelegate(
                   // 部門行 34 + 间隔 8 + 排序行 34 + 顶部 10，高度要卡准
-                  extent: _categories.isEmpty ? 52 : 86,
+                  extent: _boardKind != KakuyomuContestBoardKind.applied
+                    ? 0
+                    : (_categories.isEmpty ? 52 : 86),
                   builder: (BuildContext context) =>
                       _buildFilterBar(context),
                 ),
@@ -813,6 +845,8 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
   }
 
   Widget _buildFilterBar(BuildContext context) {
+    // 提名与受賞作页面没有排序参数，站点也不认，别拿无效按钮骗点击
+    final bool showOrder = _boardKind == KakuyomuContestBoardKind.applied;
     final List<Widget> categoryChips = <Widget>[];
     for (final KakuyomuContestCategory category in _categories) {
       categoryChips.add(
@@ -848,14 +882,15 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
                 child: Row(children: categoryChips),
               ),
             ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 34,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: orderChips),
+          if (categoryChips.isNotEmpty && showOrder) const SizedBox(height: 8),
+          if (showOrder)
+            SizedBox(
+              height: 34,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: orderChips),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -900,14 +935,25 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
     );
   }
 
+  /// 榜单口径随页面类型变：提名与受賞作页面没有名次，别再讲周间排名
+  String _hintText() {
+    if (_boardKind == KakuyomuContestBoardKind.nominated) {
+      return '这个赛事没有名次榜，站点放出的是选考阶段的作品名单，按応募順排列，序号只是页面顺序。';
+    }
+    if (_boardKind == KakuyomuContestBoardKind.awarded) {
+      return '这个赛事已公布结果，这里按奖项列出受賞作，序号只是页面顺序。';
+    }
+    return _order == KakuyomuContestOrder.weekly
+        ? '周间排名是赛事内的位置，与全站週間ランキング不是同一份榜。'
+        : '新着順按各作品最新話的更新时间排。';
+  }
+
   Widget _buildHint(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
       child: Text(
-        _order == KakuyomuContestOrder.weekly
-            ? '周间排名是赛事内的位置，与全站週間ランキング不是同一份榜。'
-            : '新着順按各作品最新話的更新时间排。',
+        _hintText(),
         style: context.labelSmall?.copyWith(
           color: colorScheme.onSurfaceVariant,
           height: 1.5,
@@ -1036,6 +1082,10 @@ class _KakuyomuContestWorksPageState extends State<KakuyomuContestWorksPage> {
 
   String _metaLineOf(KakuyomuContestWork work) {
     final List<String> parts = <String>[];
+    // 受賞作页面把奖项与部門放最前，比题材更能说明这条为什么在这
+    if (work.hasAwardLabel) {
+      parts.add(kakuTranslate(work.awardLabel, priority: true));
+    }
     if (work.genreLabel.isNotEmpty) {
       parts.add(kakuTranslate(work.genreLabel, priority: true, force: true));
     }
