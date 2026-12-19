@@ -34,8 +34,16 @@ String kakuyomuGenreLabel(String? genre) {
       return 'エッセイ';
     case 'POETRY':
       return '詩';
+    case 'LOVE_STORY':
+      return '恋愛';
+    case 'CRITICISM':
+      return '創作論・評論';
+    case 'HISTORY':
+      return '歴史・時代・伝奇';
+    case 'OTHERS':
+      return '詩・童話・その他';
     case 'OTHER':
-      return 'その他';
+      return '詩・童話・その他';
     default:
       return genre;
   }
@@ -270,7 +278,9 @@ class KakuyomuException implements Exception {
 enum KakuyomuRankingPeriod {
   daily('daily', '日間'),
   weekly('weekly', '週間'),
-  monthly('monthly', '月間');
+  monthly('monthly', '月間'),
+  yearly('yearly', '年間'),
+  entire('entire', '累計');
 
   const KakuyomuRankingPeriod(this.value, this.label);
 
@@ -283,19 +293,23 @@ enum KakuyomuRankingPeriod {
 
 /// 排行榜的题材，对应站点 /rankings/{题材}/{周期} 的路径段
 ///
-/// 站点把题材放在路径里而不是查询参数，取值按站点实际可访问的路径收集。
+/// 站点把题材放在路径里而不是查询参数，取值与排列都照站点排行榜导航抄下来：
+/// 一共十三个入口，顺序也是站点的顺序。文案用站点原文，界面上再走在线翻译，
+/// 免得自己编的中文名和站点对不上（比如 romance 是ラブコメ，不是恋愛）。
 enum KakuyomuRankingGenre {
   all('all', '総合'),
-  romance('romance', '恋愛'),
-  fantasy('fantasy', 'ファンタジー'),
-  drama('drama', 'ドラマ'),
-  mystery('mystery', 'ミステリー'),
-  horror('horror', 'ホラー'),
+  fantasy('fantasy', '異世界ファンタジー'),
+  action('action', '現代ファンタジー'),
   sf('sf', 'SF'),
-  action('action', 'アクション'),
-  loveStory('love_story', 'ラブストーリー'),
-  history('history', '歴史'),
-  nonfiction('nonfiction', 'ノンフィクション');
+  loveStory('love_story', '恋愛'),
+  romance('romance', 'ラブコメ'),
+  drama('drama', '現代ドラマ'),
+  horror('horror', 'ホラー'),
+  mystery('mystery', 'ミステリー'),
+  nonfiction('nonfiction', 'エッセイ・ノンフィクション'),
+  history('history', '歴史・時代・伝奇'),
+  criticism('criticism', '創作論・評論'),
+  others('others', '詩・童話・その他');
 
   const KakuyomuRankingGenre(this.value, this.label);
 
@@ -304,9 +318,12 @@ enum KakuyomuRankingGenre {
 }
 
 /// 排行榜的作品篇幅，对应 work_variation 查询参数
+///
+/// 站点导航上是長編 / 短編 / すべて三项，すべて 对应 work_variation=all。
 enum KakuyomuRankingLength {
   long('long', '長編'),
-  short('short', '短編');
+  short('short', '短編'),
+  all('all', 'すべて');
 
   const KakuyomuRankingLength(this.value, this.label);
 

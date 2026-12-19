@@ -27,6 +27,13 @@ class KakuyomuPage extends ConsumerStatefulWidget {
 class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+
+  /// 筛选条自己的滚动位置：题材排在最后，恢复出来的选中项可能在屏幕外
+  final ScrollController _filterScrollController = ScrollController();
+
+  /// 题材那一行自己一个滚动位置，和周期/篇幅那一行互不影响
+  final ScrollController _genreScrollController = ScrollController();
+  final Map<String, GlobalKey> _filterChipKeys = <String, GlobalKey>{};
   final List<KakuyomuWorkSummary> _works = <KakuyomuWorkSummary>[];
 
   String _keyword = '';
@@ -40,6 +47,9 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
   bool _loading = false;
   bool _loadingMore = false;
   bool _hasNextPage = true;
+
+  /// 只看没读过的：榜单翻到后面全是读过的时候用来过滤掉已读条目
+  bool _hideRead = false;
 
   /// 首次进入时先恢复上次的搜索条件，这期间不闪空列表
   bool _restoring = true;
@@ -66,6 +76,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
   static const String _prefPeriod = 'kakuyomu.search.period';
   static const String _prefLength = 'kakuyomu.search.length';
   static const String _prefOrder = 'kakuyomu.search.order';
+  static const String _prefHideRead = 'kakuyomu.search.hideRead';
   static const String _prefHistory = 'kakuyomu.search.history';
 
   /// 搜过的关键词，最近的排前面，最多留 8 个
@@ -128,6 +139,8 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
       prefs.getString(_prefOrder),
       KakuyomuSearchOrder.relevance,
     );
+    // 只看未读是纯本地开关，站点没有对应参数，读不到就当关着
+    _hideRead = prefs.getBool(_prefHideRead) ?? false;
     setState(() => _restoring = false);
     await Future.wait(<Future<void>>[
       _loadFirstPage(saveState: false),
@@ -151,6 +164,7 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     await prefs.setString(_prefPeriod, _period.name);
     await prefs.setString(_prefLength, _length.name);
     await prefs.setString(_prefOrder, _order.name);
+    await prefs.setBool(_prefHideRead, _hideRead);
   }
 
   /// 记住搜过的关键词：重复的提到最前，最多留 8 个
@@ -198,11 +212,51 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     setState(() => _readWorkIds = ids);
   }
 
+  /// 列表实际展示的作品
+  ///
+  /// 开了「只看未读」就把本地留下过进度的条目挡掉：已读数据本来就是本地算的，
+  /// 站点分页不受影响，翻页继续拉，过滤只在渲染这层做。
+  List<KakuyomuWorkSummary> get _visibleWorks {
+    if (!_hideRead) return _works;
+    return _works
+        .where((KakuyomuWorkSummary work) => !_readWorkIds.contains(work.id))
+        .toList();
+  }
+
+  /// 切换「只看未读」：纯本地过滤，不重新请求站点，切换即时生效
+  Future<void> _toggleHideRead() async {
+    setState(() => _hideRead = !_hideRead);
+    await _saveSearchState();
+  }
+
+  /// 每个筛选 chip 一个稳定的 key，用来把选中项滚进视野
+  GlobalKey _filterChipKey(String label) =>
+      _filterChipKeys.putIfAbsent(label, () => GlobalKey());
+
+  /// 把当前选中的 chip 滚到筛选条中间
+  ///
+  /// 恢复上次条件后，选中的题材可能停在屏幕外，看起来像没选中任何一项；
+  /// 等这一帧布局完成再滚，否则拿不到 chip 的渲染位置。
+  void _revealFilterChip(String label) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final BuildContext? chipContext = _filterChipKeys[label]?.currentContext;
+      if (chipContext == null) return;
+      Scrollable.ensureVisible(
+        chipContext,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 200),
+      );
+    });
+  }
+
   @override
   void dispose() {
     _translationThrottle.dispose();
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
+    _filterScrollController.dispose();
+    _genreScrollController.dispose();
     _searchController.dispose();
     kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
     flushKakuyomuTranslation();
@@ -229,6 +283,10 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
       // 换了条件就是另一批作品，预翻译记录一并清掉
       _primedWorkIds.clear();
     });
+    // 换条件后把选中项滚进筛选条视野，免得选中状态停在屏幕外
+    _revealFilterChip(
+      _searchController.text.trim().isNotEmpty ? _order.label : _genre.label,
+    );
     if (saveState) await _saveSearchState();
     try {
       final KakuyomuFeedPage feed = await KakuyomuApi.instance.fetchWorks(
@@ -563,17 +621,18 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     );
   }
 
-  /// 筛选条：排行榜模式下列出周期 / 篇幅 / 题材，搜索模式下列出排序
+  /// 筛选条：排行榜模式下列出题材 / 周期 / 篇幅，搜索模式下列出排序
   ///
-  /// 站点的排行榜把题材写进路径，所以切换题材等于换一个页面，这里整条横向滚动，
-  /// 选中项用高亮区分，点已选项不做重复请求。
+  /// 站点的排行榜把题材写进路径，切换题材等于换一个页面。题材一共十三个，
+  /// 和周期、篇幅挤在一行要横着滚很久才够得到周期，所以分两行：题材一行，
+  /// 周期与篇幅一行，顺序都照站点导航。
   Widget _buildFilterBar(BuildContext context) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     final bool searching = _searchController.text.trim().isNotEmpty;
-    final List<Widget> chips = <Widget>[];
     if (searching) {
+      final List<Widget> orderChips = <Widget>[];
       for (final KakuyomuSearchOrder order in KakuyomuSearchOrder.values) {
-        chips.add(
+        orderChips.add(
           _buildFilterChip(
             context,
             label: order.label,
@@ -586,58 +645,102 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
           ),
         );
       }
-    } else {
-      for (final KakuyomuRankingPeriod period in KakuyomuRankingPeriod.values) {
-        chips.add(
-          _buildFilterChip(
-            context,
-            label: period.label,
-            selected: _period == period,
-            onTap: () {
-              if (_period == period) return;
-              setState(() => _period = period);
-              _loadFirstPage();
-            },
-          ),
-        );
-      }
-      chips.add(_buildFilterSeparator(colorScheme));
-      for (final KakuyomuRankingLength length in KakuyomuRankingLength.values) {
-        chips.add(
-          _buildFilterChip(
-            context,
-            label: length.label,
-            selected: _length == length,
-            onTap: () {
-              if (_length == length) return;
-              setState(() => _length = length);
-              _loadFirstPage();
-            },
-          ),
-        );
-      }
-      chips.add(_buildFilterSeparator(colorScheme));
-      for (final KakuyomuRankingGenre genre in KakuyomuRankingGenre.values) {
-        chips.add(
-          _buildFilterChip(
-            context,
-            label: genre.label,
-            selected: _genre == genre,
-            onTap: () {
-              if (_genre == genre) return;
-              setState(() => _genre = genre);
-              _loadFirstPage();
-            },
-          ),
-        );
-      }
+      orderChips.add(_buildFilterSeparator(colorScheme));
+      orderChips.add(
+        _buildFilterChip(
+          context,
+          label: '只看未读',
+          selected: _hideRead,
+          onTap: _toggleHideRead,
+          translate: false,
+        ),
+      );
+      return SizedBox(
+        height: 34,
+        child: SingleChildScrollView(
+          controller: _filterScrollController,
+          scrollDirection: Axis.horizontal,
+          child: Row(children: orderChips),
+        ),
+      );
     }
-    return SizedBox(
-      height: 34,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: chips),
+    final List<Widget> genreChips = <Widget>[];
+    for (final KakuyomuRankingGenre genre in KakuyomuRankingGenre.values) {
+      genreChips.add(
+        _buildFilterChip(
+          context,
+          label: genre.label,
+          selected: _genre == genre,
+          onTap: () {
+            if (_genre == genre) return;
+            setState(() => _genre = genre);
+            _loadFirstPage();
+          },
+        ),
+      );
+    }
+    final List<Widget> scopeChips = <Widget>[];
+    for (final KakuyomuRankingPeriod period in KakuyomuRankingPeriod.values) {
+      scopeChips.add(
+        _buildFilterChip(
+          context,
+          label: period.label,
+          selected: _period == period,
+          onTap: () {
+            if (_period == period) return;
+            setState(() => _period = period);
+            _loadFirstPage();
+          },
+        ),
+      );
+    }
+    scopeChips.add(_buildFilterSeparator(colorScheme));
+    for (final KakuyomuRankingLength length in KakuyomuRankingLength.values) {
+      scopeChips.add(
+        _buildFilterChip(
+          context,
+          label: length.label,
+          selected: _length == length,
+          onTap: () {
+            if (_length == length) return;
+            setState(() => _length = length);
+            _loadFirstPage();
+          },
+        ),
+      );
+    }
+    // 只看未读：榜单与搜索结果共用，纯本地过滤，两种模式都挂在一条的最后
+    scopeChips.add(_buildFilterSeparator(colorScheme));
+    scopeChips.add(
+      _buildFilterChip(
+        context,
+        label: '只看未读',
+        selected: _hideRead,
+        onTap: _toggleHideRead,
+        translate: false,
       ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        SizedBox(
+          height: 34,
+          child: SingleChildScrollView(
+            controller: _genreScrollController,
+            scrollDirection: Axis.horizontal,
+            child: Row(children: genreChips),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 34,
+          child: SingleChildScrollView(
+            controller: _filterScrollController,
+            scrollDirection: Axis.horizontal,
+            child: Row(children: scopeChips),
+          ),
+        ),
+      ],
     );
   }
 
@@ -646,9 +749,11 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     required String label,
     required bool selected,
     required VoidCallback onTap,
+    bool translate = true,
   }) {
     final ColorScheme colorScheme = Theme.of(context).colorScheme;
     return Padding(
+      key: _filterChipKey(label),
       padding: const EdgeInsets.only(right: 8),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -668,7 +773,8 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
             // 题材、周期、篇幅、排序的文案都是站点上的日文原词（総合、日間、
             // 長編、新着），统一交给在线翻译，命中缓存后不再花额度；[force]
             // 是因为这些词全汉字、无假名，走默认的假名判定永远进不了队列。
-            kakuTranslate(label, priority: true, force: true),
+            // 本地开关（只看未读）本来就是中文，不能进队列，否则白花额度。
+            translate ? kakuTranslate(label, priority: true, force: true) : label,
             style: context.bodySmall?.copyWith(
               color: selected ? colorScheme.onSecondaryContainer : colorScheme.onSurfaceVariant,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
@@ -707,7 +813,26 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
     if (error != null) {
       return _fillViewport(context, _buildMessage(context, error, retryable: true));
     }
-    if (_works.isEmpty) {
+    final List<KakuyomuWorkSummary> visible = _visibleWorks;
+    if (visible.isEmpty) {
+      // 空榜、搜索无结果、只看未读把这一页全滤掉，三种情况文案分开说
+      if (_works.isNotEmpty) {
+        // 全被滤掉时列表不可滚动，触不到翻页，这里主动再拉一页，
+        // 直到拉到没读过的条目或站点没有下一页为止
+        if (_hasNextPage && !_loadingMore) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => _loadNextPage());
+        }
+        return _fillViewport(
+          context,
+          _buildMessage(
+            context,
+            _hasNextPage
+                ? '这一页都读过了，正在往后找没读过的作品'
+                : '这一批作品都读过了，关掉「只看未读」就能看回它们',
+            retryable: false,
+          ),
+        );
+      }
       // 空榜和搜索无结果不是一回事，文案分开说
       final String emptyText = _keyword.isEmpty
           ? '榜单暂时没有作品，下拉可以刷新'
@@ -718,10 +843,10 @@ class _KakuyomuPageState extends ConsumerState<KakuyomuPage> {
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-      itemCount: _works.length + 1,
+      itemCount: visible.length + 1,
       itemBuilder: (BuildContext context, int index) {
-        if (index >= _works.length) return _buildFooter(context);
-        final KakuyomuWorkSummary work = _works[index];
+        if (index >= visible.length) return _buildFooter(context);
+        final KakuyomuWorkSummary work = visible[index];
         // ListView 只构建视口与少量缓存范围内的条目，这里预热等于
         // 「滚到哪里译到哪里」，滚动再快也只多预热眼前这屏
         if (!_primedWorkIds.contains(work.id) && primeKakuyomuWork(work)) {
