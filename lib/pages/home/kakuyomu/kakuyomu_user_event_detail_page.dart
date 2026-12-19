@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+
 import 'package:yunmeng/core/models/kakuyomu_models.dart';
 import 'package:yunmeng/core/services/kakuyomu/kakuyomu_api.dart';
 import 'package:yunmeng/core/utils/typography_extension.dart';
@@ -45,6 +48,15 @@ class _KakuyomuUserEventDetailPageState
   /// 正文超过这个长度才给折叠按钮（按译文长度算，译文通常比原文长）
   static const int _collapseChars = 260;
 
+  /// 参加作品多到这个数才给搜索与排序条
+  static const int _workToolbarThreshold = 12;
+
+  final TextEditingController _workController = TextEditingController();
+  Timer? _workTimer;
+  int _workSeq = 0;
+  String _workKeyword = '';
+  int _workSort = 0;
+
   late final KakuTranslationThrottle _translationThrottle =
       KakuTranslationThrottle(() {
     if (mounted) setState(() {});
@@ -60,6 +72,8 @@ class _KakuyomuUserEventDetailPageState
   @override
   void dispose() {
     kakuyomuTranslationRevision.removeListener(_handleTranslationUpdated);
+    _workTimer?.cancel();
+    _workController.dispose();
     _translationThrottle.dispose();
     super.dispose();
   }
@@ -146,46 +160,44 @@ class _KakuyomuUserEventDetailPageState
     if (detail == null) {
       return _buildError(context, '没有取到企划内容');
     }
-    // 参加过百部的企划不算少见，一次性铺开会把几百张卡片全建出来，
-    // 首屏就要等很久；头部照旧按顺序排，作品卡交给 builder 只建视口附近那些
+
+    final List<KakuyomuUserEventWork> works = _visibleWorks(detail);
     final List<Widget> head = <Widget>[
       _buildHeader(context, detail),
       if (detail.hasDescription) ...<Widget>[
-        const SizedBox(height: 18),
+        const SizedBox(height: 12),
         _buildSectionTitle(context, '企划内容'),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         _buildDescription(context, detail),
       ],
       if (detail.hasHowToApply) ...<Widget>[
-        const SizedBox(height: 18),
+        const SizedBox(height: 12),
         _buildSectionTitle(context, '参加方法'),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         _buildHowToApply(context, detail),
       ],
-      const SizedBox(height: 18),
+      const SizedBox(height: 12),
       _buildSectionTitle(context, '参加作品（${detail.workCount}）'),
-      const SizedBox(height: 8),
-      if (detail.works.isEmpty)
-        Text(
-          '还没有作品参加这条企划',
-          style: context.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
+      if (detail.works.length > _workToolbarThreshold) ...<Widget>[
+        const SizedBox(height: 8),
+        _buildWorkToolbar(context),
+      ],
+      const SizedBox(height: 6),
+      if (works.isEmpty) _buildEmptyWorks(context, detail),
     ];
     final List<Widget> tail = <Widget>[
       if (detail.notices.isNotEmpty) ...<Widget>[
-        const SizedBox(height: 18),
+        const SizedBox(height: 16),
         _buildSectionTitle(context, '運営より'),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         _buildNotices(context, detail),
       ],
+      const SizedBox(height: 24),
     ];
-    final int workCount = detail.works.length;
+    final int workCount = works.length;
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         itemCount: head.length + workCount + tail.length,
         itemBuilder: (BuildContext context, int index) {
           if (index < head.length) {
@@ -193,10 +205,184 @@ class _KakuyomuUserEventDetailPageState
           }
           final int workIndex = index - head.length;
           if (workIndex < workCount) {
-            return _buildWorkCard(context, detail.works[workIndex]);
+            return _buildWorkCard(context, works[workIndex]);
           }
           return tail[workIndex - workCount];
         },
+      ),
+    );
+  }
+
+  /// 站点的参加作品按更新顺序给，作品多时翻起来很吃力，这里给一层搜索与排序
+  List<KakuyomuUserEventWork> _visibleWorks(KakuyomuUserEventDetail detail) {
+    final String key = _workKeyword.trim().toLowerCase();
+    List<KakuyomuUserEventWork> items = detail.works;
+    if (key.isNotEmpty) {
+      items = items.where((KakuyomuUserEventWork work) {
+        final String hay = '${work.title}\n${work.authorName}\n'
+            '${kakuCachedTranslation(work.title)}\n'
+            '${work.catchphrase}\n${work.introduction}';
+        return hay.toLowerCase().contains(key);
+      }).toList();
+    }
+    if (_workSort == 0) {
+      return items;
+    }
+    final List<KakuyomuUserEventWork> sorted =
+        List<KakuyomuUserEventWork>.of(items);
+    sorted.sort((KakuyomuUserEventWork a, KakuyomuUserEventWork b) {
+      switch (_workSort) {
+        case 1:
+          return _workPointsOf(b.reviewPoints)
+              .compareTo(_workPointsOf(a.reviewPoints));
+        case 2:
+          return b.characterCount.compareTo(a.characterCount);
+        default:
+          final DateTime? left = a.updatedAt;
+          final DateTime? right = b.updatedAt;
+          if (left == null && right == null) {
+            return 0;
+          }
+          if (left == null) {
+            return 1;
+          }
+          if (right == null) {
+            return -1;
+          }
+          return right.compareTo(left);
+      }
+    });
+    return sorted;
+  }
+
+  static int _workPointsOf(String raw) {
+    final String digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    return int.tryParse(digits) ?? 0;
+  }
+
+  void _scheduleWorkSearch(String value) {
+    _workSeq += 1;
+    final int seq = _workSeq;
+    _workTimer?.cancel();
+    _workTimer = Timer(const Duration(milliseconds: 320), () {
+      if (!mounted || seq != _workSeq || value == _workKeyword) {
+        return;
+      }
+      setState(() => _workKeyword = value);
+    });
+  }
+
+  void _clearWorkSearch() {
+    _workSeq += 1;
+    _workTimer?.cancel();
+    _workController.clear();
+    if (_workKeyword.isEmpty) {
+      return;
+    }
+    setState(() => _workKeyword = '');
+  }
+
+  void _setWorkSort(int value) {
+    if (_workSort == value) {
+      return;
+    }
+    setState(() => _workSort = value);
+  }
+
+  Widget _buildWorkToolbar(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        TextField(
+          controller: _workController,
+          textInputAction: TextInputAction.search,
+          style: context.bodySmall,
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: '搜作品名、作者、简介',
+            prefixIcon: const Icon(Icons.search, size: 18),
+            suffixIcon: _workKeyword.trim().isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.close, size: 18),
+                    tooltip: '清空',
+                    onPressed: _clearWorkSearch,
+                  ),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          onChanged: _scheduleWorkSearch,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: <Widget>[
+            _buildWorkChip(context, '站点顺序', _workSort == 0, 0),
+            _buildWorkChip(context, '书签多', _workSort == 1, 1),
+            _buildWorkChip(context, '字数多', _workSort == 2, 2),
+            _buildWorkChip(context, '最近更新', _workSort == 3, 3),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWorkChip(
+    BuildContext context,
+    String label,
+    bool selected,
+    int value,
+  ) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: () => _setWorkSort(value),
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected
+              ? colorScheme.primary.withValues(alpha: 0.16)
+              : colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected ? colorScheme.primary : colorScheme.outlineVariant,
+            width: selected ? 1.2 : 1,
+          ),
+        ),
+        child: Text(
+          label,
+          style: context.labelSmall?.copyWith(
+            color: selected ? colorScheme.primary : colorScheme.onSurfaceVariant,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyWorks(
+    BuildContext context,
+    KakuyomuUserEventDetail detail,
+  ) {
+    final ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final String keyword = _workKeyword.trim();
+    final String text;
+    if (detail.works.isEmpty) {
+      text = '还没有参加作品';
+    } else if (keyword.isNotEmpty) {
+      text = '没有匹配「$keyword」的作品';
+    } else {
+      text = '没有符合条件的作品';
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Text(
+        text,
+        style: context.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
       ),
     );
   }

@@ -148,3 +148,7 @@ class KakuTranslationThrottle {
     _timer = null;
   }
 }
+
+/// 译文版本号：页面把过滤结果缓存起来时，要跟着它一起失效
+int kakuyomuTranslationVersion() =>
+    TranslationService.instance.revision.value;
